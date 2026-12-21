@@ -197,11 +197,10 @@ Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome wi
 - In-memory fallbacks reset when the Worker isolate recycles. Bind `PORTAL_KV` if you need global persistence.
 - Keep the Dev email list limited to people you trust; set `TOKEN_SECRET` before sharing the site.
 
-## Live preview
+## Live Nexus
 
-Open [https://raw.githack.com/t0uchgrass4102-pixel/nexus/main/index.html](https://raw.githack.com/t0uchgrass4102-pixel/nexus/main/index.html) and tap **Open the page** once. This is a live static preview of Nexus served from this repository. It opens in F-Tier local preview until you deploy the Worker below.
+Open [https://raw.githack.com/t0uchgrass4102-pixel/nexus/e5cd0e5/index.html](https://raw.githack.com/t0uchgrass4102-pixel/nexus/e5cd0e5/index.html) and tap **Open the page** once.
 
-For the full backend, deploy this repository as a free Cloudflare Worker and paste its URL into **Connection settings**. To add a second free Nexus server (backup Worker), run `npx wrangler deploy -c wrangler.backup.toml`, then add its `/api/proxy?url=` address with **Add custom proxy** in Web Proxies. Your own Cloudflare Pages URL will be `https://<project-name>.pages.dev` after the free Pages deploy in step 5 above.
+The free Cloudflare Worker is live at `https://nexus-api.t0uchgrass-4102.workers.dev`; the frontend is already connected to it. Enter one of the four Dev emails and leave the code blank to sign in and see the Dev Access animation. No KV or API-key binding is required for sign-in, Dev Tools, proxies, or AI failover. Bind `PORTAL_KV` only for persistent blacklist/whitelist/broadcast data.
 
-The catalog ships with two proxy nodes by default — **Primary Worker** and **Backup Relay** — and any number of extra free Nexus Workers can be added as custom nodes. No Xies servers or Xies hosting are required.
 
