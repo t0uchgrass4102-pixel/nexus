@@ -201,7 +201,7 @@ Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome wi
 
 ## Live Nexus
 
-Open [https://raw.githack.com/t0uchgrass4102-pixel/nexus/e5cd0e5/index.html](https://raw.githack.com/t0uchgrass4102-pixel/nexus/e5cd0e5/index.html) and tap **Open the page** once.
+Open [https://raw.githack.com/t0uchgrass4102-pixel/nexus/d70fe38/index.html](https://raw.githack.com/t0uchgrass4102-pixel/nexus/d70fe38/index.html) and tap **Open the page** once.
 
 The free Cloudflare Worker is live at `https://nexus-api.t0uchgrass-4102.workers.dev`; the frontend is already connected to it. Enter one of the four Dev emails and leave the code blank to sign in and see the Dev Access animation. No KV or API-key binding is required for sign-in, Dev Tools, proxies, or AI failover. Bind `PORTAL_KV` only for persistent blacklist/whitelist/broadcast data.
 
