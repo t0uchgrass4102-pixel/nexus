@@ -191,6 +191,9 @@ Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome wi
 - In-memory fallbacks reset when the Worker isolate recycles. Bind `PORTAL_KV` if you need global persistence.
 - Keep `ADMIN_DEV_CODE` long and private; set `TOKEN_SECRET` before sharing the site.
 
-## Live URL
+## Live preview
 
-A live URL is created when you run the Pages deploy in step 5. It is not possible to deploy to your Cloudflare account from the code folder alone because Cloudflare login is required in your environment. The resulting link is `https://<your-pages-project>.pages.dev`; if you choose the project name `nexus` and it is available, that is `https://nexus.pages.dev`.
+Open [https://raw.githack.com/t0uchgrass4102-pixel/nexus/main/index.html](https://raw.githack.com/t0uchgrass4102-pixel/nexus/main/index.html) and tap **Open the page** once. This is a live static preview of Nexus served from this repository. It opens in F-Tier local preview until you deploy the Worker below.
+
+For the full backend, deploy this repository as a free Cloudflare Worker and paste its URL into **Connection settings**. Your own Cloudflare Pages URL will be `https://<project-name>.pages.dev` after the free Pages deploy in step 5 above.
+
