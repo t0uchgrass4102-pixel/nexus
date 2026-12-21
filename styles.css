@@ -501,6 +501,16 @@ kbd {
 .viewer-frame-wrap.is-portrait { max-width: 420px; margin: 0 auto; width: 100%; }
 .viewer-frame { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; }
 .viewer-frame.is-portrait-frame { aspect-ratio: 9 / 14; max-height: 74vh; }
+/* Fullscreen viewers — native Fullscreen API when available, with a full-viewport CSS fallback for phones. */
+html.viewer-fs-open, html.viewer-fs-open body { overflow: hidden; }
+.viewer-frame-wrap.is-fullscreen { position: fixed; inset: 0; z-index: 2000; width: auto !important; height: auto; max-width: none !important; margin: 0 !important; border: 0; border-radius: 0; background: #000; box-shadow: none; }
+.viewer-frame-wrap.is-fullscreen .viewer-frame { width: 100%; height: 100% !important; max-height: none; aspect-ratio: auto; }
+.viewer-frame-wrap.is-fullscreen .tiktok-video { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; background: #000; object-fit: contain; }
+.viewer-frame-wrap.is-fullscreen .tiktok-meta { display: none; }
+.viewer-frame-wrap.is-fullscreen .viewer-placeholder { min-height: 100%; }
+.viewer-fs-exit { position: fixed !important; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); z-index: 2100; display: inline-flex; align-items: center; gap: 5px; background: rgba(17,24,39,.86) !important; color: #fff !important; border: 1px solid rgba(255,255,255,.22) !important; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.viewer-fs-exit:hover { background: rgba(17,24,39,.96) !important; }
+.ai-drawer.fs-host { transform: none !important; transition: none; }
 .viewer-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; min-height: 320px; padding: 28px; background: #fff; color: var(--muted); }
 .viewer-placeholder .icon { width: 32px; height: 32px; color: var(--muted-2); }
 .viewer-placeholder h3 { color: var(--text); font-size: 16px; font-weight: 650; }
@@ -648,8 +658,14 @@ kbd {
 .msg-actions { display: flex; gap: 6px; margin-top: 4px; }
 .ai-result-image { margin-top: 8px; border: 1px solid var(--border); border-radius: 11px; overflow: hidden; background: var(--sidebar); max-width: 300px; }
 .ai-result-image img { width: 100%; height: auto; }
-.ai-result-image figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; color: var(--muted); font-size: 10.5px; border-top: 1px solid var(--border); background: #fff; }
-.ai-result-image figcaption .cluster { gap: 4px; }
+.ai-result-image .ai-image-fallback { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; background: #fff; color: var(--muted); font-size: 11px; }
+.ai-result-image .ai-image-fallback[hidden] { display: none; }
+.ai-result-image.is-failed img { display: none; }
+.ai-result-image.is-fullscreen { position: fixed; inset: 0; z-index: 2000; max-width: none; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; background: #000; border: 0; border-radius: 0; }
+.ai-result-image.is-fullscreen img { width: 100%; height: 100%; object-fit: contain; }
+.ai-result-image.is-fullscreen figcaption { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.6); color: #fff; border-top: 0; padding-bottom: max(7px, env(safe-area-inset-bottom)); }
+.ai-result-image figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 7px 9px; color: var(--muted); font-size: 10.5px; border-top: 1px solid var(--border); background: #fff; }
+.ai-result-image figcaption .cluster { gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .ai-typing { display: inline-flex; align-items: center; gap: 4px; padding: 4px 2px; color: var(--muted); font-size: 11.5px; }
 .ai-typing i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted-2); animation: typing 1.2s infinite ease-in-out; }
 .ai-typing i:nth-child(2) { animation-delay: .15s; }

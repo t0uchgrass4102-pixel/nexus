@@ -83,18 +83,18 @@ The Dev emails are already configured in `wrangler.toml`:
 
 Enter any Dev email and **leave the access code blank**. Dev emails skip the code, unlock the Dev unlock animation, and are the only people who see Admin / Dev Tools. Everyone else enters a valid access code for their tier.
 
-If the Worker is unreachable (or you have not deployed it yet), click **Open local preview** on the gate: it opens an F-Tier Preview using `catalog.json` with 3 launches/day and no AI.
+If the Worker is unreachable (or you have not deployed it yet), click **Open local preview** on the gate: it opens an F-Tier demo using `catalog.json` with unlimited launches and proxy pages, and AI once a Worker is connected.
 
 ## 3. Tiers
 
 | Tier | Access |
 | --- | --- |
 | Admin / Dev | Dev emails only; they skip the access code and get the Dev unlock animation, Dev Tools, user management, broadcasts, code generation, 30-second heartbeat presence |
-| B-Tier | All games, movies, soundboards, proxies and unlimited Multi-AI; no Dev Tools |
-| C-Tier | Core apps and games; 15 AI messages/day + 10 proxy pages/day (resets 00:00 UTC); no Dev Tools |
-| F-Tier Preview | Read-only preview tour; 3 external launches/day and 2 proxy pages/day; no AI or Dev Tools |
+| B-Tier | Unlimited games, movies, soundboards, proxies, and Multi-AI; no Dev Tools |
+| C-Tier | Unlimited games, movies, soundboards, proxies, and Multi-AI; no Dev Tools |
+| F-Tier Preview | Unlimited games, movies, soundboards, proxies, and Multi-AI; no Dev Tools |
 
-C-Tier and F-Tier limits are in `catalog.json` under `tiers`. To change them, edit that file and redeploy Pages and the Worker (the Worker imports `catalog.json`).
+Every tier is unlimited: no daily AI, proxy, or launch caps. Limits still live in `catalog.json` under `tiers` (set to `null` for unlimited), so you can add a cap again later by editing that file and redeploying the frontend and the Worker (the Worker imports `catalog.json`).
 
 ### Generating access codes
 
@@ -195,7 +195,7 @@ Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome wi
 ## 11. Free-tier notes and limitations
 
 - No-login AI, proxy, and YouTube/TikTok services are best-effort and rate-limited. Optional keys (Gemini, Hugging Face, Pollinations, LLM7) and binding Workers AI / `PORTAL_KV` make them much more reliable.
-- The worker-side proxy is a stateless renderer: it strips cookies and frame headers, so authenticated sites that require login inside the iframe may not work. Use a new-tab direct open or the backup relay for those.
+- The worker-side proxy is a stateless renderer: it strips cookies and frame headers, so authenticated sites that require login inside the iframe may not work. Most games, portals, movies, social apps, and search results open inside the built-in proxy browser, with a **Full screen** button for YouTube, TikTok, the proxy browser, PS5 Port, and generated images.
 - In-memory fallbacks reset when the Worker isolate recycles. Bind `PORTAL_KV` if you need global persistence.
 - Keep the Dev email list limited to people you trust; set `TOKEN_SECRET` before sharing the site.
 

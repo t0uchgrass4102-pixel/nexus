@@ -1,5 +1,5 @@
 {
-  "version": "1.1.1",
+  "version": "1.2.0",
   "updated": "2026-12-21",
   "site": {
     "name": "Nexus",
@@ -10,8 +10,8 @@
   "tiers": {
     "admin": { "label": "Admin", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": true },
     "B": { "label": "B-Tier", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
-    "C": { "label": "C-Tier", "aiDaily": 15, "proxyDaily": 10, "launchDaily": null, "devtools": false },
-    "F": { "label": "F-Tier Preview", "aiDaily": 0, "proxyDaily": 2, "launchDaily": 3, "devtools": false }
+    "C": { "label": "C-Tier", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
+    "F": { "label": "F-Tier Preview", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false }
   },
   "proxies": [
     {
@@ -223,6 +223,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-21",
+      "title": "Unlimited access + full-screen viewers",
+      "items": [
+        "Every tier now gets unlimited AI, unlimited proxied pages, and unlimited launches — no daily caps.",
+        "Added a Full screen button to YouTube, TikTok, the Web Proxies browser, and PS5 Port, with a phone-safe fallback.",
+        "Generated AI images now load immediately, with a Try again button if the free generator is busy.",
+        "The Browser Sandbox badge now updates as you navigate between pages."
+      ]
+    },
     {
       "date": "2026-12-21",
       "title": "Nexus rebrand, PS5 Port, and customizable Website Cloak",

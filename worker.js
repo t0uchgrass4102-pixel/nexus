@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.1.2";
+const VERSION = "1.2.0";
 const DEFAULT_ADMIN_EMAIL = "t0uchgrass.4102@gmail.com";
 const DEFAULT_ADMIN_CODE = "nexus-admin";
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -129,7 +129,7 @@ function tokenSecret(env) {
 }
 function tierDefinition(tier) {
   const key = tier === "admin" ? "admin" : String(tier || "F").toUpperCase();
-  return catalog.tiers && catalog.tiers[key] ? catalog.tiers[key] : { label: key, aiDaily: 0, proxyDaily: 0, launchDaily: 0, devtools: false };
+  return catalog.tiers && catalog.tiers[key] ? catalog.tiers[key] : { label: key, aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false };
 }
 function normalizeTier(value) {
   return value === "admin" ? "admin" : (["B", "C", "F"].includes(String(value).toUpperCase()) ? String(value).toUpperCase() : null);

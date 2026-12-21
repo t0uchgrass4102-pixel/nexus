@@ -24,8 +24,8 @@
   const FALLBACK_TIERS = {
     admin: { label: "Admin", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: true },
     B: { label: "B-Tier", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
-    C: { label: "C-Tier", aiDaily: 15, proxyDaily: 10, launchDaily: null, devtools: false },
-    F: { label: "F-Tier Preview", aiDaily: 0, proxyDaily: 2, launchDaily: 3, devtools: false }
+    C: { label: "C-Tier", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
+    F: { label: "F-Tier Preview", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false }
   };
 
   const ROUTE_TITLES = {
@@ -199,7 +199,7 @@
     return table[key] || FALLBACK_TIERS[key] || { label: key || "Preview", aiDaily: 0, proxyDaily: 0, launchDaily: 0, devtools: false };
   }
   function isAdminUser() { return Boolean(state.user && state.user.isAdmin); }
-  function canUseAI() { return Boolean(state.user && state.user.tier !== "F"); }
+  function canUseAI() { return Boolean(state.user && !state.user.localPreview); }
   function getUserTier() { return state.user ? state.user.tier : "F"; }
   function getUserEmail() { return state.user ? state.user.email : ""; }
   function entryLimit(kind) {
@@ -578,7 +578,7 @@
       kind: action.kind || "route",
       route: action.route || "",
       url: action.url || "",
-      open: action.open || "direct",
+      open: action.open || "proxy",
       keywords: String(action.keywords || "").toLowerCase(),
       soundId: action.soundId || "",
       aiModel: action.aiModel || ""
@@ -620,37 +620,37 @@
     (cat.games?.items || []).forEach(item => addAction({
       id: `game:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "gamepad",
       group: "Arcade Games", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
-      open: item.open || "direct", keywords: `${item.keywords || ""} game arcade`
+      open: item.open || "proxy", keywords: `${item.keywords || ""} game arcade`
     }));
     (cat.games?.trendingPool || []).forEach(item => addAction({
       id: `trending-game:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "trending-up",
       group: "Daily Featured Games", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
-      open: item.open || "direct", keywords: `${item.keywords || ""} daily featured trending game`
+      open: item.open || "proxy", keywords: `${item.keywords || ""} daily featured trending game`
     }));
     (cat.portals?.items || []).forEach(item => addAction({
       id: `portal:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "layout-grid",
       group: "Game Portals & Classroom", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
-      open: item.open || "direct", keywords: `${item.keywords || ""} game portal classroom`
+      open: item.open || "proxy", keywords: `${item.keywords || ""} game portal classroom`
     }));
     (cat.movies?.platforms || []).forEach(item => addAction({
       id: `movie:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "film",
       group: "Movies & Streaming", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
-      open: item.open || "direct", keywords: `${item.keywords || ""} free movies streaming legal`
+      open: item.open || "proxy", keywords: `${item.keywords || ""} free movies streaming legal`
     }));
     (cat.movies?.trendingPool || []).forEach(item => addAction({
       id: `trending-movie:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "trending-up",
       group: "Trending Movies", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
-      open: item.open || "direct", keywords: `${item.keywords || ""} trending movies free streaming`
+      open: item.open || "proxy", keywords: `${item.keywords || ""} trending movies free streaming`
     }));
     (cat.social?.items || []).forEach(item => addAction({
       id: `social:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "share-2",
       group: "Cloud & Social Apps", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
-      open: item.open || "direct", keywords: `${item.keywords || ""} social app`
+      open: item.open || "proxy", keywords: `${item.keywords || ""} social app`
     }));
     (cat.cloud?.items || []).forEach(item => addAction({
       id: `cloud:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "cloud",
       group: "Cloud & Sandbox", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
-      open: item.open || "direct", keywords: `${item.keywords || ""} cloud gaming sandbox`
+      open: item.open || "proxy", keywords: `${item.keywords || ""} cloud gaming sandbox`
     }));
     (cat.soundboard?.sounds || []).forEach(item => addAction({
       id: `sound:${item.id}`, title: item.name, subtitle: `${item.category || "Sound"} • tap to play`, icon: item.icon || "volume-2",
@@ -1188,7 +1188,7 @@
     state.proxyToken = "";
     state.user = mergeUser({
       email: "demo@local.preview", tier: "F", tierLabel: "F-Tier Preview", isAdmin: false, localPreview: true,
-      limits: { aiDaily: 0, proxyDaily: 2, launchDaily: 3, devtools: false }
+      limits: { aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false }
     });
     const nodes = getProxyNodes();
     if (state.activeProxyId === "primary" || !nodes.some(n => n.id === state.activeProxyId)) {
@@ -1198,7 +1198,7 @@
     rebuildActionIndex();
     hideGatePreviewLoading(false);
     await enterApp({ catalogLoaded: loaded });
-    toast("Local preview: F-Tier, 3 launches/day, no AI. Connect a Worker for full sign-in.", "info", 5600);
+    toast("Local preview: F-Tier demo, no Worker, unlimited launches and proxy pages. Connect a Worker for AI and full sign-in.", "info", 5600);
   }
 
   function hideGatePreviewLoading(loading) {
@@ -1597,7 +1597,7 @@
   function renderWorkspace() {
     const u = state.user;
     if (!u) return;
-    const statusLine = u.localPreview ? "Local preview • no Worker" : (u.tier === "admin" ? "Owner • Dev Tools enabled" : (u.tier === "C" ? `C-Tier • ${Math.max(0, Number(u.usage?.ai?.remaining ?? tierDefinition("C").aiDaily ?? 0))} AI left` : (u.tier === "F" ? "Preview • 3 launches/day" : "Full access")));
+    const statusLine = u.localPreview ? "Local preview • no Worker" : (u.tier === "admin" ? "Owner • Dev Tools enabled" : (u.tier === "C" ? "C-Tier • unlimited access" : (u.tier === "F" ? "F-Tier • unlimited access" : "Unlimited access")));
     dom.workspaceEmail.textContent = u.email;
     dom.workspaceEmail.title = u.email;
     dom.workspaceTier.innerHTML = `${tierBadge(u.tier, u.tierLabel)}<span class="truncate">${esc(statusLine)}</span>`;
@@ -1786,6 +1786,7 @@
     const route = state.currentRoute;
     const params = state.currentParams;
     const previousScroll = options.preserveScroll ? window.scrollY : null;
+    cleanupFullscreenIn(dom.view);
     if (route !== "devtools") stopDevToolsPolling();
     if (options.applyParams) applyRouteParams(route, params);
 
@@ -2191,7 +2192,7 @@
       ...(cat.games?.trendingPool || []).map(i => `trending-game:${i.id}`)
     ];
     return `
-      ${pageHeadHtml("Arcade Games", "Quick browser games and a daily featured pick. External games open in a new tab; F-Tier Preview gets 3 launches per day.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
+      ${pageHeadHtml("Arcade Games", "Quick browser games and a daily featured pick. Games open inside the built-in proxy browser; every tier gets unlimited launches.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
       ${featured && actionId ? `<div class="hero-card"><div class="eyebrow">${icon("trending-up")} Daily Featured</div><h2>${esc(featured.title)}</h2><p>${esc(featured.subtitle || "Today's rotating pick from the trending pool.")}</p><div class="cluster"><button type="button" class="btn btn-primary" data-open-item="${attr(actionId)}">${icon("play")} Play today's pick</button><button type="button" class="btn" data-route="games">${icon("refresh-cw")} View full arcade</button></div></div>` : ""}
       <div class="tool-grid mt-4">${allActions.map(id => toolCardHtml(id, { featured: id === actionId })).join("") || `<div class="empty-state">${icon("gamepad")}<h3>No games in the catalog</h3><p>Add entries to <span class="inline-code">catalog.json</span> and redeploy to refresh this launch grid.</p></div>`}</div>`;
   }
@@ -2330,6 +2331,7 @@
       stage = `<div class="viewer-placeholder">${icon("external-link")}<h3>Opened in a cloaked about:blank tab</h3><p>The video is playing inside a fake-titled <span class="inline-code">about:blank</span> wrapper. This tab stays on Nexus, so you can switch back any time.</p><div class="cluster"><button type="button" class="btn btn-primary" data-yt-action="open-blank">${icon("external-link")} Open again in about:blank</button><button type="button" class="btn" data-yt-action="mode" data-mode="embed">${icon("play")} Return to Embed</button></div></div>`;
     }
 
+    const canFullscreen = Boolean(yt.videoId && !yt.error && (yt.mode === "embed" || yt.mode === "proxy" || (yt.mode === "mirror" && mirror)));
     const resultsHtml = yt.loading
       ? `<div class="card mt-4"><div class="card-title">${icon("loader", "icon spinner")} Searching YouTube <span class="spacer"></span><span class="badge">Auto-fallback</span></div><p class="small muted">Trying YouTube search, Piped APIs, and Invidious instances in parallel. The fastest healthy source wins.</p></div>`
       : (yt.results.length
@@ -2358,6 +2360,7 @@
           <span class="spacer"></span>
           <button type="button" class="btn btn-sm" data-yt-action="open-external" ${yt.currentUrl ? "" : "disabled"}>${icon("external-link")} Open on YouTube</button>
           <button type="button" class="btn btn-sm" data-yt-action="snap" title="Capture the screen or this tab and send it to Multi-AI">${icon("camera")} Snap Active Tab</button>
+          <button type="button" class="btn btn-sm" data-yt-action="fullscreen" ${canFullscreen ? "" : "disabled"}>${icon("maximize")} Full screen</button>
         </div>
         <div class="viewer-frame-wrap">${stage}</div>
         <div class="viewer-meta">
@@ -2373,6 +2376,7 @@
 
   function renderYouTubeView() {
     if (currentRoute() !== "youtube") return;
+    cleanupFullscreenIn(dom.view);
     dom.view.innerHTML = youtubeViewHtml();
   }
 
@@ -2564,6 +2568,7 @@
       stage = `<div class="viewer-placeholder">${icon("external-link")}<h3>Opened in a cloaked about:blank tab</h3><p>The TikTok viewer is open inside a fake-titled about:blank wrapper in the new tab. This tab stays on Nexus.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="open-blank">${icon("external-link")} Open again in about:blank</button><button type="button" class="btn" data-tt-action="mode" data-mode="embed">${icon("play")} Return to Embed</button></div></div>`;
     }
 
+    const canFullscreen = /viewer-frame-wrap/.test(stage);
     return `
       ${pageHeadHtml("TikTok Viewer", "Paste a TikTok video link, a profile, or keywords. Embed uses the official player; Proxy strips X-Frame-Options/CSP and rewrites paths inside the Worker; Mirror plays direct video via public mirror APIs when available.", "", "music")}
       <div class="viewer-shell">
@@ -2578,6 +2583,7 @@
           <span class="spacer"></span>
           <button type="button" class="btn btn-sm" data-tt-action="open-external" ${tt.currentUrl ? "" : "disabled"}>${icon("external-link")} Open on TikTok</button>
           <button type="button" class="btn btn-sm" data-tt-action="snap" ${canUseAI() && tt.currentUrl ? "" : "disabled"} title="${canUseAI() ? "Capture the screen or this tab and send it to Multi-AI" : "Snap Active Tab is available on C-Tier and above"}">${icon("camera")} Snap Active Tab</button>
+          <button type="button" class="btn btn-sm" data-tt-action="fullscreen" ${canFullscreen ? "" : "disabled"}>${icon("maximize")} Full screen</button>
         </div>
         <div class="${tt.mode === "embed" && id ? "" : ""}">${stage}</div>
         <div class="viewer-meta">
@@ -2592,6 +2598,7 @@
 
   function renderTikTokView() {
     if (currentRoute() !== "tiktok") return;
+    cleanupFullscreenIn(dom.view);
     dom.view.innerHTML = tiktokViewHtml();
   }
 
@@ -2785,7 +2792,7 @@
       ${pageHeadHtml("Web Proxies", "Manage Worker proxy nodes, watch live latency, and browse through the active proxy. Custom proxy URLs stay in this browser.", `<button type="button" class="btn" data-action="refresh-health">${icon("refresh-cw")} Check health</button><button type="button" class="btn btn-primary" data-action="add-proxy">${icon("plus")} Add custom proxy</button>`, "globe")}
       <div class="proxy-grid">
         <section class="card" aria-label="Sandbox browser">
-          <div class="card-title">${icon("monitor")} Browser Sandbox <span class="spacer"></span><span class="badge ${current ? "badge-green" : ""}">${current ? esc(hostLabel(current)) : "Ready"}</span></div>
+          <div class="card-title">${icon("monitor")} Browser Sandbox <span class="spacer"></span><span id="browserHostBadge" class="badge ${current ? "badge-green" : ""}">${current ? esc(hostLabel(current)) : "Ready"}</span></div>
           <div class="viewer-toolbar">
             <button type="button" class="icon-btn" id="browserBackBtn" data-browser-action="back" aria-label="Back" title="Back" ${state.browser.index > 0 ? "" : "disabled"}>${icon("arrow-left")}</button>
             <button type="button" class="icon-btn" id="browserForwardBtn" data-browser-action="forward" aria-label="Forward" title="Forward" ${state.browser.index < state.browser.stack.length - 1 ? "" : "disabled"}>${icon("arrow-right")}</button>
@@ -2793,10 +2800,11 @@
             <div class="viewer-address">${icon("globe-2", "icon icon-sm")}<input id="browserAddressInput" type="url" inputmode="url" placeholder="https://example.com/" value="${attr(currentInput)}" autocomplete="off" spellcheck="false" aria-label="URL to open through the proxy"><button type="button" class="btn btn-sm btn-primary" data-browser-action="go">Go</button></div>
             <button type="button" class="btn btn-sm" data-browser-action="direct" ${current ? "" : "disabled"}>${icon("external-link")} Direct</button>
             <button type="button" class="btn btn-sm" data-browser-action="snap" ${canUseAI() && current ? "" : "disabled"} title="${canUseAI() ? "Capture the screen or this tab and send it to Multi-AI" : "Snap Active Tab is available on C-Tier and above"}">${icon("camera")} Snap</button>
+            <button type="button" class="btn btn-sm" data-browser-action="fullscreen" ${current ? "" : "disabled"}>${icon("maximize")} Full screen</button>
           </div>
           ${frameHtml}
           <div class="row-between mt-2" style="align-items:flex-start;flex-wrap:wrap;gap:8px">
-            <p class="proxy-help" id="browserRouteInfo">${current ? (currentProxy.node ? `Loaded through <strong>${esc(currentProxy.node.name)}</strong> (${esc(nodeLatencyLabel(currentProxy.node).text)}).` : "No proxy token available — opened as a direct URL fallback. Frame headers may block this page.") : "Proxy pages are counted per day on C-Tier and F-Tier Preview."}</p>
+            <p class="proxy-help" id="browserRouteInfo">${current ? (currentProxy.node ? `Loaded through <strong>${esc(currentProxy.node.name)}</strong> (${esc(nodeLatencyLabel(currentProxy.node).text)}).` : "No proxy token available — opened as a direct URL fallback. Frame headers may block this page.") : "Unlimited proxy pages on every tier."}</p>
             <span class="badge ${state.browser.proxyUrl === current && current ? "badge-yellow" : (current ? "badge-green" : "")}">${current ? (currentProxy.node ? esc(currentProxy.node.name) : "Direct URL") : "No page"}</span>
           </div>
           <p class="proxy-help">${esc(proxyLimitText())}</p>
@@ -2856,6 +2864,8 @@
       if (frame) {
         frame.src = proxied.url;
         updateBrowserToolbar();
+        const badge = $("#browserHostBadge");
+        if (badge) { badge.textContent = hostLabel(href); badge.className = "badge badge-green"; }
         // Replace the compact route/status text without rebuilding the whole iframe.
         const info = $("#browserRouteInfo");
         if (info) info.innerHTML = proxied.node ? `Loaded through <strong>${esc(proxied.node.name)}</strong> (${esc(nodeLatencyLabel(proxied.node).text)}).` : "No proxy token available — opened as a direct URL fallback. Frame headers may block this page.";
@@ -3017,7 +3027,6 @@
   }
   function aiQuotaText() {
     const def = tierDefinition(getUserTier());
-    if (getUserTier() === "F") return "AI locked • F-Tier Preview";
     if (def.aiDaily == null) return "Unlimited AI • automatic free-provider failover";
     const usage = state.user?.usage?.ai || {};
     const limit = Number(def.aiDaily);
@@ -3033,7 +3042,7 @@
       if (!state.keys.gemini && !state.keys.hf && !state.keys.pollinations && !hasServerAI) bits.push("Tip: a free Google AI Studio key in Settings gives the most reliable screenshot reading; the no-key fallback may be rate-limited.");
     }
     if (model.kind === "image") bits.push("Free images are rate-limited by the provider (about 45 seconds between requests).");
-    if (getUserTier() === "C") bits.push(`C-Tier limit: ${tierDefinition("C").aiDaily} messages/day.`);
+    if (getUserTier() === "C" && tierDefinition("C").aiDaily != null) bits.push(`C-Tier limit: ${tierDefinition("C").aiDaily} messages/day.`);
     return bits.filter(Boolean).join(" ");
   }
   function aiModelOptionsHtml() {
@@ -3147,7 +3156,7 @@
       }
       if (msg.type === "image") {
         const images = Array.isArray(msg.images) ? msg.images : [];
-        const figures = images.map(img => `<figure class="ai-result-image"><img src="${attr(img.url)}" alt="${attr(img.alt || "Generated image")}" loading="lazy"><figcaption><span>${esc(msg.provider || "Generated image")}</span><span class="cluster"><a class="btn btn-xs" href="${attr(img.url)}" target="_blank" rel="noopener noreferrer">${icon("external-link")} Open</a><a class="btn btn-xs" href="${attr(img.url)}" download target="_blank" rel="noopener noreferrer">${icon("download")} Download</a></span></figcaption></figure>`).join("");
+        const figures = images.map(img => `<figure class="ai-result-image"><img src="${attr(img.url)}" alt="${attr(img.alt || "Generated image")}" loading="eager" decoding="async" data-ai-image-url="${attr(img.url)}"><div class="ai-image-fallback" hidden><p>Couldn't load this image yet. The free generator may be busy.</p><button type="button" class="btn btn-xs" data-ai-action="retry-image">${icon("refresh-cw")} Try again</button></div><figcaption><span>${esc(msg.provider || "Generated image")}</span><span class="cluster"><button type="button" class="btn btn-xs" data-ai-action="fullscreen-image">${icon("maximize")} Full screen</button><a class="btn btn-xs" href="${attr(img.url)}" target="_blank" rel="noopener noreferrer">${icon("external-link")} Open</a><a class="btn btn-xs" href="${attr(img.url)}" download target="_blank" rel="noopener noreferrer">${icon("download")} Download</a></span></figcaption></figure>`).join("");
         html += `<div class="msg is-assistant"><div class="msg-bubble">${msg.content ? `<p>${esc(msg.content)}</p>` : ""}${figures}</div><div class="msg-meta">${icon("image", "icon icon-sm")} ${esc(msg.provider || "Image Generator")}</div></div>`;
         return;
       }
@@ -3172,6 +3181,24 @@
     return `<div class="ai-attachments">
       <div class="ai-attachment"><img src="${attr(state.ai.pendingImage)}" alt="Attached image preview"><span>${esc(state.ai.pendingName || "Image attached")}</span><button type="button" data-ai-action="remove-image" aria-label="Remove attached image">${icon("x", "icon icon-sm")}</button></div>
     </div>`;
+  }
+
+  function attachAIImageFeedback(scope) {
+    if (!scope) return;
+    $$(".ai-result-image", scope).forEach(figure => {
+      const img = figure.querySelector("img[data-ai-image-url]");
+      const fallback = figure.querySelector(".ai-image-fallback");
+      if (!img || figure.dataset.aiImageBound === "1") return;
+      figure.dataset.aiImageBound = "1";
+      const show = () => { figure.classList.add("is-failed"); if (fallback) fallback.hidden = false; };
+      const hide = () => { figure.classList.remove("is-failed"); if (fallback) fallback.hidden = true; };
+      img.addEventListener("load", hide);
+      img.addEventListener("error", show);
+      if (img.complete) { if (img.naturalWidth > 0) hide(); else show(); }
+      const timer = setTimeout(() => { if (!img.complete || img.naturalWidth === 0) show(); }, 90000);
+      img.addEventListener("load", () => clearTimeout(timer), { once: true });
+      img.addEventListener("error", () => clearTimeout(timer), { once: true });
+    });
   }
 
   function aiComposerHtml() {
@@ -3256,8 +3283,12 @@
   }
 
   function renderAIPanels(options = {}) {
+    cleanupFullscreenIn(dom.aiDrawer);
+    cleanupFullscreenIn(dom.view);
     if (state.ai.drawerOpen && dom.aiDrawer) dom.aiDrawer.innerHTML = aiPanelHtml("drawer");
     if (currentRoute() === "ai" && dom.view) dom.view.innerHTML = aiFullViewHtml();
+    attachAIImageFeedback(dom.aiDrawer);
+    attachAIImageFeedback(dom.view);
     attachScreenPreviews();
     resizeAIInputs();
     if (options.scroll !== false) scrollAIMessages();
@@ -3277,7 +3308,9 @@
     if (dom.aiBackdrop) dom.aiBackdrop.hidden = true;
     dom.aiDrawer.classList.add("is-open");
     dom.aiDrawer.setAttribute("aria-hidden", "false");
+    cleanupFullscreenIn(dom.aiDrawer);
     dom.aiDrawer.innerHTML = aiPanelHtml("drawer");
+    attachAIImageFeedback(dom.aiDrawer);
     attachScreenPreviews();
     resizeAIInputs();
     scrollAIMessages();
@@ -3287,6 +3320,7 @@
   function closeAIDrawer() {
     state.ai.drawerOpen = false;
     if (!dom.aiDrawer) return;
+    cleanupFullscreenIn(dom.aiDrawer);
     dom.aiDrawer.classList.remove("is-open");
     dom.aiDrawer.setAttribute("aria-hidden", "true");
     dom.aiDrawer.innerHTML = "";
@@ -4185,7 +4219,7 @@
           <section class="card" aria-label="Instant code generator">
             <div class="card-title">${icon("key")} Instant Code Generator</div>
             <div class="field-row" style="grid-template-columns:1fr 1fr;display:grid;gap:8px">
-              <div><label class="field-label" for="codeTier">Tier</label><select class="select" id="codeTier"><option value="B">B-Tier • full access</option><option value="C">C-Tier • limited AI</option><option value="F">F-Tier • preview</option></select></div>
+              <div><label class="field-label" for="codeTier">Tier</label><select class="select" id="codeTier"><option value="B">B-Tier • unlimited</option><option value="C">C-Tier • unlimited</option><option value="F">F-Tier • unlimited</option></select></div>
               <div><label class="field-label" for="codeHours">Expires</label><select class="select" id="codeHours"><option value="0">Never</option><option value="1">1 hour</option><option value="24" selected>24 hours</option><option value="168">7 days</option><option value="720">30 days</option></select></div>
             </div>
             <div class="field-row" style="grid-template-columns:1fr 1fr;display:grid;gap:8px">
@@ -4515,11 +4549,12 @@
           <span class="badge">${proxied.node ? `Via ${esc(proxied.node.name)}` : "Browser"}</span>
           <span class="spacer"></span>
           <button type="button" class="btn btn-sm" data-action="stop-sounds">${icon("volume-x")} Stop All Sounds</button>
+          <button type="button" class="btn btn-sm" data-action="ps5-fullscreen">${icon("maximize")} Full screen</button>
         </div>
         <div class="viewer-frame-wrap" id="ps5FrameWrap">
           <iframe class="viewer-frame" id="ps5Frame" src="${attr(proxied.url)}" title="PS5 Port game" style="height:clamp(420px, calc(100vh - 250px), 900px);aspect-ratio:auto" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; gamepad; gyroscope; accelerometer; picture-in-picture; web-share" allowfullscreen></iframe>
         </div>
-        <div class="viewer-meta"><p>PS5 Port runs inside the browser. If the game needs a fresh frame, press Reload game or open it in a cloaked about:blank tab. <button type="button" class="text-btn" data-action="ps5-fullscreen">Toggle fullscreen</button></p><span class="badge">Game</span></div>
+        <div class="viewer-meta"><p>PS5 Port runs inside the browser. If the game needs a fresh frame, press Reload game or open it in a cloaked about:blank tab.</p><span class="badge">Game</span></div>
       </div>`;
   }
 
@@ -5001,12 +5036,11 @@
     const isUrl = looksLikeUrl(query);
     if (isUrl && !ytId && !tiktokLink) {
       results.push({ kind: "url", title: "Open in Browser via proxy", subtitle: query, icon: "globe", meta: "Proxied page" });
-      results.push({ kind: "url-direct", title: "Open directly in a new tab", subtitle: query, icon: "external-link", meta: "Direct" });
     }
     if (!isUrl) {
       results.push({ kind: "web", title: `Search the web for “${query}”`, subtitle: "DuckDuckGo HTML through your active proxy", icon: "globe", meta: "Web search" });
       results.push({ kind: "yt", title: `Search YouTube for “${query}”`, subtitle: "Automatic Piped + Invidious fallback", icon: "play", meta: "YouTube" });
-      results.push({ kind: "tt", title: `Open TikTok search for “${query}”`, subtitle: "Opens the proxy viewer (counts as a proxy page)", icon: "music", meta: "TikTok" });
+      results.push({ kind: "tt", title: `Open TikTok search for “${query}”`, subtitle: "Opens in the built-in proxy viewer", icon: "music", meta: "TikTok" });
       if (canUseAI()) {
         results.push({ kind: "ai", title: `Ask AI: ${query}`, subtitle: `${currentAIModel().name} • Multi-AI drawer`, icon: "sparkles", meta: "Multi-AI" });
       }
@@ -5054,11 +5088,6 @@
       return;
     }
     if (result.kind === "url") { openBrowserWithUrl(query, {}); return; }
-    if (result.kind === "url-direct") {
-      if (!consumeLaunch("launch")) return;
-      window.open(normalizeUrl(query), "_blank", "noopener,noreferrer");
-      return;
-    }
     if (result.kind === "web") {
       openBrowserWithUrl(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {});
       return;
@@ -5108,6 +5137,23 @@
       renderAIPanels({ scroll: false, focusInput: true });
       return;
     }
+    if (action === "retry-image") {
+      const figure = el.closest(".ai-result-image");
+      const img = figure ? figure.querySelector("img[data-ai-image-url]") : null;
+      if (!img) return;
+      const base = img.dataset.aiImageUrl || img.src;
+      const fallback = figure.querySelector(".ai-image-fallback");
+      figure.classList.remove("is-failed");
+      if (fallback) fallback.hidden = true;
+      try { const u = new URL(base, location.href); u.searchParams.set("retry", String(Date.now())); img.src = u.href; }
+      catch { img.src = base; }
+      return;
+    }
+    if (action === "fullscreen-image") {
+      const figure = el.closest(".ai-result-image");
+      toggleFullscreenElement(figure);
+      return;
+    }
     if (action === "close-drawer") { closeAIDrawer(); return; }
     if (action === "open-full") { closeAIDrawer(); navigate("ai"); return; }
     if (action === "new-chat") { newAIChat(); return; }
@@ -5140,7 +5186,64 @@
     }
   }
 
+  /* ---------- Viewer fullscreen (works on phones, tablets, and Chromebooks) ---------- */
+
+  function fullscreenActive() {
+    return $$("[data-fs-active]").length > 0;
+  }
+
+  function exitFullscreenElement(el) {
+    if (!el) return;
+    el.classList.remove("is-fullscreen");
+    delete el.dataset.fsActive;
+    const host = el.closest(".ai-drawer");
+    if (host) host.classList.remove("fs-host");
+    const exit = el.querySelector(".viewer-fs-exit");
+    if (exit) exit.remove();
+    if (!$$("[data-fs-active]").length) document.documentElement.classList.remove("viewer-fs-open");
+    if (document.fullscreenElement === el && document.exitFullscreen) {
+      try { const p = document.exitFullscreen(); if (p && p.catch) p.catch(() => {}); } catch {}
+    }
+  }
+
+  function cleanupFullscreenIn(root) {
+    if (!root) return;
+    $$("[data-fs-active]").forEach(exitFullscreenElement);
+  }
+
+  function toggleFullscreenElement(el) {
+    if (!el) return;
+    if (el.dataset.fsActive === "1" || document.fullscreenElement === el) { exitFullscreenElement(el); return; }
+    $$("[data-fs-active]").forEach(other => { if (other !== el) exitFullscreenElement(other); });
+    el.classList.add("is-fullscreen");
+    el.dataset.fsActive = "1";
+    document.documentElement.classList.add("viewer-fs-open");
+    const host = el.closest(".ai-drawer");
+    if (host) host.classList.add("fs-host");
+    let exit = el.querySelector(".viewer-fs-exit");
+    if (!exit) {
+      exit = document.createElement("button");
+      exit.type = "button";
+      exit.className = "viewer-fs-exit btn btn-sm";
+      exit.setAttribute("aria-label", "Exit full screen");
+      exit.innerHTML = `${icon("minimize")} Exit full screen`;
+      exit.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); exitFullscreenElement(el); });
+      el.appendChild(exit);
+    }
+    if (el.requestFullscreen && !document.fullscreenElement) {
+      try { const p = el.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch {}
+    }
+    try { exit.focus({ preventScroll: true }); } catch {}
+  }
+
+  function viewerFrameFor(el) {
+    if (!el) return null;
+    const scope = el.closest(".viewer-shell") || el.closest(".proxy-grid") || el.closest(".card") || document;
+    return scope.querySelector(".viewer-frame-wrap") || null;
+  }
+
   function handleYtAction(action, el) {
+    if (action === "fullscreen") { toggleFullscreenElement(viewerFrameFor(el)); return; }
     if (action === "search") {
       const input = $("#ytSearchInput");
       const q = input ? input.value : state.yt.query;
@@ -5171,6 +5274,7 @@
   }
 
   function handleTtAction(action, el) {
+    if (action === "fullscreen") { toggleFullscreenElement(viewerFrameFor(el)); return; }
     if (action === "search") {
       const input = $("#ttInput");
       state.tiktok.query = input ? input.value : state.tiktok.query;
@@ -5201,6 +5305,7 @@
   }
 
   function handleBrowserAction(action, el) {
+    if (action === "fullscreen") { toggleFullscreenElement(viewerFrameFor(el)); return; }
     if (action === "go") { handleBrowserGo(); return; }
     if (action === "back") { browserBack(); return; }
     if (action === "forward") { browserForward(); return; }
@@ -5334,20 +5439,13 @@
     if (action === "clear-recents") { clearRecents(); return; }
     if (action === "stop-sounds") { stopAllSounds(); return; }
     if (action === "open-blank-generic") {
-      openPortalInAboutBlank({ redirectOriginal: false });
-      toast("Opened in a cloaked about:blank tab.", "info", 2200);
+      if (openPortalInAboutBlank({ redirectOriginal: false })) toast("Opened in a cloaked about:blank tab.", "info", 2200);
       return;
     }
     if (action === "ps5-reload") { reloadPs5Port(); return; }
     if (action === "ps5-blank") { openPs5PortInAboutBlank(); return; }
     if (action === "ps5-fullscreen") {
-      const wrap = $("#ps5FrameWrap");
-      if (!wrap) return;
-      try {
-        if (document.fullscreenElement) document.exitFullscreen();
-        else if (wrap.requestFullscreen) wrap.requestFullscreen();
-        else toast("Fullscreen is not available in this browser.", "warn");
-      } catch { toast("Fullscreen is not available in this browser.", "warn"); }
+      toggleFullscreenElement($("#ps5FrameWrap"));
       return;
     }
   }
@@ -5494,6 +5592,11 @@
 
   function handleGlobalKeydown(event) {
     if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape" && fullscreenActive() && !document.fullscreenElement) {
+      event.preventDefault();
+      $$("[data-fs-active]").forEach(exitFullscreenElement);
+      return;
+    }
     if (panicKeyMatches(event)) {
       event.preventDefault();
       performPanicRedirect();
@@ -5657,6 +5760,9 @@
     document.addEventListener("change", handleGlobalChange);
     document.addEventListener("submit", handleGlobalSubmit);
     document.addEventListener("keydown", handleGlobalKeydown);
+    document.addEventListener("fullscreenchange", () => {
+      if (!document.fullscreenElement) $$("[data-fs-active]").forEach(exitFullscreenElement);
+    });
     document.addEventListener("paste", handleGlobalPaste);
     document.addEventListener("dragover", handleGlobalDragOver);
     document.addEventListener("drop", handleGlobalDrop);
