@@ -13,7 +13,48 @@
  *   TOKEN_SECRET    preferred HMAC-SHA256 signing secret (set with `wrangler secret put`)
  */
 
-import catalog from "./catalog.json";
+/* Standalone Worker: works from Wrangler and from the Cloudflare dashboard editor.
+   It loads the live catalog from the public Nexus repository (edge-cached). */
+const CATALOG_URL = "https://raw.githubusercontent.com/t0uchgrass4102-pixel/nexus/main/catalog.json";
+async function fetchCatalogAtStartup() {
+  for (const url of [CATALOG_URL, `${CATALOG_URL}?v=${Date.now()}`]) {
+    try {
+      const res = await fetch(url, {
+        headers: { "Accept": "application/json", "User-Agent": "Nexus-Worker/1.1.1" },
+        cf: { cacheTtl: 300, cacheEverything: true }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.tiers && data.site) return data;
+      }
+    } catch {}
+  }
+  return null;
+}
+const loadedCatalog = await fetchCatalogAtStartup();
+const catalog = loadedCatalog || {
+  version: "offline", updated: "2026-12-21",
+  site: { name: "Nexus", badge: "Auto-Updated Daily • Free • All-in-One Media, Proxy & Multi-AI Hub", tagline: "One clean workspace for media, games, study tools, web proxies, and multi-AI help." },
+  tiers: {
+    admin: { label: "Admin", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: true },
+    B: { label: "B-Tier", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
+    C: { label: "C-Tier", aiDaily: 15, proxyDaily: 10, launchDaily: null, devtools: false },
+    F: { label: "F-Tier Preview", aiDaily: 0, proxyDaily: 2, launchDaily: 3, devtools: false }
+  },
+  proxies: [], games: { items: [], trendingPool: [] }, portals: { items: [] },
+  movies: { platforms: [], trendingPool: [] }, social: { items: [] }, cloud: { items: [] },
+  soundboard: { categories: ["All"], sounds: [] }, quiz: { trivia: [], flashcards: [] },
+  youtube: { playerBase: "https://www.youtube-nocookie.com/embed/", referrerPolicy: "strict-origin-when-cross-origin", searchApis: { invidious: [], piped: [] }, mirrors: [] },
+  tiktok: { playerBase: "https://www.tiktok.com/player/v1/", embedBase: "https://www.tiktok.com/embed/v2/", watchBase: "https://www.tiktok.com/video/", apiBase: "https://www.tikwm.com/api/?url=", mirrors: [] },
+  ai: { models: [
+    { id: "fast", name: "Fast General AI", kind: "text", icon: "zap", description: "Quick answers and summaries." },
+    { id: "vision", name: "Vision & Screenshot Pro", kind: "vision", icon: "eye", description: "Reads screenshots and images." },
+    { id: "reasoning", name: "Homework & Study Helper", kind: "text", icon: "graduation-cap", description: "Step-by-step study help." },
+    { id: "coding", name: "Coding Assistant", kind: "text", icon: "code", description: "Writes and debugs code." },
+    { id: "image", name: "Image Generator", kind: "image", icon: "image", description: "Creates an image from a prompt." }
+  ] },
+  changelog: []
+};
 
 const VERSION = "1.1.1";
 const DEFAULT_ADMIN_EMAIL = "t0uchgrass.4102@gmail.com";
