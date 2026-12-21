@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.1.1";
+const VERSION = "1.1.2";
 const DEFAULT_ADMIN_EMAIL = "t0uchgrass.4102@gmail.com";
 const DEFAULT_ADMIN_CODE = "nexus-admin";
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -1786,30 +1786,62 @@ function withTimeout(promise, timeoutMs, label = "provider") {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+function workersAiResponseText(out) {
+  return String(
+    out && (out.response || out.result?.response || out.choices?.[0]?.message?.content || out.description) || ""
+  ).trim();
+}
+
 async function tryWorkersAi(env, model, messages, image) {
   if (!env || !env.AI || typeof env.AI.run !== "function") throw new Error("Workers AI binding is not configured");
   if (image) {
-    const { data } = imageMimeAndData(image);
-    const prompt = messages.filter(m => m.role !== "system").map(m => `${m.role === "assistant" ? "Assistant" : "User"}: ${m.content}`).join("\n").slice(-6000) || "Describe this image.";
-    const out = await withTimeout(env.AI.run("@cf/llava-hf/llava-1.5-7b-hf", { image: [data], prompt, max_tokens: 512 }), 22000, "Workers AI");
-    const text = String(out && (out.description || out.response || out.result?.response) || "").trim();
-    if (!text) throw new Error("Workers AI returned an empty description");
-    return { text, provider: "Cloudflare Workers AI", model: "LLaVA 1.5" };
+    const lastUserIndex = (() => {
+      for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === "user") return i;
+      return -1;
+    })();
+    const visionMessages = messages.map((m, index) => {
+      if (index === lastUserIndex) {
+        return {
+          role: "user",
+          content: [
+            { type: "text", text: m.content || "Analyze this screenshot." },
+            { type: "image_url", image_url: { url: image } }
+          ]
+        };
+      }
+      return { role: m.role, content: m.content };
+    });
+    let lastVisionError = null;
+    for (const visionModel of ["@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/mistralai/mistral-small-3.1-24b-instruct"]) {
+      try {
+        const out = await withTimeout(env.AI.run(visionModel, { messages: visionMessages, max_tokens: 640 }), 24000, "Workers AI");
+        const text = workersAiResponseText(out);
+        if (!text) throw new Error("Workers AI returned an empty description");
+        return { text, provider: "Cloudflare Workers AI", model: visionModel };
+      } catch (err) {
+        lastVisionError = err;
+      }
+    }
+    throw lastVisionError || new Error("Workers AI vision failed");
   }
   const preferred = model.id === "reasoning"
-    ? "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b"
-    : "@cf/meta/llama-3.1-8b-instruct";
+    ? ["@cf/openai/gpt-oss-120b", "@cf/openai/gpt-oss-20b"]
+    : (model.id === "coding"
+      ? ["@cf/qwen/qwen2.5-coder-32b-instruct", "@cf/openai/gpt-oss-20b"]
+      : ["@cf/openai/gpt-oss-20b"]);
   const aiMessages = messages.map(m => ({ role: m.role, content: m.content }));
-  let out;
-  try {
-    out = await withTimeout(env.AI.run(preferred, { messages: aiMessages, max_tokens: model.id === "reasoning" ? 900 : 640 }), 22000, "Workers AI");
-  } catch (err) {
-    if (preferred === "@cf/meta/llama-3.1-8b-instruct") throw err;
-    out = await withTimeout(env.AI.run("@cf/meta/llama-3.1-8b-instruct", { messages: aiMessages, max_tokens: 640 }), 22000, "Workers AI");
+  let lastError = null;
+  for (const aiModel of preferred) {
+    try {
+      const out = await withTimeout(env.AI.run(aiModel, { messages: aiMessages, max_tokens: model.id === "reasoning" ? 900 : 640 }), 24000, "Workers AI");
+      const text = workersAiResponseText(out);
+      if (!text) throw new Error("Workers AI returned an empty answer");
+      return { text, provider: "Cloudflare Workers AI", model: aiModel };
+    } catch (err) {
+      lastError = err;
+    }
   }
-  const text = String(out && (out.response || out.result?.response) || "").trim();
-  if (!text) throw new Error("Workers AI returned an empty answer");
-  return { text, provider: "Cloudflare Workers AI", model: preferred };
+  throw lastError || new Error("Workers AI failed");
 }
 
 async function tryGemini(env, key, model, messages, image) {

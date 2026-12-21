@@ -63,12 +63,14 @@ KV free tier is enough for this app. Presence heartbeat writes are throttled to 
 
 ### Optional: free Workers AI
 
-Uncomment this in `wrangler.toml` and redeploy to use the free daily Workers AI allocation as the first AI fallback:
+The deployed Nexus Worker already has the free `AI` binding. It uses current Workers AI models (`@cf/openai/gpt-oss-20b` for fast/coding fallback, `@cf/openai/gpt-oss-120b` for homework/reasoning, and `@cf/meta/llama-4-scout-17b-16e-instruct` for screenshots). To add it to a new deployment, uncomment this in `wrangler.toml` and redeploy:
 
 ```toml
 [ai]
 binding = "AI"
 ```
+
+No paid AI key is needed; the free Workers AI allocation is the first provider, and Pollinations/LLM7 remain free fallbacks when available.
 
 ## 2. First sign-in
 
