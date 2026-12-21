@@ -1,0 +1,19 @@
+name = "nexus-api-backup"
+main = "worker.js"
+compatibility_date = "2026-12-21"
+workers_dev = true
+
+[triggers]
+crons = ["22 6 * * *"]
+
+[vars]
+ADMIN_EMAILS = "admin@nexus.local"
+ADMIN_DEV_CODE = "nexus-admin"
+
+# Optional: share the same free KV namespace and Workers AI binding as the primary Worker.
+# [[kv_namespaces]]
+# binding = "PORTAL_KV"
+# id = "paste-your-free-kv-namespace-id"
+
+# [ai]
+# binding = "AI"

@@ -195,5 +195,7 @@ Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome wi
 
 Open [https://raw.githack.com/t0uchgrass4102-pixel/nexus/main/index.html](https://raw.githack.com/t0uchgrass4102-pixel/nexus/main/index.html) and tap **Open the page** once. This is a live static preview of Nexus served from this repository. It opens in F-Tier local preview until you deploy the Worker below.
 
-For the full backend, deploy this repository as a free Cloudflare Worker and paste its URL into **Connection settings**. Your own Cloudflare Pages URL will be `https://<project-name>.pages.dev` after the free Pages deploy in step 5 above.
+For the full backend, deploy this repository as a free Cloudflare Worker and paste its URL into **Connection settings**. To add a second free Nexus server (backup Worker), run `npx wrangler deploy -c wrangler.backup.toml`, then add its `/api/proxy?url=` address with **Add custom proxy** in Web Proxies. Your own Cloudflare Pages URL will be `https://<project-name>.pages.dev` after the free Pages deploy in step 5 above.
+
+The catalog ships with two proxy nodes by default — **Primary Worker** and **Backup Relay** — and any number of extra free Nexus Workers can be added as custom nodes. No Xies servers or Xies hosting are required.
 
