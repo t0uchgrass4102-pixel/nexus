@@ -875,6 +875,7 @@
     if (!base) return "";
     if (base.includes("{url}")) return base.replaceAll("{url}", encodeURIComponent(target));
     if (base.includes("{raw}")) return base.replaceAll("{raw}", target);
+    if (/[?&]url=$/i.test(base)) return `${base}${encodeURIComponent(target)}`;
     const separator = base.includes("?") ? (/[?&]$/.test(base) ? "" : "&") : "?";
     return `${base}${separator}url=${encodeURIComponent(target)}`;
   }
@@ -892,6 +893,7 @@
     if (!base) return "";
     if (base.includes("{url}")) return base.replaceAll("{url}", encodeURIComponent(cleanTarget));
     if (base.includes("{raw}")) return base.replaceAll("{raw}", cleanTarget);
+    if (/[?&]url=$/i.test(base)) return `${base}${encodeURIComponent(cleanTarget)}`;
     const separator = base.includes("?") ? (/[?&]$/.test(base) ? "" : "&") : "?";
     return `${base}${separator}url=${encodeURIComponent(cleanTarget)}`;
   }

@@ -25,8 +25,28 @@
       "timeoutMs": 12000
     },
     {
+      "id": "xies-main",
+      "name": "Xies Server",
+      "subtitle": "Free Cloudflare Worker • main",
+      "type": "worker",
+      "base": "https://xies.t0uchgrass-4102.workers.dev/page?url=",
+      "healthUrl": "https://xies.t0uchgrass-4102.workers.dev/health",
+      "builtin": false,
+      "timeoutMs": 15000
+    },
+    {
+      "id": "xies-backup",
+      "name": "Xies Server Backup",
+      "subtitle": "Free Cloudflare Worker • backup",
+      "type": "worker",
+      "base": "https://xies-backup.t0uchgrass-4102.workers.dev/page?url=",
+      "healthUrl": "https://xies-backup.t0uchgrass-4102.workers.dev/health",
+      "builtin": false,
+      "timeoutMs": 15000
+    },
+    {
       "id": "backup",
-      "name": "Backup Relay",
+      "name": "AllOrigins Relay",
       "subtitle": "Public CORS fallback",
       "type": "public",
       "base": "https://api.allorigins.win/raw?url=",
