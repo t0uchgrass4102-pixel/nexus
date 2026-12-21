@@ -231,7 +231,7 @@
         "Added a Full screen button to YouTube, TikTok, the Web Proxies browser, and PS5 Port, with a phone-safe fallback.",
         "Generated AI images now load immediately, with a Try again button if the free generator is busy.",
         "The Browser Sandbox badge now updates as you navigate between pages.",
-        "Nexus is now served from the Worker itself, so school filters blocking raw.githack.com no longer stop the site, and web search uses DuckDuckGo Lite inside the proxy."
+        "Nexus is now served from the Worker itself, so school filters blocking raw.githack.com no longer stop the site, and web search runs inside the proxy."
       ]
     },
     {

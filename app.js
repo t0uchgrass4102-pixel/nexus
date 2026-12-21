@@ -2201,7 +2201,7 @@
     const ids = (state.catalog.portals?.items || []).map(i => `portal:${i.id}`);
     return `
       ${pageHeadHtml("Game Portals & Classroom", "Poki, CrazyGames, Blooket, Gimkit, Kahoot, and a local Solo Trivia & Flashcard Trainer. Classroom portals may ask you to sign in.", `<button type="button" class="btn btn-primary" data-route="quiz">${icon("book-open")} Study trainer</button>`, "layout-grid")}
-      <div class="notice is-info">${icon("info")}<div><strong>Classroom tip:</strong> Blooket, Gimkit, and Kahoot open in a new tab and keep their own logins. The Solo Trivia & Flashcard Trainer runs entirely in this browser.</div></div>
+      <div class="notice is-info">${icon("info")}<div><strong>Classroom tip:</strong> Blooket, Gimkit, and Kahoot open inside the built-in proxy browser so you stay on Nexus — tap <strong>Full screen</strong> for the biggest view. The Solo Trivia &amp; Flashcard Trainer runs entirely in this browser.</div></div>
       <div class="tool-grid mt-4">${ids.map(id => toolCardHtml(id)).join("") || `<div class="empty-state">${icon("layout-grid")}<h3>No portals loaded</h3><p>Add portal launch cards in <span class="inline-code">catalog.json</span>.</p></div>`}</div>`;
   }
 
@@ -2209,7 +2209,7 @@
     const ids = (state.catalog.cloud?.items || []).map(i => `cloud:${i.id}`);
     return `
       ${pageHeadHtml("Cloud & Sandbox", "Cloud gaming launch pages and lightweight browser sandboxes. Services may require their own free accounts and queue times.", `<button type="button" class="btn" data-route="proxies">${icon("globe")} Open browser sandbox</button>`, "cloud")}
-      <div class="notice">${icon("info")}<div>Cloud gaming services stream from their own servers. If a page refuses to embed, open it in a new tab. The browser sandbox uses your active proxy node.</div></div>
+      <div class="notice">${icon("info")}<div>Cloud gaming services stream from their own servers inside the built-in proxy browser. Tap <strong>Full screen</strong> for the biggest view, or use Direct if a page refuses the proxy. The browser sandbox uses your active proxy node.</div></div>
       <div class="tool-grid mt-4">${ids.map(id => toolCardHtml(id)).join("") || `<div class="empty-state">${icon("cloud")}<h3>No cloud apps loaded</h3><p>Add entries to the cloud section of <span class="inline-code">catalog.json</span>.</p></div>`}</div>`;
   }
 
@@ -5038,7 +5038,7 @@
       results.push({ kind: "url", title: "Open in Browser via proxy", subtitle: query, icon: "globe", meta: "Proxied page" });
     }
     if (!isUrl) {
-      results.push({ kind: "web", title: `Search the web for “${query}”`, subtitle: "DuckDuckGo Lite through your active proxy", icon: "globe", meta: "Web search" });
+      results.push({ kind: "web", title: `Search the web for “${query}”`, subtitle: "Bing through your active proxy", icon: "globe", meta: "Web search" });
       results.push({ kind: "yt", title: `Search YouTube for “${query}”`, subtitle: "Automatic Piped + Invidious fallback", icon: "play", meta: "YouTube" });
       results.push({ kind: "tt", title: `Open TikTok search for “${query}”`, subtitle: "Opens in the built-in proxy viewer", icon: "music", meta: "TikTok" });
       if (canUseAI()) {
@@ -5089,7 +5089,7 @@
     }
     if (result.kind === "url") { openBrowserWithUrl(query, {}); return; }
     if (result.kind === "web") {
-      openBrowserWithUrl(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`, {});
+      openBrowserWithUrl(`https://www.bing.com/search?q=${encodeURIComponent(query)}`, {});
       return;
     }
     if (result.kind === "yt") { navigate("youtube", { q: query }); return; }
