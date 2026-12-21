@@ -25,6 +25,15 @@ const BUILTIN_ADMIN_EMAILS = [
 ];
 
 const VERSION = "1.2.0";
+const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
+const NEXUS_BRANCH = "main";
+const STATIC_FILES = {
+  "/": { file: "index.html", type: "text/html; charset=utf-8" },
+  "/index.html": { file: "index.html", type: "text/html; charset=utf-8" },
+  "/styles.css": { file: "styles.css", type: "text/css; charset=utf-8" },
+  "/app.js": { file: "app.js", type: "application/javascript; charset=utf-8" },
+  "/catalog.json": { file: "catalog.json", type: "application/json; charset=utf-8" }
+};
 const DEFAULT_ADMIN_EMAIL = "t0uchgrass.4102@gmail.com";
 const DEFAULT_ADMIN_CODE = "nexus-admin";
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -2177,6 +2186,33 @@ function methodNotAllowed(allow) {
   return json({ ok: false, error: "Method not allowed.", code: "METHOD_NOT_ALLOWED" }, 405, { Allow: allow });
 }
 
+/* ---------- Built-in static frontend (served from the Worker origin) ---------- */
+
+async function serveNexusAsset(pathname, headOnly = false) {
+  const meta = STATIC_FILES[pathname];
+  if (!meta) return textResponse("Not found.", 404, "text/plain; charset=utf-8");
+  const rawUrl = `https://raw.githubusercontent.com/${NEXUS_REPO}/${NEXUS_BRANCH}/${meta.file}`;
+  let upstream;
+  try {
+    upstream = await fetchWithTimeout(rawUrl, {
+      method: "GET",
+      cache: "no-store",
+      headers: { "User-Agent": "NexusWorker/" + VERSION, "Accept": "*/*" }
+    }, 9000);
+  } catch (err) {
+    return textResponse("Nexus is temporarily unavailable. Try again in a moment.", 502, "text/plain; charset=utf-8");
+  }
+  if (!upstream.ok) {
+    return textResponse(upstream.status === 404 ? "Nexus file not found." : "Nexus is temporarily unavailable.", upstream.status === 404 ? 404 : 502, "text/plain; charset=utf-8");
+  }
+  const headers = baseHeaders({
+    "Content-Type": meta.type,
+    "Cache-Control": meta.file === "index.html" ? "no-cache" : "public, max-age=120"
+  });
+  if (headOnly) return new Response(null, { status: 200, headers });
+  return new Response(upstream.body, { status: 200, headers });
+}
+
 async function routeRequest(request, env, ctx) {
   const url = new URL(request.url);
   if (request.method === "OPTIONS") {
@@ -2184,13 +2220,19 @@ async function routeRequest(request, env, ctx) {
   }
   const pathname = url.pathname.replace(/\/+$/, "") || "/";
 
-  if (pathname === "/" || pathname === "/api") {
+  if (STATIC_FILES[pathname]) {
+    if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD, OPTIONS");
+    return serveNexusAsset(pathname, request.method === "HEAD");
+  }
+
+  if (pathname === "/api") {
     if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
     return json({
       ok: true,
       name: "Nexus Worker",
       version: VERSION,
-      documentation: "Deploy the static frontend on Cloudflare Pages and set its Worker API Base URL in Settings.",
+      frontend: "/",
+      documentation: "The Nexus frontend is served from this Worker at /. Set its Worker API Base URL in Settings if you host the frontend elsewhere.",
       endpoints: [
         "GET /api/health", "GET /api/daily-feed", "POST /api/auth/login", "GET /api/auth/me",
         "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck",
@@ -2275,7 +2317,7 @@ async function routeRequest(request, env, ctx) {
   if (pathname.startsWith("/api/")) {
     return errorJson("API endpoint not found.", 404, "NOT_FOUND");
   }
-  return textResponse("Nexus Worker is running. The static frontend is served from Cloudflare Pages.", 200, "text/plain; charset=utf-8");
+  return textResponse("Nexus Worker is running. Open / for the Nexus frontend.", 200, "text/plain; charset=utf-8");
 }
 
 export default {

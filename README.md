@@ -1,6 +1,6 @@
 # Nexus
 
-Nexus is a free-tier Cloudflare portal: a static Cloudflare Pages frontend plus one lightweight Cloudflare Worker backend. It includes tiered email + access-code sign-in, Admin Dev Tools, daily health checks, web proxies, YouTube/TikTok viewers, Multi-AI with screenshots, a soundboard, a local quiz/flashcard trainer, PS5 Port, and a customizable Website Cloak + panic key.
+Nexus is a free-tier Cloudflare portal: a static frontend (served by the Worker itself, or optionally from Cloudflare Pages) plus one lightweight Cloudflare Worker backend. It includes tiered email + access-code sign-in, Admin Dev Tools, daily health checks, web proxies, YouTube/TikTok viewers, Multi-AI with screenshots, a soundboard, a local quiz/flashcard trainer, PS5 Port, and a customizable Website Cloak + panic key.
 
 ## Files
 
@@ -42,7 +42,7 @@ Everything runs on Cloudflare's free tiers: Pages (static hosting), Workers (100
    ```
    Or use Dashboard → Workers & Pages → Create → Pages → Connect to Git, with build command empty and output directory `/`.
    Your free frontend URL will be `https://<project-name>.pages.dev` (for example `https://nexus.pages.dev` if that name is available).
-6. Open the Pages URL, click **Connection settings** on the login gate, paste the Worker URL, and save. The Worker URL is also stored in this browser's `localStorage`; you can edit it later in Settings.
+6. Open the Pages URL (or the Worker URL directly — the Worker also serves the frontend at `/`), click **Connection settings** on the login gate, paste the Worker URL, and save. The Worker URL is also stored in this browser's `localStorage`; you can edit it later in Settings.
 
 No paid servers, no D1, no R2, and no npm packages are required.
 
@@ -201,8 +201,10 @@ Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome wi
 
 ## Live Nexus
 
-Open [https://raw.githack.com/t0uchgrass4102-pixel/nexus/d70fe38/index.html](https://raw.githack.com/t0uchgrass4102-pixel/nexus/d70fe38/index.html) and tap **Open the page** once.
+Open [https://nexus-api.t0uchgrass-4102.workers.dev/](https://nexus-api.t0uchgrass-4102.workers.dev/) — the Cloudflare Worker serves the Nexus frontend and the API from one origin, so it works even when a school filter blocks `raw.githack.com`. The Worker serves `/index.html`, `/styles.css`, `/app.js`, and `/catalog.json` from the public `main` branch, so frontend fixes go live as soon as they are pushed.
 
-The free Cloudflare Worker is live at `https://nexus-api.t0uchgrass-4102.workers.dev`; the frontend is already connected to it. Enter one of the four Dev emails and leave the code blank to sign in and see the Dev Access animation. No KV or API-key binding is required for sign-in, Dev Tools, proxies, or AI failover. Bind `PORTAL_KV` only for persistent blacklist/whitelist/broadcast data.
+A static copy is also available at [https://raw.githack.com/t0uchgrass4102-pixel/nexus/d70fe38/index.html](https://raw.githack.com/t0uchgrass4102-pixel/nexus/d70fe38/index.html) where that host is allowed.
+
+Enter one of the four Dev emails and leave the code blank to sign in and see the Dev Access animation. No KV or API-key binding is required for sign-in, Dev Tools, proxies, or AI failover. Bind `PORTAL_KV` only for persistent blacklist/whitelist/broadcast data.
 
 
