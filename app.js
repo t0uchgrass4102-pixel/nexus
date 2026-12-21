@@ -5038,7 +5038,7 @@
       results.push({ kind: "url", title: "Open in Browser via proxy", subtitle: query, icon: "globe", meta: "Proxied page" });
     }
     if (!isUrl) {
-      results.push({ kind: "web", title: `Search the web for “${query}”`, subtitle: "DuckDuckGo HTML through your active proxy", icon: "globe", meta: "Web search" });
+      results.push({ kind: "web", title: `Search the web for “${query}”`, subtitle: "DuckDuckGo Lite through your active proxy", icon: "globe", meta: "Web search" });
       results.push({ kind: "yt", title: `Search YouTube for “${query}”`, subtitle: "Automatic Piped + Invidious fallback", icon: "play", meta: "YouTube" });
       results.push({ kind: "tt", title: `Open TikTok search for “${query}”`, subtitle: "Opens in the built-in proxy viewer", icon: "music", meta: "TikTok" });
       if (canUseAI()) {
@@ -5089,7 +5089,7 @@
     }
     if (result.kind === "url") { openBrowserWithUrl(query, {}); return; }
     if (result.kind === "web") {
-      openBrowserWithUrl(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {});
+      openBrowserWithUrl(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`, {});
       return;
     }
     if (result.kind === "yt") { navigate("youtube", { q: query }); return; }
