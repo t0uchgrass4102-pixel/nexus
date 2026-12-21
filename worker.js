@@ -2067,6 +2067,7 @@ async function handleAiChat(request, env, ctx) {
   }
 
   let lastError = null;
+  const attemptErrors = [];
   for (const attempt of attempts) {
     try {
       const result = await attempt.run();
@@ -2086,6 +2087,7 @@ async function handleAiChat(request, env, ctx) {
       });
     } catch (err) {
       lastError = err;
+      attemptErrors.push(`${attempt.name}: ${String(err && (err.message || err) || "failed").slice(0, 180)}`);
       // Try the next free provider or bound key.
     }
   }
@@ -2098,7 +2100,8 @@ async function handleAiChat(request, env, ctx) {
     ok: false, code: "AI_UNAVAILABLE",
     error: hint,
     usage: await usageSnapshot(env, auth.email, tier, "ai"),
-    attempts: attempts.map(a => a.name)
+    attempts: attempts.map(a => a.name),
+    attemptErrors
   }, 502);
 }
 
