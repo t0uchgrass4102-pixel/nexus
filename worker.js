@@ -7,15 +7,16 @@
  *   AI         — optional free Workers AI binding (text + vision fallback).
  *
  * Secrets / vars:
- *   ADMIN_EMAILS    comma-separated owner emails (admin requires email + ADMIN_DEV_CODE)
- *   ADMIN_DEV_CODE  Dev Code for admin emails and the default HMAC secret fallback
+ *   ADMIN_EMAILS    comma-separated Dev emails. These emails skip the access code and
+ *                   are the only accounts with Admin / Dev Tools.
+ *   ADMIN_DEV_CODE  optional HMAC fallback when TOKEN_SECRET is not set
  *   TOKEN_SECRET    preferred HMAC-SHA256 signing secret (set with `wrangler secret put`)
  */
 
 import catalog from "./catalog.json";
 
-const VERSION = "1.0.0";
-const DEFAULT_ADMIN_EMAIL = "admin@nexus.local";
+const VERSION = "1.1.1";
+const DEFAULT_ADMIN_EMAIL = "t0uchgrass.4102@gmail.com";
 const DEFAULT_ADMIN_CODE = "nexus-admin";
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 const PROXY_TOKEN_TTL_SECONDS = 12 * 60 * 60;
@@ -112,7 +113,7 @@ function adminDevCode(env) {
 function isAdminEmail(env, email) { return adminEmailSet(env).has(normalizeEmail(email)); }
 function isSetupMode(env) {
   const list = [...adminEmailSet(env)];
-  return list.length === 1 && list[0] === DEFAULT_ADMIN_EMAIL && adminDevCode(env) === DEFAULT_ADMIN_CODE;
+  return list.length === 1 && list[0] === DEFAULT_ADMIN_EMAIL;
 }
 function tokenSecret(env) {
   return String(env && env.TOKEN_SECRET || `${adminDevCode(env)}:${(env && env.TOKEN_FALLBACK) || "portal-hub-local-fallback"}`);
@@ -656,18 +657,15 @@ async function handleLogin(request, env) {
   const email = normalizeEmail(body.email);
   const code = clampString(body.code, 256).trim();
   if (!validEmail(email)) return errorJson("Enter a valid email address.", 400, "INVALID_EMAIL");
-  if (!code) return errorJson("Enter your access code.", 400, "CODE_REQUIRED");
 
   const owner = isAdminEmail(env, email);
   if (owner) {
-    if (code !== adminDevCode(env)) {
-      return errorJson("That owner email needs the admin Dev Code.", 401, "ADMIN_CODE_REQUIRED");
-    }
     const session = await issueSession(env, email, "admin");
     await touchPresence(env, email, "admin", "home", "online", request);
-    addActivity("login", `Admin ${email} signed in`, email, { tier: "admin" });
+    addActivity("login", `Dev ${email} signed in`, email, { tier: "admin" });
     return json({ ok: true, ...session });
   }
+  if (!code) return errorJson("Enter your access code.", 400, "CODE_REQUIRED");
 
   if (await isBlacklisted(env, email)) {
     return errorJson("This email has been blacklisted. Ask an admin to restore access.", 403, "BLACKLISTED", { revoked: true });
@@ -838,6 +836,7 @@ async function handleAdminOverview(request, env) {
     ok: true,
     now,
     users,
+    ownerEmails,
     lists: {
       blacklist: [...lists.blacklist].sort(),
       whitelist: [...lists.whitelist].sort(),

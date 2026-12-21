@@ -22,10 +22,10 @@ Everything runs on Cloudflare's free tiers: Pages (static hosting), Workers (100
    ```
 2. Open `wrangler.toml` and change:
    ```toml
-   ADMIN_EMAILS = "you@example.com"
-   ADMIN_DEV_CODE = "make-a-long-private-admin-code"
+   ADMIN_EMAILS = "mymythosss@gmail.com, rb386401@princetonisd.net, sj320624@princetonisd.net, t0uchgrass.4102@gmail.com"
+   ADMIN_DEV_CODE = "optional-hmac-fallback"
    ```
-   You can list several owner emails separated by commas. Admin sign-in requires an owner email **and** the Dev Code.
+   The four emails listed in `ADMIN_EMAILS` are the Dev emails. They skip the access code at sign-in and are the only accounts that get Admin / Dev Tools.
 3. Set a signing secret (recommended):
    ```bash
    npx wrangler secret put TOKEN_SECRET
@@ -72,16 +72,22 @@ binding = "AI"
 
 ## 2. First sign-in
 
-- Default owner email: `admin@nexus.local`
-- Default Dev Code: `nexus-admin`
+The Dev emails are already configured in `wrangler.toml`:
 
-Change both in `wrangler.toml` before sharing. The gate shows a setup hint while these defaults are active. If the Worker is unreachable (or you have not deployed it yet), click **Open local preview** on the gate: it opens an F-Tier Preview using `catalog.json` with 3 launches/day and no AI.
+- `mymythosss@gmail.com`
+- `rb386401@princetonisd.net`
+- `sj320624@princetonisd.net`
+- `t0uchgrass.4102@gmail.com`
+
+Enter any Dev email and **leave the access code blank**. Dev emails skip the code, unlock the Dev unlock animation, and are the only people who see Admin / Dev Tools. Everyone else enters a valid access code for their tier.
+
+If the Worker is unreachable (or you have not deployed it yet), click **Open local preview** on the gate: it opens an F-Tier Preview using `catalog.json` with 3 launches/day and no AI.
 
 ## 3. Tiers
 
 | Tier | Access |
 | --- | --- |
-| Admin / Dev | Everything + Dev Tools, user management, broadcasts, code generation, 30-second heartbeat presence |
+| Admin / Dev | Dev emails only; they skip the access code and get the Dev unlock animation, Dev Tools, user management, broadcasts, code generation, 30-second heartbeat presence |
 | B-Tier | All games, movies, soundboards, proxies and unlimited Multi-AI; no Dev Tools |
 | C-Tier | Core apps and games; 15 AI messages/day + 10 proxy pages/day (resets 00:00 UTC); no Dev Tools |
 | F-Tier Preview | Read-only preview tour; 3 external launches/day and 2 proxy pages/day; no AI or Dev Tools |
@@ -90,11 +96,11 @@ C-Tier and F-Tier limits are in `catalog.json` under `tiers`. To change them, ed
 
 ### Generating access codes
 
-Sign in as an owner → **Dev Tools** → **Instant Code Generator**. Choose B/C/F, expiry, quantity, and optional single-use, then generate and copy. Codes are HMAC-SHA256 signed in `worker.js`; they do not need to be stored. Single-use enforcement is global with `PORTAL_KV` bound, and in-memory per isolate otherwise.
+Sign in with a Dev email (leave the code blank) → **Dev Tools** → **Instant Code Generator**. Choose B/C/F, expiry, quantity, and optional single-use, then generate and copy. Codes are HMAC-SHA256 signed in `worker.js`; they do not need to be stored. Single-use enforcement is global with `PORTAL_KV` bound, and in-memory per isolate otherwise.
 
 ## 4. Admin Dev Tools
 
-Owner emails see **Dev Tools** in the sidebar. It includes:
+Dev emails (the four configured in `ADMIN_EMAILS`) see **Dev Tools** in the sidebar. Nobody else sees or can use Dev Tools. It includes:
 
 - live online/idle users and last active section
 - click any email for one-click Blacklist / Unblacklist, Whitelist / Unwhitelist, set B/C/F override, clear override
@@ -189,7 +195,7 @@ Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome wi
 - No-login AI, proxy, and YouTube/TikTok services are best-effort and rate-limited. Optional keys (Gemini, Hugging Face, Pollinations, LLM7) and binding Workers AI / `PORTAL_KV` make them much more reliable.
 - The worker-side proxy is a stateless renderer: it strips cookies and frame headers, so authenticated sites that require login inside the iframe may not work. Use a new-tab direct open or the backup relay for those.
 - In-memory fallbacks reset when the Worker isolate recycles. Bind `PORTAL_KV` if you need global persistence.
-- Keep `ADMIN_DEV_CODE` long and private; set `TOKEN_SECRET` before sharing the site.
+- Keep the Dev email list limited to people you trust; set `TOKEN_SECRET` before sharing the site.
 
 ## Live preview
 

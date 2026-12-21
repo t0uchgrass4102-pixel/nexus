@@ -7,7 +7,7 @@ workers_dev = true
 crons = ["22 6 * * *"]
 
 [vars]
-ADMIN_EMAILS = "admin@nexus.local"
+ADMIN_EMAILS = "mymythosss@gmail.com, rb386401@princetonisd.net, sj320624@princetonisd.net, t0uchgrass.4102@gmail.com"
 ADMIN_DEV_CODE = "nexus-admin"
 
 # Optional: share the same free KV namespace and Workers AI binding as the primary Worker.

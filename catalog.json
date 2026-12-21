@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.1.1",
   "updated": "2026-12-21",
   "site": {
     "name": "Nexus",
@@ -230,7 +230,8 @@
         "Renamed the portal to Nexus across the dashboard, catalog, and Worker messages.",
         "Added PS5 Port to Arcade Games with a dedicated in-app frame and no visible destination URL.",
         "Added a Website Cloak settings panel: Tab Disguise, about:blank Embed, Off / Reset, four presets, custom title/favicon, and a customizable panic key.",
-        "Added an optional F-Tier local preview and Chromebook-friendly keyboard shortcuts (Ctrl+K)."
+        "Added an optional F-Tier local preview and Chromebook-friendly keyboard shortcuts (Ctrl+K).",
+        "Dev emails now skip the access code, unlock a Dev Access animation, and are the only accounts with Dev Tools."
       ]
     },
     {

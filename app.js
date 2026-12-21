@@ -1091,7 +1091,7 @@
       const setup = Boolean(health.data && health.data.setupMode);
       if (setup) {
         dom.gateHint.hidden = false;
-        dom.gateHint.innerHTML = `<strong>First-time setup detected.</strong> Sign in with owner email <code>admin@nexus.local</code> and Dev Code <code>nexus-admin</code>, then change <code>ADMIN_EMAILS</code> and <code>ADMIN_DEV_CODE</code> in <code>wrangler.toml</code>.`;
+        dom.gateHint.innerHTML = `<strong>First-time setup detected.</strong> Add your Dev emails to <code>ADMIN_EMAILS</code> in <code>wrangler.toml</code>. Dev emails skip the access code and are the only accounts with Admin / Dev Tools.`;
       } else {
         dom.gateHint.hidden = true;
         dom.gateHint.textContent = "";
@@ -1158,7 +1158,7 @@
     if (!dom.loginForm || dom.loginSubmit.classList.contains("is-loading")) return;
     const email = dom.loginEmail.value.trim();
     const code = dom.loginCode.value.trim();
-    if (!email || !code) { showLoginError("Enter both your email and access code."); return; }
+    if (!email) { showLoginError("Enter your email address."); return; }
     dom.loginError.hidden = true;
     dom.loginSubmit.classList.add("is-loading");
     dom.loginSubmit.disabled = true;
@@ -1489,7 +1489,32 @@
     handleRouteChange();
     startHeartbeat();
     maybeDailyHealthCheck();
+    playDevUnlockAnimation();
     handleAutoCloakOnBoot();
+  }
+
+  function playDevUnlockAnimation() {
+    if (!state.user || !state.user.isAdmin || state.user.localPreview) return;
+    try {
+      if (sessionStorage.getItem("nexus.devUnlockSeen") === "1") return;
+      sessionStorage.setItem("nexus.devUnlockSeen", "1");
+    } catch {}
+    const overlay = document.createElement("div");
+    overlay.className = "dev-unlock";
+    overlay.setAttribute("role", "status");
+    overlay.setAttribute("aria-label", "Dev access granted");
+    overlay.innerHTML = `<div class="dev-unlock-card">
+      <div class="dev-unlock-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13H11l-1 9 8.5-11H12l1-9Z" fill="#fff"/></svg></div>
+      <div class="dev-unlock-kicker">Nexus • Dev Access</div>
+      <div class="dev-unlock-title">Access granted.</div>
+      <div class="dev-unlock-email">${esc(state.user.email)}</div>
+      <div class="dev-unlock-bar"><span></span></div>
+    </div>`;
+    document.body.appendChild(overlay);
+    const remove = () => { if (overlay.isConnected) overlay.remove(); };
+    overlay.addEventListener("click", remove);
+    overlay.addEventListener("animationend", event => { if (event.animationName === "devUnlockOut") remove(); });
+    setTimeout(remove, 2900);
   }
 
   /* ---------- Sidebar and navigation ---------- */
@@ -4368,7 +4393,7 @@
         email: clean, tier: override ? override.tier : "—", tierLabel: override ? (tierDefinition(override.tier).label || override.tier) : "—",
         status: "offline", section: "—", lastSeen: 0, blacklisted: Boolean(data?.lists?.blacklist?.includes(clean)),
         whitelisted: Boolean(data?.lists?.whitelist?.includes(clean)), override: override?.tier || null,
-        isAdmin: clean === "admin@nexus.local" || Boolean(data?.worker?.adminEmail && data.worker.adminEmail.includes(clean))
+        isAdmin: Boolean(Array.isArray(data?.ownerEmails) && data.ownerEmails.includes(clean))
       };
     }
     state.userAction = clean;
