@@ -1,0 +1,5659 @@
+/* Nexus — frontend application (vanilla JS, no build step, no external dependencies). */
+(() => {
+  "use strict";
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+  const LS = {
+    session: "portal.session.v2",
+    apiBase: "portal.apiBase.v2",
+    keys: "portal.aiKeys.v2",
+    settings: "portal.settings.v2",
+    favorites: "portal.favorites.v2",
+    recents: "portal.recents.v2",
+    customProxies: "portal.customProxies.v2",
+    activeProxy: "portal.activeProxy.v2",
+    customSounds: "portal.customSounds.v2",
+    customQuiz: "portal.customQuiz.v2",
+    health: "portal.health.v2",
+    usage: "portal.usage.v2",
+    generatedCodes: "portal.generatedCodes.v2",
+    broadcastSeen: "portal.broadcastSeen.v2"
+  };
+
+  const FALLBACK_TIERS = {
+    admin: { label: "Admin", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: true },
+    B: { label: "B-Tier", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
+    C: { label: "C-Tier", aiDaily: 15, proxyDaily: 10, launchDaily: null, devtools: false },
+    F: { label: "F-Tier Preview", aiDaily: 0, proxyDaily: 2, launchDaily: 3, devtools: false }
+  };
+
+  const ROUTE_TITLES = {
+    home: "Home", recents: "Recents", favorites: "Favorites", "whats-new": "What's New",
+    games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox", movies: "Movies & Streaming",
+    soundboard: "Meme Soundboard", social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
+    quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Dev Tools", ps5: "PS5 Port"
+  };
+
+  const ROUTE_ICONS = {
+    home: "home", recents: "clock", favorites: "star", "whats-new": "sparkles",
+    games: "gamepad", portals: "layout-grid", cloud: "cloud", movies: "film",
+    soundboard: "volume-2", social: "share-2", youtube: "play", tiktok: "music",
+    quiz: "book-open", proxies: "globe", ai: "bot", devtools: "terminal", ps5: "gamepad"
+  };
+
+  const DISGUISES = {
+    docs: { label: "Google Docs", title: "Google Docs", color: "#1a73e8", letter: "D", decoy: "https://docs.google.com/document/u/0/" },
+    drive: { label: "Google Drive", title: "My Drive - Google Drive", color: "#34a853", letter: "G", decoy: "https://drive.google.com/drive/my-drive" },
+    calculator: { label: "Calculator", title: "Calculator", color: "#374151", letter: "=", decoy: "https://www.google.com/search?q=calculator" },
+    wikipedia: { label: "Wikipedia", title: "Wikipedia", color: "#111827", letter: "W", decoy: "https://en.wikipedia.org/wiki/Main_Page" },
+    slides: { label: "Google Slides", title: "Untitled presentation - Google Slides", color: "#f9ab00", letter: "S", decoy: "https://docs.google.com/presentation/u/0/" }
+  };
+
+  const SEARCH_SUGGESTIONS = ["lofi hip hop radio", "MrBeast latest", "FNAF gameplay", "learn JavaScript"];
+  const CLIENT_KEYS = ["gemini", "hf", "pollinations", "llm7"];
+
+  const state = {
+    catalog: null,
+    catalogLoadedAt: 0,
+    catalogSource: "",
+    workerHealth: { ok: false, latencyMs: null, data: null, checkedAt: 0 },
+    apiBase: "",
+    token: "",
+    proxyToken: "",
+    user: null,
+    keys: { gemini: "", hf: "", pollinations: "", llm7: "" },
+    settings: {
+      disguise: "docs", cloakPreset: "docs", cloakMethod: "off",
+      cloakCustomTitle: "", cloakCustomFavicon: "", cloakSafeUrl: "https://www.google.com/",
+      panicKey: "~", panicUrl: "https://www.google.com/",
+      autoBlank: false, autoHealth: true
+    },
+    customProxies: [],
+    activeProxyId: "primary",
+    health: { date: "", results: {}, lastCheckedAt: 0, checking: false, history: [], workerOnline: false, workerLatency: null },
+    favorites: new Set(),
+    recents: [],
+    actionsById: new Map(),
+    actionList: [],
+    knownIcons: new Set(),
+    defaultFavicon: "",
+    disguiseApplied: false,
+    currentRoute: "home",
+    currentParams: new URLSearchParams(),
+    heartbeatTimer: null,
+    devtoolsTimer: null,
+    ai: {
+      model: "fast", messages: [], busy: false, drawerOpen: false, draft: "",
+      pendingImage: "", pendingName: "", lastRequest: null, typingLabel: ""
+    },
+    screen: { stream: null, active: false },
+    aiFileInput: null,
+    usage: { date: "", launches: 0, proxyOpens: 0 },
+    soundboard: { query: "", category: "All", playingId: "", audioCtx: null, noiseBuffer: null, activeAudios: new Set(), playTimer: null },
+    customSounds: [],
+    customQuiz: [],
+    quiz: { tab: "trivia", session: null, flashIndex: 0, flashFlipped: false, flashOrder: [] },
+    yt: { query: "", mode: "embed", videoId: null, currentUrl: "", results: [], source: "", loading: false, error: "", mirrorId: "", paramApplied: "" },
+    tiktok: { query: "", mode: "embed", id: null, currentUrl: "", info: null, loading: false, error: "", consumedLaunch: "", consumedProxy: "", pendingAuto: false },
+    browser: { input: "", currentUrl: "", proxyUrl: "", stack: [], index: -1, pendingUrl: "", nodeId: "" },
+    view: { route: "home", params: new URLSearchParams() },
+    search: { query: "", results: [], open: false, activeIndex: -1 },
+    palette: { open: false, query: "", results: [], activeIndex: 0 },
+    proxyModal: null,
+    devtools: { data: null, loading: false, busy: false, lastCodes: [], inspector: "none", lastLoadedAt: 0 },
+    generatedCodes: [],
+    broadcast: null,
+    seenBroadcast: "",
+    apiLog: [],
+    clientLog: [],
+    modal: null,
+    modalFromGate: false,
+    userAction: null
+  };
+
+  const dom = {};
+
+  /* ---------- Basic utilities ---------- */
+
+  function esc(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  }
+  function attr(value) { return esc(value).replace(/\n/g, " "); }
+  function clamp(value, max = 300) { return String(value == null ? "" : value).slice(0, max); }
+  function safeJson(text, fallback = null) { try { return JSON.parse(text); } catch { return fallback; } }
+  function lsGet(key, fallback) { try { const raw = localStorage.getItem(key); return raw == null ? fallback : JSON.parse(raw); } catch { return fallback; } }
+  function lsSet(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }
+  function lsRemove(key) { try { localStorage.removeItem(key); } catch {} }
+  function localDay(ms = Date.now()) {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  function dayNumber(ms = Date.now()) {
+    const d = new Date(ms);
+    return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / 86400000);
+  }
+  function nextUtcMidnight(ms = Date.now()) {
+    const d = new Date(ms);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+  }
+  function formatRelative(ms) {
+    if (!ms) return "—";
+    const diff = Date.now() - Number(ms);
+    if (diff < 0) return "just now";
+    const sec = Math.floor(diff / 1000);
+    if (sec < 45) return "just now";
+    const min = Math.floor(sec / 60);
+    if (min < 60) return `${min}m ago`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr}h ago`;
+    return `${Math.floor(hr / 24)}d ago`;
+  }
+  function formatClock(ms) {
+    try { return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); } catch { return ""; }
+  }
+  function formatDateTime(ms) {
+    try { return new Date(ms).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); } catch { return "—"; }
+  }
+  function formatMs(ms) {
+    if (ms == null || !Number.isFinite(Number(ms))) return "—";
+    return `${Math.round(Number(ms))} ms`;
+  }
+  function formatDuration(totalSeconds) {
+    const n = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+    const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = n % 60;
+    return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+  }
+  function looksLikeUrl(value) {
+    const text = String(value || "").trim();
+    if (!text || /\s/.test(text)) return false;
+    return /^https?:\/\/[^\s]+$/i.test(text) || /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i.test(text);
+  }
+  function normalizeUrl(value) {
+    const text = String(value || "").trim();
+    if (!text) return "";
+    if (/^https?:\/\//i.test(text)) return text;
+    return `https://${text}`;
+  }
+  function hostLabel(value) {
+    try { const u = new URL(value); return u.hostname.replace(/^www\./, ""); } catch { return clamp(value, 40); }
+  }
+  function icon(name, cls = "icon") {
+    const safe = state.knownIcons.has(name) ? name : "layout-grid";
+    return `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="#i-${safe}"></use></svg>`;
+  }
+  function tierClass(tier) {
+    if (tier === "admin") return "tier-admin";
+    if (tier === "B") return "tier-b";
+    if (tier === "C") return "tier-c";
+    return "tier-f";
+  }
+  function tierBadge(tier, label) {
+    const text = label || (tier === "admin" ? "Admin" : tierDefinition(tier).label || tier || "—");
+    return `<span class="tier-badge ${tierClass(tier)}">${esc(text)}</span>`;
+  }
+  function tierDefinition(tier) {
+    const cat = state.catalog && state.catalog.tiers;
+    const table = cat && typeof cat === "object" ? cat : FALLBACK_TIERS;
+    const key = tier === "admin" ? "admin" : String(tier || "").toUpperCase();
+    return table[key] || FALLBACK_TIERS[key] || { label: key || "Preview", aiDaily: 0, proxyDaily: 0, launchDaily: 0, devtools: false };
+  }
+  function isAdminUser() { return Boolean(state.user && state.user.isAdmin); }
+  function canUseAI() { return Boolean(state.user && state.user.tier !== "F"); }
+  function getUserTier() { return state.user ? state.user.tier : "F"; }
+  function getUserEmail() { return state.user ? state.user.email : ""; }
+  function entryLimit(kind) {
+    const def = tierDefinition(getUserTier());
+    return kind === "ai" ? def.aiDaily : (kind === "proxy" ? def.proxyDaily : def.launchDaily);
+  }
+  function currentRoute() { return state.currentRoute || "home"; }
+  function currentParams() { return state.currentParams || new URLSearchParams(); }
+
+  /* ---------- Local state ---------- */
+
+  function loadLocalState() {
+    state.apiBase = String(lsGet(LS.apiBase, "") || "").replace(/\/+$/, "");
+    const meta = $('meta[name="portal-api-base"]');
+    if (meta && meta.content && !state.apiBase) state.apiBase = meta.content.trim().replace(/\/+$/, "");
+    const savedKeys = lsGet(LS.keys, {});
+    CLIENT_KEYS.forEach(k => { state.keys[k] = typeof savedKeys[k] === "string" ? savedKeys[k] : ""; });
+    const savedSettings = lsGet(LS.settings, {});
+    const validPreset = (savedSettings.cloakPreset && (DISGUISES[savedSettings.cloakPreset] || savedSettings.cloakPreset === "custom")) ? savedSettings.cloakPreset : (DISGUISES[savedSettings.disguise] ? savedSettings.disguise : "docs");
+    const validMethod = ["off", "tab", "blank"].includes(savedSettings.cloakMethod) ? savedSettings.cloakMethod : "off";
+    state.settings = {
+      disguise: savedSettings.disguise && DISGUISES[savedSettings.disguise] ? savedSettings.disguise : (DISGUISES[validPreset] ? validPreset : "docs"),
+      cloakPreset: validPreset,
+      cloakMethod: validMethod,
+      cloakCustomTitle: typeof savedSettings.cloakCustomTitle === "string" ? clamp(savedSettings.cloakCustomTitle, 80) : "",
+      cloakCustomFavicon: typeof savedSettings.cloakCustomFavicon === "string" ? clamp(savedSettings.cloakCustomFavicon, 500) : "",
+      cloakSafeUrl: typeof savedSettings.cloakSafeUrl === "string" && /^https?:\/\//i.test(savedSettings.cloakSafeUrl) ? savedSettings.cloakSafeUrl : "https://www.google.com/",
+      panicKey: typeof savedSettings.panicKey === "string" && savedSettings.panicKey.trim() ? clamp(savedSettings.panicKey.trim(), 40) : "~",
+      panicUrl: typeof savedSettings.panicUrl === "string" && /^https?:\/\//i.test(savedSettings.panicUrl) ? savedSettings.panicUrl : "https://www.google.com/",
+      autoBlank: Boolean(savedSettings.autoBlank),
+      autoHealth: savedSettings.autoHealth !== false
+    };
+    const savedFav = lsGet(LS.favorites, []);
+    state.favorites = new Set(Array.isArray(savedFav) ? savedFav.filter(x => typeof x === "string") : []);
+    const savedRecents = lsGet(LS.recents, []);
+    state.recents = Array.isArray(savedRecents) ? savedRecents.filter(r => r && typeof r === "object" && r.title).slice(0, 50) : [];
+    const savedCustomProxy = lsGet(LS.customProxies, []);
+    state.customProxies = Array.isArray(savedCustomProxy) ? savedCustomProxy.filter(p => p && typeof p.id === "string" && typeof p.base === "string").slice(0, 20) : [];
+    try { state.activeProxyId = localStorage.getItem(LS.activeProxy) || "primary"; } catch { state.activeProxyId = "primary"; }
+    const savedHealth = lsGet(LS.health, {});
+    state.health = {
+      date: savedHealth.date || "",
+      results: savedHealth.results && typeof savedHealth.results === "object" ? savedHealth.results : {},
+      lastCheckedAt: Number(savedHealth.lastCheckedAt || 0),
+      checking: false,
+      history: Array.isArray(savedHealth.history) ? savedHealth.history.slice(-40) : [],
+      workerOnline: false,
+      workerLatency: null
+    };
+    const savedUsage = lsGet(LS.usage, {});
+    state.usage = {
+      date: savedUsage.date || "",
+      launches: Number(savedUsage.launches || 0),
+      proxyOpens: Number(savedUsage.proxyOpens || 0)
+    };
+    ensureTodayUsage();
+    const savedSounds = lsGet(LS.customSounds, []);
+    state.customSounds = Array.isArray(savedSounds) ? savedSounds.filter(s => s && s.id && s.url && s.name).slice(-40) : [];
+    const savedQuiz = lsGet(LS.customQuiz, []);
+    state.customQuiz = Array.isArray(savedQuiz) ? savedQuiz.filter(s => s && s.id && s.type && s.title).slice(-30) : [];
+    const savedCodes = lsGet(LS.generatedCodes, []);
+    state.generatedCodes = Array.isArray(savedCodes) ? savedCodes.filter(c => c && c.code).slice(0, 30) : [];
+    try { state.seenBroadcast = localStorage.getItem(LS.broadcastSeen) || ""; } catch { state.seenBroadcast = ""; }
+    try { state.token = localStorage.getItem(LS.session) || ""; } catch { state.token = ""; }
+    if (!state.token) {
+      try { state.token = sessionStorage.getItem(LS.session) || ""; } catch { state.token = ""; }
+    }
+  }
+
+  function saveSettings() { lsSet(LS.settings, state.settings); }
+  function saveKeys() { lsSet(LS.keys, state.keys); }
+  function saveFavorites() { lsSet(LS.favorites, [...state.favorites]); }
+  function saveRecents() { lsSet(LS.recents, state.recents.slice(0, 50)); }
+  function saveHealth() {
+    lsSet(LS.health, {
+      date: state.health.date, results: state.health.results,
+      lastCheckedAt: state.health.lastCheckedAt, history: state.health.history.slice(-40)
+    });
+  }
+  function ensureTodayUsage() {
+    const today = localDay();
+    if (state.usage.date !== today) {
+      state.usage = { date: today, launches: 0, proxyOpens: 0 };
+      lsSet(LS.usage, state.usage);
+    }
+  }
+  function saveUsage() { ensureTodayUsage(); lsSet(LS.usage, state.usage); }
+  function saveActiveProxy() { try { localStorage.setItem(LS.activeProxy, state.activeProxyId); } catch {} }
+  function saveCustomSounds() { lsSet(LS.customSounds, state.customSounds); }
+  function saveCustomQuiz() { lsSet(LS.customQuiz, state.customQuiz); }
+  function saveGeneratedCodes() { lsSet(LS.generatedCodes, state.generatedCodes.slice(0, 30)); }
+
+  /* ---------- Client logging (Dev Tools inspector) ---------- */
+
+  function logClient(level, message) {
+    const entry = { at: Date.now(), level: level || "info", message: clamp(message, 500) };
+    state.clientLog.unshift(entry);
+    if (state.clientLog.length > 100) state.clientLog.length = 100;
+    if (state.devtools.inspector === "console") refreshInspectorPanels();
+  }
+  function logApi(entry) {
+    state.apiLog.unshift(entry);
+    if (state.apiLog.length > 80) state.apiLog.length = 80;
+    if (state.devtools.inspector === "network") refreshInspectorPanels();
+  }
+
+  /* ---------- Toasts / modal shell / clipboard ---------- */
+
+  function toast(message, type = "info", duration = 3400) {
+    if (!dom.toastRegion) return;
+    const iconName = type === "success" ? "check-circle" : (type === "error" || type === "warn" ? "alert-triangle" : "info");
+    const node = document.createElement("div");
+    node.className = `toast is-${type}`;
+    node.setAttribute("role", type === "error" ? "alert" : "status");
+    node.innerHTML = `${icon(iconName)}<span>${esc(message)}</span><button type="button" aria-label="Dismiss notification">${icon("x", "icon icon-sm")}</button>`;
+    node.querySelector("button").addEventListener("click", () => node.remove());
+    while (dom.toastRegion.children.length >= 4) dom.toastRegion.firstElementChild.remove();
+    dom.toastRegion.appendChild(node);
+    setTimeout(() => { if (node.isConnected) node.remove(); }, Math.max(1600, duration));
+  }
+
+  function openModal(innerHtml, options = {}) {
+    state.modal = { type: options.type || "generic", fromGate: Boolean(options.fromGate) };
+    state.modalFromGate = Boolean(options.fromGate);
+    dom.modalRoot.innerHTML = `<div class="modal ${options.size === "wide" ? "modal-wide" : ""} ${options.size === "xl" ? "modal-xl" : ""}" role="dialog" aria-modal="true" aria-label="${attr(options.label || "Dialog")}">${innerHtml}</div>`;
+    dom.modalRoot.hidden = false;
+    document.body.classList.add("no-scroll");
+    const focusTarget = dom.modalRoot.querySelector("[autofocus], input:not([type=hidden]), textarea, select, button");
+    if (focusTarget) setTimeout(() => { try { focusTarget.focus(); } catch {} }, 30);
+  }
+
+  function closeModal() {
+    if (!dom.modalRoot) return;
+    dom.modalRoot.hidden = true;
+    dom.modalRoot.innerHTML = "";
+    if (!state.palette.open) document.body.classList.remove("no-scroll");
+    state.modal = null;
+    state.modalFromGate = false;
+  }
+
+  function modalShell({ title, subtitle = "", body = "", footer = "", iconName = "", size = "wide", label = "" }) {
+    return `
+      <div class="modal-head">
+        <div class="modal-head-main">
+          <h2>${iconName ? `${icon(iconName)} ` : ""}${esc(title)}</h2>
+          ${subtitle ? `<p>${esc(subtitle)}</p>` : ""}
+        </div>
+        <button type="button" class="icon-btn" data-modal-close aria-label="Close dialog">${icon("x")}</button>
+      </div>
+      <div class="modal-body">${body}</div>
+      ${footer ? `<div class="modal-foot">${footer}</div>` : ""}`;
+  }
+
+  async function copyText(text, successMessage = "Copied to clipboard") {
+    const value = String(text == null ? "" : text);
+    if (!value) return;
+    try {
+      if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(value);
+      else {
+        const ta = document.createElement("textarea");
+        ta.value = value; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+      }
+      toast(successMessage, "success", 1800);
+    } catch {
+      toast("Clipboard was blocked by the browser. Select and copy manually.", "warn");
+    }
+  }
+
+
+  /* ---------- Network helpers ---------- */
+
+  function apiUrl(path) {
+    const base = String(state.apiBase || "").replace(/\/+$/, "");
+    const suffix = String(path || "").startsWith("/") ? path : `/${path}`;
+    return `${base}${suffix}`;
+  }
+
+  function fetchWithTimeout(url, options = {}, timeoutMs = 9000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+  }
+
+  async function apiFetch(path, options = {}) {
+    const method = String(options.method || "GET").toUpperCase();
+    const url = /^https?:\/\//i.test(path) ? path : apiUrl(path);
+    const headers = new Headers(options.headers || {});
+    const isForm = typeof FormData !== "undefined" && options.body instanceof FormData;
+    if (options.body !== undefined && !isForm && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+    if (state.token && !options.noAuth) headers.set("Authorization", `Bearer ${state.token}`);
+    if (!options.noKeys) {
+      CLIENT_KEYS.forEach(k => {
+        const value = state.keys[k];
+        if (!value) return;
+        const header = { gemini: "X-Portal-Gemini", hf: "X-Portal-HF", pollinations: "X-Portal-Pollinations", llm7: "X-Portal-LLM7" }[k];
+        if (header) headers.set(header, value);
+      });
+    }
+    let body = options.body;
+    if (body !== undefined && body !== null && typeof body === "object" && !isForm) body = JSON.stringify(body);
+    const timeoutMs = Number(options.timeoutMs) || 25000;
+    const started = performance.now();
+    let response;
+    try {
+      response = await fetchWithTimeout(url, {
+        method, headers, body,
+        cache: options.cache || "no-store",
+        redirect: options.redirect || "follow"
+      }, timeoutMs);
+    } catch (err) {
+      const ms = Math.round(performance.now() - started);
+      const timedOut = err && err.name === "AbortError";
+      const result = {
+        ok: false, status: 0, ms, networkError: true,
+        data: { ok: false, code: timedOut ? "TIMEOUT" : "NETWORK_ERROR", error: timedOut ? "The request timed out." : "Could not reach the Worker. Check the API Base URL and your connection." }
+      };
+      logApi({ at: Date.now(), method, path: path.split("?")[0], status: 0, ms, ok: false });
+      if (!options.quiet) logClient(timedOut ? "warn" : "error", `${method} ${path.split("?")[0]} — ${result.data.error}`);
+      return result;
+    }
+    const ms = Math.round(performance.now() - started);
+    let raw = "";
+    try { raw = await response.text(); } catch {}
+    const data = safeJson(raw, null) || { ok: response.ok, text: clamp(raw, 600) };
+    const result = {
+      ok: response.ok && data.ok !== false, status: response.status, data, headers: response.headers, ms
+    };
+    logApi({ at: Date.now(), method, path: path.split("?")[0], status: response.status, ms, ok: result.ok });
+    if (!options.quiet) {
+      if (!result.ok) logClient("warn", `${method} ${path.split("?")[0]} → ${response.status} ${data.code || ""}`);
+      else logClient("ok", `${method} ${path.split("?")[0]} → ${response.status} (${ms} ms)`);
+    }
+    if (!options.skipAuthHandling && state.token && (response.status === 401 || (response.status === 403 && data.code === "BLACKLISTED"))) {
+      const message = data.code === "BLACKLISTED" ? "Your access was revoked by an admin." : "Your session expired. Please sign in again.";
+      setTimeout(() => handleSessionLost(message), 0);
+    }
+    return result;
+  }
+
+  /* ---------- Fallback catalog ---------- */
+
+  function minimalCatalog() {
+    return {
+      version: "offline",
+      updated: localDay(),
+      site: {
+        name: "Nexus",
+        badge: "Auto-Updated Daily • Free • All-in-One Media, Proxy & Multi-AI Hub",
+        tagline: "One clean workspace for media, games, study tools, web proxies, and multi-AI help."
+      },
+      tiers: FALLBACK_TIERS,
+      proxies: [],
+      games: { items: [], trendingPool: [] },
+      portals: { items: [] },
+      movies: { platforms: [], trendingPool: [] },
+      social: { items: [] },
+      cloud: { items: [] },
+      soundboard: { categories: ["All"], sounds: [] },
+      quiz: { trivia: [], flashcards: [] },
+      youtube: { playerBase: "https://www.youtube-nocookie.com/embed/", referrerPolicy: "strict-origin-when-cross-origin", searchApis: { invidious: [], piped: [] }, mirrors: [] },
+      tiktok: { playerBase: "https://www.tiktok.com/player/v1/", embedBase: "https://www.tiktok.com/embed/v2/", watchBase: "https://www.tiktok.com/video/", apiBase: "https://www.tikwm.com/api/?url=", mirrors: [] },
+      ai: {
+        models: [
+          { id: "fast", name: "Fast General AI", kind: "text", icon: "zap", description: "Quick answers and summaries." },
+          { id: "vision", name: "Vision & Screenshot Pro", kind: "vision", icon: "eye", description: "Reads screenshots and images." },
+          { id: "reasoning", name: "Homework & Study Helper", kind: "text", icon: "graduation-cap", description: "Step-by-step study help." },
+          { id: "coding", name: "Coding Assistant", kind: "text", icon: "code", description: "Writes and debugs code." },
+          { id: "image", name: "Image Generator", kind: "image", icon: "image", description: "Creates an image from a prompt." }
+        ]
+      },
+      changelog: []
+    };
+  }
+
+  function normalizeCatalog(data) {
+    if (!data || typeof data !== "object" || !data.site || !data.tiers) return null;
+    const base = minimalCatalog();
+    const merged = {
+      ...base, ...data,
+      site: { ...base.site, ...(data.site || {}) },
+      tiers: { ...FALLBACK_TIERS, ...(data.tiers || {}) },
+      proxies: Array.isArray(data.proxies) ? data.proxies.filter(Boolean) : [],
+      games: { items: Array.isArray(data.games?.items) ? data.games.items : [], trendingPool: Array.isArray(data.games?.trendingPool) ? data.games.trendingPool : [] },
+      portals: { items: Array.isArray(data.portals?.items) ? data.portals.items : [] },
+      movies: { platforms: Array.isArray(data.movies?.platforms) ? data.movies.platforms : [], trendingPool: Array.isArray(data.movies?.trendingPool) ? data.movies.trendingPool : [] },
+      social: { items: Array.isArray(data.social?.items) ? data.social.items : [] },
+      cloud: { items: Array.isArray(data.cloud?.items) ? data.cloud.items : [] },
+      soundboard: {
+        categories: Array.isArray(data.soundboard?.categories) ? data.soundboard.categories : ["All"],
+        sounds: Array.isArray(data.soundboard?.sounds) ? data.soundboard.sounds : []
+      },
+      quiz: {
+        trivia: Array.isArray(data.quiz?.trivia) ? data.quiz.trivia : [],
+        flashcards: Array.isArray(data.quiz?.flashcards) ? data.quiz.flashcards : []
+      },
+      youtube: { ...base.youtube, ...(data.youtube || {}), searchApis: { invidious: Array.isArray(data.youtube?.searchApis?.invidious) ? data.youtube.searchApis.invidious : [], piped: Array.isArray(data.youtube?.searchApis?.piped) ? data.youtube.searchApis.piped : [] }, mirrors: Array.isArray(data.youtube?.mirrors) ? data.youtube.mirrors : [] },
+      tiktok: { ...base.tiktok, ...(data.tiktok || {}), mirrors: Array.isArray(data.tiktok?.mirrors) ? data.tiktok.mirrors : [] },
+      ai: { models: Array.isArray(data.ai?.models) && data.ai.models.length ? data.ai.models : base.ai.models },
+      changelog: Array.isArray(data.changelog) ? data.changelog : []
+    };
+    return merged;
+  }
+
+  function mergeHealthResults(results) {
+    if (!Array.isArray(results)) return;
+    let changed = false;
+    for (const item of results) {
+      if (!item || !item.id) continue;
+      const current = state.health.results[item.id];
+      if (!current || Number(item.checkedAt || 0) > Number(current.checkedAt || 0)) {
+        state.health.results[item.id] = item;
+        changed = true;
+      }
+    }
+    if (changed) saveHealth();
+  }
+
+  async function loadCatalog(options = {}) {
+    const preferLocal = Boolean(options.preferLocal);
+    const errors = [];
+    const tryFetch = async (url, source) => {
+      const res = await fetchWithTimeout(url, { cache: "no-store", headers: { "Accept": "application/json" } }, 9000);
+      if (!res.ok) throw new Error(`${source} returned ${res.status}`);
+      const data = await res.json();
+      const normalized = normalizeCatalog(data);
+      if (!normalized) throw new Error(`${source} returned an invalid catalog`);
+      return { data: normalized, raw: data, source };
+    };
+    const loaders = [];
+    if (!preferLocal) {
+      loaders.push(async () => {
+        const result = await tryFetch(apiUrl("/api/daily-feed"), "worker");
+        if (result.raw.health) {
+          mergeHealthResults(result.raw.health.results);
+          if (result.raw.health.checkedAt) state.health.lastCheckedAt = Math.max(state.health.lastCheckedAt, Number(result.raw.health.checkedAt) || 0);
+        }
+        return result;
+      });
+    }
+    loaders.push(async () => tryFetch(`./catalog.json?v=${Date.now()}`, "local"));
+    if (preferLocal) {
+      loaders.push(async () => tryFetch(apiUrl("/api/daily-feed"), "worker"));
+    }
+    for (const loader of loaders) {
+      try {
+        const result = await loader();
+        state.catalog = result.data;
+        state.catalogSource = result.source;
+        state.catalogLoadedAt = Date.now();
+        rebuildActionIndex();
+        logClient("ok", `Catalog loaded from ${result.source} (v${result.data.version || "?"})`);
+        return true;
+      } catch (err) {
+        errors.push(err && err.message || "catalog failed");
+      }
+    }
+    state.catalog = minimalCatalog();
+    state.catalogSource = "fallback";
+    state.catalogLoadedAt = Date.now();
+    rebuildActionIndex();
+    logClient("warn", `Catalog could not load (${errors[0] || "unknown"}). Using the minimal shell.`);
+    return false;
+  }
+
+  /* ---------- Action registry, daily picks, recents, favorites ---------- */
+
+  function addAction(action) {
+    if (!action || !action.id) return;
+    const normalized = {
+      id: String(action.id),
+      title: clamp(action.title || "Untitled", 140),
+      subtitle: clamp(action.subtitle || "", 180),
+      icon: action.icon || "grid",
+      group: action.group || "Portal",
+      kind: action.kind || "route",
+      route: action.route || "",
+      url: action.url || "",
+      open: action.open || "direct",
+      keywords: String(action.keywords || "").toLowerCase(),
+      soundId: action.soundId || "",
+      aiModel: action.aiModel || ""
+    };
+    state.actionList.push(normalized);
+    state.actionsById.set(normalized.id, normalized);
+  }
+
+  function addNavAction(route, subtitle, group = "Portal", iconName = "") {
+    if (route === "devtools" && !isAdminUser()) return;
+    addAction({
+      id: `nav:${route}`, title: ROUTE_TITLES[route] || route, subtitle,
+      icon: iconName || ROUTE_ICONS[route] || "grid", group, kind: "route", route,
+      keywords: `${route} ${ROUTE_TITLES[route] || ""} ${subtitle}`
+    });
+  }
+
+  function rebuildActionIndex() {
+    state.actionList = [];
+    state.actionsById = new Map();
+    addNavAction("home", "Dashboard and quick launch", "Main", "home");
+    addNavAction("recents", "Recently opened tools", "Main", "clock");
+    addNavAction("favorites", "Starred quick links", "Main", "star");
+    addNavAction("whats-new", "Daily changelog and update status", "Main", "sparkles");
+    addNavAction("games", "All arcade games", "Entertainment", "gamepad");
+    addNavAction("portals", "Game portals and classroom games", "Entertainment", "layout-grid");
+    addNavAction("cloud", "Cloud gaming and sandbox", "Entertainment", "cloud");
+    addNavAction("movies", "Free legal streaming platforms", "Entertainment", "film");
+    addNavAction("soundboard", "Meme sound buttons and custom MP3s", "Entertainment", "volume-2");
+    addNavAction("social", "Social apps and media launchers", "Apps & Tools", "share-2");
+    addNavAction("youtube", "Search and embed YouTube without Error 153", "Apps & Tools", "play");
+    addNavAction("tiktok", "TikTok embeds, proxy, and mirror modes", "Apps & Tools", "music");
+    addNavAction("quiz", "Solo trivia and flashcard trainer", "Apps & Tools", "book-open");
+    addNavAction("proxies", "Proxy manager and sandbox browser", "Apps & Tools", "globe");
+    addNavAction("ai", "Multi-AI assistant with screenshots", "Apps & Tools", "bot");
+    addNavAction("devtools", "Admin users, codes, broadcast, and diagnostics", "Dev Tools", "terminal");
+    const cat = state.catalog || minimalCatalog();
+
+    (cat.games?.items || []).forEach(item => addAction({
+      id: `game:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "gamepad",
+      group: "Arcade Games", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
+      open: item.open || "direct", keywords: `${item.keywords || ""} game arcade`
+    }));
+    (cat.games?.trendingPool || []).forEach(item => addAction({
+      id: `trending-game:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "trending-up",
+      group: "Daily Featured Games", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
+      open: item.open || "direct", keywords: `${item.keywords || ""} daily featured trending game`
+    }));
+    (cat.portals?.items || []).forEach(item => addAction({
+      id: `portal:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "layout-grid",
+      group: "Game Portals & Classroom", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
+      open: item.open || "direct", keywords: `${item.keywords || ""} game portal classroom`
+    }));
+    (cat.movies?.platforms || []).forEach(item => addAction({
+      id: `movie:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "film",
+      group: "Movies & Streaming", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
+      open: item.open || "direct", keywords: `${item.keywords || ""} free movies streaming legal`
+    }));
+    (cat.movies?.trendingPool || []).forEach(item => addAction({
+      id: `trending-movie:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "trending-up",
+      group: "Trending Movies", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
+      open: item.open || "direct", keywords: `${item.keywords || ""} trending movies free streaming`
+    }));
+    (cat.social?.items || []).forEach(item => addAction({
+      id: `social:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "share-2",
+      group: "Cloud & Social Apps", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
+      open: item.open || "direct", keywords: `${item.keywords || ""} social app`
+    }));
+    (cat.cloud?.items || []).forEach(item => addAction({
+      id: `cloud:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "cloud",
+      group: "Cloud & Sandbox", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
+      open: item.open || "direct", keywords: `${item.keywords || ""} cloud gaming sandbox`
+    }));
+    (cat.soundboard?.sounds || []).forEach(item => addAction({
+      id: `sound:${item.id}`, title: item.name, subtitle: `${item.category || "Sound"} • tap to play`, icon: item.icon || "volume-2",
+      group: "Meme Soundboard", kind: "sound", soundId: item.id, keywords: `${item.id} ${item.name} ${item.category || ""} meme soundboard sound ${item.description || ""}`
+    }));
+    (cat.ai?.models || []).forEach(item => addAction({
+      id: `ai:${item.id}`, title: item.name, subtitle: item.description || item.short || "Multi-AI model", icon: item.icon || "sparkles",
+      group: "Multi-AI Hub", kind: "ai", aiModel: item.id, keywords: `${item.id} ai assistant model ${item.name} ${item.description || ""}`
+    }));
+    state.actionList.sort((a, b) => {
+      const order = ["Main", "Entertainment", "Arcade Games", "Daily Featured Games", "Game Portals & Classroom", "Movies & Streaming", "Trending Movies", "Cloud & Social Apps", "Cloud & Sandbox", "Meme Soundboard", "Apps & Tools", "Multi-AI Hub", "Dev Tools"];
+      const diff = order.indexOf(a.group) - order.indexOf(b.group);
+      return diff || a.title.localeCompare(b.title);
+    });
+  }
+
+  function dailyPick(pool) {
+    if (!Array.isArray(pool) || !pool.length) return null;
+    return pool[((dayNumber() % pool.length) + pool.length) % pool.length];
+  }
+  function dailyFeaturedGame() { return dailyPick(state.catalog?.games?.trendingPool || []); }
+  function dailyFeaturedMovie() { return dailyPick(state.catalog?.movies?.trendingPool || []); }
+
+  function searchActions(query, limit = 30) {
+    const q = String(query || "").trim().toLowerCase();
+    if (!q) return state.actionList.slice(0, limit);
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const scored = [];
+    for (const action of state.actionList) {
+      const title = action.title.toLowerCase();
+      const haystack = `${title} ${action.subtitle.toLowerCase()} ${action.group.toLowerCase()} ${action.keywords}`;
+      let score = 0;
+      if (title === q) score += 100;
+      else if (title.startsWith(q)) score += 60;
+      else if (title.includes(q)) score += 40;
+      if (action.keywords.includes(q)) score += 22;
+      let matchedAll = true;
+      for (const token of tokens) {
+        if (haystack.includes(token)) score += 8;
+        else matchedAll = false;
+      }
+      if (!matchedAll && score === 0) continue;
+      if (score > 0 || haystack.includes(q)) scored.push({ action, score });
+    }
+    scored.sort((a, b) => b.score - a.score || a.action.title.localeCompare(b.action.title));
+    return scored.slice(0, limit).map(x => x.action);
+  }
+
+  function searchScoreMatchIds(ids) { return ids; }
+
+  function pushRecent(entry) {
+    if (!entry || !entry.id || !entry.title) return;
+    const clean = {
+      id: String(entry.id), actionId: entry.actionId ? String(entry.actionId) : "",
+      kind: entry.kind || "", videoId: entry.videoId || "", url: entry.url || "",
+      title: clamp(entry.title, 140), subtitle: clamp(entry.subtitle || "", 160),
+      icon: entry.icon || "clock", at: Date.now()
+    };
+    state.recents = [clean, ...state.recents.filter(r => r.id !== clean.id)].slice(0, 50);
+    saveRecents();
+  }
+  function addRecentAction(action) {
+    if (!action || action.kind === "route" && action.group === "Main") return;
+    pushRecent({ id: `action:${action.id}`, actionId: action.id, title: action.title, subtitle: action.subtitle, icon: action.icon });
+  }
+  function addBrowserRecent(url, nodeName) {
+    pushRecent({ id: `browser:${url}`, kind: "browser", url, title: hostLabel(url), subtitle: `Proxied page${nodeName ? ` via ${nodeName}` : ""}`, icon: "globe" });
+  }
+  function addYouTubeRecent(info) {
+    if (!info || !info.id) return;
+    pushRecent({ id: `youtube:${info.id}`, kind: "youtube", videoId: info.id, url: info.url || `https://www.youtube.com/watch?v=${info.id}`, title: info.title || "YouTube video", subtitle: info.author || "YouTube", icon: "play" });
+  }
+  function addTikTokRecent(info) {
+    if (!info || !info.id) return;
+    pushRecent({ id: `tiktok:${info.id}`, kind: "tiktok", url: info.watchUrl || info.url || "", title: info.title || "TikTok video", subtitle: info.author || "TikTok", icon: "music" });
+  }
+
+  function isFavorite(id) { return state.favorites.has(id); }
+  function toggleFavorite(id) {
+    if (!state.actionsById.has(id)) return;
+    if (state.favorites.has(id)) {
+      state.favorites.delete(id);
+      toast("Removed from favorites", "info", 1800);
+    } else {
+      state.favorites.add(id);
+      toast("Added to favorites", "success", 1800);
+    }
+    saveFavorites();
+    $$("[data-fav-id]").forEach(btn => {
+      if (btn.dataset.favId !== id) return;
+      const on = state.favorites.has(id);
+      btn.classList.toggle("is-fav", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.setAttribute("aria-label", on ? "Remove from favorites" : "Add to favorites");
+      btn.innerHTML = icon("star", "icon");
+      const row = btn.closest(".quick-row");
+      if (row) row.classList.toggle("is-fav", on);
+    });
+    if (currentRoute() === "favorites") renderRoute({ preserveScroll: true });
+    if (state.palette.open) renderPaletteResults();
+  }
+
+  /* ---------- Tier limits, launch counters, upgrade modal ---------- */
+
+  function getUsageToday() {
+    ensureTodayUsage();
+    return state.usage;
+  }
+
+  function openUpgradeModal(title, message) {
+    openModal(modalShell({
+      title, subtitle: "Tier limits", iconName: "crown", size: "",
+      body: `<div class="notice is-warn">${icon("alert-triangle")}<div>${esc(message)}</div></div>
+        <p class="field-help mt-3">Your email: <span class="inline-code">${esc(getUserEmail() || "not signed in")}</span>. B-Tier and Admin browsing are unlimited. Ask an owner for a B-Tier code, or use the Admin Dev Tools code generator.</p>`,
+      footer: `<button type="button" class="btn" data-copy="${attr(getUserEmail())}">${icon("copy")} Copy my email</button><button type="button" class="btn btn-primary" data-modal-close>Got it</button>`
+    }), { type: "upgrade" });
+  }
+
+  function consumeLaunch(kind = "launch") {
+    ensureTodayUsage();
+    const def = tierDefinition(getUserTier());
+    const usage = state.usage;
+    const totalLimit = def.launchDaily;
+    if (totalLimit != null && usage.launches >= totalLimit) {
+      openUpgradeModal("Daily launch limit reached", `${def.label || "Preview"} plans include ${totalLimit} external launches per day. You have used all ${totalLimit} today. The counter resets at local midnight.`);
+      return false;
+    }
+    if (kind === "proxy") {
+      const proxyLimit = def.proxyDaily;
+      if (proxyLimit != null && usage.proxyOpens >= proxyLimit) {
+        openUpgradeModal("Daily proxy limit reached", `${def.label || "Preview"} plans include ${proxyLimit} proxied pages per day. The proxy page counter resets at 00:00 UTC.`);
+        return false;
+      }
+    }
+    if (totalLimit != null) usage.launches += 1;
+    if (kind === "proxy") usage.proxyOpens += 1;
+    saveUsage();
+    return true;
+  }
+
+  function consumeProxyOpen() {
+    ensureTodayUsage();
+    const def = tierDefinition(getUserTier());
+    const limit = def.proxyDaily;
+    if (limit != null && state.usage.proxyOpens >= limit) {
+      openUpgradeModal("Daily proxy limit reached", `${def.label || "Preview"} plans include ${limit} proxied pages per day. The proxy page counter resets at 00:00 UTC.`);
+      return false;
+    }
+    if (limit != null) {
+      state.usage.proxyOpens += 1;
+      saveUsage();
+    }
+    return true;
+  }
+
+  /* ---------- Proxy nodes, health, and URL building ---------- */
+
+  function isTikTokTarget(target) { try { return new URL(target).hostname.toLowerCase().endsWith("tiktok.com"); } catch { return false; } }
+
+  function getProxyNodes() {
+    const fromCatalog = Array.isArray(state.catalog?.proxies) ? state.catalog.proxies : [];
+    const custom = state.customProxies.map(p => ({ ...p, custom: true, subtitle: p.subtitle || "Custom proxy URL", type: "custom" }));
+    const seen = new Set();
+    return [...fromCatalog, ...custom].filter(node => {
+      if (!node || !node.id || seen.has(node.id)) return false;
+      seen.add(node.id);
+      return true;
+    });
+  }
+  function getNodeHealth(id) { return state.health.results[`proxy:${id}`] || null; }
+  function nodeStatus(id) {
+    const h = getNodeHealth(id);
+    if (!h) return "unknown";
+    return h.ok ? "alive" : "dead";
+  }
+  function nodeRank(node) {
+    const status = nodeStatus(node.id);
+    return status === "alive" ? 0 : (status === "unknown" ? 1 : 2);
+  }
+  function sortProxyNodes(nodes = getProxyNodes()) {
+    return [...nodes].sort((a, b) => {
+      const diff = nodeRank(a) - nodeRank(b);
+      if (diff) return diff;
+      const la = getNodeHealth(a.id)?.latencyMs;
+      const lb = getNodeHealth(b.id)?.latencyMs;
+      const va = Number.isFinite(Number(la)) ? Number(la) : Number.MAX_SAFE_INTEGER;
+      const vb = Number.isFinite(Number(lb)) ? Number(lb) : Number.MAX_SAFE_INTEGER;
+      return va - vb || String(a.name).localeCompare(String(b.name));
+    });
+  }
+  function getActiveProxyNode() {
+    const nodes = getProxyNodes();
+    return nodes.find(n => n.id === state.activeProxyId) || nodes[0] || null;
+  }
+  function autoPickProxyIfNeeded() {
+    const nodes = getProxyNodes();
+    if (!nodes.length) return false;
+    const active = nodes.find(n => n.id === state.activeProxyId);
+    if (active && nodeStatus(active.id) !== "dead") return false;
+    const replacement = sortProxyNodes(nodes).find(n => nodeStatus(n.id) !== "dead");
+    if (!replacement) return false;
+    state.activeProxyId = replacement.id;
+    saveActiveProxy();
+    return true;
+  }
+  function nodeLatencyLabel(node) {
+    const h = getNodeHealth(node.id);
+    if (state.health.checking && !h) return { text: "Checking…", cls: "is-checking" };
+    if (!h) return { text: "Ping", cls: "is-checking" };
+    if (!h.ok) return { text: "Offline", cls: "is-down" };
+    const ms = Math.round(Number(h.latencyMs) || 0);
+    return { text: `${ms} ms`, cls: ms > 1500 ? "is-slow" : "" };
+  }
+  function proxyLatencyBadge(node) {
+    const info = nodeLatencyLabel(node);
+    return `<span class="proxy-latency ${info.cls}">${esc(info.text)}</span>`;
+  }
+
+  function customProxyTestUrl(node) {
+    const target = "https://example.com/";
+    const base = String(node.base || "");
+    if (!base) return "";
+    if (base.includes("{url}")) return base.replaceAll("{url}", encodeURIComponent(target));
+    if (base.includes("{raw}")) return base.replaceAll("{raw}", target);
+    const separator = base.includes("?") ? (/[?&]$/.test(base) ? "" : "&") : "?";
+    return `${base}${separator}url=${encodeURIComponent(target)}`;
+  }
+
+  function buildProxyUrlFor(target, node) {
+    if (!node) return "";
+    const cleanTarget = normalizeUrl(target);
+    if (!cleanTarget) return "";
+    if (node.builtin) {
+      if (!state.proxyToken) return "";
+      const ua = isTikTokTarget(cleanTarget) ? "mobile" : "desktop";
+      return `${apiUrl("/api/proxy")}?url=${encodeURIComponent(cleanTarget)}&pt=${encodeURIComponent(state.proxyToken)}&ua=${ua}`;
+    }
+    const base = String(node.base || "").trim();
+    if (!base) return "";
+    if (base.includes("{url}")) return base.replaceAll("{url}", encodeURIComponent(cleanTarget));
+    if (base.includes("{raw}")) return base.replaceAll("{raw}", cleanTarget);
+    const separator = base.includes("?") ? (/[?&]$/.test(base) ? "" : "&") : "?";
+    return `${base}${separator}url=${encodeURIComponent(cleanTarget)}`;
+  }
+
+  function getProxyUrl(target, options = {}) {
+    const nodes = sortProxyNodes(getProxyNodes());
+    const preferred = options.nodeId ? nodes.find(n => n.id === options.nodeId) : null;
+    const active = preferred || nodes.find(n => n.id === state.activeProxyId) || nodes[0] || null;
+    let built = active ? buildProxyUrlFor(target, active) : "";
+    let usedNode = built ? active : null;
+    if (!built) {
+      for (const fallbackNode of nodes) {
+        if (active && fallbackNode.id === active.id) continue;
+        if (!options.includeDead && nodeStatus(fallbackNode.id) === "dead") continue;
+        built = buildProxyUrlFor(target, fallbackNode);
+        if (built) { usedNode = fallbackNode; break; }
+      }
+    }
+    if (!built) return { url: normalizeUrl(target), node: null, direct: true };
+    return { url: built, node: usedNode, direct: false };
+  }
+
+  async function probeProxyNode(node) {
+    const started = performance.now();
+    let url = "";
+    if (node.builtin) url = apiUrl("/api/health");
+    else if (node.healthUrl) url = node.healthUrl;
+    else url = customProxyTestUrl(node);
+    if (!url) return { ok: false, status: 0, latencyMs: 0, checkedAt: Date.now(), source: "client", error: "no_url" };
+    try {
+      const res = await fetchWithTimeout(url, { cache: "no-store", headers: { "Accept": "*/*" } }, 6500);
+      const latencyMs = Math.round(performance.now() - started);
+      let ok = res.ok;
+      if (node.builtin && res.ok) {
+        try {
+          const data = await res.clone().json();
+          ok = Boolean(data && data.ok);
+        } catch { ok = false; }
+      }
+      try { if (res.body) await res.body.cancel(); } catch {}
+      return { ok, status: res.status, latencyMs, checkedAt: Date.now(), source: "client" };
+    } catch {
+      return { ok: false, status: 0, latencyMs: Math.round(performance.now() - started), checkedAt: Date.now(), source: "client", error: "network" };
+    }
+  }
+
+  let healthRefreshPromise = null;
+  async function refreshHealth(options = {}) {
+    if (healthRefreshPromise) return healthRefreshPromise;
+    const force = Boolean(options.force);
+    state.health.checking = true;
+    const rerender = options.silent !== true && ["home", "proxies", "whats-new"].includes(currentRoute());
+    if (rerender) renderRoute({ preserveScroll: true });
+    healthRefreshPromise = (async () => {
+      try {
+        const nodes = getProxyNodes();
+        await Promise.all(nodes.map(async node => {
+          const result = await probeProxyNode(node);
+          state.health.results[`proxy:${node.id}`] = result;
+        }));
+        if (state.token && state.user && !state.user.localPreview) {
+          const res = await apiFetch(`/api/healthcheck${force && isAdminUser() ? "?force=1" : ""}`, { timeoutMs: 32000, quiet: true });
+          if (res.ok && res.data && res.data.health) {
+            mergeHealthResults(res.data.health.results || []);
+          }
+        }
+        state.health.checking = false;
+        state.health.date = localDay();
+        state.health.lastCheckedAt = Date.now();
+        const active = getActiveProxyNode();
+        const activeHealth = active ? getNodeHealth(active.id) : null;
+        if (activeHealth) {
+          state.health.history.push({ at: Date.now(), nodeId: active.id, latencyMs: Number(activeHealth.latencyMs) || 0, ok: Boolean(activeHealth.ok) });
+          if (state.health.history.length > 40) state.health.history = state.health.history.slice(-40);
+        }
+        const switched = autoPickProxyIfNeeded();
+        saveHealth();
+        if (switched) {
+          const replacement = getActiveProxyNode();
+          if (replacement) toast(`Active proxy switched to ${replacement.name}`, "info", 2800);
+        }
+        if (["home", "proxies", "whats-new", "movies"].includes(currentRoute())) renderRoute({ preserveScroll: true });
+        if (currentRoute() === "devtools" && state.devtools.data) refreshDevToolsDynamic();
+      } catch (err) {
+        state.health.checking = false;
+        logClient("warn", `Health refresh failed: ${err && err.message || err}`);
+        if (["home", "proxies", "whats-new"].includes(currentRoute())) renderRoute({ preserveScroll: true });
+      } finally {
+        healthRefreshPromise = null;
+      }
+    })();
+    return healthRefreshPromise;
+  }
+
+  function maybeDailyHealthCheck() {
+    const stale = !state.health.lastCheckedAt || (Date.now() - state.health.lastCheckedAt > 12 * 60 * 60 * 1000);
+    autoPickProxyIfNeeded();
+    if (state.settings.autoHealth && (state.health.date !== localDay() || stale)) {
+      setTimeout(() => refreshHealth({ silent: true }), 120);
+    }
+  }
+
+  function setActiveProxy(id, options = {}) {
+    const node = getProxyNodes().find(n => n.id === id);
+    if (!node) return;
+    const changed = state.activeProxyId !== id;
+    state.activeProxyId = id;
+    saveActiveProxy();
+    if (options.closeModal !== false && state.modal && state.modal.type === "proxyPicker") closeModal();
+    if (changed) {
+      logClient("info", `Active proxy set to ${node.name}`);
+      if (!options.silent) toast(`Switched proxy node to ${node.name}`, "success", 2200);
+    }
+    if (currentRoute() === "proxies" && state.browser.currentUrl) {
+      reloadBrowserWithActiveProxy();
+    }
+    if (["home", "proxies"].includes(currentRoute())) renderRoute({ preserveScroll: true });
+  }
+
+
+  /* ---------- Session, gate, and Worker connectivity ---------- */
+
+  function clearStoredSession() {
+    try { localStorage.removeItem(LS.session); } catch {}
+    try { sessionStorage.removeItem(LS.session); } catch {}
+  }
+
+  function mergeUser(user) {
+    if (!user || !user.email) return null;
+    const tier = ["admin", "B", "C", "F"].includes(user.tier) ? user.tier : "F";
+    const def = tierDefinition(tier);
+    return {
+      ...user,
+      tier,
+      tierLabel: user.tierLabel || def.label || tier,
+      isAdmin: tier === "admin",
+      limits: {
+        aiDaily: def.aiDaily == null ? null : def.aiDaily,
+        proxyDaily: def.proxyDaily == null ? null : def.proxyDaily,
+        launchDaily: def.launchDaily == null ? null : def.launchDaily,
+        devtools: Boolean(def.devtools)
+      }
+    };
+  }
+
+  function applySession(data, options = {}) {
+    if (data.token) state.token = data.token;
+    if (data.proxyToken) state.proxyToken = data.proxyToken;
+    if (data.user) state.user = mergeUser(data.user);
+    if (data.token && options.persist !== false) {
+      try { localStorage.setItem(LS.session, state.token); } catch {}
+    }
+  }
+
+  function stopDevToolsPolling() {
+    if (state.devtoolsTimer) { clearInterval(state.devtoolsTimer); state.devtoolsTimer = null; }
+  }
+
+  function handleSessionLost(message) {
+    if (!state.token && !state.user) return;
+    stopHeartbeat();
+    stopDevToolsPolling();
+    stopAllSounds(true);
+    closeAIDrawer();
+    closePalette();
+    if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
+    clearStoredSession();
+    state.token = "";
+    state.proxyToken = "";
+    state.user = null;
+    state.ai.messages = [];
+    state.ai.busy = false;
+    state.ai.pendingImage = "";
+    state.ai.pendingName = "";
+    state.ai.draft = "";
+    state.ai.lastRequest = null;
+    state.devtools.data = null;
+    state.devtools.lastCodes = [];
+    state.broadcast = null;
+    state.screen.stop?.();
+    stopScreenShare(false);
+    state.browser.currentUrl = "";
+    state.browser.proxyUrl = "";
+    state.browser.stack = [];
+    state.browser.index = -1;
+    logClient("warn", `Session ended: ${message}`);
+    showGate(message || "Please sign in again.");
+  }
+
+  function updateGateConnection() {
+    if (!dom.gateHint || !dom.gatePreviewBtn) return;
+    const health = state.workerHealth;
+    if (health.ok) {
+      dom.gatePreviewBtn.hidden = true;
+      const setup = Boolean(health.data && health.data.setupMode);
+      if (setup) {
+        dom.gateHint.hidden = false;
+        dom.gateHint.innerHTML = `<strong>First-time setup detected.</strong> Sign in with owner email <code>admin@nexus.local</code> and Dev Code <code>nexus-admin</code>, then change <code>ADMIN_EMAILS</code> and <code>ADMIN_DEV_CODE</code> in <code>wrangler.toml</code>.`;
+      } else {
+        dom.gateHint.hidden = true;
+        dom.gateHint.textContent = "";
+      }
+    } else {
+      dom.gateHint.hidden = false;
+      const where = state.apiBase || window.location.origin;
+      dom.gateHint.innerHTML = `<strong>Worker not reachable.</strong> Could not reach <code>${esc(where)}</code>. Add your Worker URL with <strong>Connection settings</strong>, or use the local F-Tier preview.`;
+      dom.gatePreviewBtn.hidden = false;
+    }
+  }
+
+  async function checkWorkerHealth() {
+    const started = performance.now();
+    try {
+      const res = await fetchWithTimeout(apiUrl("/api/health"), { cache: "no-store", headers: { "Accept": "application/json" } }, 6500);
+      const ms = Math.round(performance.now() - started);
+      const raw = await res.text();
+      const data = safeJson(raw, null);
+      const ok = Boolean(res.ok && data && data.ok);
+      state.workerHealth = { ok, latencyMs: ms, data: ok ? data : null, checkedAt: Date.now() };
+      state.health.workerOnline = ok;
+      state.health.workerLatency = ms;
+      state.health.results["proxy:primary"] = { ok, status: res.status, latencyMs: ms, checkedAt: Date.now(), source: "worker-health" };
+      if (ok) logClient("ok", `Worker health OK (${ms} ms)`);
+      else logClient("warn", `Worker health failed (HTTP ${res.status})`);
+    } catch {
+      state.workerHealth = { ok: false, latencyMs: null, data: null, checkedAt: Date.now() };
+      state.health.workerOnline = false;
+      state.health.workerLatency = null;
+      state.health.results["proxy:primary"] = { ok: false, status: 0, latencyMs: 0, checkedAt: Date.now(), source: "worker-health" };
+      logClient("warn", "Worker health check failed to connect");
+    }
+    saveHealth();
+    updateGateConnection();
+    return state.workerHealth;
+  }
+
+  function showGate(message = "") {
+    if (dom.app) dom.app.hidden = true;
+    if (dom.gate) dom.gate.hidden = false;
+    document.body.classList.remove("no-scroll");
+    if (dom.loginError) {
+      if (message) { dom.loginError.textContent = message; dom.loginError.hidden = false; }
+      else { dom.loginError.textContent = ""; dom.loginError.hidden = true; }
+    }
+    if (dom.loginSubmit) { dom.loginSubmit.classList.remove("is-loading"); dom.loginSubmit.disabled = false; }
+    updateGateConnection();
+  }
+
+  function hideGate() {
+    if (dom.gate) dom.gate.hidden = true;
+    if (dom.app) dom.app.hidden = false;
+  }
+
+  function showLoginError(message) {
+    if (!dom.loginError) return;
+    dom.loginError.textContent = message || "Sign-in failed.";
+    dom.loginError.hidden = false;
+  }
+
+  async function handleLoginSubmit(event) {
+    if (event) event.preventDefault();
+    if (!dom.loginForm || dom.loginSubmit.classList.contains("is-loading")) return;
+    const email = dom.loginEmail.value.trim();
+    const code = dom.loginCode.value.trim();
+    if (!email || !code) { showLoginError("Enter both your email and access code."); return; }
+    dom.loginError.hidden = true;
+    dom.loginSubmit.classList.add("is-loading");
+    dom.loginSubmit.disabled = true;
+    const res = await apiFetch("/api/auth/login", {
+      method: "POST", body: { email, code }, skipAuthHandling: true, noAuth: true, noKeys: true, timeoutMs: 18000, quiet: true
+    });
+    dom.loginSubmit.classList.remove("is-loading");
+    dom.loginSubmit.disabled = false;
+    if (!res.ok || !res.data || !res.data.ok) {
+      const message = res.data && res.data.error ? res.data.error : (res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Sign-in failed.");
+      showLoginError(message);
+      logClient("warn", `Sign-in failed: ${message}`);
+      return;
+    }
+    try { localStorage.setItem(LS.session, res.data.token); } catch {}
+    applySession(res.data);
+    dom.loginCode.value = "";
+    logClient("ok", `Signed in as ${state.user.email}`);
+    const loaded = await loadCatalog();
+    await enterApp({ catalogLoaded: loaded });
+  }
+
+  async function enterLocalPreview() {
+    hideGatePreviewLoading(true);
+    const loaded = await loadCatalog({ preferLocal: true });
+    state.token = "";
+    state.proxyToken = "";
+    state.user = mergeUser({
+      email: "demo@local.preview", tier: "F", tierLabel: "F-Tier Preview", isAdmin: false, localPreview: true,
+      limits: { aiDaily: 0, proxyDaily: 2, launchDaily: 3, devtools: false }
+    });
+    const nodes = getProxyNodes();
+    if (state.activeProxyId === "primary" || !nodes.some(n => n.id === state.activeProxyId)) {
+      const backup = nodes.find(n => n.id === "backup");
+      if (backup) state.activeProxyId = backup.id;
+    }
+    rebuildActionIndex();
+    hideGatePreviewLoading(false);
+    await enterApp({ catalogLoaded: loaded });
+    toast("Local preview: F-Tier, 3 launches/day, no AI. Connect a Worker for full sign-in.", "info", 5600);
+  }
+
+  function hideGatePreviewLoading(loading) {
+    if (!dom.gatePreviewBtn) return;
+    dom.gatePreviewBtn.disabled = loading;
+    dom.gatePreviewBtn.textContent = loading ? "Opening preview…" : "Open local preview";
+  }
+
+  async function bootAuth() {
+    const health = await checkWorkerHealth();
+    if (health.ok && state.token) {
+      const res = await apiFetch("/api/auth/me", { skipAuthHandling: true, timeoutMs: 12000, quiet: true });
+      if (res.ok && res.data && res.data.ok) {
+        applySession(res.data);
+        logClient("ok", `Session restored for ${state.user.email}`);
+        const loaded = await loadCatalog();
+        await enterApp({ catalogLoaded: loaded });
+        return;
+      }
+      if (!res.networkError) {
+        clearStoredSession();
+        state.token = "";
+        state.proxyToken = "";
+        state.user = null;
+        showGate(res.data && res.data.code === "BLACKLISTED" ? "Your access was revoked by an admin." : "Your session expired. Please sign in again.");
+        return;
+      }
+      showGate("Could not verify your saved session. Check your connection and try again.");
+      return;
+    }
+    showGate("");
+  }
+
+  /* ---------- Heartbeat, tier changes, and broadcasts ---------- */
+
+  function receiveBroadcast(broadcast) {
+    if (!broadcast || !broadcast.message) {
+      state.broadcast = null;
+      renderBroadcast();
+      return;
+    }
+    if (broadcast.expiresAt && broadcast.expiresAt <= Date.now()) {
+      state.broadcast = null;
+      renderBroadcast();
+      return;
+    }
+    if (state.seenBroadcast && state.seenBroadcast === broadcast.id) {
+      state.broadcast = null;
+      renderBroadcast();
+      return;
+    }
+    if (state.broadcast && state.broadcast.id === broadcast.id) {
+      state.broadcast = broadcast;
+      renderBroadcast();
+      return;
+    }
+    state.broadcast = broadcast;
+    renderBroadcast();
+    const tone = broadcast.tone === "warning" ? "warn" : (broadcast.tone === "success" ? "success" : "info");
+    toast(`Admin announcement: ${clamp(broadcast.message, 140)}`, tone, 5200);
+    logClient("info", `Broadcast received: ${clamp(broadcast.message, 140)}`);
+  }
+
+  function renderBroadcast() {
+    if (!dom.broadcastSlot) return;
+    const b = state.broadcast;
+    if (!b || !b.message || (b.expiresAt && b.expiresAt <= Date.now()) || (state.seenBroadcast && state.seenBroadcast === b.id)) {
+      dom.broadcastSlot.innerHTML = "";
+      return;
+    }
+    const toneClass = b.tone === "warning" ? "is-warning" : (b.tone === "success" ? "is-success" : "");
+    const iconName = b.tone === "warning" ? "alert-triangle" : (b.tone === "success" ? "check-circle" : "megaphone");
+    dom.broadcastSlot.innerHTML = `
+      <div class="broadcast-banner ${toneClass}" role="status">
+        ${icon(iconName)}
+        <div class="broadcast-body"><strong>Admin announcement</strong> · ${esc(b.message)}<span class="broadcast-time">${esc(formatRelative(b.createdAt || Date.now()))}</span></div>
+        <button type="button" class="broadcast-close" data-broadcast-dismiss aria-label="Dismiss announcement">${icon("x", "icon icon-sm")}</button>
+      </div>`;
+  }
+
+  function dismissBroadcast() {
+    if (!state.broadcast) return;
+    state.seenBroadcast = state.broadcast.id || "";
+    try { if (state.seenBroadcast) localStorage.setItem(LS.broadcastSeen, state.seenBroadcast); } catch {}
+    state.broadcast = null;
+    renderBroadcast();
+  }
+
+  function applyRemoteTier(tier, tierLabel) {
+    if (!state.user || state.user.localPreview) return;
+    if (!["admin", "B", "C", "F"].includes(tier) || state.user.tier === tier) return;
+    const wasAdmin = isAdminUser();
+    state.user = mergeUser({ ...state.user, tier, tierLabel: tierLabel || tierDefinition(tier).label });
+    rebuildActionIndex();
+    renderSidebar();
+    renderWorkspace();
+    logClient("info", `Tier updated remotely to ${state.user.tierLabel}`);
+    if (wasAdmin && !isAdminUser() && currentRoute() === "devtools") {
+      toast("Admin access changed. Dev Tools are now hidden.", "warn");
+      navigate("home");
+      return;
+    }
+    if (currentRoute() === "ai" || state.ai.drawerOpen) renderAIPanels();
+    if (currentRoute() === "home") renderRoute({ preserveScroll: true });
+    toast(`Your access tier is now ${state.user.tierLabel}`, "info", 3200);
+  }
+
+  function startHeartbeat() {
+    stopHeartbeat();
+    if (!state.token || !state.user || state.user.localPreview) return;
+    const tick = async () => {
+      if (!state.token || !state.user || state.user.localPreview) return;
+      const res = await apiFetch("/api/heartbeat", {
+        method: "POST",
+        body: { section: currentRoute(), state: document.hidden ? "idle" : "online" },
+        timeoutMs: 10000, quiet: true
+      });
+      if (res.ok && res.data && res.data.ok) {
+        if (res.data.proxyToken) state.proxyToken = res.data.proxyToken;
+        if (res.data.tier) applyRemoteTier(res.data.tier, res.data.tierLabel);
+        receiveBroadcast(res.data.broadcast || null);
+      }
+    };
+    tick();
+    state.heartbeatTimer = setInterval(tick, 30000);
+  }
+
+  function stopHeartbeat() {
+    if (state.heartbeatTimer) { clearInterval(state.heartbeatTimer); state.heartbeatTimer = null; }
+  }
+
+  function signOut(reason = "", options = {}) {
+    if (!options.skipRemote && state.token) {
+      apiFetch("/api/auth/logout", { method: "POST", timeoutMs: 6000, skipAuthHandling: true, quiet: true });
+    }
+    stopHeartbeat();
+    stopDevToolsPolling();
+    stopAllSounds(true);
+    closeAIDrawer();
+    closePalette();
+    if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
+    clearStoredSession();
+    state.token = "";
+    state.proxyToken = "";
+    state.user = null;
+    state.ai.messages = [];
+    state.ai.busy = false;
+    state.ai.draft = "";
+    state.ai.pendingImage = "";
+    state.ai.pendingName = "";
+    state.ai.lastRequest = null;
+    state.devtools.data = null;
+    state.devtools.lastCodes = [];
+    state.broadcast = null;
+    state.screen.stop?.();
+    stopScreenShare(false);
+    state.browser.currentUrl = "";
+    state.browser.proxyUrl = "";
+    state.browser.stack = [];
+    state.browser.index = -1;
+    closeSidebar();
+    logClient("info", "Signed out");
+    showGate(reason || "");
+  }
+
+  /* ---------- Disguise and about:blank wrapper ---------- */
+
+  function disguiseFavicon(key) {
+    const d = DISGUISES[key] || DISGUISES.docs;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${d.color}"/><text x="32" y="44" font-family="Arial,Helvetica,sans-serif" font-size="36" font-weight="700" text-anchor="middle" fill="#ffffff">${d.letter}</text></svg>`;
+    return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  }
+
+  function getActiveDisguise() {
+    const preset = state.settings.cloakPreset || state.settings.disguise || "docs";
+    const safeUrl = /^https?:\/\//i.test(state.settings.cloakSafeUrl || "") ? state.settings.cloakSafeUrl : "https://www.google.com/";
+    if (preset === "custom") {
+      return {
+        label: "Custom", title: (state.settings.cloakCustomTitle || "").trim() || "Google Docs",
+        favicon: (state.settings.cloakCustomFavicon || "").trim() || disguiseFavicon("docs"), decoy: safeUrl, custom: true
+      };
+    }
+    const d = DISGUISES[preset] || DISGUISES.docs;
+    return { label: d.label, title: d.title, favicon: disguiseFavicon(DISGUISES[preset] ? preset : "docs"), decoy: safeUrl, custom: false };
+  }
+
+  function applyTabDisguise(key) {
+    if (key && (DISGUISES[key] || key === "custom")) {
+      state.settings.cloakPreset = key;
+      state.settings.cloakMethod = "tab";
+      saveSettings();
+    }
+    const d = getActiveDisguise();
+    document.title = d.title;
+    if (dom.appFavicon) dom.appFavicon.href = d.favicon;
+    state.disguiseApplied = true;
+    return d;
+  }
+
+  function restoreTabDisguise() {
+    state.disguiseApplied = false;
+    const route = currentRoute();
+    document.title = route === "home" ? "Nexus" : `${ROUTE_TITLES[route] || "Portal"} — Nexus`;
+    if (dom.appFavicon) dom.appFavicon.href = state.defaultFavicon;
+  }
+
+  function openPortalInAboutBlank(options = {}) {
+    const route = options.route || "";
+    const params = options.params || null;
+    let portalUrl;
+    try {
+      portalUrl = new URL(window.location.href);
+      portalUrl.searchParams.set("in_blank", "1");
+      if (route) portalUrl.hash = buildHash(route, params || {});
+      else if (!portalUrl.hash) portalUrl.hash = window.location.hash || "#/home";
+    } catch {
+      toast("Could not build the about:blank URL.", "error");
+      return false;
+    }
+    const disguise = getActiveDisguise();
+    const title = disguise.title;
+    const favicon = disguise.favicon;
+    let win;
+    try { win = window.open("about:blank", "_blank"); } catch { win = null; }
+    if (!win) {
+      if (!options.auto) toast("Popup blocked. Allow popups for Nexus, then try again.", "warn", 4200);
+      return false;
+    }
+    const wrapper = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)}</title><link rel="icon" href="${attr(favicon)}"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#fff}iframe{border:0;width:100%;height:100%;display:block}iframe:focus{outline:none}</style></head><body><iframe src="${attr(portalUrl.href)}" title="${attr(title)}" allow="fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-read; clipboard-write; display-capture; microphone; camera; web-share; geolocation" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></body></html>`;
+    try {
+      win.document.open();
+      win.document.write(wrapper);
+      win.document.close();
+      try { win.document.title = title; } catch {}
+      if (!options.auto) { try { win.focus(); } catch {} }
+    } catch {
+      try { win.location.href = portalUrl.href; } catch {}
+    }
+    logClient("info", `Opened cloaked about:blank tab for ${route || currentRoute()}`);
+    if (options.redirectOriginal) {
+      const decoy = disguise.decoy;
+      setTimeout(() => {
+        try {
+          if (window.top && window.top !== window) window.top.location.href = decoy;
+          else window.location.href = decoy;
+        } catch {
+          try { window.location.href = decoy; } catch {}
+        }
+      }, 420);
+    }
+    return true;
+  }
+
+  function handleAutoCloakOnBoot() {
+    if (!state.settings.autoBlank) return;
+    try { if (window.top !== window.self) return; } catch { return; }
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("cloak") !== "1" || url.searchParams.get("in_blank") === "1") return;
+    let already = false;
+    try { already = sessionStorage.getItem("portal.autoBlankDone") === "1"; if (!already) sessionStorage.setItem("portal.autoBlankDone", "1"); } catch {}
+    if (already) return;
+    setTimeout(() => {
+      openPortalInAboutBlank({ redirectOriginal: true, auto: true });
+    }, 380);
+  }
+
+  async function enterApp(options = {}) {
+    if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
+    hideGate();
+    dom.app.hidden = false;
+    if (!state.catalog || options.forceCatalog || state.catalogSource === "fallback") {
+      await loadCatalog({ preferLocal: Boolean(state.user && state.user.localPreview) });
+    }
+    if (state.user && state.user.localPreview) {
+      const nodes = getProxyNodes();
+      if (state.activeProxyId === "primary" || !nodes.some(n => n.id === state.activeProxyId)) {
+        const backup = nodes.find(n => n.id === "backup");
+        if (backup) state.activeProxyId = backup.id;
+      }
+      rebuildActionIndex();
+    }
+    renderWorkspace();
+    renderSidebar();
+    updateTopbarStatus();
+    if (!window.location.hash || window.location.hash === "#" || window.location.hash === "#/") {
+      try { history.replaceState(null, "", "#/home"); } catch { window.location.hash = "#/home"; }
+    }
+    handleRouteChange();
+    startHeartbeat();
+    maybeDailyHealthCheck();
+    handleAutoCloakOnBoot();
+  }
+
+  /* ---------- Sidebar and navigation ---------- */
+
+  function navGroups() {
+    const groups = [
+      { label: "Main", items: [
+        { route: "home", label: "Home", icon: "home" },
+        { route: "recents", label: "Recents", icon: "clock" },
+        { route: "favorites", label: "Favorites", icon: "star" },
+        { route: "whats-new", label: "What's New", icon: "sparkles", badge: "New", badgeClass: "nav-badge" }
+      ]},
+      { label: "Entertainment", items: [
+        { route: "games", label: "Arcade Games", icon: "gamepad" },
+        { route: "portals", label: "Game Portals", icon: "layout-grid" },
+        { route: "cloud", label: "Cloud & Sandbox", icon: "cloud" },
+        { route: "movies", label: "Movies & Streaming", icon: "film" },
+        { route: "soundboard", label: "Meme Soundboard", icon: "volume-2" }
+      ]},
+      { label: "Apps & Tools", items: [
+        { route: "social", label: "Social & Media", icon: "share-2", subs: [
+          { route: "youtube", label: "YouTube", icon: "play" },
+          { route: "tiktok", label: "TikTok", icon: "music" }
+        ]},
+        { route: "quiz", label: "Quiz & Study Tools", icon: "book-open" },
+        { route: "proxies", label: "Web Proxies", icon: "globe" },
+        { route: "ai", label: "Multi-AI Hub", icon: "bot", lockedWhenPreview: true }
+      ]}
+    ];
+    if (isAdminUser()) {
+      groups.push({ label: "Admin", items: [
+        { route: "devtools", label: "Dev Tools", icon: "terminal", badge: "Admin", badgeClass: "nav-badge nav-badge-dev" }
+      ]});
+    }
+    return groups;
+  }
+
+  function navItemHtml(item) {
+    const active = state.currentRoute === item.route || (item.route === "social" && ["youtube", "tiktok"].includes(state.currentRoute));
+    const locked = item.lockedWhenPreview && !canUseAI();
+    const end = item.badge
+      ? `<span class="nav-badge ${item.badgeClass || ""}">${esc(item.badge)}</span>`
+      : (locked ? `<span class="nav-lock" title="Locked on F-Tier Preview">${icon("lock")}</span>` : `<span class="nav-chevron">${icon("chevron-right")}</span>`);
+    return `<button type="button" class="nav-item ${active ? "is-active" : ""}" data-route="${attr(item.route)}" ${active ? 'aria-current="page"' : ""}>
+      ${icon(item.icon)}<span class="nav-text">${esc(item.label)}</span>${end}
+    </button>`;
+  }
+
+  function renderSidebar() {
+    const groups = navGroups();
+    dom.sidebarNav.innerHTML = groups.map(group => `
+      <div class="nav-group">
+        <div class="nav-label">${esc(group.label)}</div>
+        ${group.items.map(item => `
+          ${navItemHtml(item)}
+          ${Array.isArray(item.subs) ? `<div class="nav-sublinks">${item.subs.map(sub => `
+            <button type="button" class="nav-sublink ${state.currentRoute === sub.route ? "is-active" : ""}" data-route="${attr(sub.route)}" ${state.currentRoute === sub.route ? 'aria-current="page"' : ""}>${icon(sub.icon)}${esc(sub.label)}</button>
+          `).join("")}</div>` : ""}
+        `).join("")}
+      </div>`).join("");
+    dom.sidebarBottom.innerHTML = `
+      <button type="button" class="nav-item" data-action="settings">${icon("settings")}<span class="nav-text">Settings</span><span class="nav-chevron">${icon("chevron-right")}</span></button>
+      <button type="button" class="nav-item" data-action="blank-launcher">${icon("external-link")}<span class="nav-text">about:blank Launcher</span><span class="nav-chevron">${icon("chevron-right")}</span></button>
+      <button type="button" class="nav-item" data-action="cloak">${icon("shield")}<span class="nav-text">Tab Cloak / Panic Mode</span><span class="nav-chevron">${icon("chevron-right")}</span></button>
+      <button type="button" class="nav-item is-danger" data-action="signout">${icon("log-out")}<span class="nav-text">Sign Out</span><span class="nav-chevron">${icon("chevron-right")}</span></button>`;
+    updateActiveNav();
+  }
+
+  function updateActiveNav() {
+    if (!dom.sidebarNav) return;
+    $$("[data-route]", dom.sidebarNav).forEach(btn => {
+      const route = btn.dataset.route;
+      const active = route === state.currentRoute || (route === "social" && ["youtube", "tiktok"].includes(state.currentRoute));
+      btn.classList.toggle("is-active", active);
+      if (active) btn.setAttribute("aria-current", "page");
+      else btn.removeAttribute("aria-current");
+    });
+  }
+
+  function renderWorkspace() {
+    const u = state.user;
+    if (!u) return;
+    const statusLine = u.localPreview ? "Local preview • no Worker" : (u.tier === "admin" ? "Owner • Dev Tools enabled" : (u.tier === "C" ? `C-Tier • ${Math.max(0, Number(u.usage?.ai?.remaining ?? tierDefinition("C").aiDaily ?? 0))} AI left` : (u.tier === "F" ? "Preview • 3 launches/day" : "Full access")));
+    dom.workspaceEmail.textContent = u.email;
+    dom.workspaceEmail.title = u.email;
+    dom.workspaceTier.innerHTML = `${tierBadge(u.tier, u.tierLabel)}<span class="truncate">${esc(statusLine)}</span>`;
+    dom.workspaceMenuEmail.textContent = u.email;
+    dom.workspaceMenuTier.innerHTML = `${esc(u.tierLabel || tierDefinition(u.tier).label || u.tier)}${u.overridden ? " • override" : ""}${u.localPreview ? " • local" : ""}`;
+    dom.workspaceAvatar.textContent = String(u.email || "P").slice(0, 1).toUpperCase();
+  }
+
+  function updateTopbarStatus() {
+    if (!dom.statusBadge || !dom.statusText) return;
+    const when = state.catalogLoadedAt;
+    const today = when && localDay(when) === localDay();
+    if (state.catalogSource === "fallback") {
+      dom.statusText.textContent = "Offline catalog";
+      dom.statusBadge.querySelector(".status-dot").className = "status-dot is-warn";
+    } else if (today) {
+      dom.statusText.textContent = "Updated Today";
+      dom.statusBadge.querySelector(".status-dot").className = "status-dot";
+    } else {
+      dom.statusText.textContent = when ? `Updated ${localDay(when).slice(5)}` : "Loading…";
+      dom.statusBadge.querySelector(".status-dot").className = "status-dot is-warn";
+    }
+    dom.statusBadge.title = when ? `Catalog loaded ${formatDateTime(when)} from ${state.catalogSource || "source"}. View daily update notes.` : "View daily update notes";
+  }
+
+  function updateStopSoundsButton() {
+    if (!dom.stopSoundsTop) return;
+    const playing = Boolean(state.soundboard.playingId || state.soundboard.activeAudios.size);
+    dom.stopSoundsTop.classList.toggle("is-playing", playing);
+    dom.stopSoundsTop.title = playing ? "Stop all sounds" : "Stop all sounds (nothing playing)";
+  }
+
+  function toggleSidebar(open) {
+    if (!dom.sidebar) return;
+    const show = open == null ? !dom.sidebar.classList.contains("is-open") : Boolean(open);
+    dom.sidebar.classList.toggle("is-open", show);
+    if (dom.sidebarScrim) dom.sidebarScrim.hidden = !show;
+    if (show) document.body.classList.add("no-scroll");
+    else if (!state.palette.open && (!dom.modalRoot || dom.modalRoot.hidden)) document.body.classList.remove("no-scroll");
+  }
+  function closeSidebar() { toggleSidebar(false); }
+
+  function parseHash() {
+    const raw = window.location.hash.replace(/^#\/?/, "");
+    const qIndex = raw.indexOf("?");
+    const routeRaw = (qIndex >= 0 ? raw.slice(0, qIndex) : raw).replace(/\/+$/, "").toLowerCase();
+    const query = qIndex >= 0 ? raw.slice(qIndex + 1) : "";
+    const route = ROUTE_TITLES[routeRaw] ? routeRaw : "home";
+    return { route, params: new URLSearchParams(query) };
+  }
+
+  function buildHash(route, params = {}) {
+    const usp = params instanceof URLSearchParams ? params : new URLSearchParams();
+    if (!(params instanceof URLSearchParams) && params && typeof params === "object") {
+      Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== "") usp.set(k, String(v)); });
+    }
+    const query = usp.toString();
+    return `#/${route || "home"}${query ? `?${query}` : ""}`;
+  }
+
+  function navigate(route, params = {}) {
+    if (!ROUTE_TITLES[route]) route = "home";
+    const hash = buildHash(route, params);
+    if (window.location.hash === hash) {
+      state.currentRoute = route;
+      state.currentParams = params instanceof URLSearchParams ? new URLSearchParams(params) : new URLSearchParams(buildHash(route, params).split("?")[1] || "");
+      state.view = { route, params: state.currentParams };
+      closeSidebar();
+      renderRoute({ applyParams: true });
+    } else {
+      window.location.hash = hash;
+    }
+  }
+
+  function handleRouteChange() {
+    const parsed = parseHash();
+    state.currentRoute = parsed.route;
+    state.currentParams = parsed.params;
+    state.view = { route: parsed.route, params: parsed.params };
+    closeSidebar();
+    closeSearchPanel();
+    if (!state.user) return;
+    const title = ROUTE_TITLES[parsed.route] || "Portal";
+    dom.topbarTitle.textContent = title;
+    if (!state.disguiseApplied) document.title = parsed.route === "home" ? "Nexus" : `${title} — Nexus`;
+    updateActiveNav();
+    renderRoute({ applyParams: true });
+  }
+
+  function updateTopbarScroll() {
+    if (dom.topbar) dom.topbar.classList.toggle("is-scrolled", window.scrollY > 6);
+  }
+
+
+  /* ---------- Route parameter handling and router ---------- */
+
+  function applyRouteParams(route, params) {
+    if (route === "youtube") {
+      const urlParam = params.get("url") || "";
+      const v = params.get("v") || (urlParam ? extractYouTubeId(urlParam) : "");
+      if (v) {
+        const id = extractYouTubeId(v) || v;
+        if (/^[A-Za-z0-9_-]{11}$/.test(id) && state.yt.paramApplied !== id) {
+          if (!consumeLaunch("launch")) {
+            state.yt.paramApplied = id;
+            state.yt.videoId = null;
+            state.yt.currentUrl = "";
+            state.yt.error = "Daily launch limit reached. B-Tier has unlimited launches.";
+            return;
+          }
+          state.yt.paramApplied = id;
+          state.yt.videoId = id;
+          state.yt.currentUrl = `https://www.youtube.com/watch?v=${id}`;
+          state.yt.mode = "embed";
+          state.yt.error = "";
+          state.yt.results = [];
+          state.yt.loading = false;
+          addYouTubeRecent({ id, title: "YouTube video", author: "YouTube", url: state.yt.currentUrl });
+        }
+      }
+      const mode = params.get("mode");
+      if (["embed", "proxy", "mirror", "blank"].includes(mode)) state.yt.mode = mode;
+      const q = params.get("q");
+      if (q) {
+        const clean = clamp(q.trim(), 120);
+        if (clean) {
+          state.yt.query = clean;
+          state.yt.autoSearch = clean;
+          if (!v) {
+            state.yt.videoId = null;
+            state.yt.currentUrl = "";
+            state.yt.mode = "embed";
+            state.yt.error = "";
+            state.yt.loading = false;
+          }
+        }
+      }
+      return;
+    }
+    if (route === "tiktok") {
+      const urlParam = params.get("url") || "";
+      const idParam = params.get("id") || "";
+      const q = params.get("q") || "";
+      const mode = params.get("mode") || "";
+      const key = JSON.stringify([urlParam, idParam, q, mode]);
+      if ((urlParam || idParam || q) && state.tiktok.paramKey !== key) {
+        state.tiktok.paramKey = key;
+        state.tiktok.error = "";
+        state.tiktok.info = null;
+        state.tiktok.loading = false;
+        state.tiktok.consumedLaunch = "";
+        state.tiktok.consumedProxy = "";
+        state.tiktok.pendingAuto = false;
+        if (q) {
+          state.tiktok.query = clamp(q.trim(), 120);
+          state.tiktok.currentUrl = `https://www.tiktok.com/search?q=${encodeURIComponent(state.tiktok.query)}`;
+          state.tiktok.id = null;
+          state.tiktok.mode = "proxy";
+        } else if (urlParam) {
+          state.tiktok.query = urlParam;
+          state.tiktok.currentUrl = normalizeUrl(urlParam);
+          state.tiktok.id = extractTikTokId(urlParam);
+          state.tiktok.mode = state.tiktok.id ? "embed" : "proxy";
+        } else if (idParam) {
+          state.tiktok.id = /^\d{8,25}$/.test(idParam) ? idParam : null;
+          state.tiktok.query = state.tiktok.id ? `https://www.tiktok.com/video/${state.tiktok.id}` : "";
+          state.tiktok.currentUrl = state.tiktok.query;
+          state.tiktok.mode = state.tiktok.id ? "embed" : "proxy";
+        }
+        if (["embed", "proxy", "mirror", "blank"].includes(mode)) state.tiktok.mode = mode;
+        state.tiktok.pendingAuto = true;
+      }
+      return;
+    }
+    if (route === "proxies") {
+      const urlParam = params.get("url");
+      if (urlParam) {
+        const norm = normalizeUrl(urlParam);
+        if (norm && state.browser.pendingUrl !== norm) state.browser.pendingUrl = norm;
+      }
+    }
+  }
+
+  function renderRoute(options = {}) {
+    if (!dom.view || !state.user) return;
+    const route = state.currentRoute;
+    const params = state.currentParams;
+    const previousScroll = options.preserveScroll ? window.scrollY : null;
+    if (route !== "devtools") stopDevToolsPolling();
+    if (options.applyParams) applyRouteParams(route, params);
+
+    if (!state.catalog) {
+      dom.view.innerHTML = `<div class="empty-state">${icon("loader", "icon spinner")}<h3>Loading the portal catalog…</h3><p>Checking the Worker feed and local catalog.</p></div>`;
+      setTimeout(async () => { await loadCatalog(); if (state.user) renderRoute(options); }, 40);
+      return;
+    }
+
+    if (route === "home") dom.view.innerHTML = homeViewHtml();
+    else if (route === "recents") dom.view.innerHTML = recentsViewHtml();
+    else if (route === "favorites") dom.view.innerHTML = favoritesViewHtml();
+    else if (route === "whats-new") dom.view.innerHTML = whatsNewViewHtml();
+    else if (route === "games") dom.view.innerHTML = gamesViewHtml();
+    else if (route === "portals") dom.view.innerHTML = portalsViewHtml();
+    else if (route === "cloud") dom.view.innerHTML = cloudViewHtml();
+    else if (route === "movies") dom.view.innerHTML = moviesViewHtml();
+    else if (route === "social") dom.view.innerHTML = socialViewHtml();
+    else if (route === "soundboard") dom.view.innerHTML = soundboardViewHtml();
+    else if (route === "quiz") dom.view.innerHTML = quizViewHtml();
+    else if (route === "proxies") dom.view.innerHTML = proxiesViewHtml();
+    else if (route === "youtube") dom.view.innerHTML = youtubeViewHtml();
+    else if (route === "tiktok") dom.view.innerHTML = tiktokViewHtml();
+    else if (route === "ai") dom.view.innerHTML = aiFullViewHtml();
+    else if (route === "devtools") dom.view.innerHTML = isAdminUser() ? devToolsViewHtml() : unauthorizedViewHtml();
+    else if (route === "ps5") dom.view.innerHTML = ps5PortViewHtml();
+    else dom.view.innerHTML = homeViewHtml();
+
+    if (route === "youtube" && state.yt.autoSearch != null) {
+      const q = state.yt.autoSearch;
+      state.yt.autoSearch = null;
+      runYouTubeSearch(q);
+    }
+    if (route === "tiktok" && state.tiktok.pendingAuto) {
+      state.tiktok.pendingAuto = false;
+      processTikTokEntry();
+    }
+    if (route === "proxies" && state.browser.pendingUrl) {
+      const pending = state.browser.pendingUrl;
+      state.browser.pendingUrl = "";
+      setTimeout(() => openBrowserWithUrl(pending, { skipNavigate: true }), 0);
+    }
+    if (route === "devtools" && isAdminUser()) {
+      if (!state.devtools.data && !state.devtools.loading) loadAdminOverview();
+      startDevToolsPolling();
+      refreshDevToolsDynamic();
+    }
+    if (previousScroll != null) window.scrollTo(0, previousScroll);
+  }
+
+  /* ---------- Shared row/card helpers ---------- */
+
+  function quickRow(actionId, options = {}) {
+    const action = state.actionsById.get(actionId);
+    if (!action) return "";
+    const fav = isFavorite(actionId);
+    const title = options.title || action.title;
+    const subtitle = options.sub || action.subtitle;
+    return `<div class="quick-row ${fav ? "is-fav" : ""} ${options.active ? "is-active" : ""}" role="button" tabindex="0" data-open-item="${attr(actionId)}" aria-label="${attr(title)}">
+      <span class="row-icon">${icon(options.icon || action.icon)}</span>
+      <span class="row-text">
+        <span class="row-title">${esc(title)}</span>
+        ${subtitle ? `<span class="row-sub">${esc(subtitle)}</span>` : ""}
+      </span>
+      <span class="row-end">
+        <button type="button" class="fav-btn ${fav ? "is-fav" : ""}" data-fav-id="${attr(actionId)}" aria-label="${fav ? "Remove from favorites" : "Add to favorites"}" aria-pressed="${fav ? "true" : "false"}" title="${fav ? "Remove from favorites" : "Add to favorites"}">${icon("star")}</button>
+        <span class="row-chevron">${icon("chevron-right")}</span>
+      </span>
+    </div>`;
+  }
+
+  function quickCardHead(title, iconName, moreRoute) {
+    return `<div class="quick-card-head">
+      <span class="head-icon">${icon(iconName)}</span>
+      <h2>${esc(title)}</h2>
+      <button type="button" class="quick-card-more" data-route="${attr(moreRoute)}" aria-label="Open ${attr(title)}">${icon("more-horizontal")}</button>
+    </div>`;
+  }
+
+  function nodeSelectorHtml() {
+    const node = getActiveProxyNode();
+    if (!node) return `<button type="button" class="node-select" data-action="proxy-menu" aria-label="Choose proxy node">${icon("wifi")}<span class="node-name">No proxy</span>${icon("chevron-down")}</button>`;
+    const status = nodeStatus(node.id);
+    const latency = nodeLatencyLabel(node);
+    const dotClass = status === "dead" ? "is-down" : (status === "unknown" ? "is-warn" : "");
+    return `<button type="button" class="node-select" data-action="proxy-menu" aria-label="Choose proxy node. Active: ${attr(node.name)}" title="Active proxy node">
+      <span class="status-dot ${dotClass}"></span>
+      <span class="node-name">${esc(node.name)}</span>
+      <span class="node-ms">${esc(latency.text)}</span>
+      ${icon("chevron-down")}
+    </button>`;
+  }
+
+  function proxyNodeRow(node, options = {}) {
+    const active = node.id === state.activeProxyId;
+    const status = nodeStatus(node.id);
+    const check = active ? `<span class="proxy-latency" style="background:#ecfdf5;color:#047857">${icon("check", "icon icon-sm")}Active</span>` : "";
+    return `<div class="quick-row ${active ? "is-active" : ""}" role="button" tabindex="0" data-proxy-action="select" data-proxy-id="${attr(node.id)}" aria-label="Use proxy node ${attr(node.name)}">
+      <span class="row-icon">${active ? icon("check") : icon(node.builtin ? "server" : "globe-2")}</span>
+      <span class="row-text">
+        <span class="row-title">${esc(node.name)}</span>
+        <span class="row-sub">${esc(node.subtitle || node.base || (status === "dead" ? "Offline" : "Custom proxy"))}</span>
+      </span>
+      <span class="row-end">
+        ${options.showDelete && node.custom ? `<button type="button" class="icon-btn" data-proxy-action="delete" data-proxy-id="${attr(node.id)}" aria-label="Remove custom proxy ${attr(node.name)}" title="Remove custom proxy">${icon("trash-2", "icon icon-sm")}</button>` : ""}
+        ${proxyLatencyBadge(node)}
+        ${check}
+      </span>
+    </div>`;
+  }
+
+  function visibleHomeProxyNodes() {
+    const nodes = sortProxyNodes(getProxyNodes());
+    const nonDead = nodes.filter(n => nodeStatus(n.id) !== "dead");
+    return nonDead.length ? nonDead : nodes;
+  }
+
+  function homeBadgeText() {
+    return state.catalog?.site?.badge || "Auto-Updated Daily • Free • All-in-One Media, Proxy & Multi-AI Hub";
+  }
+
+  /* ---------- Charts ---------- */
+
+  function lineChartSvg(samples, unit = "ms") {
+    const width = 320, height = 78, padX = 8, padTop = 8, padBottom = 16;
+    const grid = [20, 40, 60].map(y => `<line class="chart-grid-line" x1="0" y1="${y}" x2="${width}" y2="${y}"/>`).join("");
+    const nums = Array.isArray(samples) ? samples.map(Number).filter(Number.isFinite) : [];
+    if (!nums.length) {
+      return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="No latency samples yet">${grid}<text x="${width / 2}" y="44" text-anchor="middle" fill="#9ca3af" font-size="10" font-family="system-ui, sans-serif">No samples yet</text></svg>`;
+    }
+    const max = Math.max(100, ...nums) * 1.15;
+    const min = Math.min(0, ...nums);
+    const usableW = width - padX * 2, usableH = height - padTop - padBottom;
+    const points = nums.map((n, i) => {
+      const x = padX + (nums.length === 1 ? usableW / 2 : (i / (nums.length - 1)) * usableW);
+      const y = padTop + usableH - ((n - min) / (max - min || 1)) * usableH;
+      return [x, y];
+    });
+    const line = points.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+    const area = `${line} L${points[points.length - 1][0].toFixed(1)} ${height - padBottom} L${points[0][0].toFixed(1)} ${height - padBottom} Z`;
+    const last = points[points.length - 1];
+    return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Recent latency trend in ${esc(unit)}">
+      <defs><linearGradient id="chartFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#60a5fa" stop-opacity=".34"/><stop offset="1" stop-color="#60a5fa" stop-opacity="0"/></linearGradient></defs>
+      ${grid}
+      <path class="chart-area" d="${area}"/>
+      <path class="chart-line" d="${line}"/>
+      <circle class="chart-dot" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3"/>
+    </svg>`;
+  }
+
+  function barChartSvg(items) {
+    const width = 320, height = 78, padBottom = 16, padTop = 8;
+    const list = (items || []).filter(i => i && Number(i.value) > 0).slice(0, 8);
+    const grid = [20, 40, 60].map(y => `<line class="chart-grid-line" x1="0" y1="${y}" x2="${width}" y2="${y}"/>`).join("");
+    if (!list.length) return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Catalog coverage chart">${grid}<text x="${width / 2}" y="44" text-anchor="middle" fill="#9ca3af" font-size="10" font-family="system-ui, sans-serif">Nothing loaded yet</text></svg>`;
+    const max = Math.max(...list.map(i => Number(i.value) || 1));
+    const gap = 8, barW = Math.min(28, (width - gap * (list.length + 1)) / list.length);
+    const totalW = barW * list.length + gap * (list.length - 1);
+    const startX = (width - totalW) / 2;
+    const bars = list.map((item, i) => {
+      const h = Math.max(4, ((Number(item.value) || 0) / max) * (height - padTop - padBottom));
+      const x = startX + i * (barW + gap);
+      const y = height - padBottom - h;
+      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="#93c5fd"><title>${esc(item.label)}: ${esc(item.value)}</title></rect>`;
+    }).join("");
+    return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Catalog coverage by section">${grid}${bars}</svg>`;
+  }
+
+  /* ---------- Home ---------- */
+
+  function homeViewHtml() {
+    const cat = state.catalog;
+    const nodes = visibleHomeProxyNodes();
+    const shownNodes = nodes.slice(0, 2);
+    const hiddenDead = getProxyNodes().filter(n => nodeStatus(n.id) === "dead").length;
+    const featuredGame = dailyFeaturedGame();
+    const featuredMovie = dailyFeaturedMovie();
+    const featuredGameAction = featuredGame ? state.actionsById.get(`trending-game:${featuredGame.id}`) : null;
+    const movieAction = featuredMovie ? state.actionsById.get(`trending-movie:${featuredMovie.id}`) : null;
+    const activeNode = getActiveProxyNode();
+    const activeLatency = activeNode ? nodeLatencyLabel(activeNode) : null;
+
+    const proxyRows = shownNodes.length
+      ? shownNodes.map(node => proxyNodeRow(node)).join("")
+      : `<div class="empty-state" style="padding:16px 8px"><p>No proxy nodes yet. Add your Worker URL in Settings or add a custom proxy.</p></div>`;
+
+    const gameRows = (cat.games?.items || []).map(item => quickRow(`game:${item.id}`)).join("");
+    const featuredGameRow = featuredGameAction ? quickRow(featuredGameAction.id, {
+      title: "Daily Featured",
+      sub: `Today: ${featuredGame.title}${featuredGame.subtitle ? ` • ${featuredGame.subtitle}` : ""}`,
+      icon: "trending-up"
+    }) : "";
+
+    const portalRows = (cat.portals?.items || []).map(item => quickRow(`portal:${item.id}`)).join("");
+    const movieRows = (cat.movies?.platforms || []).map(item => quickRow(`movie:${item.id}`)).join("");
+    const socialRows = (cat.social?.items || []).map(item => quickRow(`social:${item.id}`)).join("");
+    const sounds = (cat.soundboard?.sounds || []).slice(0, 8);
+    const soundPads = sounds.map(sound => `
+      <button type="button" class="sound-pad" data-sound-id="${attr(sound.id)}" title="Play ${attr(sound.name)}">
+        <span class="pad-name">${icon(sound.icon || "volume-2")}${esc(sound.name)}</span>
+        <span class="pad-tag">${esc(sound.category || "Sound")} • synth</span>
+      </button>`).join("");
+
+    const activeProxyChart = state.health.history.filter(h => h.nodeId === activeNode?.id).slice(-26).map(h => h.latencyMs);
+    const coverageItems = [
+      { label: "Games", value: (cat.games?.items?.length || 0) + (cat.games?.trendingPool?.length || 0) },
+      { label: "Portals", value: cat.portals?.items?.length || 0 },
+      { label: "Movies", value: (cat.movies?.platforms?.length || 0) + (cat.movies?.trendingPool?.length || 0) },
+      { label: "Social", value: cat.social?.items?.length || 0 },
+      { label: "Sounds", value: cat.soundboard?.sounds?.length || 0 },
+      { label: "AI", value: cat.ai?.models?.length || 0 }
+    ];
+    const coverageTotal = coverageItems.reduce((sum, item) => sum + item.value, 0);
+    const proxyValue = activeNode ? (activeLatency.cls === "is-down" ? "Offline" : activeLatency.cls === "is-checking" ? "Checking" : activeLatency.text) : "No node";
+    const proxyDelta = activeNode ? activeNode.name : "Add a proxy";
+
+    const recentCount = state.recents.length;
+    const favCount = state.favorites.size;
+    const tierLine = state.user ? `${state.user.tierLabel || tierDefinition(state.user.tier).label}` : "";
+
+    return `
+      <div class="home-hero">
+        <div class="hero-pill"><span class="status-dot"></span><span>${esc(homeBadgeText())}</span></div>
+        <h1 class="hero-title">Let's get to work.</h1>
+        <div class="hero-search-wrap">
+          <div class="hero-search">
+            ${icon("search")}
+            <input id="heroSearchInput" type="search" autocomplete="off" spellcheck="false" placeholder="Search the web, movies, games, sounds, or enter a URL..." value="${attr(state.search.query)}" aria-label="Search the portal or enter a URL">
+            <kbd class="search-kbd" aria-hidden="true">⌘K</kbd>
+            <span class="search-divider" aria-hidden="true"></span>
+            ${nodeSelectorHtml()}
+          </div>
+          <div id="heroSearchPanel" class="search-panel" hidden></div>
+        </div>
+      </div>
+
+      <div class="quick-grid">
+        <section class="quick-card" aria-label="Web proxies and server nodes">
+          ${quickCardHead("Web Proxies & Server Nodes", "wifi", "proxies")}
+          <div class="quick-list">${proxyRows}</div>
+          <button type="button" class="quick-add-btn" data-action="add-proxy">${icon("plus", "icon icon-sm")} Add custom proxy URL</button>
+          ${activeNode ? `<div class="proxy-active-note">${icon("check-circle")}<span><strong>Active:</strong> ${esc(activeNode.name)}${activeNode ? ` • ${esc(activeLatency.text)}` : ""}</span><button type="button" class="btn btn-xs" data-action="open-browser">Open Browser</button></div>` : ""}
+          ${hiddenDead ? `<p class="proxy-help">${hiddenDead} offline node${hiddenDead === 1 ? " is" : "s are"} hidden from this quick list.</p>` : ""}
+        </section>
+
+        <section class="quick-card" aria-label="Popular games">
+          ${quickCardHead("Popular Games", "gamepad", "games")}
+          <div class="quick-list">${gameRows}${featuredGameRow}</div>
+        </section>
+
+        <section class="quick-card" aria-label="Game portals and classroom">
+          ${quickCardHead("Game Portals & Classroom", "layout-grid", "portals")}
+          <div class="quick-list">${portalRows}</div>
+        </section>
+
+        <section class="quick-card" aria-label="Movies and streaming">
+          ${quickCardHead("Movies & Streaming", "film", "movies")}
+          <div class="quick-list">${movieRows}</div>
+          ${featuredMovie && movieAction ? `
+            <div class="media-pick">
+              <span class="pick-icon">${icon("trending-up")}</span>
+              <div class="pick-text"><div class="pick-kicker">Trending today</div><div class="pick-title">${esc(featuredMovie.title)}</div></div>
+              <button type="button" class="icon-btn" data-open-item="${attr(movieAction.id)}" aria-label="Open ${attr(featuredMovie.title)}" title="Open ${attr(featuredMovie.title)}">${icon("external-link", "icon icon-sm")}</button>
+            </div>` : ""}
+          <div class="quick-card-foot"><span>Free • legal • ad-supported</span><button type="button" class="text-btn" data-route="movies">All platforms</button></div>
+        </section>
+
+        <section class="quick-card" aria-label="Cloud and social apps">
+          ${quickCardHead("Cloud & Social Apps", "share-2", "social")}
+          <div class="quick-list is-compact">${socialRows}</div>
+        </section>
+
+        <section class="quick-card" aria-label="Popular meme soundboard">
+          ${quickCardHead("Popular Meme Soundboard", "volume-2", "soundboard")}
+          <div class="sound-pad-grid">${soundPads}</div>
+          <div class="quick-card-foot">
+            <span>Web Audio • instant</span>
+            <span class="cluster"><button type="button" class="text-btn" data-action="stop-sounds">Stop All</button><button type="button" class="btn btn-xs" data-route="soundboard">Open full board</button></span>
+          </div>
+        </section>
+      </div>
+
+      <section class="analytics-section" aria-label="Daily analytics">
+        <div class="analytics-head">
+          <div><h2>Analytics</h2><p>Live signals from this browser and the daily feed.</p></div>
+          <div class="chip-row"><span class="chip">${icon("clock")}Last 24 hours</span><span class="chip">${icon("shield")}${esc(tierLine)}</span></div>
+        </div>
+        <div class="analytics-grid">
+          <div class="analytics-card">
+            <div class="row-between"><div class="analytics-label">Active proxy latency</div><span class="badge ${state.health.checking ? "" : (activeNode && activeLatency.cls === "is-down" ? "badge-red" : "badge-green")}">${state.health.checking ? "Checking" : (activeNode && activeLatency.cls === "is-down" ? "Offline" : "Live")}</span></div>
+            <div class="analytics-value">${esc(proxyValue)} <span class="delta ${activeNode && activeLatency.cls === "is-down" ? "is-warn" : ""}">${esc(proxyDelta)}</span></div>
+            <div class="analytics-chart">${lineChartSvg(activeProxyChart)}</div>
+          </div>
+          <div class="analytics-card">
+            <div class="row-between"><div class="analytics-label">Daily catalog coverage</div><span class="badge badge-blue">v${esc(cat.version || "1.0.0")}</span></div>
+            <div class="analytics-value">${coverageTotal} <span class="delta">${favCount} favorite${favCount === 1 ? "" : "s"} • ${recentCount} recent</span></div>
+            <div class="analytics-chart">${barChartSvg(coverageItems)}</div>
+          </div>
+        </div>
+      </section>
+      <p class="home-foot">Auto-updated daily feed • Health checks stay on this device and in your Worker cron • Press ⌘K to jump anywhere</p>`;
+  }
+
+
+  /* ---------- Simple shared views ---------- */
+
+  function pageHeadHtml(title, subtitle, actions = "", iconName = "") {
+    return `<div class="page-head">
+      <div><div class="eyebrow">${iconName ? `${icon(iconName)} ` : ""}Nexus</div><h1>${esc(title)}</h1>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</div>
+      ${actions ? `<div class="page-head-actions">${actions}</div>` : ""}
+    </div>`;
+  }
+
+  function unauthorizedViewHtml() {
+    return `<div class="empty-state" style="min-height:58vh">${icon("lock")}<h3>Dev Tools are for owner emails</h3><p>This panel is only visible to Admin / Dev Tier accounts. Sign in with an owner email and the Dev Code, or ask an owner to promote your tier.</p><button type="button" class="btn btn-primary" data-route="home">Back to Home</button></div>`;
+  }
+
+  function toolCardHtml(actionId, options = {}) {
+    const action = state.actionsById.get(actionId);
+    if (!action) return "";
+    let reason = "Open in a new tab";
+    let reasonIcon = "external-link";
+    if (action.kind === "route") { reason = "Open in Nexus"; reasonIcon = "arrow-right"; }
+    if (action.kind === "sound") { reason = "Tap to play"; reasonIcon = "volume-2"; }
+    if (action.kind === "ai") { reason = canUseAI() ? "Open Multi-AI" : "Preview • locked"; reasonIcon = canUseAI() ? "sparkles" : "lock"; }
+    if (options.reason) { reason = options.reason; if (options.reasonIcon) reasonIcon = options.reasonIcon; }
+    return `<button type="button" class="tool-card ${options.featured ? "is-featured" : ""}" data-open-item="${attr(actionId)}">
+      <span class="tool-icon">${icon(action.icon)}</span>
+      <span class="tool-title">${esc(action.title)}</span>
+      ${action.subtitle ? `<span class="tool-sub">${esc(action.subtitle)}</span>` : ""}
+      <span class="tool-reason">${icon(reasonIcon, "icon icon-sm")}${esc(reason)}</span>
+    </button>`;
+  }
+
+  function recentsViewHtml() {
+    const rows = state.recents.map((r, index) => `
+      <div class="recent-row" role="button" tabindex="0" data-open-recent="${index}" aria-label="Open ${attr(r.title)}">
+        <span class="row-icon">${icon(r.icon || "clock")}</span>
+        <span class="row-text"><span class="row-title">${esc(r.title)}</span><span class="row-sub">${esc(r.subtitle || "Recently opened")}</span></span>
+        <time datetime="${new Date(r.at || Date.now()).toISOString()}">${esc(formatRelative(r.at))}</time>
+        <span class="row-end">${icon("chevron-right")}</span>
+      </div>`).join("");
+    return `
+      ${pageHeadHtml("Recents", "Everything you have opened lately, newest first. Stored only in this browser.", `<button type="button" class="btn" data-action="clear-recents" ${state.recents.length ? "" : "disabled"}>${icon("trash-2")} Clear recents</button>`, "clock")}
+      ${state.recents.length ? `<div class="card"><div class="recent-list">${rows}</div></div>` : `<div class="empty-state">${icon("clock")}<h3>Nothing here yet</h3><p>Open a game, movie platform, sound, video, or AI model and it will show up here for a quick return trip.</p><button type="button" class="btn btn-primary" data-route="home">Explore Home</button></div>`}`;
+  }
+
+  function favoritesViewHtml() {
+    const ids = [...state.favorites].filter(id => state.actionsById.has(id));
+    const rows = ids.map(id => quickRow(id)).join("");
+    return `
+      ${pageHeadHtml("Favorites", "Starred tools and shortcuts. Tap the star on any quick row to add or remove it.", `<button type="button" class="btn" data-route="home">${icon("plus")} Find more</button>`, "star")}
+      ${ids.length ? `<div class="card"><div class="quick-list">${rows}</div></div>` : `<div class="empty-state">${icon("star")}<h3>No favorites yet</h3><p>Hover a quick row on Home or browse Search, then click the outline star to pin it here.</p><button type="button" class="btn btn-primary" data-route="home">Browse Home</button></div>`}`;
+  }
+
+  function dateParts(value) {
+    const text = String(value || "");
+    const match = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return { day: "•", month: "NEWS" };
+    const d = new Date(`${text}T00:00:00Z`);
+    const month = d.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
+    return { day: match[3], month };
+  }
+
+  function whatsNewViewHtml() {
+    const cat = state.catalog;
+    const updatedToday = state.catalogLoadedAt && localDay(state.catalogLoadedAt) === localDay();
+    const nextRefresh = nextUtcMidnight();
+    const hoursLeft = Math.max(0, Math.ceil((nextRefresh - Date.now()) / 3600000));
+    const changelog = Array.isArray(cat.changelog) ? cat.changelog : [];
+    const items = changelog.map(entry => {
+      const parts = dateParts(entry.date);
+      const bullets = Array.isArray(entry.items) ? entry.items.map(item => `<li>${esc(item)}</li>`).join("") : "";
+      return `<article class="changelog-item">
+        <div class="changelog-date"><strong>${esc(parts.day)}</strong><span>${esc(parts.month)}</span></div>
+        <div class="changelog-body"><h3>${esc(entry.title || "Portal update")}</h3>${bullets ? `<ul>${bullets}</ul>` : (entry.description ? `<p>${esc(entry.description)}</p>` : "")}</div>
+      </article>`;
+    }).join("");
+    return `
+      ${pageHeadHtml("What's New", "The daily changelog, catalog freshness, and health-check status in one place.", `<button type="button" class="btn" data-action="refresh-health">${icon("refresh-cw")} Check health now</button>${isAdminUser() ? `<button type="button" class="btn" data-route="devtools">${icon("terminal")} Open Dev Tools</button>` : ""}`, "sparkles")}
+      <div class="card">
+        <div class="row-between" style="flex-wrap:wrap;align-items:flex-start">
+          <div><div class="card-title" style="margin-bottom:6px">${icon("sparkles")} Daily update status</div><p class="small muted">Catalog version <span class="inline-code">${esc(cat.version || "1.0.0")}</span> • Source <span class="inline-code">${esc(state.catalogSource || "unknown")}</span> • Loaded ${esc(formatDateTime(state.catalogLoadedAt))}</p></div>
+          <span class="badge ${updatedToday ? "badge-green" : "badge-yellow"}">${updatedToday ? "Updated Today" : "Refresh pending"}</span>
+        </div>
+        <div class="divider"></div>
+        <div class="stat-grid">
+          <div class="stat-card"><div class="stat-label">Catalog loaded</div><div class="stat-value is-small">${esc(formatClock(state.catalogLoadedAt))}</div><div class="stat-sub">${esc(formatRelative(state.catalogLoadedAt))}</div></div>
+          <div class="stat-card"><div class="stat-label">Next daily cron</div><div class="stat-value is-small">in ~${hoursLeft}h</div><div class="stat-sub">${esc(new Date(nextRefresh).toISOString().slice(11, 16))} UTC • proxy + mirror probes</div></div>
+          <div class="stat-card"><div class="stat-label">Healthy sources</div><div class="stat-value is-small">${Object.values(state.health.results).filter(r => r && r.ok).length} / ${Object.keys(state.health.results).length || 0}</div><div class="stat-sub">Client + Worker checks combined</div></div>
+          <div class="stat-card"><div class="stat-label">Worker API</div><div class="stat-value is-small">${state.workerHealth.ok ? `${Math.round(state.workerHealth.latencyMs || 0)} ms` : "Offline"}</div><div class="stat-sub">${esc(state.catalogSource === "worker" ? "Daily feed cached at edge" : "Using local catalog")}</div></div>
+        </div>
+      </div>
+      <div class="changelog-list mt-4">${items || `<div class="empty-state">${icon("inbox")}<h3>No changelog entries yet</h3><p>The daily catalog is still loading its update notes.</p></div>`}</div>`;
+  }
+
+  function gamesViewHtml() {
+    const cat = state.catalog;
+    const featured = dailyFeaturedGame();
+    const actionId = featured ? `trending-game:${featured.id}` : "";
+    const allActions = [
+      ...(cat.games?.items || []).map(i => `game:${i.id}`),
+      ...(cat.games?.trendingPool || []).map(i => `trending-game:${i.id}`)
+    ];
+    return `
+      ${pageHeadHtml("Arcade Games", "Quick browser games and a daily featured pick. External games open in a new tab; F-Tier Preview gets 3 launches per day.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
+      ${featured && actionId ? `<div class="hero-card"><div class="eyebrow">${icon("trending-up")} Daily Featured</div><h2>${esc(featured.title)}</h2><p>${esc(featured.subtitle || "Today's rotating pick from the trending pool.")}</p><div class="cluster"><button type="button" class="btn btn-primary" data-open-item="${attr(actionId)}">${icon("play")} Play today's pick</button><button type="button" class="btn" data-route="games">${icon("refresh-cw")} View full arcade</button></div></div>` : ""}
+      <div class="tool-grid mt-4">${allActions.map(id => toolCardHtml(id, { featured: id === actionId })).join("") || `<div class="empty-state">${icon("gamepad")}<h3>No games in the catalog</h3><p>Add entries to <span class="inline-code">catalog.json</span> and redeploy to refresh this launch grid.</p></div>`}</div>`;
+  }
+
+  function portalsViewHtml() {
+    const ids = (state.catalog.portals?.items || []).map(i => `portal:${i.id}`);
+    return `
+      ${pageHeadHtml("Game Portals & Classroom", "Poki, CrazyGames, Blooket, Gimkit, Kahoot, and a local Solo Trivia & Flashcard Trainer. Classroom portals may ask you to sign in.", `<button type="button" class="btn btn-primary" data-route="quiz">${icon("book-open")} Study trainer</button>`, "layout-grid")}
+      <div class="notice is-info">${icon("info")}<div><strong>Classroom tip:</strong> Blooket, Gimkit, and Kahoot open in a new tab and keep their own logins. The Solo Trivia & Flashcard Trainer runs entirely in this browser.</div></div>
+      <div class="tool-grid mt-4">${ids.map(id => toolCardHtml(id)).join("") || `<div class="empty-state">${icon("layout-grid")}<h3>No portals loaded</h3><p>Add portal launch cards in <span class="inline-code">catalog.json</span>.</p></div>`}</div>`;
+  }
+
+  function cloudViewHtml() {
+    const ids = (state.catalog.cloud?.items || []).map(i => `cloud:${i.id}`);
+    return `
+      ${pageHeadHtml("Cloud & Sandbox", "Cloud gaming launch pages and lightweight browser sandboxes. Services may require their own free accounts and queue times.", `<button type="button" class="btn" data-route="proxies">${icon("globe")} Open browser sandbox</button>`, "cloud")}
+      <div class="notice">${icon("info")}<div>Cloud gaming services stream from their own servers. If a page refuses to embed, open it in a new tab. The browser sandbox uses your active proxy node.</div></div>
+      <div class="tool-grid mt-4">${ids.map(id => toolCardHtml(id)).join("") || `<div class="empty-state">${icon("cloud")}<h3>No cloud apps loaded</h3><p>Add entries to the cloud section of <span class="inline-code">catalog.json</span>.</p></div>`}</div>`;
+  }
+
+  function moviesViewHtml() {
+    const movies = state.catalog.movies || {};
+    const platformIds = (movies.platforms || []).map(i => `movie:${i.id}`);
+    const trendingIds = (movies.trendingPool || []).map(i => `trending-movie:${i.id}`);
+    const featured = dailyFeaturedMovie();
+    return `
+      ${pageHeadHtml("Movies & Streaming", "Free, legal, ad-supported streaming platforms and a daily trending shelf pick. Availability varies by region and changes over time.", `<button type="button" class="btn" data-route="youtube">${icon("play")} YouTube player</button>`, "film")}
+      <div class="notice is-info">${icon("shield")}<div>Only free and ad-supported services are listed: Tubi, Pluto TV, Plex, and YouTube Movies. No pirated streams or unlicensed mirrors are included in the catalog.</div></div>
+      ${featured ? `<div class="hero-card mt-3"><div class="eyebrow">${icon("trending-up")} Trending today</div><h2>${esc(featured.title)}</h2><p>${esc(featured.subtitle || "A legal streaming shelf picked by today's catalog rotation.")}</p><div class="cluster"><button type="button" class="btn btn-primary" data-open-item="trending-movie:${attr(featured.id)}">${icon("external-link")} Open today's pick</button></div></div>` : ""}
+      <div class="tool-grid mt-4">${platformIds.map(id => toolCardHtml(id)).join("") || `<div class="empty-state">${icon("film")}<h3>No streaming platforms loaded</h3><p>Add legal platforms in <span class="inline-code">catalog.json</span>.</p></div>`}</div>
+      <div class="card mt-4"><div class="card-title">${icon("trending-up")} Daily trending shelf <span class="spacer"></span><span class="badge">Rotates daily</span></div><div class="quick-list">${trendingIds.map(id => quickRow(id)).join("") || `<p class="small muted">Trending picks will appear after the next catalog update.</p>`}</div></div>`;
+  }
+
+  function socialViewHtml() {
+    const ids = (state.catalog.social?.items || []).map(i => `social:${i.id}`);
+    return `
+      ${pageHeadHtml("Social & Media", "Open social apps and jump into the dedicated YouTube and TikTok viewers with fallback playback modes.", "", "share-2")}
+      <div class="tool-grid tool-grid-2">
+        <button type="button" class="hero-card" data-route="youtube" style="text-align:left;cursor:pointer">
+          <div class="eyebrow">${icon("play")} Dedicated viewer</div>
+          <h2>YouTube Player &amp; Search</h2>
+          <p>Search YouTube or paste a link. Embeds use youtube-nocookie.com with strict-origin-when-cross-origin referrers to avoid Error 153, with proxy and mirror fallbacks.</p>
+          <div class="cluster"><span class="btn btn-primary">${icon("play")} Open YouTube viewer</span></div>
+        </button>
+        <button type="button" class="hero-card" data-route="tiktok" style="text-align:left;cursor:pointer">
+          <div class="eyebrow">${icon("music")} Dedicated viewer</div>
+          <h2>TikTok Viewer</h2>
+          <p>Paste a TikTok link for the direct player, or switch to Proxy (header-stripping Worker proxy) and Mirror (direct video fallback) when TikTok blocks embeds.</p>
+          <div class="cluster"><span class="btn btn-primary">${icon("music")} Open TikTok viewer</span></div>
+        </button>
+      </div>
+      <div class="tool-grid mt-4">${ids.map(id => toolCardHtml(id)).join("") || `<div class="empty-state">${icon("share-2")}<h3>No social apps loaded</h3><p>Add apps in the social section of <span class="inline-code">catalog.json</span>.</p></div>`}</div>`;
+  }
+
+
+  /* ---------- YouTube viewer ---------- */
+
+  function extractYouTubeId(value) {
+    const text = String(value || "").trim();
+    if (!text) return null;
+    if (/^[A-Za-z0-9_-]{11}$/.test(text)) return text;
+    const patterns = [
+      /(?:youtube\.com\/watch\?[^#]*?\bv=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/embed\/|youtube\.com\/live\/|youtube-nocookie\.com\/embed\/)([A-Za-z0-9_-]{11})/i,
+      /[?&]v=([A-Za-z0-9_-]{11})/i
+    ];
+    for (const pattern of patterns) {
+      const match = text.match(pattern);
+      if (match) return match[1];
+    }
+    return null;
+  }
+
+  function ytWatchUrl(id) { return `https://www.youtube.com/watch?v=${id}`; }
+  function ytEmbedUrl(id) {
+    const base = state.catalog?.youtube?.playerBase || "https://www.youtube-nocookie.com/embed/";
+    const origin = /^https?:$/.test(window.location.protocol) && window.location.origin !== "null" ? `&origin=${encodeURIComponent(window.location.origin)}` : "";
+    return `${base}${encodeURIComponent(id)}?rel=0&modestbranding=1&playsinline=1&enablejsapi=1${origin}`;
+  }
+  function ytMirrorHealth(id) { return state.health.results[`youtube:${id}`] || null; }
+  function sortedYouTubeMirrors() {
+    const mirrors = Array.isArray(state.catalog?.youtube?.mirrors) ? state.catalog.youtube.mirrors : [];
+    const rank = (m) => {
+      const h = ytMirrorHealth(m.id);
+      if (!h) return 1;
+      return h.ok ? 0 : 2;
+    };
+    return [...mirrors].sort((a, b) => {
+      const diff = rank(a) - rank(b);
+      if (diff) return diff;
+      return Number(ytMirrorHealth(a.id)?.latencyMs ?? 999999) - Number(ytMirrorHealth(b.id)?.latencyMs ?? 999999);
+    });
+  }
+  function pickYouTubeMirror() {
+    const mirrors = sortedYouTubeMirrors();
+    if (!mirrors.length) return null;
+    if (state.yt.mirrorId) {
+      const found = mirrors.find(m => m.id === state.yt.mirrorId);
+      if (found && (!ytMirrorHealth(found.id) || ytMirrorHealth(found.id).ok)) return found;
+    }
+    const chosen = mirrors.find(m => !ytMirrorHealth(m.id) || ytMirrorHealth(m.id).ok) || mirrors[0];
+    state.yt.mirrorId = chosen.id;
+    return chosen;
+  }
+  function ytMirrorUrl(mirror, id) {
+    if (!mirror || !id) return "";
+    return `${String(mirror.watchBase || "").replace(/\/$/, "")}${encodeURIComponent(id)}`;
+  }
+
+  function youtubeViewHtml() {
+    const yt = state.yt;
+    const mirror = yt.mode === "mirror" ? pickYouTubeMirror() : null;
+    const modeButtons = [
+      { mode: "embed", label: "Embed", icon: "play" },
+      { mode: "proxy", label: "Proxy", icon: "globe" },
+      { mode: "mirror", label: "Mirror", icon: "layers" },
+      { mode: "blank", label: "about:blank", icon: "external-link" }
+    ].map(m => `<button type="button" class="mode-btn ${yt.mode === m.mode ? "is-active" : ""}" data-yt-action="mode" data-mode="${m.mode}">${icon(m.icon)}<span>${m.label}</span></button>`).join("");
+
+    let stage = "";
+    if (yt.error) {
+      stage = `<div class="viewer-placeholder">${icon("alert-triangle")}<h3>Couldn't open that YouTube video</h3><p>${esc(yt.error)}</p><div class="cluster"><button type="button" class="btn btn-primary" data-yt-action="retry">${icon("refresh-cw")} Try again</button><button type="button" class="btn" data-yt-action="mode" data-mode="proxy">${icon("globe")} Use Proxy mode</button></div></div>`;
+    } else if (!yt.videoId) {
+      stage = `<div class="viewer-placeholder">${icon("play-circle")}<h3>${yt.loading ? "Searching YouTube…" : "Search or paste a YouTube link"}</h3><p>${yt.loading ? "Checking YouTube and the public Invidious/Piped instances." : "Paste a youtube.com or youtu.be link, a Shorts URL, or search by keywords. Embeds use youtube-nocookie.com with a strict referrer policy to prevent Error 153."}</p>${!yt.loading && !yt.query ? `<div class="chip-row">${SEARCH_SUGGESTIONS.map(q => `<button type="button" class="chip" data-yt-action="suggest" data-q="${attr(q)}">${icon("search")}${esc(q)}</button>`).join("")}</div>` : ""}</div>`;
+    } else if (yt.mode === "embed") {
+      stage = `<iframe class="viewer-frame" src="${attr(ytEmbedUrl(yt.videoId))}" title="YouTube video player" loading="eager" referrerpolicy="${attr(state.catalog?.youtube?.referrerPolicy || "strict-origin-when-cross-origin")}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen></iframe>`;
+    } else if (yt.mode === "proxy") {
+      const proxied = getProxyUrl(yt.currentUrl || ytWatchUrl(yt.videoId));
+      stage = `<iframe class="viewer-frame" src="${attr(proxied.url)}" title="YouTube through the proxy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen></iframe>`;
+    } else if (yt.mode === "mirror") {
+      if (mirror) {
+        stage = `<iframe class="viewer-frame" src="${attr(ytMirrorUrl(mirror, yt.videoId))}" title="YouTube mirror player via ${attr(mirror.name)}" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen></iframe>`;
+      } else {
+        stage = `<div class="viewer-placeholder">${icon("layers")}<h3>No YouTube mirrors in the catalog</h3><p>Add public Invidious or Piped frontends to <span class="inline-code">catalog.json</span>, or switch back to Embed or Proxy.</p><div class="cluster"><button type="button" class="btn btn-primary" data-yt-action="mode" data-mode="embed">${icon("play")} Use Embed</button></div></div>`;
+      }
+    } else if (yt.mode === "blank") {
+      stage = `<div class="viewer-placeholder">${icon("external-link")}<h3>Opened in a cloaked about:blank tab</h3><p>The video is playing inside a fake-titled <span class="inline-code">about:blank</span> wrapper. This tab stays on Nexus, so you can switch back any time.</p><div class="cluster"><button type="button" class="btn btn-primary" data-yt-action="open-blank">${icon("external-link")} Open again in about:blank</button><button type="button" class="btn" data-yt-action="mode" data-mode="embed">${icon("play")} Return to Embed</button></div></div>`;
+    }
+
+    const resultsHtml = yt.loading
+      ? `<div class="card mt-4"><div class="card-title">${icon("loader", "icon spinner")} Searching YouTube <span class="spacer"></span><span class="badge">Auto-fallback</span></div><p class="small muted">Trying YouTube search, Piped APIs, and Invidious instances in parallel. The fastest healthy source wins.</p></div>`
+      : (yt.results.length
+        ? `<section class="mt-4" aria-label="YouTube search results">
+            <div class="row-between" style="flex-wrap:wrap"><div><div class="eyebrow">${icon("play")} Search results</div><h2 style="font-size:17px;letter-spacing:-.02em">${esc(yt.query || "YouTube")}</h2></div><span class="badge badge-blue">${esc(yt.source || "YouTube")} • ${yt.results.length} result${yt.results.length === 1 ? "" : "s"}</span></div>
+            <div class="result-grid">${yt.results.map(item => `
+              <button type="button" class="result-card" data-yt-action="play" data-id="${attr(item.id)}" aria-label="Play ${attr(item.title)}">
+                <span class="result-thumb"><img src="${attr(item.thumbnail || `https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`)}" alt="" loading="lazy" referrerpolicy="no-referrer">${item.duration ? `<span class="duration">${esc(formatDuration(item.duration))}</span>` : ""}</span>
+                <span class="result-title">${esc(item.title || "Untitled video")}</span>
+                <span class="result-author">${esc(item.author || "YouTube")}</span>
+              </button>`).join("")}</div>
+          </section>`
+        : (yt.error ? `<div class="notice is-warn mt-4">${icon("alert-triangle")}<div><strong>Search unavailable:</strong> ${esc(yt.error)} <button type="button" class="text-btn" data-yt-action="retry">Retry</button></div></div>` : ""));
+
+    return `
+      ${pageHeadHtml("YouTube Player & Search", "Paste a YouTube link or search keywords. Embeds use youtube-nocookie.com with a strict-origin referrer to prevent Error 153; public Invidious and Piped instances are automatic fallbacks.", `<button type="button" class="btn" data-action="open-blank-generic">${icon("external-link")} Open Portal in about:blank</button>`, "play")}
+      <div class="viewer-shell">
+        <div class="viewer-top">
+          <div class="viewer-search">
+            <input class="field" id="ytSearchInput" type="search" placeholder="Paste a YouTube link or search keywords..." value="${attr(yt.query)}" autocomplete="off" spellcheck="false" aria-label="YouTube link or search keywords">
+            <button type="button" class="btn btn-primary" data-yt-action="search">${icon("search")} Search</button>
+          </div>
+        </div>
+        <div class="viewer-toolbar">
+          <div class="mode-switch" role="group" aria-label="Playback mode">${modeButtons}</div>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-sm" data-yt-action="open-external" ${yt.currentUrl ? "" : "disabled"}>${icon("external-link")} Open on YouTube</button>
+          <button type="button" class="btn btn-sm" data-yt-action="snap" title="Capture the screen or this tab and send it to Multi-AI">${icon("camera")} Snap Active Tab</button>
+        </div>
+        <div class="viewer-frame-wrap">${stage}</div>
+        <div class="viewer-meta">
+          <p>${yt.mode === "embed" ? "Playback: <strong>youtube-nocookie.com</strong> embed with <span class=\"inline-code\">referrerpolicy=\"strict-origin-when-cross-origin\"</span>. If a video is blocked by its owner, try Proxy or Mirror." : (yt.mode === "proxy" ? `Playback: proxied through your active node (<strong>${esc(getActiveProxyNode()?.name || "none")}</strong>). The Worker strips frame headers and rewrites paths for the iframe.` : (yt.mode === "mirror" && mirror ? `Playback: public mirror <strong>${esc(mirror.name)}</strong>. Health checks sort working mirrors first; use Next mirror if this one is slow.` : (yt.mode === "blank" ? "Playback: full-screen portal iframe inside a cloaked about:blank tab." : "Playback: choose Embed for the most reliable player.")))}</p>
+          <div class="cluster">
+            ${yt.mode === "mirror" ? `<button type="button" class="btn btn-sm" data-yt-action="next-mirror">${icon("refresh-cw")} Next mirror</button>` : ""}
+            ${yt.videoId ? `<button type="button" class="btn btn-sm btn-soft" data-ai-action="explain-video" data-yt-id="${attr(yt.videoId)}">${icon("sparkles")} Ask AI about this video</button>` : ""}
+          </div>
+        </div>
+        ${resultsHtml}
+      </div>`;
+  }
+
+  function renderYouTubeView() {
+    if (currentRoute() !== "youtube") return;
+    dom.view.innerHTML = youtubeViewHtml();
+  }
+
+  function findYouTubeResult(id) {
+    return state.yt.results.find(item => item.id === id) || null;
+  }
+
+  async function runYouTubeSearch(query) {
+    const q = clamp(String(query || "").trim(), 120);
+    if (!q) { toast("Paste a YouTube link or enter keywords first.", "warn"); return; }
+    const directId = extractYouTubeId(q);
+    if (directId && (looksLikeUrl(q) || q === directId)) {
+      state.yt.query = q;
+      openYouTubeVideo(directId, { title: "YouTube video", author: "YouTube", consume: true });
+      return;
+    }
+    state.yt.query = q;
+    state.yt.loading = true;
+    state.yt.error = "";
+    state.yt.results = [];
+    state.yt.source = "";
+    renderYouTubeView();
+    const res = await apiFetch(`/api/youtube/search?q=${encodeURIComponent(q)}`, { timeoutMs: 28000 });
+    state.yt.loading = false;
+    if (res.ok && res.data && res.data.ok) {
+      state.yt.results = Array.isArray(res.data.items) ? res.data.items : [];
+      state.yt.source = res.data.source || "YouTube";
+      state.yt.error = "";
+    } else {
+      state.yt.error = res.data && res.data.error ? res.data.error : "YouTube search sources did not respond. Check the Worker, then try again.";
+    }
+    renderYouTubeView();
+  }
+
+  function openYouTubeVideo(id, options = {}) {
+    const clean = extractYouTubeId(id) || (String(id || "").match(/^[A-Za-z0-9_-]{11}$/) ? String(id) : null);
+    if (!clean) { toast("That is not a valid YouTube video id or link.", "warn"); return false; }
+    if (options.consume !== false) {
+      if (!consumeLaunch("launch")) return false;
+    }
+    state.yt.paramApplied = clean;
+    state.yt.videoId = clean;
+    state.yt.currentUrl = ytWatchUrl(clean);
+    state.yt.mode = options.mode || "embed";
+    state.yt.loading = false;
+    state.yt.error = "";
+    state.yt.mirrorId = "";
+    addYouTubeRecent({ id: clean, title: options.title || "YouTube video", author: options.author || "YouTube", url: state.yt.currentUrl });
+    if (options.query !== undefined) state.yt.query = options.query;
+    if (currentRoute() === "youtube") renderYouTubeView();
+    else navigate("youtube", { v: clean });
+    return true;
+  }
+
+  function switchYouTubeMode(mode) {
+    if (!["embed", "proxy", "mirror", "blank"].includes(mode)) return;
+    if (mode === state.yt.mode) return;
+    if ((mode === "proxy" || mode === "mirror" || mode === "blank") && !state.yt.currentUrl) {
+      state.yt.mode = mode;
+      renderYouTubeView();
+      return;
+    }
+    if (mode === "proxy") {
+      if (!consumeProxyOpen()) return;
+    }
+    state.yt.mode = mode;
+    if (mode === "mirror") {
+      const mirror = pickYouTubeMirror();
+      if (mirror) state.yt.mirrorId = mirror.id;
+    }
+    if (mode === "blank") {
+      openPortalInAboutBlank({
+        route: "youtube",
+        params: state.yt.videoId ? { v: state.yt.videoId } : { url: state.yt.currentUrl },
+        redirectOriginal: false
+      });
+    }
+    renderYouTubeView();
+  }
+
+  function nextYouTubeMirror() {
+    const mirrors = sortedYouTubeMirrors();
+    if (!mirrors.length) { toast("No YouTube mirrors are in the catalog.", "warn"); return; }
+    const index = mirrors.findIndex(m => m.id === pickYouTubeMirror()?.id);
+    const next = mirrors[(index + 1) % mirrors.length];
+    state.yt.mirrorId = next.id;
+    state.yt.mode = "mirror";
+    renderYouTubeView();
+    const health = ytMirrorHealth(next.id);
+    toast(`Mirror: ${next.name}${health && !health.ok ? " (marked offline)" : ""}`, health && !health.ok ? "warn" : "info", 2200);
+  }
+
+  function openYouTubeExternal() {
+    if (!state.yt.currentUrl) return;
+    window.open(state.yt.currentUrl, "_blank", "noopener,noreferrer");
+  }
+
+
+  /* ---------- TikTok viewer ---------- */
+
+  function extractTikTokId(value) {
+    const text = String(value || "").trim();
+    if (!text) return null;
+    if (/^\d{8,25}$/.test(text)) return text;
+    const patterns = [
+      /\/video\/(\d{8,25})/i, /\/v\/(\d{8,25})/i, /\/embed\/v2\/(\d{8,25})/i,
+      /\/embed\/(\d{8,25})/i, /\/player\/v1\/(\d{8,25})/i,
+      /[?&](?:item_id|video_id|aweme_id)=(\d{8,25})/i
+    ];
+    for (const pattern of patterns) {
+      const match = text.match(pattern);
+      if (match) return match[1];
+    }
+    return null;
+  }
+  function isTikTokUrl(value) {
+    try { return new URL(normalizeUrl(value)).hostname.toLowerCase().endsWith("tiktok.com"); } catch { return false; }
+  }
+  function ttWatchUrl(id) { return `https://www.tiktok.com/video/${id}`; }
+  function ttPlayerUrl(id) {
+    const base = state.catalog?.tiktok?.playerBase || "https://www.tiktok.com/player/v1/";
+    return `${base}${encodeURIComponent(id)}?music_info=1&description=1&autoplay=0`;
+  }
+  function ttEmbedUrl(id) {
+    const base = state.catalog?.tiktok?.embedBase || "https://www.tiktok.com/embed/v2/";
+    return `${base}${encodeURIComponent(id)}`;
+  }
+  function ttMirrorHealth(id) { return state.health.results[`tiktok:${id}`] || null; }
+  function sortedTikTokMirrors() {
+    const mirrors = Array.isArray(state.catalog?.tiktok?.mirrors) ? state.catalog.tiktok.mirrors : [];
+    const rank = (m) => { const h = ttMirrorHealth(m.id); return !h ? 1 : (h.ok ? 0 : 2); };
+    return [...mirrors].sort((a, b) => rank(a) - rank(b) || Number(ttMirrorHealth(a.id)?.latencyMs ?? 999999) - Number(ttMirrorHealth(b.id)?.latencyMs ?? 999999));
+  }
+
+  function tiktokMetaHtml(info) {
+    if (!info) return "";
+    return `<div class="tiktok-meta ${info.cover ? "" : ""}">
+      ${info.cover ? `<img src="${attr(info.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="row-icon">${icon("music")}</span>`}
+      <div style="flex:1;min-width:0">
+        <h3>${esc(info.title || "TikTok video")}</h3>
+        <p>${esc(info.author || "TikTok")}${info.provider ? ` • ${esc(info.provider)}` : ""}</p>
+        <div class="cluster mt-2">
+          <button type="button" class="btn btn-xs" data-tt-action="open-external">${icon("external-link")} Open original</button>
+          ${info.playUrl || info.hdUrl ? `<a class="btn btn-xs" href="${attr(info.hdUrl || info.playUrl)}" target="_blank" rel="noopener noreferrer">${icon("download")} Open video file</a>` : ""}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function tiktokViewHtml() {
+    const tt = state.tiktok;
+    const info = tt.info;
+    const id = tt.id || info?.id || null;
+    const modeButtons = [
+      { mode: "embed", label: "Embed", icon: "play" },
+      { mode: "proxy", label: "Proxy", icon: "globe" },
+      { mode: "mirror", label: "Mirror", icon: "layers" },
+      { mode: "blank", label: "about:blank", icon: "external-link" }
+    ].map(m => `<button type="button" class="mode-btn ${tt.mode === m.mode ? "is-active" : ""}" data-tt-action="mode" data-mode="${m.mode}">${icon(m.icon)}<span>${m.label}</span></button>`).join("");
+
+    let stage = "";
+    if (tt.loading) {
+      stage = `<div class="viewer-placeholder">${icon("loader", "icon spinner")}<h3>Resolving your TikTok link…</h3><p>Checking the video ID, public mirror metadata, and direct playback URL. If the main app blocks this Worker's IP, Mirror mode will use the fallback player.</p></div>`;
+    } else if (tt.error) {
+      stage = `<div class="viewer-placeholder">${icon("alert-triangle")}<h3>Couldn't open that TikTok link</h3><p>${esc(tt.error)}</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="proxy">${icon("globe")} Try Proxy mode</button><button type="button" class="btn" data-tt-action="open-external" ${tt.currentUrl ? "" : "disabled"}>${icon("external-link")} Open on TikTok</button></div></div>`;
+    } else if (!tt.currentUrl && !id) {
+      stage = `<div class="viewer-placeholder">${icon("music")}<h3>Paste a TikTok link or search</h3><p>Direct video links open in the official TikTok player. For profiles, searches, or blocked embeds, switch to Proxy mode or Mirror mode.</p><div class="chip-row"><button type="button" class="chip" data-tt-action="suggest" data-q="cooking hacks">${icon("search")}cooking hacks</button><button type="button" class="chip" data-tt-action="suggest" data-q="funny cats">${icon("search")}funny cats</button><button type="button" class="chip" data-tt-action="suggest" data-q="study tips">${icon("search")}study tips</button></div></div>`;
+    } else if (tt.mode === "embed") {
+      if (id) {
+        const player = info?.playerUrl || ttPlayerUrl(id);
+        stage = `<div class="viewer-frame-wrap is-portrait"><iframe class="viewer-frame is-portrait-frame" src="${attr(player)}" title="TikTok video player" loading="eager" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>${tiktokMetaHtml(info)}`;
+      } else {
+        stage = `<div class="viewer-placeholder">${icon("play-circle")}<h3>Embed mode needs a video link</h3><p>Paste a <span class="inline-code">tiktok.com/@user/video/…</span> link for the official player. Profiles and keyword searches work through Proxy mode.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="proxy">${icon("globe")} Use Proxy mode</button></div></div>`;
+      }
+    } else if (tt.mode === "proxy") {
+      const proxied = getProxyUrl(tt.currentUrl || (id ? ttWatchUrl(id) : ""));
+      const portrait = !/\/search/i.test(tt.currentUrl || "");
+      stage = `<div class="viewer-frame-wrap ${portrait ? "is-portrait" : ""}"><iframe class="viewer-frame ${portrait ? "is-portrait-frame" : ""}" src="${attr(proxied.url)}" title="TikTok through the header-stripping proxy" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
+    } else if (tt.mode === "mirror") {
+      const media = info?.hdUrl || info?.playUrl || "";
+      if (id && media) {
+        stage = `<div class="viewer-frame-wrap is-portrait"><video class="tiktok-video" controls playsinline preload="metadata" ${info.cover ? `poster="${attr(info.cover)}"` : ""} src="${attr(media)}">Your browser cannot play this video.</video>${tiktokMetaHtml(info)}</div>`;
+      } else if (id) {
+        stage = `<div class="viewer-placeholder">${icon("layers")}<h3>Mirror player is not resolved yet</h3><p>Load the public mirror metadata for this video. If no direct media URL is returned, fall back to Embed or Proxy.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="resolve-mirror">${icon("refresh-cw")} Load mirror metadata</button><button type="button" class="btn" data-tt-action="mode" data-mode="embed">${icon("play")} Use Embed</button><button type="button" class="btn" data-tt-action="mode" data-mode="proxy">${icon("globe")} Use Proxy</button></div></div>`;
+      } else {
+        stage = `<div class="viewer-placeholder">${icon("layers")}<h3>Mirror mode needs a video link</h3><p>Mirror playback uses public TikTok viewer/mirror APIs for individual videos. Paste a video link, or use Proxy for profiles and searches.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="proxy">${icon("globe")} Use Proxy mode</button></div></div>`;
+      }
+    } else if (tt.mode === "blank") {
+      stage = `<div class="viewer-placeholder">${icon("external-link")}<h3>Opened in a cloaked about:blank tab</h3><p>The TikTok viewer is open inside a fake-titled about:blank wrapper in the new tab. This tab stays on Nexus.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="open-blank">${icon("external-link")} Open again in about:blank</button><button type="button" class="btn" data-tt-action="mode" data-mode="embed">${icon("play")} Return to Embed</button></div></div>`;
+    }
+
+    return `
+      ${pageHeadHtml("TikTok Viewer", "Paste a TikTok video link, a profile, or keywords. Embed uses the official player; Proxy strips X-Frame-Options/CSP and rewrites paths inside the Worker; Mirror plays direct video via public mirror APIs when available.", "", "music")}
+      <div class="viewer-shell">
+        <div class="viewer-top">
+          <div class="viewer-search">
+            <input class="field" id="ttInput" type="search" placeholder="Paste a TikTok video link, @profile, or keywords..." value="${attr(tt.query)}" autocomplete="off" spellcheck="false" aria-label="TikTok link, profile, or search keywords">
+            <button type="button" class="btn btn-primary" data-tt-action="search">${icon("search")} Open</button>
+          </div>
+        </div>
+        <div class="viewer-toolbar">
+          <div class="mode-switch" role="group" aria-label="Playback mode">${modeButtons}</div>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-sm" data-tt-action="open-external" ${tt.currentUrl ? "" : "disabled"}>${icon("external-link")} Open on TikTok</button>
+          <button type="button" class="btn btn-sm" data-tt-action="snap" ${canUseAI() && tt.currentUrl ? "" : "disabled"} title="${canUseAI() ? "Capture the screen or this tab and send it to Multi-AI" : "Snap Active Tab is available on C-Tier and above"}">${icon("camera")} Snap Active Tab</button>
+        </div>
+        <div class="${tt.mode === "embed" && id ? "" : ""}">${stage}</div>
+        <div class="viewer-meta">
+          <p>${tt.mode === "embed" ? "Playback: official TikTok player iframe. If TikTok blocks the embed or shows a login wall, switch to Proxy or Mirror." : (tt.mode === "proxy" ? `Playback: proxied through <strong>${esc(getActiveProxyNode()?.name || "your active node")}</strong>. The Worker strips X-Frame-Options/Frame-Options/CSP, rewrites relative paths, and forwards a mobile User-Agent and Referer.` : (tt.mode === "mirror" ? "Playback: direct mirror video from the public mirror API. Mirror sources are health-checked daily; if one fails, the next mode is a one-click switch." : "Playback: full-screen portal iframe inside a cloaked about:blank tab."))}</p>
+          <div class="cluster">
+            ${tt.currentUrl ? `<span class="badge ${tt.info?.playUrl ? "badge-green" : "badge-blue"}">${tt.info?.playUrl ? "Mirror ready" : (id ? "Direct video detected" : "Proxy mode")}</span>` : ""}
+            ${tt.query ? `<button type="button" class="btn btn-sm btn-soft" data-ai-action="explain-tiktok">${icon("sparkles")} Ask AI about this link</button>` : ""}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderTikTokView() {
+    if (currentRoute() !== "tiktok") return;
+    dom.view.innerHTML = tiktokViewHtml();
+  }
+
+  function ensureTikTokLaunch(key) {
+    if (state.tiktok.consumedLaunch === key) return true;
+    if (!consumeLaunch("launch")) return false;
+    state.tiktok.consumedLaunch = key;
+    return true;
+  }
+  function ensureTikTokProxyPage(key) {
+    if (state.tiktok.consumedProxy === key) return true;
+    if (!consumeLaunch("proxy")) return false;
+    state.tiktok.consumedProxy = key;
+    return true;
+  }
+
+  function handleTikTokSubmit(query) {
+    const q = clamp(String(query || "").trim(), 500);
+    if (!q) { toast("Paste a TikTok link, @profile, or keywords first.", "warn"); return; }
+    state.tiktok.query = q;
+    state.tiktok.error = "";
+    state.tiktok.info = null;
+    state.tiktok.loading = false;
+    state.tiktok.consumedLaunch = "";
+    state.tiktok.consumedProxy = "";
+    const id = extractTikTokId(q);
+    if (id) {
+      state.tiktok.id = id;
+      state.tiktok.currentUrl = ttWatchUrl(id);
+      state.tiktok.mode = "embed";
+    } else if (looksLikeUrl(q)) {
+      const norm = normalizeUrl(q);
+      if (!isTikTokUrl(norm)) { toast("Use a tiktok.com link, or type keywords to search through the proxy.", "warn"); return; }
+      state.tiktok.id = extractTikTokId(norm);
+      state.tiktok.currentUrl = norm;
+      state.tiktok.mode = state.tiktok.id ? "embed" : "proxy";
+    } else if (/^@[\w.]+$/i.test(q)) {
+      state.tiktok.id = null;
+      state.tiktok.currentUrl = `https://www.tiktok.com/${q}`;
+      state.tiktok.mode = "proxy";
+    } else {
+      state.tiktok.id = null;
+      state.tiktok.currentUrl = `https://www.tiktok.com/search?q=${encodeURIComponent(q)}`;
+      state.tiktok.mode = "proxy";
+    }
+    processTikTokEntry();
+  }
+
+  async function resolveTikTokInfo(id, currentUrl, options = {}) {
+    if (state.tiktok.loading) return;
+    state.tiktok.loading = true;
+    state.tiktok.error = "";
+    renderTikTokView();
+    const endpoint = id ? `?id=${encodeURIComponent(id)}` : `?url=${encodeURIComponent(currentUrl || "")}`;
+    const res = await apiFetch(`/api/tiktok/resolve${endpoint}`, { timeoutMs: 26000 });
+    state.tiktok.loading = false;
+    if (res.ok && res.data && res.data.ok) {
+      const info = res.data;
+      state.tiktok.id = info.id;
+      state.tiktok.info = info;
+      state.tiktok.currentUrl = info.watchUrl || currentUrl;
+      state.tiktok.mode = options.modeAfter || "embed";
+      state.tiktok.error = "";
+      addTikTokRecent(info);
+      logClient("ok", `TikTok resolved via ${info.provider || "resolver"}`);
+    } else {
+      const message = res.data && res.data.error ? res.data.error : (res.networkError ? "Could not reach the Worker to resolve this TikTok link." : "Could not resolve this TikTok link.");
+      if (id && /^\d{8,25}$/.test(String(id))) {
+        state.tiktok.info = {
+          id, watchUrl: ttWatchUrl(id), playerUrl: ttPlayerUrl(id), embedUrl: ttEmbedUrl(id),
+          title: "TikTok video", author: "", cover: "", playUrl: "", hdUrl: "", provider: "Direct embed"
+        };
+        state.tiktok.currentUrl = state.tiktok.info.watchUrl;
+        state.tiktok.mode = "embed";
+        state.tiktok.error = "";
+        addTikTokRecent(state.tiktok.info);
+        toast(message, "warn", 3600);
+      } else {
+        state.tiktok.error = message;
+      }
+    }
+    renderTikTokView();
+  }
+
+  async function processTikTokEntry() {
+    let currentUrl = state.tiktok.currentUrl || "";
+    let id = state.tiktok.id || extractTikTokId(currentUrl);
+    if (!currentUrl && state.tiktok.query) {
+      const q = state.tiktok.query;
+      const parsedId = extractTikTokId(q);
+      if (parsedId) { id = parsedId; currentUrl = ttWatchUrl(parsedId); state.tiktok.currentUrl = currentUrl; state.tiktok.id = parsedId; }
+      else if (looksLikeUrl(q) && isTikTokUrl(q)) { currentUrl = normalizeUrl(q); state.tiktok.currentUrl = currentUrl; state.tiktok.id = extractTikTokId(currentUrl); id = state.tiktok.id; }
+      else { currentUrl = `https://www.tiktok.com/search?q=${encodeURIComponent(q)}`; state.tiktok.currentUrl = currentUrl; }
+    }
+    if (!currentUrl) { toast("Paste a TikTok link or keywords first.", "warn"); return; }
+    const isSearch = /\/search(?:\/|\?|$)/i.test(currentUrl) || /[?&]q=/.test(currentUrl);
+    const isProfile = /tiktok\.com\/@[^/]+\/?(?:\?|$)/i.test(currentUrl);
+    const looksLikeVideoLink = !isSearch && !isProfile && /tiktok\.com/i.test(currentUrl);
+    if (id || looksLikeVideoLink) {
+      if (!ensureTikTokLaunch(currentUrl)) { renderTikTokView(); return; }
+      if (!id) await resolveTikTokInfo(null, currentUrl, { modeAfter: "embed" });
+      else await resolveTikTokInfo(id, currentUrl, { modeAfter: "embed" });
+      return;
+    }
+    if (!ensureTikTokProxyPage(currentUrl)) { renderTikTokView(); return; }
+    state.tiktok.loading = false;
+    state.tiktok.error = "";
+    state.tiktok.info = null;
+    state.tiktok.id = null;
+    if (state.tiktok.mode === "embed") state.tiktok.mode = "proxy";
+    renderTikTokView();
+  }
+
+  function switchTikTokMode(mode) {
+    if (!["embed", "proxy", "mirror", "blank"].includes(mode)) return;
+    if (mode === state.tiktok.mode) return;
+    const id = state.tiktok.id || state.tiktok.info?.id || null;
+    if (mode === "proxy") {
+      if (!state.tiktok.currentUrl) { state.tiktok.mode = "proxy"; renderTikTokView(); return; }
+      const key = state.tiktok.currentUrl;
+      if (state.tiktok.consumedProxy !== key) {
+        if (!consumeProxyOpen()) return;
+        state.tiktok.consumedProxy = key;
+      }
+      state.tiktok.mode = "proxy";
+      renderTikTokView();
+      return;
+    }
+    if (mode === "mirror") {
+      state.tiktok.mode = "mirror";
+      renderTikTokView();
+      if (id && (!state.tiktok.info || !state.tiktok.info.playUrl || state.tiktok.info.id !== id)) {
+        resolveTikTokInfo(id, state.tiktok.currentUrl || ttWatchUrl(id), { modeAfter: "mirror" });
+      }
+      return;
+    }
+    if (mode === "blank") {
+      state.tiktok.mode = "blank";
+      const target = state.tiktok.info?.watchUrl || state.tiktok.currentUrl;
+      if (target) {
+        openPortalInAboutBlank({
+          route: "tiktok",
+          params: id ? { url: state.tiktok.info?.watchUrl || ttWatchUrl(id) } : { url: target },
+          redirectOriginal: false
+        });
+      }
+      renderTikTokView();
+      return;
+    }
+    state.tiktok.mode = mode;
+    renderTikTokView();
+  }
+
+  function openTikTokExternal() {
+    const target = state.tiktok.info?.watchUrl || state.tiktok.currentUrl;
+    if (!target) return;
+    window.open(target, "_blank", "noopener,noreferrer");
+  }
+
+
+  /* ---------- Web proxies + sandbox browser ---------- */
+
+  function proxyLimitText() {
+    const def = tierDefinition(getUserTier());
+    const usage = getUsageToday();
+    const parts = [];
+    if (def.proxyDaily != null) parts.push(`${usage.proxyOpens} / ${def.proxyDaily} proxy pages today (resets 00:00 UTC)`);
+    else parts.push("Unlimited proxy pages");
+    if (def.launchDaily != null) parts.push(`${usage.launches} / ${def.launchDaily} preview launches used`);
+    return parts.join(" • ");
+  }
+
+  function proxiesViewHtml() {
+    const nodes = sortProxyNodes(getProxyNodes());
+    const showOffline = Boolean(state.showOfflineProxies);
+    const visibleNodes = showOffline ? nodes : nodes.filter(n => nodeStatus(n.id) !== "dead");
+    const nodeRows = (visibleNodes.length ? visibleNodes : nodes).map(node => proxyNodeRow(node, { showDelete: true })).join("");
+    const hiddenCount = nodes.filter(n => nodeStatus(n.id) === "dead").length;
+    const current = state.browser.currentUrl;
+    const currentInput = state.browser.input || current || "";
+    let frameHtml;
+    if (state.browser.proxyUrl && current) {
+      frameHtml = `<div class="viewer-frame-wrap" id="browserFrameWrap"><iframe class="viewer-frame" id="browserFrame" src="${attr(state.browser.proxyUrl)}" title="Proxied web page" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share; geolocation" allowfullscreen></iframe></div>`;
+    } else {
+      frameHtml = `<div class="viewer-frame-wrap" id="browserFrameWrap"><div class="viewer-placeholder" id="browserPlaceholder">${icon("globe")}<h3>Open a page through your proxy</h3><p>Type a URL above and press Go. The Worker strips X-Frame-Options, Frame-Options, and CSP, rewrites relative paths, and forwards realistic headers so the page can run inside this frame.</p><div class="chip-row"><button type="button" class="chip" data-browser-action="quick" data-url="https://example.com/">${icon("external-link")}example.com</button><button type="button" class="chip" data-browser-action="quick" data-url="https://en.wikipedia.org/wiki/Main_Page">${icon("globe")}Wikipedia</button><button type="button" class="chip" data-browser-action="quick" data-url="https://www.youtube.com/">${icon("play")}YouTube</button><button type="button" class="chip" data-browser-action="quick" data-url="https://www.tiktok.com/">${icon("music")}TikTok</button></div></div></div>`;
+    }
+    const currentProxy = state.browser.proxyUrl && current
+      ? (state.browser.proxyUrl === current ? { node: null, direct: true } : { node: getProxyNodes().find(n => n.id === state.browser.nodeId) || null, direct: false })
+      : { node: null, direct: false };
+    return `
+      ${pageHeadHtml("Web Proxies", "Manage Worker proxy nodes, watch live latency, and browse through the active proxy. Custom proxy URLs stay in this browser.", `<button type="button" class="btn" data-action="refresh-health">${icon("refresh-cw")} Check health</button><button type="button" class="btn btn-primary" data-action="add-proxy">${icon("plus")} Add custom proxy</button>`, "globe")}
+      <div class="proxy-grid">
+        <section class="card" aria-label="Sandbox browser">
+          <div class="card-title">${icon("monitor")} Browser Sandbox <span class="spacer"></span><span class="badge ${current ? "badge-green" : ""}">${current ? esc(hostLabel(current)) : "Ready"}</span></div>
+          <div class="viewer-toolbar">
+            <button type="button" class="icon-btn" id="browserBackBtn" data-browser-action="back" aria-label="Back" title="Back" ${state.browser.index > 0 ? "" : "disabled"}>${icon("arrow-left")}</button>
+            <button type="button" class="icon-btn" id="browserForwardBtn" data-browser-action="forward" aria-label="Forward" title="Forward" ${state.browser.index < state.browser.stack.length - 1 ? "" : "disabled"}>${icon("arrow-right")}</button>
+            <button type="button" class="icon-btn" data-browser-action="reload" aria-label="Reload page" title="Reload page" ${current ? "" : "disabled"}>${icon("refresh-cw")}</button>
+            <div class="viewer-address">${icon("globe-2", "icon icon-sm")}<input id="browserAddressInput" type="url" inputmode="url" placeholder="https://example.com/" value="${attr(currentInput)}" autocomplete="off" spellcheck="false" aria-label="URL to open through the proxy"><button type="button" class="btn btn-sm btn-primary" data-browser-action="go">Go</button></div>
+            <button type="button" class="btn btn-sm" data-browser-action="direct" ${current ? "" : "disabled"}>${icon("external-link")} Direct</button>
+            <button type="button" class="btn btn-sm" data-browser-action="snap" ${canUseAI() && current ? "" : "disabled"} title="${canUseAI() ? "Capture the screen or this tab and send it to Multi-AI" : "Snap Active Tab is available on C-Tier and above"}">${icon("camera")} Snap</button>
+          </div>
+          ${frameHtml}
+          <div class="row-between mt-2" style="align-items:flex-start;flex-wrap:wrap;gap:8px">
+            <p class="proxy-help" id="browserRouteInfo">${current ? (currentProxy.node ? `Loaded through <strong>${esc(currentProxy.node.name)}</strong> (${esc(nodeLatencyLabel(currentProxy.node).text)}).` : "No proxy token available — opened as a direct URL fallback. Frame headers may block this page.") : "Proxy pages are counted per day on C-Tier and F-Tier Preview."}</p>
+            <span class="badge ${state.browser.proxyUrl === current && current ? "badge-yellow" : (current ? "badge-green" : "")}">${current ? (currentProxy.node ? esc(currentProxy.node.name) : "Direct URL") : "No page"}</span>
+          </div>
+          <p class="proxy-help">${esc(proxyLimitText())}</p>
+        </section>
+
+        <aside class="stack">
+          <section class="card" aria-label="Proxy nodes">
+            <div class="card-title">${icon("server")} Proxy Nodes <span class="spacer"></span><span class="badge ${state.health.checking ? "" : "badge-blue"}">${state.health.checking ? "Checking…" : `${nodes.length} node${nodes.length === 1 ? "" : "s"}`}</span></div>
+            <div class="quick-list">${nodeRows || `<div class="empty-state" style="padding:18px 8px"><p>No proxy nodes yet. Add your Worker URL in Settings or add a custom proxy URL.</p></div>`}</div>
+            <button type="button" class="quick-add-btn" data-action="add-proxy">${icon("plus", "icon icon-sm")} Add custom proxy URL</button>
+            ${hiddenCount ? `<label class="switch mt-2"><input type="checkbox" id="showOfflineProxies" ${showOffline ? "checked" : ""}><span class="switch-track"></span><span>Show ${hiddenCount} offline node${hiddenCount === 1 ? "" : "s"}</span></label>` : ""}
+            <p class="proxy-help">Health checks run on load and once a day. Fastest working nodes are sorted first and dead nodes are hidden automatically.</p>
+          </section>
+          <section class="card card-quiet" aria-label="Proxy setup help">
+            <div class="card-title">${icon("shield")} How routing works</div>
+            <ol class="howto-list">
+              <li><span class="step-num">1</span><span><strong>Primary Worker</strong> uses your Cloudflare Worker. It strips frame headers, rewrites relative paths, and forwards realistic User-Agent/Referer headers.</span></li>
+              <li><span class="step-num">2</span><span><strong>Backup Relay</strong> is a public CORS fallback for when your Worker is unreachable or out of proxy quota.</span></li>
+              <li><span class="step-num">3</span><span><strong>Custom proxies</strong> can use a <span class="inline-code">{url}</span> placeholder. Example: <span class="inline-code">https://my-worker.workers.dev/api/proxy?url={url}</span>.</span></li>
+            </ol>
+          </section>
+        </aside>
+      </div>`;
+  }
+
+  function browserFrameExists() { return Boolean($("#browserFrame")); }
+
+  function updateBrowserToolbar() {
+    if (currentRoute() !== "proxies") return;
+    const back = $("#browserBackBtn"), forward = $("#browserForwardBtn");
+    if (back) back.disabled = state.browser.index <= 0;
+    if (forward) forward.disabled = state.browser.index >= state.browser.stack.length - 1;
+    const input = $("#browserAddressInput");
+    if (input && document.activeElement !== input) input.value = state.browser.input || state.browser.currentUrl || "";
+  }
+
+  function loadBrowserUrl(url, options = {}) {
+    const clean = normalizeUrl(url);
+    let target;
+    try { target = new URL(clean); if (!/^https?:$/.test(target.protocol)) throw new Error("bad protocol"); }
+    catch { toast("Enter a valid http(s) URL.", "warn"); return false; }
+    const href = target.href;
+    if (options.recordHistory !== false) {
+      const stack = state.browser.stack.slice(0, state.browser.index + 1);
+      stack.push(href);
+      if (stack.length > 40) stack.shift();
+      state.browser.stack = stack;
+      state.browser.index = stack.length - 1;
+    }
+    const proxied = getProxyUrl(href);
+    state.browser.currentUrl = href;
+    state.browser.input = href;
+    state.browser.nodeId = proxied.node ? proxied.node.id : "";
+    state.browser.proxyUrl = proxied.url;
+    if (currentRoute() === "proxies") {
+      const frame = $("#browserFrame");
+      if (frame) {
+        frame.src = proxied.url;
+        updateBrowserToolbar();
+        // Replace the compact route/status text without rebuilding the whole iframe.
+        const info = $("#browserRouteInfo");
+        if (info) info.innerHTML = proxied.node ? `Loaded through <strong>${esc(proxied.node.name)}</strong> (${esc(nodeLatencyLabel(proxied.node).text)}).` : "No proxy token available — opened as a direct URL fallback. Frame headers may block this page.";
+      } else {
+        renderRoute({ preserveScroll: true });
+      }
+    }
+    if (options.addRecent !== false && !options.fromHistory) addBrowserRecent(href, proxied.node ? proxied.node.name : "");
+    state.browser.lastLoad = { at: Date.now(), nodeId: proxied.node?.id || "", nodeName: proxied.node?.name || "", direct: Boolean(proxied.direct) };
+    logClient("info", `Browser ${options.fromHistory ? "history" : "opened"} ${hostLabel(href)} via ${proxied.node?.name || "direct URL"}`);
+    return true;
+  }
+
+  function openBrowserWithUrl(input, options = {}) {
+    const clean = normalizeUrl(input);
+    if (!clean) { toast("Enter a URL first.", "warn"); return false; }
+    let target;
+    try { target = new URL(clean); if (!/^https?:$/.test(target.protocol)) throw new Error("bad protocol"); }
+    catch { toast("Enter a valid http(s) URL.", "warn"); return false; }
+    if (!options.skipLaunchCheck) {
+      if (!consumeLaunch("proxy")) return false;
+    }
+    if (options.skipNavigate || currentRoute() === "proxies") {
+      return loadBrowserUrl(target.href, { addRecent: true, recordHistory: true });
+    }
+    state.browser.pendingUrl = target.href;
+    navigate("proxies");
+    return true;
+  }
+
+  function handleBrowserGo() {
+    const input = $("#browserAddressInput");
+    const value = input ? input.value.trim() : state.browser.input;
+    if (!value) { toast("Enter a URL first.", "warn"); return; }
+    openBrowserWithUrl(value, { skipNavigate: currentRoute() === "proxies" });
+  }
+
+  function browserBack() {
+    if (state.browser.index <= 0) return;
+    state.browser.index -= 1;
+    const url = state.browser.stack[state.browser.index];
+    loadBrowserUrl(url, { fromHistory: true, recordHistory: false, addRecent: false });
+    logClient("info", `Browser back to ${hostLabel(url)}`);
+  }
+  function browserForward() {
+    if (state.browser.index >= state.browser.stack.length - 1) return;
+    state.browser.index += 1;
+    const url = state.browser.stack[state.browser.index];
+    loadBrowserUrl(url, { fromHistory: true, recordHistory: false, addRecent: false });
+    logClient("info", `Browser forward to ${hostLabel(url)}`);
+  }
+  function reloadBrowser(reloadWithActive = false) {
+    if (!state.browser.currentUrl) return;
+    const proxied = getProxyUrl(state.browser.currentUrl);
+    state.browser.proxyUrl = proxied.url;
+    state.browser.nodeId = proxied.node ? proxied.node.id : "";
+    const frame = $("#browserFrame");
+    if (frame) {
+      frame.src = "about:blank";
+      setTimeout(() => {
+        const currentFrame = $("#browserFrame");
+        if (currentFrame) currentFrame.src = state.browser.proxyUrl;
+      }, 35);
+    } else {
+      renderRoute({ preserveScroll: true });
+    }
+    if (reloadWithActive) toast(`Reloaded through ${proxied.node ? proxied.node.name : "direct URL"}`, "info", 2200);
+  }
+  function reloadBrowserWithActiveProxy() {
+    if (!state.browser.currentUrl) return;
+    reloadBrowser(true);
+  }
+  function browserDirectOpen() {
+    if (!state.browser.currentUrl) return;
+    window.open(state.browser.currentUrl, "_blank", "noopener,noreferrer");
+  }
+  function browserSnap() {
+    if (!canUseAI()) { openAIDrawer(); return; }
+    snapActiveTabToAI();
+  }
+
+  function openAddProxyModal() {
+    openModal(modalShell({
+      title: "Add custom proxy URL", subtitle: "Saved in this browser's localStorage. Use {url} or {raw} as the encoded target placeholder.", iconName: "plus", size: "",
+      body: `
+        <div class="field-row"><label class="field-label" for="proxyNameInput">Node name</label><input class="field" id="proxyNameInput" type="text" maxlength="48" placeholder="My Backup Worker" autocomplete="off"></div>
+        <div class="field-row"><label class="field-label" for="proxyBaseInput">Proxy URL template</label><input class="field" id="proxyBaseInput" type="url" inputmode="url" placeholder="https://my-worker.workers.dev/api/proxy?url=" autocomplete="off"><p class="field-help">Must start with <span class="inline-code">https://</span>. If there is no placeholder, the app appends <span class="inline-code">url=…</span>. Examples: <span class="inline-code">https://api.allorigins.win/raw?url=</span> or <span class="inline-code">https://my-worker.workers.dev/api/proxy?url={url}</span>.</p></div>
+        <div class="notice is-info">${icon("shield")}<div>Custom proxies are probed from your browser. If a proxy does not send CORS headers, it can still work in an iframe but its health badge may say Offline.</div></div>`,
+      footer: `<button type="button" class="btn" data-modal-close>Cancel</button><button type="button" class="btn btn-primary" data-action="save-custom-proxy">${icon("plus")} Add proxy</button>`
+    }), { type: "addProxy" });
+  }
+
+  async function saveCustomProxyFromModal() {
+    const nameEl = $("#proxyNameInput"), baseEl = $("#proxyBaseInput");
+    const name = clamp(nameEl ? nameEl.value.trim() : "", 48);
+    const base = clamp(baseEl ? baseEl.value.trim() : "", 500);
+    if (!name) { toast("Give this proxy a name.", "warn"); return; }
+    if (!/^https:\/\//i.test(base) || /\s/.test(base)) { toast("Proxy URL must start with https:// and contain no spaces.", "warn"); return; }
+    let testUrl;
+    try { testUrl = new URL(base.replaceAll("{url}", encodeURIComponent("https://example.com/")).replaceAll("{raw}", "https://example.com/")); if (!/^https:$/.test(testUrl.protocol)) throw new Error("bad"); }
+    catch { toast("That proxy URL template is not valid.", "warn"); return; }
+    if (state.customProxies.length >= 20) { toast("You can store up to 20 custom proxies in this browser.", "warn"); return; }
+    const id = `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    const node = { id, name, base, subtitle: "Custom proxy URL", custom: true, timeoutMs: 12000 };
+    state.customProxies.push(node);
+    lsSet(LS.customProxies, state.customProxies);
+    state.activeProxyId = id;
+    saveActiveProxy();
+    closeModal();
+    toast("Custom proxy added. Checking its health…", "info", 2600);
+    const result = await probeProxyNode(node);
+    state.health.results[`proxy:${id}`] = result;
+    saveHealth();
+    logClient(result.ok ? "ok" : "warn", `Custom proxy ${name} health: ${result.ok ? `${result.latencyMs} ms` : "offline"}`);
+    if (["home", "proxies"].includes(currentRoute())) renderRoute({ preserveScroll: true });
+    else renderSidebar();
+  }
+
+  function deleteCustomProxy(id) {
+    const index = state.customProxies.findIndex(p => p.id === id);
+    if (index < 0) return;
+    const [removed] = state.customProxies.splice(index, 1);
+    lsSet(LS.customProxies, state.customProxies);
+    delete state.health.results[`proxy:${id}`];
+    saveHealth();
+    if (state.activeProxyId === id) {
+      state.activeProxyId = "primary";
+      if (!getProxyNodes().some(p => p.id === "primary")) {
+        const first = sortProxyNodes(getProxyNodes())[0];
+        state.activeProxyId = first ? first.id : "";
+      }
+      saveActiveProxy();
+    }
+    if (state.modal && state.modal.type === "proxyPicker") closeModal();
+    toast(`Removed ${removed.name}`, "info", 2200);
+    if (["home", "proxies"].includes(currentRoute())) renderRoute({ preserveScroll: true });
+  }
+
+  function openProxyPickerModal() {
+    const nodes = sortProxyNodes(getProxyNodes());
+    const rows = nodes.map(node => proxyNodeRow(node, { showDelete: true })).join("");
+    openModal(modalShell({
+      title: "Choose a proxy node", subtitle: "Working nodes are sorted fastest first. The active node handles Browser, YouTube Proxy, and TikTok Proxy modes.", iconName: "wifi", size: "",
+      body: `<div class="quick-list">${rows || `<div class="empty-state" style="padding:18px 8px"><p>No proxy nodes found. Add a custom proxy URL or configure your Worker.</p></div>`}</div>
+        <div class="notice mt-3">${icon("info")}<div>Health checks run on load and once a day. Dead nodes are kept here so you can inspect them, but hidden from quick lists.</div></div>`,
+      footer: `<button type="button" class="btn" data-action="add-proxy">${icon("plus")} Add custom proxy</button><button type="button" class="btn" data-action="refresh-health">${icon("refresh-cw")} Check health</button><button type="button" class="btn btn-primary" data-modal-close>Done</button>`
+    }), { type: "proxyPicker" });
+  }
+
+
+  /* ---------- Multi-AI assistant (shared by drawer + full view) ---------- */
+
+  function aiModels() {
+    const models = state.catalog?.ai?.models;
+    return Array.isArray(models) && models.length ? models : minimalCatalog().ai.models;
+  }
+  function currentAIModel() {
+    return aiModels().find(m => m.id === state.ai.model) || aiModels()[0] || { id: "fast", name: "Fast General AI", kind: "text", description: "" };
+  }
+  function aiQuotaText() {
+    const def = tierDefinition(getUserTier());
+    if (getUserTier() === "F") return "AI locked • F-Tier Preview";
+    if (def.aiDaily == null) return "Unlimited AI • automatic free-provider failover";
+    const usage = state.user?.usage?.ai || {};
+    const limit = Number(def.aiDaily);
+    if (Number.isFinite(Number(usage.remaining))) return `${Math.max(0, Number(usage.remaining))} of ${limit} AI messages left today • resets 00:00 UTC`;
+    if (Number.isFinite(Number(usage.used))) return `${Math.max(0, limit - Number(usage.used))} of ${limit} AI messages left today • resets 00:00 UTC`;
+    return `Up to ${limit} AI messages per day • resets 00:00 UTC`;
+  }
+  function aiModelMetaText() {
+    const model = currentAIModel();
+    const bits = [model.description || model.short || ""];
+    if (model.kind === "vision") {
+      const hasServerAI = Boolean(state.workerHealth.data && state.workerHealth.data.aiBinding);
+      if (!state.keys.gemini && !state.keys.hf && !state.keys.pollinations && !hasServerAI) bits.push("Tip: a free Google AI Studio key in Settings gives the most reliable screenshot reading; the no-key fallback may be rate-limited.");
+    }
+    if (model.kind === "image") bits.push("Free images are rate-limited by the provider (about 45 seconds between requests).");
+    if (getUserTier() === "C") bits.push(`C-Tier limit: ${tierDefinition("C").aiDaily} messages/day.`);
+    return bits.filter(Boolean).join(" ");
+  }
+  function aiModelOptionsHtml() {
+    return aiModels().map(model => `<option value="${attr(model.id)}" ${state.ai.model === model.id ? "selected" : ""}>${esc(model.name)}${model.kind === "vision" ? " • Vision" : (model.kind === "image" ? " • Image" : "")}</option>`).join("");
+  }
+
+  function renderInlineMarkdown(text) {
+    let out = esc(text);
+    out = out.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    return out;
+  }
+
+  function renderMarkdown(markdown) {
+    const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n");
+    let html = "";
+    let i = 0;
+    const isBlockStart = (line) => /^(```|#{1,4}\s|\s*[-*]\s+|\s*\d+[.)]\s+|>\s?)/.test(line);
+    while (i < lines.length) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      if (!trimmed) { i++; continue; }
+      const fence = trimmed.match(/^```([\w+-]*)\s*$/);
+      if (fence) {
+        const lang = fence[1] || "code";
+        const code = [];
+        i++;
+        while (i < lines.length && !/^```/.test(lines[i].trim())) { code.push(lines[i]); i++; }
+        if (i < lines.length) i++;
+        html += `<div class="code-block"><div class="code-head"><span>${esc(lang)}</span><button type="button" class="code-copy" data-copy-code>Copy</button></div><pre><code>${esc(code.join("\n"))}</code></pre></div>`;
+        continue;
+      }
+      const heading = line.match(/^(#{1,4})\s+(.*)$/);
+      if (heading) {
+        const level = Math.min(4, heading[1].length);
+        html += `<h${level}>${renderInlineMarkdown(heading[2])}</h${level}>`;
+        i++;
+        continue;
+      }
+      if (/^\s*[-*]\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
+          items.push(`<li>${renderInlineMarkdown(lines[i].replace(/^\s*[-*]\s+/, ""))}</li>`);
+          i++;
+        }
+        html += `<ul>${items.join("")}</ul>`;
+        continue;
+      }
+      if (/^\s*\d+[.)]\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
+          items.push(`<li>${renderInlineMarkdown(lines[i].replace(/^\s*\d+[.)]\s+/, ""))}</li>`);
+          i++;
+        }
+        html += `<ol>${items.join("")}</ol>`;
+        continue;
+      }
+      if (/^>\s?/.test(line)) {
+        const quote = [];
+        while (i < lines.length && /^>\s?/.test(lines[i])) {
+          quote.push(lines[i].replace(/^>\s?/, ""));
+          i++;
+        }
+        html += `<blockquote>${quote.map(q => `<p>${renderInlineMarkdown(q)}</p>`).join("")}</blockquote>`;
+        continue;
+      }
+      const para = [line];
+      i++;
+      while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i])) {
+        para.push(lines[i]);
+        i++;
+      }
+      html += `<p>${renderInlineMarkdown(para.join(" "))}</p>`;
+    }
+    return html || "<p></p>";
+  }
+
+  function simpleTextHtml(text) {
+    return esc(text).replace(/\n/g, "<br>");
+  }
+
+  function aiWelcomeHtml() {
+    const suggestions = [
+      { label: "Explain a tricky concept", prompt: "Explain a tricky concept to me like I'm learning it for the first time. Ask me what topic I want to start with.", model: "fast", icon: "zap" },
+      { label: "Step-by-step homework", prompt: "Help me solve a homework problem step by step. Ask me to paste the problem first.", model: "reasoning", icon: "graduation-cap" },
+      { label: "Debug my code", prompt: "Review or debug my code. Ask me to paste the code and tell you what it should do.", model: "coding", icon: "code" },
+      { label: "Imagine a cozy study desk", prompt: "A cozy study desk at night, warm lamp light, open notebooks, a cup of tea, soft rain on the window, clean illustration style", model: "image", icon: "image" }
+    ];
+    return `<div class="ai-welcome">
+      <div class="ai-mark-lg">${icon("sparkles")}</div>
+      <h3>Ask anything. Keep the video open.</h3>
+      <p>Switch models, attach a screenshot, share your screen, or generate an image. Requests go through your Worker to free providers with automatic failover; optional keys in Settings make vision and heavy use more reliable.</p>
+      <div class="ai-suggestions">${suggestions.map(s => `<button type="button" class="ai-suggestion" data-ai-action="suggestion" data-prompt="${attr(s.prompt)}" data-model="${attr(s.model)}">${icon(s.icon, "icon icon-sm")}${esc(s.label)}</button>`).join("")}</div>
+    </div>`;
+  }
+
+  function aiMessagesHtml() {
+    const messages = state.ai.messages;
+    let html = "";
+    if (!messages.length) html += aiWelcomeHtml();
+    messages.forEach((msg, index) => {
+      if (msg.role === "user") {
+        html += `<div class="msg is-user"><div class="msg-bubble">${simpleTextHtml(msg.content || "")}${msg.image ? `<figure class="msg-image"><img src="${attr(msg.image)}" alt="Attached screenshot"></figure>` : ""}</div><div class="msg-meta">You</div></div>`;
+        return;
+      }
+      if (msg.error) {
+        html += `<div class="msg is-assistant is-error"><div class="msg-bubble"><p>${esc(msg.content || "The AI request failed.")}</p>${state.ai.lastRequest ? `<div class="msg-actions"><button type="button" class="btn btn-xs" data-ai-action="retry">${icon("refresh-cw")} Retry</button></div>` : ""}</div><div class="msg-meta">${icon("alert-triangle", "icon icon-sm")} Request failed</div></div>`;
+        return;
+      }
+      if (msg.type === "image") {
+        const images = Array.isArray(msg.images) ? msg.images : [];
+        const figures = images.map(img => `<figure class="ai-result-image"><img src="${attr(img.url)}" alt="${attr(img.alt || "Generated image")}" loading="lazy"><figcaption><span>${esc(msg.provider || "Generated image")}</span><span class="cluster"><a class="btn btn-xs" href="${attr(img.url)}" target="_blank" rel="noopener noreferrer">${icon("external-link")} Open</a><a class="btn btn-xs" href="${attr(img.url)}" download target="_blank" rel="noopener noreferrer">${icon("download")} Download</a></span></figcaption></figure>`).join("");
+        html += `<div class="msg is-assistant"><div class="msg-bubble">${msg.content ? `<p>${esc(msg.content)}</p>` : ""}${figures}</div><div class="msg-meta">${icon("image", "icon icon-sm")} ${esc(msg.provider || "Image Generator")}</div></div>`;
+        return;
+      }
+      html += `<div class="msg is-assistant"><div class="msg-bubble">${renderMarkdown(msg.content || "")}</div><div class="msg-meta">${icon("sparkles", "icon icon-sm")} ${esc(msg.model || "AI")}${msg.provider ? ` • ${esc(msg.provider)}` : ""}</div></div>`;
+    });
+    if (state.ai.busy) {
+      html += `<div class="msg is-assistant"><div class="msg-bubble"><span class="ai-typing"><i></i><i></i><i></i></span> ${esc(state.ai.typingLabel || "Thinking…")}</div></div>`;
+    }
+    return html;
+  }
+
+  function aiScreenPreviewHtml() {
+    if (!state.screen.active) return "";
+    return `<div class="ai-screen-preview">
+      <video class="ai-screen-video" muted playsinline autoplay></video>
+      <div class="ai-screen-bar"><span class="status-dot"></span><span>Screen live — capture a frame</span><button type="button" class="btn" data-ai-action="capture-screen">${icon("camera")} Capture &amp; Send</button><button type="button" class="btn btn-ghost-dark" data-ai-action="stop-screen" aria-label="Stop screen share">${icon("x")}</button></div>
+    </div>`;
+  }
+
+  function aiAttachmentsHtml() {
+    if (!state.ai.pendingImage) return "";
+    return `<div class="ai-attachments">
+      <div class="ai-attachment"><img src="${attr(state.ai.pendingImage)}" alt="Attached image preview"><span>${esc(state.ai.pendingName || "Image attached")}</span><button type="button" data-ai-action="remove-image" aria-label="Remove attached image">${icon("x", "icon icon-sm")}</button></div>
+    </div>`;
+  }
+
+  function aiComposerHtml() {
+    const model = currentAIModel();
+    const placeholder = state.ai.pendingImage ? "Ask about this screenshot…" : (model.kind === "image" ? "Describe the image you want to generate…" : (model.kind === "vision" ? "Ask about a screenshot, or attach one…" : "Message Multi-AI…"));
+    return `<div class="ai-composer-wrap">
+      ${aiAttachmentsHtml()}${aiScreenPreviewHtml()}
+      <div class="ai-composer">
+        <textarea class="ai-input" data-ai-input rows="1" maxlength="4000" placeholder="${attr(placeholder)}" aria-label="Message Multi-AI">${esc(state.ai.draft)}</textarea>
+        <div class="ai-composer-tools">
+          <button type="button" class="ai-tool-btn" data-ai-action="attach" title="Attach an image or screenshot">${icon("paperclip")} Image</button>
+          <button type="button" class="ai-tool-btn" data-ai-action="share-screen" title="Share a screen, window, or tab">${icon("monitor")} Share Screen</button>
+          <button type="button" class="ai-tool-btn" data-ai-action="snap" title="Capture this tab or screen and send to AI">${icon("camera")} Snap Tab</button>
+          <span class="spacer"></span>
+          <button type="button" class="ai-send-btn" data-ai-action="send" aria-label="Send message" ${state.ai.busy ? "disabled" : ""}>${icon(state.ai.busy ? "loader" : "send", state.ai.busy ? "icon spinner" : "icon")}</button>
+        </div>
+      </div>
+      <div class="ai-composer-note"><span>${esc(aiQuotaText())}</span><span class="quota">Enter to send • Shift+Enter for a new line</span></div>
+    </div>`;
+  }
+
+  function aiPanelHeaderHtml(surface) {
+    const isDrawer = surface === "drawer";
+    const model = currentAIModel();
+    return `<div class="ai-panel-head">
+      <div class="ai-panel-title"><span class="ai-mark">${icon("sparkles")}</span><div><h2>Multi-AI Hub</h2><p>${esc(model.name)} • ${esc(state.user?.tierLabel || tierDefinition(getUserTier()).label || "Preview")}</p></div></div>
+      <button type="button" class="icon-btn" data-ai-action="new-chat" aria-label="New AI chat" title="New chat">${icon("plus")}</button>
+      ${isDrawer ? `<button type="button" class="icon-btn" data-ai-action="open-full" aria-label="Open full AI view" title="Open full view">${icon("maximize")}</button><button type="button" class="icon-btn" data-ai-action="close-drawer" aria-label="Close AI panel" title="Close">${icon("x")}</button>` : ""}
+    </div>`;
+  }
+
+  function aiPanelHtml(surface) {
+    const header = aiPanelHeaderHtml(surface);
+    if (!canUseAI()) {
+      return `<div class="ai-panel" data-ai-surface="${surface}">${header}
+        <div class="ai-lock">${icon("lock")}<h3>Multi-AI is locked on F-Tier Preview</h3><p>F-Tier is a read-only preview tour with restricted launches and no AI access. Ask an owner for a C-Tier code (15 AI messages/day) or a B-Tier code (unlimited AI).</p><div class="cluster"><button type="button" class="btn" data-route="whats-new">${icon("sparkles")} See what's included</button><button type="button" class="btn" data-route="home">${icon("home")} Back to Home</button></div></div>
+      </div>`;
+    }
+    return `<div class="ai-panel" data-ai-surface="${surface}">
+      ${header}
+      <div class="ai-model-bar">
+        <select class="select" data-ai-model-select aria-label="AI model">${aiModelOptionsHtml()}</select>
+        <div class="ai-model-meta">${esc(aiModelMetaText())}</div>
+      </div>
+      <div class="ai-messages">${aiMessagesHtml()}</div>
+      ${aiComposerHtml()}
+    </div>`;
+  }
+
+  function aiFullViewHtml() {
+    return `<div class="ai-full-view">${aiPanelHtml("full")}</div>`;
+  }
+
+  function resizeAIInputs() {
+    $$("[data-ai-input]").forEach(ta => {
+      ta.style.height = "auto";
+      ta.style.height = `${Math.min(150, Math.max(42, ta.scrollHeight))}px`;
+    });
+  }
+
+  function attachScreenPreviews() {
+    if (!state.screen.stream) return;
+    $$(".ai-screen-video").forEach(video => {
+      try {
+        if (video.srcObject !== state.screen.stream) video.srcObject = state.screen.stream;
+        video.muted = true;
+        video.playsInline = true;
+        video.play().catch(() => {});
+      } catch {}
+    });
+  }
+
+  function scrollAIMessages() {
+    $$(".ai-messages").forEach(el => { el.scrollTop = el.scrollHeight; });
+  }
+
+  function syncAITextareas(except = null) {
+    $$("[data-ai-input]").forEach(ta => {
+      if (ta === except) return;
+      if (ta.value !== state.ai.draft) ta.value = state.ai.draft;
+    });
+  }
+
+  function renderAIPanels(options = {}) {
+    if (state.ai.drawerOpen && dom.aiDrawer) dom.aiDrawer.innerHTML = aiPanelHtml("drawer");
+    if (currentRoute() === "ai" && dom.view) dom.view.innerHTML = aiFullViewHtml();
+    attachScreenPreviews();
+    resizeAIInputs();
+    if (options.scroll !== false) scrollAIMessages();
+    if (options.focusInput) focusAIInput();
+  }
+
+  function focusAIInput() {
+    const scope = state.ai.drawerOpen ? dom.aiDrawer : dom.view;
+    const input = scope ? scope.querySelector("[data-ai-input]") : null;
+    if (!input) return;
+    try { input.focus(); const len = input.value.length; input.setSelectionRange(len, len); } catch {}
+  }
+
+  function openAIDrawer(options = {}) {
+    if (!state.user) return;
+    state.ai.drawerOpen = true;
+    if (dom.aiBackdrop) dom.aiBackdrop.hidden = true;
+    dom.aiDrawer.classList.add("is-open");
+    dom.aiDrawer.setAttribute("aria-hidden", "false");
+    dom.aiDrawer.innerHTML = aiPanelHtml("drawer");
+    attachScreenPreviews();
+    resizeAIInputs();
+    scrollAIMessages();
+    if (options.focus !== false && canUseAI()) setTimeout(focusAIInput, 80);
+  }
+
+  function closeAIDrawer() {
+    state.ai.drawerOpen = false;
+    if (!dom.aiDrawer) return;
+    dom.aiDrawer.classList.remove("is-open");
+    dom.aiDrawer.setAttribute("aria-hidden", "true");
+    dom.aiDrawer.innerHTML = "";
+  }
+
+  function toggleAIDrawerFromHeader() {
+    if (currentRoute() === "ai") {
+      if (!canUseAI()) { toast("Multi-AI is locked on F-Tier Preview.", "info", 2400); return; }
+      focusAIInput();
+      return;
+    }
+    if (state.ai.drawerOpen) closeAIDrawer();
+    else openAIDrawer({ focus: true });
+  }
+
+  function newAIChat() {
+    if (state.ai.busy) { toast("Wait for the current answer first.", "info", 1800); return; }
+    state.ai.messages = [];
+    state.ai.lastRequest = null;
+    state.ai.draft = "";
+    state.ai.pendingImage = "";
+    state.ai.pendingName = "";
+    state.ai.typingLabel = "";
+    renderAIPanels({ scroll: true, focusInput: true });
+  }
+
+  function setAIModel(id) {
+    if (!aiModels().some(m => m.id === id)) return;
+    state.ai.model = id;
+    renderAIPanels({ scroll: false, focusInput: true });
+    logClient("info", `AI model set to ${currentAIModel().name}`);
+  }
+
+  async function sendAIMessage(promptText, options = {}) {
+    if (state.ai.busy) return;
+    if (!canUseAI()) {
+      if (!state.ai.drawerOpen && currentRoute() !== "ai") openAIDrawer({ focus: false });
+      toast("Multi-AI is locked on F-Tier Preview.", "info", 2400);
+      return;
+    }
+    const prompt = clamp((promptText !== undefined ? String(promptText) : state.ai.draft).trim(), 4000);
+    if (!prompt) { toast("Write a message first.", "warn"); return; }
+    let image = state.ai.pendingImage || "";
+    let model = state.ai.model;
+    if (image && model !== "vision") { model = "vision"; state.ai.model = "vision"; }
+    if (!image && model === "image" && promptText !== undefined && options.forceTextModel) model = "fast";
+    if (model === "image" && image) { state.ai.model = "vision"; model = "vision"; }
+    state.ai.draft = "";
+    state.ai.pendingImage = "";
+    state.ai.pendingName = "";
+    const userMessage = { role: "user", content: prompt, image: image || "", at: Date.now() };
+    state.ai.messages.push(userMessage);
+    renderAIPanels({ scroll: true });
+    const history = state.ai.messages
+      .filter(m => m !== userMessage && !m.error && m.type !== "image" && (m.role === "user" || m.role === "assistant") && m.content)
+      .slice(-10)
+      .map(m => ({ role: m.role, content: m.content }));
+    history.push({ role: "user", content: prompt });
+    const payload = { model, messages: history };
+    if (image) payload.image = image;
+    performAIRequest(payload, { isRetry: false });
+  }
+
+  async function performAIRequest(payload, options = {}) {
+    if (state.ai.busy) return;
+    if (options.isRetry) {
+      const last = state.ai.messages[state.ai.messages.length - 1];
+      if (last && last.role === "assistant" && last.error) state.ai.messages.pop();
+      if (!state.ai.messages.some(m => m.role === "user")) { toast("Nothing to retry.", "warn"); return; }
+    }
+    state.ai.busy = true;
+    state.ai.lastRequest = payload;
+    state.ai.typingLabel = payload.model === "image" ? "Painting your image…" : (payload.image ? "Inspecting your screenshot…" : (payload.model === "reasoning" ? "Working through the steps…" : (payload.model === "coding" ? "Writing the code…" : "Thinking…")));
+    renderAIPanels({ scroll: true });
+    const res = await apiFetch("/api/ai/chat", { method: "POST", body: payload, timeoutMs: 95000, quiet: true });
+    state.ai.busy = false;
+    state.ai.typingLabel = "";
+    if (res.ok && res.data && res.data.ok) {
+      state.ai.lastRequest = null;
+      if (res.data.usage && state.user) {
+        state.user.usage = state.user.usage || {};
+        state.user.usage.ai = res.data.usage;
+        renderWorkspace();
+      }
+      if (res.data.type === "image") {
+        state.ai.messages.push({
+          role: "assistant", type: "image", images: Array.isArray(res.data.images) ? res.data.images : [],
+          content: res.data.prompt || "", provider: res.data.provider || "Image Generator", model: res.data.model || "Image Generator", at: Date.now()
+        });
+      } else {
+        state.ai.messages.push({
+          role: "assistant", content: res.data.text || "I could not produce an answer.",
+          provider: res.data.provider || "", model: res.data.modelName || res.data.model || "AI", at: Date.now()
+        });
+        if (res.data.usage && state.user) { state.user.usage.ai = res.data.usage; renderWorkspace(); }
+      }
+      logClient("ok", `AI reply via ${res.data.provider || "provider"}`);
+    } else {
+      const data = res.data || {};
+      let message = data.error || (res.networkError ? "Could not reach the Worker. Check your connection and try again." : "The AI request failed. Try again.");
+      if (data.retryAfter) message += ` Try again in about ${data.retryAfter} seconds.`;
+      if (data.usage && state.user) { state.user.usage = state.user.usage || {}; state.user.usage.ai = data.usage; renderWorkspace(); }
+      if (data.code === "DAILY_LIMIT") {
+        state.ai.lastRequest = null;
+        message = data.error || "Daily AI limit reached. B-Tier has unlimited AI.";
+      }
+      state.ai.messages.push({ role: "assistant", content: message, error: true, at: Date.now() });
+      logClient("warn", `AI error: ${data.code || res.status || "network"}`);
+    }
+    renderAIPanels({ scroll: true, focusInput: canUseAI() });
+  }
+
+  function retryAI() {
+    if (state.ai.busy || !state.ai.lastRequest) return;
+    performAIRequest(state.ai.lastRequest, { isRetry: true });
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Could not read the image file."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function prepareImageFile(file) {
+    if (!file || !/^image\//i.test(file.type || "")) throw new Error("That file is not an image.");
+    if (file.size > 14 * 1024 * 1024) throw new Error("Image is too large (14 MB max).");
+    const original = await readFileAsDataUrl(file);
+    const img = await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("Could not decode that image. Try PNG, JPEG, or WebP."));
+      image.src = original;
+    });
+    const max = 1400;
+    const scale = Math.min(1, max / Math.max(1, img.naturalWidth), max / Math.max(1, img.naturalHeight));
+    if (file.type === "image/png" && scale === 1 && original.length < 1_100_000) return original;
+    const width = Math.max(1, Math.round(img.naturalWidth * scale));
+    const height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return original;
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+    const output = canvas.toDataURL("image/jpeg", 0.86);
+    if (output.length > 4_800_000) throw new Error("Compressed image is still too large. Try a smaller screenshot.");
+    return output;
+  }
+
+  async function attachAIFile(file) {
+    try {
+      const dataUrl = await prepareImageFile(file);
+      state.ai.pendingImage = dataUrl;
+      state.ai.pendingName = clamp(file.name || "Image attached", 60);
+      if (state.ai.model !== "vision") state.ai.model = "vision";
+      if (state.ai.drawerOpen || currentRoute() === "ai") renderAIPanels({ scroll: false, focusInput: true });
+      else openAIDrawer({ focus: true });
+      toast("Image attached. Ask a question about it.", "success", 2200);
+      logClient("info", `Image attached (${Math.round(dataUrl.length / 1024)} KB)`);
+    } catch (err) {
+      toast(err.message || "Could not attach that image.", "error");
+    }
+  }
+
+  function handleAIFiles(files) {
+    const list = Array.from(files || []);
+    const file = list.find(f => /^image\//i.test(f.type || ""));
+    if (!file) { toast("Choose an image file.", "warn"); return; }
+    attachAIFile(file);
+  }
+
+  function aiFileInput() {
+    if (state.aiFileInput) return state.aiFileInput;
+    const input = document.createElement("input");
+    input.type = "file"; input.accept = "image/*"; input.hidden = true;
+    input.addEventListener("change", () => {
+      if (input.files && input.files.length) handleAIFiles(input.files);
+      input.value = "";
+    });
+    document.body.appendChild(input);
+    state.aiFileInput = input;
+    return input;
+  }
+
+  async function startScreenShare() {
+    if (!canUseAI()) { if (!state.ai.drawerOpen && currentRoute() !== "ai") openAIDrawer({ focus: false }); toast("Multi-AI is locked on F-Tier Preview.", "info", 2200); return; }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== "function") {
+      toast("Screen sharing needs HTTPS and a browser with getDisplayMedia support.", "warn", 3600);
+      return;
+    }
+    if (state.screen.active) return;
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 8, max: 15 } }, audio: false,
+        preferCurrentTab: true, selfBrowserSurface: "include", surfaceSwitching: "include"
+      });
+      state.screen.stream = stream;
+      state.screen.active = true;
+      const track = stream.getVideoTracks()[0];
+      if (track) track.addEventListener("ended", () => stopScreenShare(true));
+      renderAIPanels({ scroll: false });
+      attachScreenPreviews();
+      logClient("info", "Screen share started");
+    } catch (err) {
+      if (err && err.name !== "NotAllowedError") toast(`Could not start screen share: ${err.message || "permission denied"}`, "error");
+    }
+  }
+
+  function stopScreenShare(rerender = true) {
+    if (state.screen.stream) {
+      try { state.screen.stream.getTracks().forEach(t => t.stop()); } catch {}
+    }
+    state.screen.stream = null;
+    state.screen.active = false;
+    if (rerender && (state.ai.drawerOpen || currentRoute() === "ai")) renderAIPanels({ scroll: false });
+  }
+
+  function grabFrameFromStream(stream, options = {}) {
+    return new Promise((resolve, reject) => {
+      const video = document.createElement("video");
+      video.muted = true; video.playsInline = true; video.srcObject = stream;
+      let settled = false;
+      const timer = setTimeout(() => { fail("Screen capture timed out. Try Share Screen again."); }, 5200);
+      const cleanup = () => { try { video.pause(); video.srcObject = null; } catch {} };
+      const fail = (message) => { if (settled) return; settled = true; clearTimeout(timer); cleanup(); reject(new Error(message)); };
+      const capture = () => {
+        if (settled) return;
+        if (!video.videoWidth || !video.videoHeight) { setTimeout(capture, 120); return; }
+        try {
+          const maxWidth = options.maxWidth || 1280;
+          const scale = Math.min(1, maxWidth / video.videoWidth);
+          const width = Math.max(1, Math.round(video.videoWidth * scale));
+          const height = Math.max(1, Math.round(video.videoHeight * scale));
+          const canvas = document.createElement("canvas");
+          canvas.width = width; canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) throw new Error("Canvas is not available.");
+          ctx.drawImage(video, 0, 0, width, height);
+          const data = canvas.toDataURL("image/jpeg", 0.86);
+          settled = true; clearTimeout(timer); cleanup(); resolve(data);
+        } catch (err) { fail(err.message || "Could not capture the shared screen."); }
+      };
+      const kick = () => { video.play().catch(() => {}); setTimeout(capture, 480); };
+      video.addEventListener("loadedmetadata", kick, { once: true });
+      video.addEventListener("error", () => fail("Could not read the shared screen."), { once: true });
+      setTimeout(() => { if (!settled && !video.videoWidth) video.play().catch(() => {}); }, 180);
+    });
+  }
+
+  async function captureScreenAndSend() {
+    if (!state.screen.stream) { toast("Share a screen first, then capture a frame.", "warn"); return; }
+    const stream = state.screen.stream;
+    let data;
+    try { data = await grabFrameFromStream(stream); }
+    catch (err) { toast(err.message || "Could not capture the screen.", "error"); return; }
+    stopScreenShare(false);
+    state.ai.pendingImage = data;
+    state.ai.pendingName = "Screen capture";
+    state.ai.model = "vision";
+    const typed = state.ai.draft.trim();
+    state.ai.draft = "";
+    sendAIMessage(typed || "Analyze this screenshot. Describe what is visible, transcribe key text or errors, and suggest what to do next.");
+  }
+
+  async function snapActiveTabToAI() {
+    if (!canUseAI()) {
+      if (!state.ai.drawerOpen && currentRoute() !== "ai") openAIDrawer({ focus: false });
+      toast("Snap Active Tab is available on C-Tier and above.", "info", 2600);
+      return;
+    }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== "function") {
+      toast("Snap Active Tab needs HTTPS and getDisplayMedia support.", "warn", 3600);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 8, max: 15 } }, audio: false,
+        preferCurrentTab: true, selfBrowserSurface: "include", surfaceSwitching: "include"
+      });
+      openAIDrawer({ focus: false });
+      await new Promise(resolve => setTimeout(resolve, 460));
+      const data = await grabFrameFromStream(stream);
+      try { stream.getTracks().forEach(t => t.stop()); } catch {}
+      state.ai.pendingImage = data;
+      state.ai.pendingName = "Active tab capture";
+      state.ai.model = "vision";
+      state.ai.draft = "";
+      sendAIMessage("Analyze this screenshot. Describe what is visible, transcribe key text or errors, and suggest what to do next.");
+      toast("Screenshot sent to Multi-AI", "success", 2400);
+    } catch (err) {
+      if (err && err.name !== "NotAllowedError") toast(`Could not capture that tab: ${err.message || "capture failed"}`, "error");
+    }
+  }
+
+  function explainLinkWithAI(prompt) {
+    if (!canUseAI()) { if (!state.ai.drawerOpen) openAIDrawer({ focus: false }); return; }
+    state.ai.draft = clamp(prompt, 2000);
+    if (currentRoute() === "ai") { renderAIPanels({ scroll: true, focusInput: true }); }
+    else openAIDrawer({ focus: true });
+  }
+
+
+  /* ---------- Meme soundboard (Web Audio synth + custom MP3 URLs) ---------- */
+
+  function catalogSounds() { return Array.isArray(state.catalog?.soundboard?.sounds) ? state.catalog.soundboard.sounds : []; }
+  function allSounds() { return [...catalogSounds(), ...state.customSounds.map(s => ({ ...s, category: "Custom", custom: true }))]; }
+  function filteredSounds() {
+    const q = state.soundboard.query.trim().toLowerCase();
+    const cat = state.soundboard.category || "All";
+    return allSounds().filter(s => {
+      if (cat !== "All" && (s.category || "Custom") !== cat) return false;
+      if (q && !`${s.name} ${s.category || ""} ${s.description || ""}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }
+
+  function soundGridHtml() {
+    const sounds = filteredSounds();
+    if (!sounds.length) {
+      return `<div class="empty-state">${icon("volume-2")}<h3>No sounds match</h3><p>Try another search or category. Built-in sounds are synthesized locally with the Web Audio API; custom sounds play from your direct MP3 URLs.</p></div>`;
+    }
+    return sounds.map(sound => `
+      <button type="button" class="sound-tile ${state.soundboard.playingId === sound.id ? "is-playing" : ""}" data-sound-id="${attr(sound.id)}" aria-label="Play ${attr(sound.name)}">
+        <span class="sound-icon">${icon(sound.icon || (sound.custom ? "link" : "volume-2"))}</span>
+        <span class="sound-name">${esc(sound.name)}</span>
+        <span class="sound-meta">${esc(sound.category || "Custom")}${sound.custom ? " • MP3 URL" : " • Web Audio"}</span>
+      </button>`).join("");
+  }
+
+  function soundboardViewHtml() {
+    const categories = ["All", ...(state.catalog?.soundboard?.categories || []).filter(c => c !== "All")];
+    if (!categories.includes("Custom")) categories.push("Custom");
+    const counts = allSounds().length;
+    const customRows = state.customSounds.map(sound => `
+      <div class="custom-sound-row">
+        <span class="row-icon">${icon("music")}</span>
+        <div class="row-text"><div class="row-title">${esc(sound.name)}</div><div class="row-sub">${esc(sound.url)}</div></div>
+        <button type="button" class="btn btn-xs" data-sound-id="${attr(sound.id)}">${icon("play")} Play</button>
+        <button type="button" class="icon-btn" data-sound-action="remove-custom" data-id="${attr(sound.id)}" aria-label="Remove ${attr(sound.name)}" title="Remove custom sound">${icon("trash-2")}</button>
+      </div>`).join("");
+    return `
+      ${pageHeadHtml("Meme Soundboard", "Tap a pad for instant Web Audio playback. Search, filter, add your own direct MP3 URLs, or hit Stop All to silence everything.", `<button type="button" class="btn" data-action="stop-sounds">${icon("volume-x")} Stop All</button>`, "volume-2")}
+      <div class="soundboard-shell">
+        <div class="card">
+          <div class="filter-bar">
+            <input class="field" id="soundSearchInput" type="search" placeholder="Search sounds..." value="${attr(state.soundboard.query)}" autocomplete="off" aria-label="Search sounds">
+            <div class="chip-row">${categories.map(cat => `<button type="button" class="chip ${state.soundboard.category === cat ? "is-active" : ""}" data-sound-category="${attr(cat)}">${esc(cat)}</button>`).join("")}</div>
+            <span class="badge">${counts} sound${counts === 1 ? "" : "s"}</span>
+          </div>
+          <div class="sound-grid" id="soundGrid">${soundGridHtml()}</div>
+          <p class="proxy-help mt-3">Built-in sounds are original synthesized approximations that work offline. Custom sounds are not uploaded anywhere — only the direct URL is stored in this browser.</p>
+        </div>
+        <div class="card">
+          <div class="card-title">${icon("plus")} Add a custom MP3 URL</div>
+          <form id="customSoundForm" class="custom-sound-form" autocomplete="off">
+            <div><label class="field-label" for="customSoundName">Sound name</label><input class="field" id="customSoundName" type="text" maxlength="40" placeholder="My sound" required></div>
+            <div><label class="field-label" for="customSoundUrl">Direct audio URL</label><input class="field" id="customSoundUrl" type="url" inputmode="url" placeholder="https://example.com/sound.mp3" required></div>
+            <button type="submit" class="btn btn-primary">${icon("plus")} Add sound</button>
+          </form>
+          <div class="mt-3">${customRows || `<p class="small muted">No custom sounds yet. Paste a direct <span class="inline-code">https://</span> audio link. The remote server must allow audio playback in your browser.</p>`}</div>
+        </div>
+      </div>`;
+  }
+
+  function renderSoundGrid() {
+    const grid = $("#soundGrid");
+    if (grid) grid.innerHTML = soundGridHtml();
+  }
+
+  function ensureAudioContext() {
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) throw new Error("Web Audio is not supported in this browser.");
+    if (!state.soundboard.audioCtx || state.soundboard.audioCtx.state === "closed") {
+      state.soundboard.audioCtx = new Ctor();
+      state.soundboard.noiseBuffer = null;
+    }
+    if (state.soundboard.audioCtx.state === "suspended") state.soundboard.audioCtx.resume().catch(() => {});
+    return state.soundboard.audioCtx;
+  }
+
+  function audioNoiseBuffer(audioCtx) {
+    if (state.soundboard.noiseBuffer) return state.soundboard.noiseBuffer;
+    const length = Math.floor(audioCtx.sampleRate * 2);
+    const buffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+    state.soundboard.noiseBuffer = buffer;
+    return buffer;
+  }
+
+  function synthHelpers(audioCtx) {
+    const master = audioCtx.createGain();
+    master.gain.value = 0.85;
+    master.connect(audioCtx.destination);
+    const now = audioCtx.currentTime + 0.015;
+    const osc = ({ f0, f1, type = "sine", at = 0, dur = 0.3, gain = 0.18, filterType = "", filterFreq = 0, filterEnd = 0, q = 0.8, detune = 0, vibrato = 0, vibratoRate = 5.5 }) => {
+      try {
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(Math.max(20, f0), now + at);
+        if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + at + dur);
+        if (detune) o.detune.value = detune;
+        let tail = o;
+        if (filterType && filterFreq) {
+          const f = audioCtx.createBiquadFilter();
+          f.type = filterType; f.Q.value = q;
+          f.frequency.setValueAtTime(filterFreq, now + at);
+          if (filterEnd) f.frequency.exponentialRampToValueAtTime(Math.max(30, filterEnd), now + at + dur);
+          tail.connect(f); tail = f;
+        }
+        g.gain.setValueAtTime(0.0001, now + at);
+        g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), now + at + Math.min(0.02, dur / 4));
+        g.gain.exponentialRampToValueAtTime(0.0001, now + at + dur);
+        tail.connect(g); g.connect(master);
+        if (vibrato) {
+          const lfo = audioCtx.createOscillator();
+          const lg = audioCtx.createGain();
+          lfo.frequency.value = vibratoRate; lg.gain.value = vibrato;
+          lfo.connect(lg); lg.connect(o.detune);
+          lfo.start(now + at); lfo.stop(now + at + dur + 0.05);
+        }
+        o.start(now + at); o.stop(now + at + dur + 0.06);
+      } catch {}
+    };
+    const noise = ({ at = 0, dur = 0.3, gain = 0.2, filterType = "lowpass", freq = 1200, endFreq = 0, q = 1 }) => {
+      try {
+        const src = audioCtx.createBufferSource();
+        src.buffer = audioNoiseBuffer(audioCtx);
+        const f = audioCtx.createBiquadFilter();
+        f.type = filterType; f.Q.value = q;
+        f.frequency.setValueAtTime(Math.max(40, freq), now + at);
+        if (endFreq) f.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + at + dur);
+        const g = audioCtx.createGain();
+        g.gain.setValueAtTime(0.0001, now + at);
+        g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), now + at + Math.min(0.02, dur / 4));
+        g.gain.exponentialRampToValueAtTime(0.0001, now + at + dur);
+        src.connect(f); f.connect(g); g.connect(master);
+        src.start(now + at); src.stop(now + at + dur + 0.05);
+      } catch {}
+    };
+    return { master, osc, noise };
+  }
+
+  function playSynthSound(id) {
+    const audioCtx = ensureAudioContext();
+    const { osc, noise } = synthHelpers(audioCtx);
+    if (id === "vine-boom") {
+      osc({ f0: 135, f1: 36, type: "sine", dur: 0.62, gain: 0.55 });
+      osc({ f0: 78, f1: 30, type: "triangle", dur: 0.52, gain: 0.3 });
+      noise({ dur: 0.42, gain: 0.24, filterType: "lowpass", freq: 210, endFreq: 80 });
+    } else if (id === "bruh") {
+      osc({ f0: 140, f1: 98, type: "sawtooth", dur: 0.15, gain: 0.22, filterType: "bandpass", filterFreq: 520, q: 2.2 });
+      osc({ f0: 108, f1: 68, type: "sawtooth", at: 0.22, dur: 0.27, gain: 0.27, filterType: "bandpass", filterFreq: 430, q: 2.2 });
+      noise({ at: 0.02, dur: 0.2, gain: 0.08, filterType: "bandpass", freq: 600, q: 1.2 });
+    } else if (id === "metal-pipe") {
+      noise({ dur: 0.82, gain: 0.45, filterType: "bandpass", freq: 2500, endFreq: 1900, q: 9 });
+      noise({ at: 0.015, dur: 0.55, gain: 0.24, filterType: "bandpass", freq: 880, q: 6 });
+      osc({ f0: 760, f1: 590, type: "triangle", dur: 0.52, gain: 0.17 });
+      osc({ f0: 1270, f1: 980, type: "sine", dur: 0.42, gain: 0.09 });
+      osc({ f0: 158, f1: 125, type: "sine", dur: 0.6, gain: 0.14 });
+    } else if (id === "airhorn") {
+      const blast = (at, dur, level = 0.15) => {
+        [392, 494, 587].forEach((freq, i) => osc({ f0: freq, f1: freq * 1.015, type: "sawtooth", at, dur, gain: level, filterType: "lowpass", filterFreq: 2500, q: 0.9, detune: (i - 1) * 5 }));
+        noise({ at, dur: dur * 0.7, gain: 0.035, filterType: "bandpass", freq: 1600, q: 0.8 });
+      };
+      blast(0, 0.15); blast(0.22, 0.15); blast(0.44, 0.15); blast(0.68, 0.92, 0.17);
+    } else if (id === "xp-error") {
+      const notes = [[784, 0, 0.13], [659, 0.14, 0.13], [587, 0.28, 0.14], [494, 0.43, 0.2], [330, 0.43, 0.22]];
+      notes.forEach(([freq, at, dur]) => {
+        osc({ f0: freq, f1: freq * 0.992, type: "sine", at, dur, gain: 0.2 });
+        osc({ f0: freq * 2, type: "triangle", at, dur: dur * 0.8, gain: 0.06 });
+      });
+      noise({ dur: 0.08, gain: 0.05, filterType: "highpass", freq: 1800 });
+    } else if (id === "sad-violin") {
+      const phrase = [[440, 0, 0.62, 0.12], [349, 0.66, 0.62, 0.12], [293, 1.32, 0.68, 0.13], [261, 2.03, 1.08, 0.12]];
+      phrase.forEach(([freq, at, dur, gain]) => {
+        osc({ f0: freq, f1: freq * 0.997, type: "sawtooth", at, dur, gain, filterType: "lowpass", filterFreq: 1250, filterEnd: 780, q: 0.8, vibrato: 9, vibratoRate: 5.4 });
+        osc({ f0: freq / 2, type: "triangle", at, dur, gain: gain * 0.3, filterType: "lowpass", filterFreq: 700 });
+      });
+    } else if (id === "nani") {
+      osc({ f0: 500, f1: 800, type: "sawtooth", dur: 0.21, gain: 0.2, filterType: "bandpass", filterFreq: 1050, q: 3.4, vibrato: 12, vibratoRate: 8 });
+      osc({ f0: 760, f1: 1320, type: "sawtooth", at: 0.27, dur: 0.36, gain: 0.23, filterType: "bandpass", filterFreq: 1500, q: 3.2, vibrato: 14, vibratoRate: 9 });
+      noise({ at: 0.02, dur: 0.16, gain: 0.025, filterType: "bandpass", freq: 1700, q: 1.5 });
+    } else if (id === "fnaf-ambience") {
+      osc({ f0: 55, f1: 53, type: "sine", dur: 2.9, gain: 0.16 });
+      osc({ f0: 82.4, f1: 80.8, type: "triangle", dur: 2.8, gain: 0.06, detune: 6 });
+      noise({ dur: 2.85, gain: 0.09, filterType: "lowpass", freq: 190, endFreq: 300, q: 1.1 });
+      noise({ at: 1.25, dur: 0.28, gain: 0.045, filterType: "bandpass", freq: 1100, q: 4.5 });
+      osc({ f0: 95, f1: 120, type: "sine", at: 1.85, dur: 0.55, gain: 0.035, filterType: "lowpass", filterFreq: 500 });
+    } else {
+      osc({ f0: 660, f1: 440, type: "sine", dur: 0.28, gain: 0.16 });
+      oscilloscopeFallbackTone(audioCtx);
+    }
+  }
+
+  function oscilloscopeFallbackTone() {}
+
+  function playCustomSound(sound) {
+    try {
+      const audio = new Audio(sound.url);
+      audio.preload = "auto";
+      audio.volume = 0.85;
+      state.soundboard.activeAudios.add(audio);
+      const finish = () => { state.soundboard.activeAudios.delete(audio); if (state.soundboard.playingId === sound.id) state.soundboard.playingId = ""; updateStopSoundsButton(); };
+      audio.addEventListener("ended", finish, { once: true });
+      audio.addEventListener("error", () => { finish(); toast("Could not play that MP3 URL. Check that it is a direct https audio link.", "error", 3800); }, { once: true });
+      const promise = audio.play();
+      if (promise && promise.catch) promise.catch(() => { finish(); toast("The browser blocked playback. Tap the sound again.", "warn"); });
+      state.soundboard.playingId = sound.id;
+      updateStopSoundsButton();
+      markSoundPlaying(sound.id, 650);
+    } catch {
+      toast("Could not play that custom sound.", "error");
+    }
+  }
+
+  function markSoundPlaying(id, ms = 600) {
+    $$(".sound-pad, .sound-tile").forEach(el => {
+      if (el.dataset.soundId === id) el.classList.add("is-playing");
+      else el.classList.remove("is-playing");
+    });
+    clearTimeout(state.soundboard.playTimer);
+    state.soundboard.playTimer = setTimeout(() => {
+      if (!state.soundboard.activeAudios.size && !state.soundboard.audioCtx) return;
+      $$(".sound-pad.is-playing, .sound-tile.is-playing").forEach(el => el.classList.remove("is-playing"));
+      if (state.soundboard.playingId === id) state.soundboard.playingId = "";
+      updateStopSoundsButton();
+    }, ms);
+  }
+
+  function playSound(id) {
+    const sound = allSounds().find(s => s.id === id);
+    if (!sound) { toast("That sound is no longer in the catalog.", "warn"); return; }
+    state.soundboard.playingId = id;
+    updateStopSoundsButton();
+    if (sound.custom) { playCustomSound(sound); return; }
+    try {
+      playSynthSound(id);
+      markSoundPlaying(id, 2600);
+      updateStopSoundsButton();
+    } catch (err) {
+      state.soundboard.playingId = "";
+      updateStopSoundsButton();
+      toast(err.message || "Could not play this sound.", "error");
+    }
+  }
+
+  function stopAllSounds(silent = false) {
+    if (state.soundboard.audioCtx) {
+      try { state.soundboard.audioCtx.close(); } catch {}
+      state.soundboard.audioCtx = null;
+      state.soundboard.noiseBuffer = null;
+    }
+    for (const audio of state.soundboard.activeAudios) {
+      try { audio.pause(); audio.currentTime = 0; } catch {}
+    }
+    state.soundboard.activeAudios.clear();
+    state.soundboard.playingId = "";
+    clearTimeout(state.soundboard.playTimer);
+    $$(".sound-pad.is-playing, .sound-tile.is-playing").forEach(el => el.classList.remove("is-playing"));
+    updateStopSoundsButton();
+    if (!silent) toast("All sounds stopped", "info", 1500);
+  }
+
+  function addCustomSoundFromForm() {
+    const nameEl = $("#customSoundName"), urlEl = $("#customSoundUrl");
+    const name = clamp(nameEl ? nameEl.value.trim() : "", 40);
+    let url = urlEl ? urlEl.value.trim() : "";
+    if (!name) { toast("Give the sound a name.", "warn"); return; }
+    if (!url) { toast("Paste a direct MP3 or audio URL.", "warn"); return; }
+    url = normalizeUrl(url);
+    try { const u = new URL(url); if (!/^https?:$/.test(u.protocol)) throw new Error("bad"); }
+    catch { toast("Enter a valid http(s) audio URL.", "warn"); return; }
+    if (state.customSounds.length >= 40) { toast("You can store up to 40 custom sounds in this browser.", "warn"); return; }
+    const sound = { id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, name, url, category: "Custom", icon: "music", custom: true };
+    state.customSounds.push(sound);
+    saveCustomSounds();
+    toast(`Added "${name}"`, "success", 2200);
+    if (currentRoute() === "soundboard") renderRoute({ preserveScroll: true });
+  }
+
+  function removeCustomSound(id) {
+    const index = state.customSounds.findIndex(s => s.id === id);
+    if (index < 0) return;
+    const [removed] = state.customSounds.splice(index, 1);
+    saveCustomSounds();
+    toast(`Removed ${removed.name}`, "info", 1800);
+    if (currentRoute() === "soundboard") renderRoute({ preserveScroll: true });
+  }
+
+
+  /* ---------- Quiz & study tools ---------- */
+
+  function shuffleArray(items) {
+    const arr = [...items];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function quizSets() {
+    const cat = state.catalog?.quiz || {};
+    const defaults = [
+      ...(Array.isArray(cat.trivia) ? cat.trivia : []).map(d => ({ ...d, type: "trivia", custom: false })),
+      ...(Array.isArray(cat.flashcards) ? cat.flashcards : []).map(d => ({ ...d, type: "flashcards", custom: false }))
+    ].filter(d => d && d.id && d.title);
+    const custom = state.customQuiz.map(d => ({ ...d, custom: true })).filter(d => d && d.id && d.title);
+    return [...defaults, ...custom];
+  }
+  function quizDecks(type) { return quizSets().filter(d => d.type === type); }
+  function findQuizDeck(type, id) { return quizSets().find(d => d.type === type && d.id === id) || null; }
+
+  function quizTabsHtml() {
+    return `<div class="pill-toggle" role="tablist" aria-label="Study mode">
+      <button type="button" class="${state.quiz.tab === "trivia" ? "is-active" : ""}" data-quiz-action="tab" data-tab="trivia" role="tab" aria-selected="${state.quiz.tab === "trivia"}">${icon("help-circle")} Solo Trivia</button>
+      <button type="button" class="${state.quiz.tab === "flashcards" ? "is-active" : ""}" data-quiz-action="tab" data-tab="flashcards" role="tab" aria-selected="${state.quiz.tab === "flashcards"}">${icon("layers")} Flashcards</button>
+    </div>`;
+  }
+
+  function quizDeckListHtml() {
+    const type = state.quiz.tab;
+    const decks = quizDecks(type);
+    if (!decks.length) return `<div class="empty-state">${icon("book-open")}<h3>No ${type === "trivia" ? "trivia decks" : "flashcard decks"} yet</h3><p>Create a custom set to start practicing locally. Nothing is uploaded anywhere.</p><button type="button" class="btn btn-primary" data-quiz-action="create-set">${icon("plus")} Create a custom set</button></div>`;
+    return `<div class="tool-grid tool-grid-3">${decks.map(deck => {
+      const count = type === "trivia" ? (deck.questions?.length || 0) : (deck.cards?.length || 0);
+      return `<div class="tool-card" style="cursor:default">
+        <span class="tool-icon">${icon(type === "trivia" ? "help-circle" : "layers")}</span>
+        <span class="tool-title">${esc(deck.title)}</span>
+        <span class="tool-sub">${esc(deck.description || (type === "trivia" ? `${count} questions` : `${count} cards`))}</span>
+        <span class="tool-reason">${icon(type === "trivia" ? "trophy" : "book-open", "icon icon-sm")}${count} ${type === "trivia" ? "question" : "card"}${count === 1 ? "" : "s"}${deck.custom ? " • Custom" : ""}</span>
+        <span class="cluster" style="width:100%;margin-top:2px">
+          <button type="button" class="btn btn-sm btn-primary" data-quiz-action="start" data-id="${attr(deck.id)}">${icon("play")} Start</button>
+          ${deck.custom ? `<button type="button" class="btn btn-sm btn-danger" data-quiz-action="delete-set" data-id="${attr(deck.id)}">${icon("trash-2")} Delete</button>` : ""}
+        </span>
+      </div>`;
+    }).join("")}</div>`;
+  }
+
+  function quizSessionHtml() {
+    const s = state.quiz.session;
+    if (!s) return quizDeckListHtml();
+    if (s.type === "trivia") {
+      const deck = findQuizDeck("trivia", s.deckId);
+      if (!deck || !Array.isArray(deck.questions) || !deck.questions.length) return quizDeckListHtml();
+      if (s.finished) {
+        const total = deck.questions.length;
+        const pct = total ? Math.round((s.score / total) * 100) : 0;
+        return `<div class="quiz-stage"><div class="card"><div class="quiz-result"><div class="score">${s.score}/${total}</div><h3>${pct >= 80 ? "Strong work." : (pct >= 50 ? "Good practice run." : "Keep practicing.")}</h3><p>You scored ${pct}% on ${esc(deck.title)}. Review the deck or try another round.</p><div class="flash-controls"><button type="button" class="btn btn-primary" data-quiz-action="start" data-id="${attr(deck.id)}">${icon("rotate-ccw")} Try again</button><button type="button" class="btn" data-quiz-action="choose-deck">${icon("layout-grid")} Choose another deck</button></div></div></div></div>`;
+      }
+      const question = deck.questions[s.questionIndex];
+      if (!question) return quizDeckListHtml();
+      const options = Array.isArray(question.options) ? question.options : [];
+      const correctDisplay = s.optionOrder.indexOf(Number(question.answer));
+      const optionsHtml = s.optionOrder.map((originalIndex, displayIndex) => {
+        const text = options[originalIndex];
+        let cls = "";
+        if (s.answered) {
+          if (displayIndex === correctDisplay) cls = "is-correct";
+          else if (displayIndex === s.selected) cls = "is-wrong";
+        }
+        return `<button type="button" class="quiz-option ${cls}" data-quiz-action="answer" data-index="${displayIndex}" ${s.answered ? "disabled" : ""}><span class="opt-letter">${String.fromCharCode(65 + displayIndex)}</span><span>${esc(text)}</span></button>`;
+      }).join("");
+      const progress = ((s.questionIndex + (s.answered ? 1 : 0)) / deck.questions.length) * 100;
+      return `<div class="quiz-stage">
+        <div class="row-between" style="flex-wrap:wrap"><div><div class="eyebrow">${icon("help-circle")} Solo Trivia</div><strong>${esc(deck.title)}</strong></div><button type="button" class="btn btn-sm" data-quiz-action="choose-deck">${icon("layout-grid")} Change deck</button></div>
+        <div class="quiz-progress"><div class="quiz-progress-bar"><span style="width:${progress}%"></span></div><small>${s.questionIndex + 1} / ${deck.questions.length}</small></div>
+        <div class="card">
+          <h2 class="quiz-question">${esc(question.q || question.question || "")}</h2>
+          <div class="quiz-options">${optionsHtml}</div>
+          ${s.answered ? `<div class="notice ${s.selected === correctDisplay ? "is-success" : "is-warn"} quiz-explanation">${icon(s.selected === correctDisplay ? "check-circle" : "alert-triangle")}<div><strong>${s.selected === correctDisplay ? "Correct." : "Not quite."}</strong> ${esc(question.explanation || (s.selected === correctDisplay ? "Nice work." : `The correct answer is “${options[question.answer]}”.`))}</div></div><div class="cluster mt-3"><button type="button" class="btn btn-primary" data-quiz-action="next">${s.questionIndex + 1 >= deck.questions.length ? `${icon("trophy")} See score` : `${icon("arrow-right")} Next question`}</button></div>` : ""}
+        </div>
+      </div>`;
+    }
+    if (s.type === "flashcards") {
+      const deck = findQuizDeck("flashcards", s.deckId);
+      if (!deck || !Array.isArray(deck.cards) || !deck.cards.length) return quizDeckListHtml();
+      if (s.index >= s.order.length) {
+        return `<div class="quiz-stage"><div class="card"><div class="quiz-result"><div class="score">${icon("check-circle")}</div><h3>Deck complete</h3><p>You reviewed all ${s.order.length} card${s.order.length === 1 ? "" : "s"} in ${esc(deck.title)}.</p><div class="flash-controls"><button type="button" class="btn btn-primary" data-quiz-action="start" data-id="${attr(deck.id)}">${icon("rotate-ccw")} Restart deck</button><button type="button" class="btn" data-quiz-action="choose-deck">${icon("layout-grid")} Choose another deck</button></div></div></div></div>`;
+      }
+      const card = deck.cards[s.order[s.index]];
+      if (!card) return quizDeckListHtml();
+      return `<div class="quiz-stage">
+        <div class="row-between" style="flex-wrap:wrap"><div><div class="eyebrow">${icon("layers")} Flashcards</div><strong>${esc(deck.title)}</strong></div><div class="cluster"><span class="badge">${s.index + 1} / ${s.order.length}</span><button type="button" class="btn btn-sm" data-quiz-action="choose-deck">${icon("layout-grid")} Change deck</button></div></div>
+        <div class="quiz-progress"><div class="quiz-progress-bar"><span style="width:${((s.index + 1) / s.order.length) * 100}%"></span></div></div>
+        <div class="flashcard" data-quiz-action="flip" role="button" tabindex="0" aria-label="Flip flashcard">
+          <div class="flash-kicker">${s.flipped ? "Answer" : "Term"}</div>
+          <div class="${s.flipped ? "flash-def" : "flash-term"}">${esc(s.flipped ? card.back : card.front)}</div>
+          <div class="flash-hint">${icon("rotate-ccw", "icon icon-sm")} Click or tap to ${s.flipped ? "see the term" : "reveal the answer"}</div>
+        </div>
+        <div class="flash-controls">
+          <button type="button" class="btn" data-quiz-action="prev" ${s.index <= 0 ? "disabled" : ""}>${icon("arrow-left")} Previous</button>
+          <button type="button" class="btn btn-primary" data-quiz-action="flip">${icon("refresh-cw")} Flip card</button>
+          <button type="button" class="btn" data-quiz-action="next">${s.index + 1 >= s.order.length ? "Finish" : "Next"} ${icon("arrow-right")}</button>
+          <button type="button" class="btn btn-soft" data-quiz-action="shuffle">${icon("refresh-cw")} Shuffle</button>
+        </div>
+      </div>`;
+    }
+    return quizDeckListHtml();
+  }
+
+  function quizViewHtml() {
+    return `
+      ${pageHeadHtml("Quiz & Study Tools", "Solo trivia and a flashcard trainer that run locally in this browser. Create your own quiz sets, shuffle cards, and practice at your own pace.", `<button type="button" class="btn btn-primary" data-quiz-action="create-set">${icon("plus")} Create custom set</button>`, "book-open")}
+      <div class="quiz-shell">
+        <div class="row-between" style="flex-wrap:wrap;gap:10px">${quizTabsHtml()}<span class="badge">${quizDecks(state.quiz.tab).length} local deck${quizDecks(state.quiz.tab).length === 1 ? "" : "s"}</span></div>
+        ${quizSessionHtml()}
+      </div>`;
+  }
+
+  function renderQuizView() {
+    if (currentRoute() !== "quiz") return;
+    dom.view.innerHTML = quizViewHtml();
+  }
+
+  function startQuizDeck(type, deckId) {
+    const deck = findQuizDeck(type, deckId);
+    if (!deck) { toast("That deck is no longer available.", "warn"); return; }
+    if (type === "trivia") {
+      const questions = Array.isArray(deck.questions) ? deck.questions : [];
+      if (!questions.length) { toast("This trivia deck has no questions.", "warn"); return; }
+      const optionOrder = questions[0].options ? shuffleArray(questions[0].options.map((_, i) => i)) : [];
+      state.quiz.tab = "trivia";
+      state.quiz.session = { type: "trivia", deckId, questionIndex: 0, score: 0, answered: false, selected: null, optionOrder, finished: false };
+    } else {
+      const cards = Array.isArray(deck.cards) ? deck.cards : [];
+      if (!cards.length) { toast("This flashcard deck has no cards.", "warn"); return; }
+      state.quiz.tab = "flashcards";
+      state.quiz.session = { type: "flashcards", deckId, index: 0, flipped: false, order: shuffleArray(cards.map((_, i) => i)) };
+    }
+    renderQuizView();
+  }
+
+  function answerQuiz(displayIndex) {
+    const s = state.quiz.session;
+    if (!s || s.type !== "trivia" || s.answered) return;
+    const deck = findQuizDeck("trivia", s.deckId);
+    const question = deck && deck.questions[s.questionIndex];
+    if (!question) return;
+    const correctDisplay = s.optionOrder.indexOf(Number(question.answer));
+    s.selected = Number(displayIndex);
+    s.answered = true;
+    if (Number(displayIndex) === correctDisplay) s.score += 1;
+    renderQuizView();
+  }
+
+  function nextQuizQuestion() {
+    const s = state.quiz.session;
+    if (!s || s.type !== "trivia") return;
+    const deck = findQuizDeck("trivia", s.deckId);
+    if (!deck) return;
+    if (!s.answered) { toast("Choose an answer first.", "info", 1500); return; }
+    if (s.questionIndex + 1 >= deck.questions.length) { s.finished = true; renderQuizView(); return; }
+    s.questionIndex += 1;
+    const nextQuestion = deck.questions[s.questionIndex];
+    s.optionOrder = nextQuestion.options ? shuffleArray(nextQuestion.options.map((_, i) => i)) : [];
+    s.answered = false;
+    s.selected = null;
+    renderQuizView();
+  }
+
+  function flipFlashcard() {
+    const s = state.quiz.session;
+    if (!s || s.type !== "flashcards") return;
+    if (s.index >= s.order.length) return;
+    s.flipped = !s.flipped;
+    renderQuizView();
+  }
+  function moveFlashcard(delta) {
+    const s = state.quiz.session;
+    if (!s || s.type !== "flashcards") return;
+    s.index = Math.min(s.order.length, Math.max(0, s.index + delta));
+    s.flipped = false;
+    renderQuizView();
+  }
+  function shuffleFlashcards() {
+    const s = state.quiz.session;
+    if (!s || s.type !== "flashcards") return;
+    const deck = findQuizDeck("flashcards", s.deckId);
+    if (!deck) return;
+    s.order = shuffleArray(deck.cards.map((_, i) => i));
+    s.index = 0; s.flipped = false;
+    renderQuizView();
+    toast("Deck shuffled", "info", 1500);
+  }
+
+  function openCreateQuizSetModal() {
+    const type = state.quiz.tab === "flashcards" ? "flashcards" : "trivia";
+    const help = type === "flashcards"
+      ? "One card per line: <span class=\"inline-code\">Term | Definition</span>"
+      : "One question per line: <span class=\"inline-code\">Question | Correct answer | Wrong answer | Wrong answer</span> (add more wrong answers if you like)";
+    openModal(modalShell({
+      title: "Create a custom study set", subtitle: "Stored only in this browser's localStorage. Great for your own quiz and flashcard decks.", iconName: "book-open",
+      body: `<div class="custom-set-form">
+        <div class="field-row"><label class="field-label" for="customSetType">Set type</label><select class="select" id="customSetType"><option value="flashcards" ${type === "flashcards" ? "selected" : ""}>Flashcards</option><option value="trivia" ${type === "trivia" ? "selected" : ""}>Solo Trivia</option></select></div>
+        <div class="field-row"><label class="field-label" for="customSetTitle">Deck title</label><input class="field" id="customSetTitle" type="text" maxlength="60" placeholder="My study deck" autocomplete="off" autofocus></div>
+        <div class="field-row"><label class="field-label" for="customSetBody">Cards or questions (one per line)</label><textarea class="textarea" id="customSetBody" rows="8" placeholder="${type === "flashcards" ? "Mitochondria | The powerhouse of the cell" : "What planet is known as the Red Planet? | Mars | Venus | Jupiter"}" spellcheck="false"></textarea><p class="field-help" id="customSetHelp">${help}</p></div>
+      </div>`,
+      footer: `<button type="button" class="btn" data-modal-close>Cancel</button><button type="button" class="btn btn-primary" data-quiz-action="save-custom-set">${icon("plus")} Save set</button>`
+    }), { type: "createQuizSet" });
+  }
+
+  function saveCustomSetFromForm() {
+    const typeEl = $("#customSetType"), titleEl = $("#customSetTitle"), bodyEl = $("#customSetBody");
+    const type = typeEl && typeEl.value === "trivia" ? "trivia" : "flashcards";
+    const title = clamp(titleEl ? titleEl.value.trim() : "", 60);
+    const body = bodyEl ? bodyEl.value : "";
+    if (!title) { toast("Give this deck a title.", "warn"); return; }
+    const lines = body.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    if (!lines.length) { toast("Add at least one line to the deck.", "warn"); return; }
+    if (lines.length > 60) { toast("Keep a custom deck to 60 lines or fewer.", "warn"); return; }
+    let set;
+    if (type === "flashcards") {
+      const cards = [];
+      for (let i = 0; i < lines.length; i++) {
+        const parts = lines[i].split("|").map(p => p.trim());
+        if (parts.length < 2 || !parts[0] || !parts[1]) { toast(`Line ${i + 1} needs: Term | Definition`, "warn"); return; }
+        cards.push({ front: clamp(parts[0], 240), back: clamp(parts.slice(1).join(" | "), 500) });
+      }
+      set = { id: `custom-fc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, type: "flashcards", title, description: `${cards.length} custom card${cards.length === 1 ? "" : "s"}`, cards };
+    } else {
+      const questions = [];
+      for (let i = 0; i < lines.length; i++) {
+        const parts = lines[i].split("|").map(p => p.trim()).filter(Boolean);
+        if (parts.length < 3 || !parts[0]) { toast(`Line ${i + 1} needs: Question | Correct answer | Wrong answer`, "warn"); return; }
+        questions.push({ q: clamp(parts[0], 300), options: [parts[1], ...parts.slice(2)].map(p => clamp(p, 180)).slice(0, 6), answer: 0, explanation: "" });
+      }
+      set = { id: `custom-tr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, type: "trivia", title, description: `${questions.length} custom question${questions.length === 1 ? "" : "s"}`, questions };
+    }
+    if (state.customQuiz.length >= 30) { toast("You can store up to 30 custom sets in this browser.", "warn"); return; }
+    state.customQuiz.push(set);
+    saveCustomQuiz();
+    state.quiz.tab = type;
+    state.quiz.session = null;
+    closeModal();
+    toast(`Saved "${title}"`, "success", 2200);
+    if (currentRoute() === "quiz") renderQuizView();
+  }
+
+  function deleteCustomSet(type, id) {
+    const index = state.customQuiz.findIndex(d => d.id === id && d.type === type);
+    if (index < 0) return;
+    if (!window.confirm("Delete this custom study set from this browser?")) return;
+    const [removed] = state.customQuiz.splice(index, 1);
+    saveCustomQuiz();
+    if (state.quiz.session && state.quiz.session.deckId === id) state.quiz.session = null;
+    toast(`Deleted "${removed.title}"`, "info", 1800);
+    if (currentRoute() === "quiz") renderQuizView();
+  }
+
+
+  /* ---------- Admin Dev Tools ---------- */
+
+  function codeMetaText(item) {
+    const expiry = item.expiresAt ? `expires ${formatDateTime(item.expiresAt)}` : (item.expiresInHours === 0 || item.expiresAt === null || item.expiresAt === 0 ? "never expires" : "no expiry");
+    return `${item.tierLabel || (item.tier === "admin" ? "Admin" : tierDefinition(item.tier).label) || item.tier} • ${expiry} • ${item.singleUse ? "single-use" : "multi-use"}`;
+  }
+
+  function devToolsViewHtml() {
+    return `
+      ${pageHeadHtml("Dev Tools", "Owner-only controls: live online users, one-click whitelist/blacklist, tier overrides, signed access codes, global broadcasts, and diagnostics.", `<button type="button" class="btn" data-dev-action="load-overview">${icon("refresh-cw")} Refresh data</button><button type="button" class="btn btn-primary" data-dev-action="force-refresh">${icon("zap")} Force daily refresh</button>`, "terminal")}
+      <div class="card" style="padding:12px"><div class="stat-grid" id="devStats"><div class="stat-card"><div class="stat-label">Loading admin overview</div><div class="stat-value is-small">…</div><div class="stat-sub">Reading users, metrics, and KV state.</div></div></div></div>
+      <div class="devtools-grid mt-4">
+        <div class="stack">
+          <section class="card" aria-label="Live users">
+            <div class="card-title">${icon("users")} Live Users &amp; Access <span class="spacer"></span><span class="badge" id="devUsersCount">—</span></div>
+            <div class="input-group" style="margin-bottom:10px"><input class="field" id="manageEmailInput" type="email" placeholder="Add or manage an email manually..." autocomplete="off"><button type="button" class="btn" data-dev-action="manage-email">${icon("settings")} Open actions</button></div>
+            <div id="devUsers"><p class="small muted">Loading users…</p></div>
+            <p class="proxy-help">Click any email to open its quick action menu. Blacklisting immediately invalidates that user's next heartbeat; tier overrides apply to new and existing sessions.</p>
+          </section>
+          <section class="card" aria-label="Activity feed">
+            <div class="card-title">${icon("activity")} Activity Feed <span class="spacer"></span><span class="badge">Live</span></div>
+            <div class="activity-feed" id="devActivity"><p class="small muted">Loading activity…</p></div>
+          </section>
+          <section class="card" aria-label="Inspectors">
+            <div class="card-title">${icon("terminal")} Console &amp; Network Inspector <span class="spacer"></span>
+              <button type="button" class="btn btn-xs" data-dev-action="toggle-inspector" data-inspector="network">${icon("globe")} Network</button>
+              <button type="button" class="btn btn-xs" data-dev-action="toggle-inspector" data-inspector="console">${icon("code")} Console</button>
+            </div>
+            <div id="devInspectors"></div>
+          </section>
+        </div>
+        <aside class="stack">
+          <section class="card" aria-label="Global broadcast">
+            <div class="card-title">${icon("megaphone")} Global Broadcast</div>
+            <div class="field-row"><label class="field-label" for="broadcastMessage">Announcement</label><textarea class="textarea" id="broadcastMessage" rows="3" maxlength="380" placeholder="Instantly show a banner to every online user..."></textarea></div>
+            <div class="field-row" style="grid-template-columns:1fr 1fr;display:grid;gap:8px"><div><label class="field-label" for="broadcastTone">Tone</label><select class="select" id="broadcastTone"><option value="info">Info</option><option value="warning">Warning</option><option value="success">Success</option></select></div><div><label class="field-label" for="broadcastHours">Visible for</label><select class="select" id="broadcastHours"><option value="1">1 hour</option><option value="6">6 hours</option><option value="24" selected>24 hours</option><option value="72">3 days</option><option value="168">7 days</option></select></div></div>
+            <div class="cluster"><button type="button" class="btn btn-primary" data-dev-action="send-broadcast">${icon("send")} Send broadcast</button></div>
+            <div id="devBroadcastPreview" class="mt-3"><p class="small muted">No broadcast is live.</p></div>
+          </section>
+          <section class="card" aria-label="Instant code generator">
+            <div class="card-title">${icon("key")} Instant Code Generator</div>
+            <div class="field-row" style="grid-template-columns:1fr 1fr;display:grid;gap:8px">
+              <div><label class="field-label" for="codeTier">Tier</label><select class="select" id="codeTier"><option value="B">B-Tier • full access</option><option value="C">C-Tier • limited AI</option><option value="F">F-Tier • preview</option></select></div>
+              <div><label class="field-label" for="codeHours">Expires</label><select class="select" id="codeHours"><option value="0">Never</option><option value="1">1 hour</option><option value="24" selected>24 hours</option><option value="168">7 days</option><option value="720">30 days</option></select></div>
+            </div>
+            <div class="field-row" style="grid-template-columns:1fr 1fr;display:grid;gap:8px">
+              <div><label class="field-label" for="codeCount">How many</label><input class="field" id="codeCount" type="number" min="1" max="10" value="1"></div>
+              <div style="display:flex;align-items:flex-end;padding-bottom:7px"><label class="switch"><input type="checkbox" id="codeSingleUse"><span class="switch-track"></span><span>Single-use code</span></label></div>
+            </div>
+            <div class="cluster"><button type="button" class="btn btn-primary" data-dev-action="generate-codes">${icon("wand-2")} Generate codes</button><button type="button" class="btn" data-dev-action="copy-last-codes" id="copyLastCodesBtn" disabled>${icon("copy")} Copy last batch</button></div>
+            <p class="field-help mt-2">Codes are HMAC-SHA256 signed in the Worker. Single-use enforcement is global when <span class="inline-code">PORTAL_KV</span> is bound; otherwise it is in-memory per isolate.</p>
+            <div class="code-output" id="devCodeOutput"></div>
+          </section>
+          <section class="card" aria-label="Recent generated codes">
+            <div class="card-title">${icon("clipboard")} Recent Codes <span class="spacer"></span><button type="button" class="btn btn-xs" data-dev-action="clear-recent-codes">Clear</button></div>
+            <div id="devRecentCodes"><p class="small muted">No codes generated on this device yet.</p></div>
+          </section>
+          <section class="card" aria-label="Diagnostics">
+            <div class="card-title">${icon("cpu")} System &amp; Proxy Diagnostics</div>
+            <div id="devDiagnostics"><p class="small muted">Loading diagnostics…</p></div>
+          </section>
+        </aside>
+      </div>`;
+  }
+
+  function startDevToolsPolling() {
+    stopDevToolsPolling();
+    if (!isAdminUser()) return;
+    state.devtoolsTimer = setInterval(() => {
+      if (currentRoute() === "devtools" && isAdminUser() && !document.hidden && !state.devtools.loading) {
+        loadAdminOverview({ silent: true });
+      }
+    }, 15000);
+  }
+
+  async function loadAdminOverview(options = {}) {
+    if (!isAdminUser() || state.devtools.loading) return;
+    state.devtools.loading = true;
+    if (currentRoute() === "devtools") refreshDevToolsDynamic();
+    const res = await apiFetch("/api/admin/overview", { timeoutMs: 20000, quiet: Boolean(options.silent) });
+    state.devtools.loading = false;
+    if (res.ok && res.data && res.data.ok) {
+      state.devtools.data = res.data;
+      state.devtools.lastLoadedAt = Date.now();
+      if (currentRoute() === "devtools") refreshDevToolsDynamic();
+    } else {
+      const message = res.data && res.data.error ? res.data.error : "Could not load the admin overview.";
+      if (!options.silent) toast(message, "error", 3600);
+      logClient("warn", `Admin overview: ${message}`);
+      if (currentRoute() === "devtools") {
+        const host = $("#devStats");
+        if (host && !state.devtools.data) host.innerHTML = `<div class="stat-card"><div class="stat-label">Admin overview unavailable</div><div class="stat-value is-small">Error</div><div class="stat-sub">${esc(message)}</div></div>`;
+      }
+    }
+  }
+
+  function statusBadgeHtml(status) {
+    const cls = status === "online" ? "" : (status === "idle" ? "is-idle" : "is-down");
+    return `<span class="badge ${status === "online" ? "badge-green" : (status === "idle" ? "badge-yellow" : "")}"><span class="status-dot ${cls}" style="animation:none"></span>${esc(status === "online" ? "Online" : (status === "idle" ? "Idle" : "Offline"))}</span>`;
+  }
+
+  function userFlagsHtml(user) {
+    const flags = [];
+    if (user.isAdmin) flags.push(`<span class="badge badge-yellow">Owner</span>`);
+    if (user.blacklisted) flags.push(`<span class="badge badge-red">Blacklisted</span>`);
+    if (user.whitelisted) flags.push(`<span class="badge badge-green">Whitelisted</span>`);
+    if (user.override) flags.push(`<span class="badge badge-blue">Override ${esc(user.override)}</span>`);
+    return flags.join(" ");
+  }
+
+  function refreshDevToolsDynamic() {
+    const data = state.devtools.data;
+    const statsHost = $("#devStats");
+    if (statsHost) {
+      if (!data) {
+        statsHost.innerHTML = `<div class="stat-card"><div class="stat-label">${state.devtools.loading ? "Loading admin overview…" : "No overview loaded"}</div><div class="stat-value is-small">${state.devtools.loading ? "…" : "—"}</div><div class="stat-sub">Online users, activity, codes, and diagnostics appear here.</div></div>`;
+      } else {
+        const online = data.users.filter(u => u.status === "online").length;
+        const idle = data.users.filter(u => u.status === "idle").length;
+        const known = data.users.length;
+        const p50 = data.metrics?.p50Ms ?? 0;
+        statsHost.innerHTML = `
+          <div class="stat-card"><div class="stat-label">Online now</div><div class="stat-value">${online}</div><div class="stat-sub">${idle} idle • ${known} known email${known === 1 ? "" : "s"}</div></div>
+          <div class="stat-card"><div class="stat-label">AI calls today</div><div class="stat-value">${data.activity.filter(a => a.type === "ai" && localDay(a.at) === localDay()).length}</div><div class="stat-sub">Recent events in this Worker isolate</div></div>
+          <div class="stat-card"><div class="stat-label">Worker latency p50</div><div class="stat-value">${Math.round(Number(p50) || 0)} ms</div><div class="stat-sub">p95 ${Math.round(Number(data.metrics?.p95Ms) || 0)} ms • ${Number(data.metrics?.totalRequests) || 0} requests</div></div>
+          <div class="stat-card"><div class="stat-label">Storage mode</div><div class="stat-value is-small">${data.worker?.kv ? "PORTAL_KV" : "In-memory"}</div><div class="stat-sub">${data.worker?.kv ? "Global blacklist, broadcast, presence" : "Bind PORTAL_KV for global persistence"}</div></div>`;
+      }
+    }
+
+    const usersHost = $("#devUsers");
+    const usersCount = $("#devUsersCount");
+    if (usersHost) {
+      if (!data) {
+        usersHost.innerHTML = `<p class="small muted">${state.devtools.loading ? "Loading users…" : "No overview loaded."}</p>`;
+      } else if (!data.users.length) {
+        usersHost.innerHTML = `<div class="empty-state" style="padding:22px 10px">${icon("users")}<h3>No users seen yet</h3><p>Users appear after sign-in or after an admin adds them to a list.</p></div>`;
+      } else {
+        usersHost.innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr><th>Email</th><th>Tier</th><th>Status</th><th>Section</th><th>Last seen</th><th>Flags</th></tr></thead><tbody>${data.users.map(user => `
+          <tr>
+            <td><div class="user-cell"><span class="avatar">${esc(String(user.email || "?").slice(0, 1).toUpperCase())}</span><button type="button" class="email-btn" data-dev-action="open-user" data-email="${attr(user.email)}" title="Open user actions">${esc(user.email)}</button></div></td>
+            <td>${user.tier && ["admin", "B", "C", "F"].includes(user.tier) ? tierBadge(user.tier, user.tierLabel) : `<span class="badge">${esc(user.tierLabel || user.tier || "—")}</span>`}</td>
+            <td>${statusBadgeHtml(user.status)}</td>
+            <td>${esc(user.section || "—")}</td>
+            <td>${user.lastSeen ? `<span title="${attr(formatDateTime(user.lastSeen))}">${esc(formatRelative(user.lastSeen))}</span>` : "—"}</td>
+            <td>${userFlagsHtml(user) || `<span class="muted small">—</span>`}</td>
+          </tr>`).join("")}</tbody></table></div>`;
+      }
+      if (usersCount) usersCount.textContent = data ? `${data.users.length} known` : "—";
+    }
+
+    const activityHost = $("#devActivity");
+    if (activityHost) {
+      if (!data) activityHost.innerHTML = `<p class="small muted">Loading activity…</p>`;
+      else if (!data.activity.length) activityHost.innerHTML = `<div class="empty-state" style="padding:20px 8px">${icon("activity")}<h3>No activity yet</h3><p>Sign-ins, sections opened, AI requests, admin actions, and broadcasts will show here.</p></div>`;
+      else activityHost.innerHTML = data.activity.map(ev => {
+        const iconName = ev.type === "ai" ? "sparkles" : (ev.type === "login" ? "log-out" : (ev.type === "broadcast" ? "megaphone" : (ev.type === "admin" ? "shield" : (ev.type === "codes" ? "key" : (ev.type === "presence" || ev.type === "section" ? "activity" : "clock")))));
+        return `<div class="activity-item"><span class="activity-icon">${icon(iconName, "icon icon-sm")}</span><div class="activity-text">${esc(ev.text)}${ev.email && !String(ev.text).includes(ev.email) ? ` <span class="muted">(${esc(ev.email)})</span>` : ""}</div><time datetime="${new Date(ev.at || Date.now()).toISOString()}" title="${attr(formatDateTime(ev.at))}">${esc(formatRelative(ev.at))}</time></div>`;
+      }).join("");
+    }
+
+    const broadcastHost = $("#devBroadcastPreview");
+    if (broadcastHost) {
+      if (!data) broadcastHost.innerHTML = `<p class="small muted">Loading broadcast state…</p>`;
+      else if (!data.broadcast) broadcastHost.innerHTML = `<p class="small muted">No broadcast is live. Connected users receive the next one on their heartbeat.</p>`;
+      else {
+        const toneClass = data.broadcast.tone === "warning" ? "is-warn" : (data.broadcast.tone === "success" ? "is-success" : "is-info");
+        broadcastHost.innerHTML = `<div class="notice ${toneClass}">${icon("megaphone")}<div><strong>Live now:</strong> ${esc(data.broadcast.message)}<div class="small mt-2">${esc(formatDateTime(data.broadcast.createdAt))} • expires ${esc(formatDateTime(data.broadcast.expiresAt))}</div><div class="cluster mt-2"><button type="button" class="btn btn-xs btn-danger" data-dev-action="clear-broadcast">${icon("x")} Clear broadcast</button></div></div></div>`;
+      }
+    }
+
+    const devKv = data?.worker?.kv;
+    const diagHost = $("#devDiagnostics");
+    if (diagHost) {
+      if (!data) diagHost.innerHTML = `<p class="small muted">Loading diagnostics…</p>`;
+      else {
+        const h = data.health;
+        const healthy = h && Array.isArray(h.results) ? h.results.filter(r => r.ok).length : 0;
+        const totalH = h && Array.isArray(h.results) ? h.results.length : 0;
+        const routes = Array.isArray(data.metrics?.routes) ? data.metrics.routes.slice(0, 5) : [];
+        diagHost.innerHTML = `
+          <div class="diag-grid">
+            <div class="diag-box"><span>Online / idle</span><strong>${data.users.filter(u => u.status === "online").length} / ${data.users.filter(u => u.status === "idle").length}</strong></div>
+            <div class="diag-box"><span>Worker avg / p95</span><strong>${Math.round(Number(data.metrics?.avgMs) || 0)} / ${Math.round(Number(data.metrics?.p95Ms) || 0)} ms</strong></div>
+            <div class="diag-box"><span>Health sources</span><strong>${healthy} / ${totalH} up</strong></div>
+            <div class="diag-box"><span>KV persistence</span><strong>${devKv ? "Bound" : "Optional"}</strong></div>
+          </div>
+          <label class="switch mt-3"><input type="checkbox" id="devWhitelistMode" ${data.whitelistMode ? "checked" : ""}><span class="switch-track"></span><span>Whitelist-only login mode — only whitelisted emails and owners can enter</span></label>
+          ${!devKv ? `<div class="notice is-warn mt-3">${icon("alert-triangle")}<div><strong>PORTAL_KV is not bound.</strong> Blacklists, whitelists, broadcasts, presence, and usage counters fall back to this Worker isolate's memory. Bind the free <span class="inline-code">PORTAL_KV</span> namespace in Cloudflare to make them global and persistent. Setup steps are in the README.</div></div>` : ""}
+          ${data.worker?.setupMode ? `<div class="notice is-warn mt-3">${icon("key")}<div><strong>Default admin credentials are active.</strong> Change <span class="inline-code">ADMIN_EMAILS</span> and <span class="inline-code">ADMIN_DEV_CODE</span> in <span class="inline-code">wrangler.toml</span> before sharing the site.</div></div>` : ""}
+          <div class="small muted mt-3">Worker v${esc(data.worker?.version || "?")} • region ${esc(data.worker?.colo || "—")} • AI binding ${data.worker?.aiBinding ? "on" : "optional"} • last health check ${h?.checkedAt ? esc(formatDateTime(h.checkedAt)) : "not run"} • uptime ${Math.round(Number(data.metrics?.uptimeSeconds) || 0)}s</div>
+          ${routes.length ? `<div class="mt-3"><div class="field-label">Top Worker routes</div>${routes.map(r => `<div class="row-between small" style="padding:4px 0;border-bottom:1px solid var(--border)"><span class="mono">${esc(r.route)}</span><span class="muted">${r.count} req • avg ${r.avgMs} ms • p95 ${r.p95Ms} ms</span></div>`).join("")}</div>` : ""}
+          <div class="mt-3"><div class="field-label">Stored lists</div><div class="emails-list">${(data.lists.blacklist || []).map(e => `<span class="email-chip">${icon("ban", "icon icon-sm")}${esc(e)}</span>`).join("")}${(data.lists.whitelist || []).map(e => `<span class="email-chip">${icon("check", "icon icon-sm")}${esc(e)}</span>`).join("")}${(data.lists.overrides || []).map(o => `<span class="email-chip">${esc(o.email)} → ${esc(o.tier)}</span>`).join("")}${!(data.lists.blacklist?.length || data.lists.whitelist?.length || data.lists.overrides?.length) ? `<span class="small muted">No blacklist, whitelist, or tier overrides yet.</span>` : ""}</div></div>`;
+      }
+    }
+    const copyLast = $("#copyLastCodesBtn");
+    if (copyLast) copyLast.disabled = !state.devtools.lastCodes.length;
+    renderCodeOutputUI();
+    renderRecentGeneratedCodesUI();
+    refreshInspectorPanels();
+  }
+
+  function renderCodeOutputUI() {
+    const host = $("#devCodeOutput");
+    if (!host) return;
+    const codes = state.devtools.lastCodes || [];
+    if (!codes.length) { host.innerHTML = ""; return; }
+    host.innerHTML = codes.map(item => `<div class="code-output-row"><span class="code-pill">${esc(item.code)}</span><span class="meta">${esc(codeMetaText(item))}</span><button type="button" class="btn btn-xs" data-copy="${attr(item.code)}">${icon("copy")} Copy</button></div>`).join("");
+  }
+
+  function renderRecentGeneratedCodesUI() {
+    const host = $("#devRecentCodes");
+    if (!host) return;
+    const list = Array.isArray(state.generatedCodes) ? state.generatedCodes : [];
+    if (!list.length) { host.innerHTML = `<p class="small muted">No codes generated on this device yet.</p>`; return; }
+    host.innerHTML = `<div class="code-output">${list.slice(0, 12).map(item => `<div class="code-output-row"><span class="code-pill">${esc(item.code)}</span><span class="meta">${esc(codeMetaText(item))}</span><button type="button" class="btn btn-xs" data-copy="${attr(item.code)}">${icon("copy")}</button></div>`).join("")}</div>${list.length > 12 ? `<p class="field-help">Showing the 12 newest of ${list.length} saved codes on this device.</p>` : ""}`;
+  }
+
+  function refreshInspectorPanels() {
+    const host = $("#devInspectors");
+    $$('[data-dev-action="toggle-inspector"]').forEach(btn => {
+      btn.classList.toggle("is-active", btn.dataset.inspector === state.devtools.inspector);
+    });
+    if (!host) return;
+    if (state.devtools.inspector === "none") { host.innerHTML = `<p class="small muted">Choose Network or Console above to inspect this browser's recent calls and app logs.</p>`; return; }
+    const isNetwork = state.devtools.inspector === "network";
+    const lines = isNetwork ? state.apiLog : state.clientLog;
+    const title = isNetwork ? "Network inspector" : "Client console";
+    if (!lines.length) { host.innerHTML = `<div class="inspector-panel"><div class="inspector-panel-head"><span>${title}</span><span>0 entries</span></div><div class="inspector-log">No entries captured yet.</div></div>`; return; }
+    const body = lines.map(entry => {
+      if (isNetwork) {
+        const cls = entry.ok ? "log-ok" : "log-err";
+        return `<span class="${cls}">${esc(new Date(entry.at).toLocaleTimeString())} ${esc(entry.method)} ${esc(entry.path)} → ${esc(entry.status || "ERR")} (${esc(entry.ms)} ms)</span>`;
+      }
+      const cls = entry.level === "error" ? "log-err" : (entry.level === "warn" ? "log-warn" : (entry.level === "ok" ? "log-ok" : ""));
+      return `<span class="${cls}">${esc(new Date(entry.at).toLocaleTimeString())} [${esc(entry.level)}] ${esc(entry.message)}</span>`;
+    }).join("\n");
+    host.innerHTML = `<div class="inspector-panel"><div class="inspector-panel-head"><span>${title} • newest first</span><span>${lines.length} entries</span></div><div class="inspector-log">${body}</div></div>`;
+  }
+
+  function openUserActionModal(email) {
+    const clean = String(email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) { toast("Enter a valid email address.", "warn"); return; }
+    const data = state.devtools.data;
+    let user = data?.users?.find(u => u.email === clean);
+    if (!user) {
+      const override = data?.lists?.overrides?.find(o => o.email === clean);
+      user = {
+        email: clean, tier: override ? override.tier : "—", tierLabel: override ? (tierDefinition(override.tier).label || override.tier) : "—",
+        status: "offline", section: "—", lastSeen: 0, blacklisted: Boolean(data?.lists?.blacklist?.includes(clean)),
+        whitelisted: Boolean(data?.lists?.whitelist?.includes(clean)), override: override?.tier || null,
+        isAdmin: clean === "admin@nexus.local" || Boolean(data?.worker?.adminEmail && data.worker.adminEmail.includes(clean))
+      };
+    }
+    state.userAction = clean;
+    openModal(modalShell({
+      title: clean, subtitle: "One-click user actions apply immediately. Existing sessions pick up changes on their next heartbeat.", iconName: "user", size: "",
+      body: `
+        <div class="cluster" style="margin-bottom:12px">${statusBadgeHtml(user.status)}${user.tier && ["admin", "B", "C", "F"].includes(user.tier) ? tierBadge(user.tier, user.tierLabel) : `<span class="badge">${esc(user.tierLabel || user.tier || "No tier")}</span>`}${userFlagsHtml(user)}</div>
+        <div class="diag-grid" style="margin-bottom:12px"><div class="diag-box"><span>Section</span><strong style="font-size:13px">${esc(user.section || "—")}</strong></div><div class="diag-box"><span>Last seen</span><strong style="font-size:13px">${user.lastSeen ? esc(formatRelative(user.lastSeen)) : "—"}</strong></div></div>
+        <div class="field-label">Whitelist / blacklist</div>
+        <div class="user-action-list">
+          ${user.blacklisted
+            ? `<button type="button" data-dev-action="unblacklist" data-email="${attr(clean)}">${icon("unlock")} Remove from blacklist</button>`
+            : `<button type="button" class="is-danger" data-dev-action="blacklist" data-email="${attr(clean)}">${icon("ban")} Blacklist — instant ban and kick</button>`}
+          ${user.whitelisted
+            ? `<button type="button" data-dev-action="unwhitelist" data-email="${attr(clean)}">${icon("user-minus")} Remove from whitelist</button>`
+            : `<button type="button" data-dev-action="whitelist" data-email="${attr(clean)}">${icon("user-check")} Whitelist this email</button>`}
+        </div>
+        <div class="field-label mt-3">Tier override</div>
+        <div class="tier-select-row">
+          <button type="button" class="btn btn-sm" data-dev-action="set-tier" data-email="${attr(clean)}" data-tier="B">${icon("crown")} Set B-Tier</button>
+          <button type="button" class="btn btn-sm" data-dev-action="set-tier" data-email="${attr(clean)}" data-tier="C">${icon("book-open")} Set C-Tier</button>
+          <button type="button" class="btn btn-sm" data-dev-action="set-tier" data-email="${attr(clean)}" data-tier="F">${icon("eye")} Set F-Tier</button>
+          <button type="button" class="btn btn-sm btn-soft" data-dev-action="clear-tier" data-email="${attr(clean)}" ${user.override ? "" : "disabled"}>${icon("rotate-ccw")} Clear override</button>
+        </div>
+        <p class="field-help mt-2">Overrides win over the tier in the access code used at sign-in. Owner emails always stay Admin.</p>`,
+      footer: `<button type="button" class="btn" data-copy="${attr(clean)}">${icon("copy")} Copy email</button><span class="spacer"></span><button type="button" class="btn btn-primary" data-modal-close>Done</button>`
+    }), { type: "userAction" });
+  }
+
+  async function performAdminAction(payload, options = {}) {
+    if (state.devtools.busy) return;
+    state.devtools.busy = true;
+    const res = await apiFetch("/api/admin/action", { method: "POST", body: payload, timeoutMs: 18000 });
+    state.devtools.busy = false;
+    if (res.ok && res.data && res.data.ok) {
+      if (!options.quietSuccess) toast(options.successMessage || "Admin action applied", "success", 2200);
+      if (options.closeModal) closeModal();
+      await loadAdminOverview({ silent: true });
+      return true;
+    }
+    toast(res.data && res.data.error ? res.data.error : "The admin action failed.", "error", 3800);
+    return false;
+  }
+
+  async function generateAdminCodes() {
+    if (state.devtools.busy) return;
+    const tierEl = $("#codeTier"), hoursEl = $("#codeHours"), countEl = $("#codeCount"), singleEl = $("#codeSingleUse");
+    const tier = tierEl ? tierEl.value : "B";
+    const expiresInHours = Number(hoursEl ? hoursEl.value : 24);
+    const count = Math.max(1, Math.min(10, Math.floor(Number(countEl ? countEl.value : 1) || 1)));
+    const singleUse = Boolean(singleEl && singleEl.checked);
+    state.devtools.busy = true;
+    const res = await apiFetch("/api/admin/codes", { method: "POST", body: { tier, expiresInHours, singleUse, count }, timeoutMs: 18000 });
+    state.devtools.busy = false;
+    if (res.ok && res.data && res.data.ok) {
+      const codes = Array.isArray(res.data.codes) ? res.data.codes : [];
+      state.devtools.lastCodes = codes;
+      const recent = codes.map(item => ({ ...item, createdAt: Date.now() }));
+      state.generatedCodes = [...recent, ...state.generatedCodes].slice(0, 30);
+      saveGeneratedCodes();
+      renderCodeOutputUI();
+      renderRecentGeneratedCodesUI();
+      const copyLast = $("#copyLastCodesBtn");
+      if (copyLast) copyLast.disabled = !codes.length;
+      toast(`Generated ${codes.length} ${tierDefinition(tier).label} code${codes.length === 1 ? "" : "s"}`, "success", 2400);
+      logClient("ok", `Generated ${codes.length} access code${codes.length === 1 ? "" : "s"}`);
+      loadAdminOverview({ silent: true });
+    } else {
+      toast(res.data && res.data.error ? res.data.error : "Could not generate access codes.", "error", 3600);
+    }
+  }
+
+  async function sendAdminBroadcast() {
+    const msgEl = $("#broadcastMessage"), toneEl = $("#broadcastTone"), hoursEl = $("#broadcastHours");
+    const message = msgEl ? msgEl.value.trim() : "";
+    if (message.length < 2) { toast("Write a broadcast message first.", "warn"); return; }
+    const ok = await performAdminAction({ action: "broadcast", message, tone: toneEl ? toneEl.value : "info", expiresInHours: Number(hoursEl ? hoursEl.value : 24) }, { successMessage: "Broadcast sent", closeModal: false });
+    if (ok && msgEl) msgEl.value = "";
+  }
+
+  async function forceAdminRefresh() {
+    if (state.devtools.busy) return;
+    state.devtools.busy = true;
+    toast("Running daily health refresh…", "info", 2200);
+    const res = await apiFetch("/api/admin/refresh", { method: "POST", timeoutMs: 40000 });
+    state.devtools.busy = false;
+    if (res.ok && res.data && res.data.ok) {
+      mergeHealthResults(res.data.health?.results || []);
+      state.health.lastCheckedAt = Date.now();
+      state.health.date = localDay();
+      saveHealth();
+      toast(`Force refresh complete — ${res.data.health?.results?.filter(r => r.ok).length || 0} sources online`, "success", 3000);
+      logClient("ok", "Admin forced daily refresh");
+      await loadAdminOverview({ silent: true });
+      if (["home", "proxies", "whats-new"].includes(currentRoute())) renderRoute({ preserveScroll: true });
+    } else {
+      toast(res.data && res.data.error ? res.data.error : "Force refresh failed.", "error", 3600);
+    }
+  }
+
+
+  /* ---------- Opening actions, favorites, recents, and PS5 Port ---------- */
+
+  const PS5_PORT_FALLBACK_URL = "https://psclaud.com/";
+
+  function ps5PortTarget() {
+    const item = (state.catalog?.games?.items || []).find(g => g.id === "ps5-port" || g.route === "ps5");
+    const target = item && (item.targetUrl || item.url) ? String(item.targetUrl || item.url) : PS5_PORT_FALLBACK_URL;
+    return /^https?:\/\//i.test(target) ? target : PS5_PORT_FALLBACK_URL;
+  }
+
+  function ps5PortViewHtml() {
+    const proxied = getProxyUrl(ps5PortTarget());
+    return `
+      ${pageHeadHtml("PS5 Port", "Arcade game • browser play", `<button type="button" class="btn" data-action="ps5-reload">${icon("refresh-cw")} Reload game</button><button type="button" class="btn btn-primary" data-action="ps5-blank">${icon("external-link")} Open in about:blank</button>`, "gamepad")}
+      <div class="viewer-shell">
+        <div class="viewer-toolbar">
+          <span class="badge badge-green">${icon("gamepad")} PS5 Port</span>
+          <span class="badge">${proxied.node ? `Via ${esc(proxied.node.name)}` : "Browser"}</span>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-sm" data-action="stop-sounds">${icon("volume-x")} Stop All Sounds</button>
+        </div>
+        <div class="viewer-frame-wrap" id="ps5FrameWrap">
+          <iframe class="viewer-frame" id="ps5Frame" src="${attr(proxied.url)}" title="PS5 Port game" style="height:clamp(420px, calc(100vh - 250px), 900px);aspect-ratio:auto" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; gamepad; gyroscope; accelerometer; picture-in-picture; web-share" allowfullscreen></iframe>
+        </div>
+        <div class="viewer-meta"><p>PS5 Port runs inside the browser. If the game needs a fresh frame, press Reload game or open it in a cloaked about:blank tab. <button type="button" class="text-btn" data-action="ps5-fullscreen">Toggle fullscreen</button></p><span class="badge">Game</span></div>
+      </div>`;
+  }
+
+  function reloadPs5Port() {
+    if (currentRoute() !== "ps5") return;
+    const frame = $("#ps5Frame");
+    if (!frame) return;
+    const proxied = getProxyUrl(ps5PortTarget());
+    frame.src = "about:blank";
+    setTimeout(() => { const f = $("#ps5Frame"); if (f) f.src = proxied.url; }, 35);
+    toast("Reloading PS5 Port…", "info", 1600);
+  }
+
+  function openPs5PortInAboutBlank() {
+    openPortalInAboutBlank({ route: "ps5", redirectOriginal: false });
+  }
+
+  function triggerAction(actionId, options = {}) {
+    const action = state.actionsById.get(actionId);
+    if (!action) { toast("That item is no longer available in the catalog.", "warn"); return false; }
+    if (action.kind === "sound") {
+      playSound(action.soundId);
+      if (options.recordRecent !== false) addRecentAction(action);
+      return true;
+    }
+    if (action.kind === "ai") {
+      if (!canUseAI()) {
+        if (!state.ai.drawerOpen && currentRoute() !== "ai") openAIDrawer({ focus: false });
+        else if (currentRoute() !== "ai") navigate("ai");
+        toast("Multi-AI is locked on F-Tier Preview.", "info", 2400);
+      } else if (currentRoute() === "ai") {
+        setAIModel(action.aiModel);
+      } else {
+        state.ai.model = action.aiModel;
+        openAIDrawer({ focus: true });
+      }
+      if (options.recordRecent !== false) addRecentAction(action);
+      return true;
+    }
+    if (action.kind === "route") {
+      if (action.route === "ps5") {
+        if (!consumeLaunch("proxy")) return false;
+      }
+      navigate(action.route || "home", options.params || {});
+      if (options.recordRecent !== false) addRecentAction(action);
+      return true;
+    }
+    if (action.kind === "url") {
+      if (!action.url) { toast("This item has no destination URL.", "warn"); return false; }
+      if (action.open === "proxy") {
+        if (!consumeLaunch("proxy")) return false;
+        state.browser.pendingUrl = normalizeUrl(action.url);
+        navigate("proxies");
+      } else {
+        if (!consumeLaunch("launch")) return false;
+        window.open(action.url, "_blank", "noopener,noreferrer");
+      }
+      if (options.recordRecent !== false) addRecentAction(action);
+      return true;
+    }
+    return false;
+  }
+
+  function executeRecent(index) {
+    const recent = state.recents[Number(index)];
+    if (!recent) return;
+    if (recent.actionId && state.actionsById.has(recent.actionId)) {
+      triggerAction(recent.actionId);
+      return;
+    }
+    if (recent.kind === "browser" && recent.url) {
+      openBrowserWithUrl(recent.url, {});
+      return;
+    }
+    if (recent.kind === "youtube" && recent.videoId) {
+      openYouTubeVideo(recent.videoId, { title: recent.title, author: recent.subtitle, consume: true });
+      return;
+    }
+    if (recent.kind === "tiktok" && recent.url) {
+      state.tiktok.paramKey = "";
+      navigate("tiktok", { url: recent.url });
+      return;
+    }
+    toast("That recent item is no longer available.", "warn");
+  }
+
+  function clearRecents() {
+    state.recents = [];
+    saveRecents();
+    toast("Recents cleared", "info", 1800);
+    if (currentRoute() === "recents") renderRoute({ preserveScroll: true });
+  }
+
+
+  /* ---------- Settings + customizable Website Cloak ---------- */
+
+  function websiteCloakFieldsHtml() {
+    const s = state.settings;
+    const preset = s.cloakPreset || "docs";
+    const presetLabels = [
+      ["docs", "Google Docs"], ["drive", "Google Drive"], ["calculator", "Calculator"],
+      ["wikipedia", "Wikipedia"], ["custom", "Custom title + favicon"]
+    ];
+    return `<section class="settings-section" aria-label="Website cloak settings">
+      <h3>${icon("shield")} Website Cloak</h3>
+      <div class="field-row"><label class="field-label" for="cloakMethodSelect">Cloak method</label>
+        <select class="select" id="cloakMethodSelect">
+          <option value="tab" ${s.cloakMethod === "tab" ? "selected" : ""}>Tab Disguise — change this tab's title and favicon</option>
+          <option value="blank" ${s.cloakMethod === "blank" ? "selected" : ""}>about:blank Embed — open in a blank iframe and redirect this tab</option>
+          <option value="off" ${s.cloakMethod === "off" ? "selected" : ""}>Off / Reset — restore the original title and favicon</option>
+        </select>
+        <p class="field-help">Tab Disguise stays on this page. about:blank Embed opens a new tab with the site in a full-screen iframe and sends this tab to your safe URL.</p>
+      </div>
+      <div class="field-row"><label class="field-label" for="cloakPresetSelect">Appearance preset</label>
+        <select class="select" id="cloakPresetSelect">${presetLabels.map(([value, label]) => `<option value="${value}" ${preset === value ? "selected" : ""}>${esc(label)}</option>`).join("")}</select>
+      </div>
+      <div id="cloakCustomFields" ${preset === "custom" ? "" : "hidden"}>
+        <div class="field-row"><label class="field-label" for="cloakCustomTitle">Custom tab title</label><input class="field" id="cloakCustomTitle" type="text" maxlength="80" value="${attr(s.cloakCustomTitle)}" placeholder="My custom tab title" autocomplete="off"></div>
+        <div class="field-row"><label class="field-label" for="cloakCustomFavicon">Custom favicon image URL</label><input class="field" id="cloakCustomFavicon" type="text" maxlength="500" value="${attr(s.cloakCustomFavicon)}" placeholder="https://example.com/favicon.png or data:image/..." autocomplete="off"><p class="field-help">Paste any https:// image URL, or a data:image/... URL. If it fails to load, the browser keeps the last valid favicon.</p></div>
+      </div>
+      <div class="field-row"><label class="field-label" for="cloakSafeUrl">Safe URL for about:blank redirect</label><input class="field" id="cloakSafeUrl" type="url" inputmode="url" value="${attr(s.cloakSafeUrl)}" placeholder="https://www.google.com/" autocomplete="off"><p class="field-help">The original tab is sent here after the cloaked about:blank tab opens. Default: Google.</p></div>
+      <div class="field-row"><label class="field-label" for="cloakPanicKey">Panic key shortcut</label><input class="field" id="cloakPanicKey" type="text" maxlength="40" value="${attr(s.panicKey)}" placeholder="~ or Escape" autocomplete="off"><p class="field-help">Press this key anywhere to jump to the panic URL immediately. Examples: <span class="inline-code">~</span>, <span class="inline-code">Escape</span>, or <span class="inline-code">Ctrl+Shift+X</span>.</p></div>
+      <div class="field-row"><label class="field-label" for="cloakPanicUrl">Panic safe URL</label><input class="field" id="cloakPanicUrl" type="url" inputmode="url" value="${attr(s.panicUrl)}" placeholder="https://www.google.com/" autocomplete="off"></div>
+      <label class="switch" style="margin-top:4px"><input type="checkbox" id="cloakAutoBlank" ${s.autoBlank ? "checked" : ""}><span class="switch-track"></span><span>Auto-launch about:blank when opening a <span class="inline-code">?cloak=1</span> link</span></label>
+      <div class="cluster mt-3"><button type="button" class="btn btn-sm" data-settings-action="apply-cloak-now">${icon("wand-2")} Apply cloak now</button><button type="button" class="btn btn-sm" data-settings-action="open-blank-from-modal">${icon("external-link")} Open about:blank now</button></div>
+    </section>`;
+  }
+
+  function readCloakFieldsFromDom() {
+    const methodEl = $("#cloakMethodSelect"), presetEl = $("#cloakPresetSelect");
+    const titleEl = $("#cloakCustomTitle"), favEl = $("#cloakCustomFavicon");
+    const safeEl = $("#cloakSafeUrl"), panicKeyEl = $("#cloakPanicKey"), panicUrlEl = $("#cloakPanicUrl"), autoEl = $("#cloakAutoBlank");
+    const cloakChanged = Boolean(methodEl || presetEl);
+    const method = methodEl && ["off", "tab", "blank"].includes(methodEl.value) ? methodEl.value : state.settings.cloakMethod;
+    const preset = presetEl && (DISGUISES[presetEl.value] || presetEl.value === "custom") ? presetEl.value : state.settings.cloakPreset;
+    const customTitle = clamp(titleEl ? titleEl.value.trim() : state.settings.cloakCustomTitle, 80);
+    const customFavicon = clamp(favEl ? favEl.value.trim() : state.settings.cloakCustomFavicon, 500);
+    if (customFavicon && !/^(https?:\/\/|data:image\/)/i.test(customFavicon)) return { ok: false, error: "Custom favicon must start with https:// or data:image/." };
+    const safeRaw = safeEl ? safeEl.value.trim() : state.settings.cloakSafeUrl;
+    const safeUrl = safeRaw ? safeRaw : "https://www.google.com/";
+    if (!/^https?:\/\//i.test(safeUrl)) return { ok: false, error: "Safe URL for about:blank must start with http:// or https://." };
+    const panicKey = clamp((panicKeyEl ? panicKeyEl.value.trim() : state.settings.panicKey) || "~", 40);
+    const panicRaw = panicUrlEl ? panicUrlEl.value.trim() : state.settings.panicUrl;
+    const panicUrl = panicRaw ? panicRaw : "https://www.google.com/";
+    if (!/^https?:\/\//i.test(panicUrl)) return { ok: false, error: "Panic URL must start with http:// or https://." };
+    const autoBlank = autoEl ? Boolean(autoEl.checked) : Boolean(state.settings.autoBlank);
+    return {
+      ok: true, cloakChanged, values: {
+        cloakMethod: method, cloakPreset: preset, disguise: DISGUISES[preset] ? preset : state.settings.disguise,
+        cloakCustomTitle: customTitle, cloakCustomFavicon: customFavicon, cloakSafeUrl: safeUrl,
+        panicKey, panicUrl, autoBlank
+      }
+    };
+  }
+
+  function persistCloakValues(values) {
+    Object.assign(state.settings, values);
+    state.settings.disguise = DISGUISES[state.settings.cloakPreset] ? state.settings.cloakPreset : "docs";
+    saveSettings();
+  }
+
+  function applyCloakMethod(method) {
+    const selected = ["off", "tab", "blank"].includes(method) ? method : state.settings.cloakMethod;
+    state.settings.cloakMethod = selected;
+    saveSettings();
+    if (selected === "off") {
+      restoreTabDisguise();
+      toast("Cloak off — original tab title and favicon restored.", "info", 2400);
+      return;
+    }
+    if (selected === "tab") {
+      const d = applyTabDisguise();
+      toast(`Tab disguise applied: ${d.title}`, "success", 2400);
+      return;
+    }
+    if (selected === "blank") {
+      const opened = openPortalInAboutBlank({ redirectOriginal: true });
+      if (!opened) logClient("warn", "about:blank cloak was blocked by the browser popup blocker");
+    }
+  }
+
+  function openCloakModal() {
+    openModal(modalShell({
+      title: "Tab Cloak / Panic Mode", subtitle: "Choose how Nexus is cloaked, customize the title and favicon, and set a panic key. Everything is stored in this browser only.", iconName: "shield", size: "wide",
+      body: `${websiteCloakFieldsHtml()}`,
+      footer: `<button type="button" class="btn" data-modal-close>Cancel</button><button type="button" class="btn" data-settings-action="restore-cloak">${icon("rotate-ccw")} Off / Reset</button><button type="button" class="btn btn-primary" data-settings-action="save-cloak">${icon("check")} Save &amp; apply</button>`
+    }), { type: "cloak" });
+    syncCloakCustomFields();
+  }
+
+  function syncCloakCustomFields() {
+    const preset = $("#cloakPresetSelect");
+    const fields = $("#cloakCustomFields");
+    if (preset && fields) fields.hidden = preset.value !== "custom";
+  }
+
+  function saveCloakFromModal(options = {}) {
+    const read = readCloakFieldsFromDom();
+    if (!read.ok) { toast(read.error, "error", 3600); return false; }
+    const { values } = read;
+    if (options.forceOff) { values.cloakMethod = "off"; values.disguise = "off"; }
+    persistCloakValues(values);
+    closeModal();
+    if (options.forceOff) {
+      state.settings.cloakMethod = "off";
+      saveSettings();
+      restoreTabDisguise();
+      toast("Cloak off — original tab title and favicon restored.", "info", 2400);
+      return true;
+    }
+    if (options.openBlank) {
+      state.settings.cloakMethod = "blank";
+      saveSettings();
+      openPortalInAboutBlank({ redirectOriginal: true });
+      return true;
+    }
+    applyCloakMethod(state.settings.cloakMethod);
+    return true;
+  }
+
+  function panicKeyParts(shortcut) {
+    const raw = String(shortcut || "~").trim() || "~";
+    const bits = raw.split("+").map(b => b.trim()).filter(Boolean);
+    const key = bits.length ? bits[bits.length - 1] : raw;
+    const mods = new Set(bits.slice(0, -1).map(b => b.toLowerCase()));
+    return { raw, key, mods };
+  }
+
+  function panicKeyMatches(event) {
+    if (event.repeat) return false;
+    const { key, mods } = panicKeyParts(state.settings.panicKey || "~");
+    const hasCtrl = mods.has("ctrl") || mods.has("control");
+    const hasAlt = mods.has("alt") || mods.has("option");
+    const hasShift = mods.has("shift");
+    const hasMeta = mods.has("meta") || mods.has("cmd") || mods.has("command") || mods.has("win");
+    if (hasCtrl !== event.ctrlKey || hasAlt !== event.altKey || hasMeta !== event.metaKey) return false;
+    if (hasShift && !event.shiftKey) return false;
+    const eventKey = String(event.key || "");
+    const lower = eventKey.toLowerCase();
+    const target = key.toLowerCase();
+    if (key === "~") {
+      if (eventKey === "~" || eventKey === "`") return hasShift ? event.shiftKey : true;
+      return false;
+    }
+    if (target === "escape" || target === "esc") return eventKey === "Escape" && (!hasShift || event.shiftKey);
+    if (target === "space" || target === "spacebar") return (eventKey === " " || lower === "spacebar") && (!hasShift || event.shiftKey);
+    if (target === "backtick") return eventKey === "`" || eventKey === "~";
+    if (!hasShift && /^[a-z]$/.test(key)) return lower === target;
+    return lower === target || eventKey === key;
+  }
+
+  function performPanicRedirect() {
+    let target = String(state.settings.panicUrl || state.settings.cloakSafeUrl || "https://www.google.com/").trim();
+    if (!/^https?:\/\//i.test(target)) target = "https://www.google.com/";
+    logClient("info", `Panic key pressed — jumping to ${target}`);
+    try {
+      if (window.top && window.top !== window) {
+        window.top.location.replace(target);
+        return;
+      }
+    } catch {}
+    try { window.location.replace(target); } catch { window.location.href = target; }
+  }
+
+  function openSettingsModal(options = {}) {
+    const fromGate = Boolean(options.fromGate);
+    const s = state.settings, k = state.keys;
+    const body = `
+      <div class="settings-grid">
+        <section class="settings-section">
+          <h3>${icon("server")} Worker connection</h3>
+          <div class="field-row"><label class="field-label" for="settingApiBase">Worker API Base URL</label><input class="field" id="settingApiBase" type="url" inputmode="url" value="${attr(state.apiBase)}" placeholder="https://nexus-api.yourname.workers.dev" autocomplete="off"><p class="field-help">Use your free Cloudflare Worker URL (no trailing slash). Leave blank only when the site and API share the same origin or when using local preview.</p></div>
+          <div class="cluster"><button type="button" class="btn btn-sm" data-settings-action="test-connection">${icon("wifi")} Test connection</button><span id="settingsTestResult" class="field-help"></span></div>
+        </section>
+        <section class="settings-section">
+          <h3>${icon("sparkles")} Optional AI keys</h3>
+          <p class="field-help" style="margin-bottom:10px">No login required for the free fallbacks. Keys are stored in this browser's localStorage and sent only to your Worker via headers. Leave blank to use the free chain.</p>
+          <div class="field-row"><label class="field-label" for="settingKeyGemini">Google AI Studio key (best for free vision)</label><input class="field" id="settingKeyGemini" type="password" autocomplete="off" value="${attr(k.gemini)}" placeholder="AIza..."></div>
+          <div class="field-row"><label class="field-label" for="settingKeyHf">Hugging Face token (optional)</label><input class="field" id="settingKeyHf" type="password" autocomplete="off" value="${attr(k.hf)}" placeholder="hf_..."></div>
+          <div class="field-row"><label class="field-label" for="settingKeyPollinations">Pollinations key (optional)</label><input class="field" id="settingKeyPollinations" type="password" autocomplete="off" value="${attr(k.pollinations)}" placeholder="Optional enter.pollinations.ai key"></div>
+          <div class="field-row"><label class="field-label" for="settingKeyLlm7">LLM7 token (optional)</label><input class="field" id="settingKeyLlm7" type="password" autocomplete="off" value="${attr(k.llm7)}" placeholder="Optional token from token.llm7.io"></div>
+        </section>
+        <section class="settings-section">
+          <h3>${icon("sliders")} Preferences &amp; data</h3>
+          <div class="field-row"><label class="switch"><input type="checkbox" id="settingAutoHealth" ${s.autoHealth ? "checked" : ""}><span class="switch-track"></span><span>Auto-check proxy health on load and once a day</span></label></div>
+          <p class="field-help" style="margin-bottom:10px">Favorites, recents, custom proxy URLs, custom sounds, custom study sets, and generated codes are all stored locally in this browser. Sign out clears the session, not these preferences.</p>
+          <div class="cluster"><button type="button" class="btn btn-sm btn-danger" data-settings-action="clear-local-data">${icon("trash-2")} Clear local data</button></div>
+        </section>
+        ${websiteCloakFieldsHtml()}
+        <section class="settings-section">
+          <h3>${icon("info")} About</h3>
+          <p class="field-help">Nexus v${esc(state.catalog?.version || "1.0.0")} • Frontend on Cloudflare Pages • API on a free Cloudflare Worker. ${state.catalogSource === "worker" ? "Daily feed loaded from the Worker." : "Using the local catalog fallback."}</p>
+          <div class="emails-list"><span class="email-chip">${icon("check", "icon icon-sm")}Pages free tier</span><span class="email-chip">${icon("check", "icon icon-sm")}Workers free tier</span><span class="email-chip">${icon("check", "icon icon-sm")}Static-first</span></div>
+        </section>
+      </div>`;
+    openModal(modalShell({
+      title: fromGate ? "Connection settings" : "Settings", subtitle: fromGate ? "Point the login gate at your free Cloudflare Worker, or use the local preview below." : "Connection, optional AI keys, Website Cloak, and local data.", iconName: "settings", size: "xl",
+      body,
+      footer: `<button type="button" class="btn" data-modal-close>Cancel</button><button type="button" class="btn btn-primary" data-settings-action="save">${icon("check")} Save settings</button>`
+    }), { type: "settings", fromGate });
+    syncCloakCustomFields();
+    if (fromGate) state.modalFromGate = true;
+  }
+
+  function testSettingsConnection() {
+    const input = $("#settingApiBase");
+    const out = $("#settingsTestResult");
+    const base = String(input ? input.value.trim() : state.apiBase).replace(/\/+$/, "");
+    if (base && !/^https?:\/\//i.test(base)) { if (out) out.textContent = "Enter a URL starting with https://"; return; }
+    if (out) out.textContent = "Checking…";
+    const started = performance.now();
+    fetchWithTimeout(`${base}/api/health`, { cache: "no-store", headers: { "Accept": "application/json" } }, 6500)
+      .then(async res => {
+        const data = safeJson(await res.text(), null);
+        const ms = Math.round(performance.now() - started);
+        if (!out) return;
+        if (res.ok && data && data.ok) out.innerHTML = `<span class="health-pill">${icon("check-circle", "icon icon-sm")} Connected • ${ms} ms • v${esc(data.version || "?")}</span>`;
+        else out.innerHTML = `<span class="health-pill is-bad">${icon("alert-triangle", "icon icon-sm")} Worker answered HTTP ${res.status}</span>`;
+      })
+      .catch(() => { if (out) out.innerHTML = `<span class="health-pill is-bad">${icon("x-circle", "icon icon-sm")} Could not reach that Worker</span>`; });
+  }
+
+  async function saveSettingsFromModal() {
+    const baseEl = $("#settingApiBase");
+    const oldBase = state.apiBase;
+    let newBase = String(baseEl ? baseEl.value.trim() : state.apiBase).replace(/\/+$/, "");
+    if (newBase && !/^https?:\/\//i.test(newBase)) { toast("Worker API Base URL must start with http:// or https://.", "warn"); return; }
+    const oldCloak = JSON.stringify({ m: state.settings.cloakMethod, p: state.settings.cloakPreset, t: state.settings.cloakCustomTitle, f: state.settings.cloakCustomFavicon, s: state.settings.cloakSafeUrl, k: state.settings.panicKey, u: state.settings.panicUrl, a: state.settings.autoBlank });
+    state.apiBase = newBase;
+    lsSet(LS.apiBase, state.apiBase);
+    CLIENT_KEYS.forEach(k => {
+      const el = $(`#settingKey${k === "gemini" ? "Gemini" : k === "hf" ? "Hf" : k === "pollinations" ? "Pollinations" : "Llm7"}`);
+      state.keys[k] = clamp(el ? el.value.trim() : state.keys[k], 512);
+    });
+    saveKeys();
+    const autoHealth = $("#settingAutoHealth");
+    state.settings.autoHealth = autoHealth ? Boolean(autoHealth.checked) : state.settings.autoHealth;
+    saveSettings();
+    let cloakRead = null;
+    if ($("#cloakMethodSelect")) {
+      cloakRead = readCloakFieldsFromDom();
+      if (!cloakRead.ok) { toast(cloakRead.error, "error", 3600); return; }
+      persistCloakValues(cloakRead.values);
+    }
+    const fromGate = state.modalFromGate;
+    const cloakChanged = cloakRead ? (JSON.stringify({ m: state.settings.cloakMethod, p: state.settings.cloakPreset, t: state.settings.cloakCustomTitle, f: state.settings.cloakCustomFavicon, s: state.settings.cloakSafeUrl, k: state.settings.panicKey, u: state.settings.panicUrl, a: state.settings.autoBlank }) !== oldCloak) : false;
+    closeModal();
+    toast("Settings saved", "success", 2000);
+    if (fromGate || !state.user || dom.app.hidden) {
+      await checkWorkerHealth();
+      updateGateConnection();
+      return;
+    }
+    if (oldBase !== newBase) {
+      await checkWorkerHealth();
+      if (newBase && state.token) {
+        const me = await apiFetch("/api/auth/me", { skipAuthHandling: true, timeoutMs: 12000, quiet: true });
+        if (me.ok && me.data && me.data.ok) {
+          applySession(me.data);
+          const loaded = await loadCatalog({ preferLocal: Boolean(state.user && state.user.localPreview) });
+          logClient("ok", "Reconnected with the new Worker URL");
+          if (currentRoute() === "devtools") startDevToolsPolling();
+          renderWorkspace();
+          if (loaded) renderRoute({ preserveScroll: true });
+          return;
+        }
+      }
+      clearStoredSession();
+      state.token = "";
+      state.proxyToken = "";
+      state.user = null;
+      showGate("Worker URL changed. Sign in again on the new Worker.");
+      return;
+    }
+    if (cloakChanged) applyCloakMethod(state.settings.cloakMethod);
+    if (currentRoute() === "home") renderRoute({ preserveScroll: true });
+    else if (currentRoute() === "ai" || state.ai.drawerOpen) renderAIPanels({ scroll: false });
+  }
+
+  function clearLocalData() {
+    if (!window.confirm("Clear all local Nexus data in this browser, including settings, AI keys, favorites, proxies, sounds, and custom study sets? You will be signed out.")) return;
+    try {
+      Object.values(LS).forEach(key => localStorage.removeItem(key));
+      sessionStorage.clear();
+    } catch {}
+    try { window.location.href = window.location.pathname + window.location.search; window.location.reload(); } catch {}
+  }
+
+
+  /* ---------- Command palette ---------- */
+
+  function openPalette(prefill = "") {
+    if (!state.user) return;
+    state.palette.open = true;
+    state.palette.query = String(prefill || "");
+    state.palette.activeIndex = 0;
+    dom.paletteRoot.hidden = false;
+    document.body.classList.add("no-scroll");
+    renderPalette();
+    setTimeout(() => { const input = $("#paletteInput"); if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); } }, 30);
+  }
+
+  function closePalette() {
+    if (!dom.paletteRoot) return;
+    state.palette.open = false;
+    dom.paletteRoot.hidden = true;
+    dom.paletteRoot.innerHTML = "";
+    if ((!dom.modalRoot || dom.modalRoot.hidden) && !dom.sidebar.classList.contains("is-open")) document.body.classList.remove("no-scroll");
+  }
+
+  function renderPalette() {
+    dom.paletteRoot.innerHTML = `<div class="palette" role="dialog" aria-modal="true" aria-label="Quick search">
+      <div class="palette-search">${icon("search")}<input id="paletteInput" type="search" placeholder="Jump to a tool, game, sound, or page..." value="${attr(state.palette.query)}" autocomplete="off" spellcheck="false" aria-label="Quick search"><kbd>Esc</kbd></div>
+      <div class="palette-results" id="paletteResults"></div>
+      <div class="palette-foot"><span>${icon("corner-down-left")} Open</span><span>${icon("arrow-up")} ${icon("arrow-down")} Navigate</span><span><kbd>Esc</kbd> Close</span></div>
+    </div>`;
+    renderPaletteResults();
+  }
+
+  function renderPaletteResults() {
+    const host = $("#paletteResults");
+    if (!host) return;
+    const results = searchActions(state.palette.query, 50);
+    state.palette.results = results;
+    if (!results.length) {
+      host.innerHTML = `<div class="empty-state" style="padding:26px 12px">${icon("search")}<h3>No matches</h3><p>Try a game name, “YouTube”, “soundboard”, “proxy”, or a page like “What's New”.</p></div>`;
+      return;
+    }
+    state.palette.activeIndex = Math.max(0, Math.min(results.length - 1, state.palette.activeIndex));
+    host.innerHTML = results.map((action, index) => `<button type="button" class="search-option ${index === state.palette.activeIndex ? "is-active" : ""}" data-palette-index="${index}">
+      <span class="icon-box">${icon(action.icon)}</span>
+      <span class="opt-text"><span class="opt-title">${esc(action.title)}</span>${action.subtitle ? `<span class="opt-sub">${esc(action.subtitle)}</span>` : ""}</span>
+      <span class="opt-meta">${esc(action.group)}</span>
+      ${icon("corner-down-left", "icon icon-sm")}
+    </button>`).join("");
+    const active = host.querySelector(".is-active");
+    if (active && active.scrollIntoView) { try { active.scrollIntoView({ block: "nearest" }); } catch {} }
+  }
+
+  function movePalette(delta) {
+    const results = state.palette.results || [];
+    if (!results.length) return;
+    state.palette.activeIndex = (state.palette.activeIndex + delta + results.length) % results.length;
+    renderPaletteResults();
+  }
+
+  function executePaletteIndex(index) {
+    const action = (state.palette.results || [])[Number(index)];
+    if (!action) return;
+    closePalette();
+    triggerAction(action.id);
+  }
+
+  /* ---------- Main hero search ---------- */
+
+  function closeSearchPanel() {
+    state.search.open = false;
+    const panel = $("#heroSearchPanel");
+    if (panel) { panel.hidden = true; panel.innerHTML = ""; }
+  }
+
+  function buildMainSearchResults(rawQuery) {
+    const query = String(rawQuery || "").trim();
+    const q = query.toLowerCase();
+    if (!q) return [];
+    const results = [];
+    const actionMatches = searchActions(q, 5);
+    actionMatches.forEach(action => results.push({
+      kind: "action", actionId: action.id, title: action.title, subtitle: action.subtitle, icon: action.icon, meta: action.group
+    }));
+    const ytId = extractYouTubeId(query);
+    if (ytId && (looksLikeUrl(query) || /^[A-Za-z0-9_-]{11}$/.test(query))) {
+      results.push({ kind: "youtube-direct", videoId: ytId, title: "Play on YouTube", subtitle: query, icon: "play", meta: "YouTube player" });
+    }
+    const tiktokLink = /tiktok\.com/i.test(query) && looksLikeUrl(query);
+    if (tiktokLink) {
+      results.push({ kind: "tiktok-direct", title: "Open in TikTok viewer", subtitle: query, icon: "music", meta: "TikTok modes" });
+    }
+    const isUrl = looksLikeUrl(query);
+    if (isUrl && !ytId && !tiktokLink) {
+      results.push({ kind: "url", title: "Open in Browser via proxy", subtitle: query, icon: "globe", meta: "Proxied page" });
+      results.push({ kind: "url-direct", title: "Open directly in a new tab", subtitle: query, icon: "external-link", meta: "Direct" });
+    }
+    if (!isUrl) {
+      results.push({ kind: "web", title: `Search the web for “${query}”`, subtitle: "DuckDuckGo HTML through your active proxy", icon: "globe", meta: "Web search" });
+      results.push({ kind: "yt", title: `Search YouTube for “${query}”`, subtitle: "Automatic Piped + Invidious fallback", icon: "play", meta: "YouTube" });
+      results.push({ kind: "tt", title: `Open TikTok search for “${query}”`, subtitle: "Opens the proxy viewer (counts as a proxy page)", icon: "music", meta: "TikTok" });
+      if (canUseAI()) {
+        results.push({ kind: "ai", title: `Ask AI: ${query}`, subtitle: `${currentAIModel().name} • Multi-AI drawer`, icon: "sparkles", meta: "Multi-AI" });
+      }
+    }
+    return results.slice(0, 8);
+  }
+
+  function renderSearchPanel() {
+    const panel = $("#heroSearchPanel");
+    if (!panel) return;
+    const results = state.search.results || [];
+    if (!state.search.open || !state.search.query.trim() || !results.length) {
+      panel.hidden = true;
+      panel.innerHTML = "";
+      return;
+    }
+    panel.hidden = false;
+    panel.innerHTML = `<div class="search-panel-group">${results.some(r => r.kind === "action") ? "Tools & matches" : "Actions"}</div>` + results.map((r, index) => `
+      <button type="button" class="search-option ${index === state.search.activeIndex ? "is-active" : ""}" data-search-index="${index}">
+        <span class="icon-box">${icon(r.icon || "search")}</span>
+        <span class="opt-text"><span class="opt-title">${esc(r.title)}</span>${r.subtitle ? `<span class="opt-sub">${esc(r.subtitle)}</span>` : ""}</span>
+        <span class="opt-meta">${esc(r.meta || "")}</span>
+        ${icon(r.kind === "action" ? "corner-down-left" : "arrow-up-right", "icon icon-sm")}
+      </button>`).join("");
+    const active = panel.querySelector(".is-active");
+    if (active && active.scrollIntoView) { try { active.scrollIntoView({ block: "nearest" }); } catch {} }
+  }
+
+  function updateMainSearchResults() {
+    state.search.results = buildMainSearchResults(state.search.query);
+    state.search.activeIndex = state.search.results.length ? 0 : -1;
+    state.search.open = Boolean(state.search.query.trim());
+    renderSearchPanel();
+  }
+
+  function executeSearchResult(result) {
+    if (!result) return;
+    const query = state.search.query.trim();
+    closeSearchPanel();
+    if (result.kind === "action") { triggerAction(result.actionId); return; }
+    if (result.kind === "youtube-direct") { openYouTubeVideo(result.videoId, { title: "YouTube video", author: "YouTube", consume: true, query }); return; }
+    if (result.kind === "tiktok-direct") {
+      state.tiktok.paramKey = "";
+      navigate("tiktok", { url: query });
+      return;
+    }
+    if (result.kind === "url") { openBrowserWithUrl(query, {}); return; }
+    if (result.kind === "url-direct") {
+      if (!consumeLaunch("launch")) return;
+      window.open(normalizeUrl(query), "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (result.kind === "web") {
+      openBrowserWithUrl(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {});
+      return;
+    }
+    if (result.kind === "yt") { navigate("youtube", { q: query }); return; }
+    if (result.kind === "tt") { state.tiktok.paramKey = ""; navigate("tiktok", { q: query }); return; }
+    if (result.kind === "ai") { askAIFromSearch(query); return; }
+  }
+
+  function askAIFromSearch(query) {
+    const prompt = clamp(String(query || "").trim(), 1000);
+    if (!prompt) return;
+    if (!canUseAI()) {
+      if (currentRoute() !== "ai") openAIDrawer({ focus: false });
+      toast("Multi-AI is locked on F-Tier Preview.", "info", 2400);
+      return;
+    }
+    state.ai.model = "fast";
+    state.ai.draft = "";
+    state.ai.pendingImage = "";
+    if (currentRoute() !== "ai") openAIDrawer({ focus: false });
+    sendAIMessage(prompt);
+  }
+
+
+  /* ---------- Event handlers ---------- */
+
+  function closeWorkspaceMenu() {
+    if (dom.workspaceMenu) dom.workspaceMenu.hidden = true;
+    if (dom.workspaceBtn) dom.workspaceBtn.setAttribute("aria-expanded", "false");
+  }
+
+  function handleAiAction(action, el) {
+    if (action === "send") {
+      const scope = el.closest("[data-ai-surface]");
+      const input = scope ? scope.querySelector("[data-ai-input]") : null;
+      if (input) state.ai.draft = input.value;
+      sendAIMessage(input ? input.value : undefined);
+      return;
+    }
+    if (action === "attach") { aiFileInput().click(); return; }
+    if (action === "share-screen") { startScreenShare(); return; }
+    if (action === "capture-screen") { captureScreenAndSend(); return; }
+    if (action === "stop-screen") { stopScreenShare(true); return; }
+    if (action === "remove-image") {
+      state.ai.pendingImage = ""; state.ai.pendingName = "";
+      renderAIPanels({ scroll: false, focusInput: true });
+      return;
+    }
+    if (action === "close-drawer") { closeAIDrawer(); return; }
+    if (action === "open-full") { closeAIDrawer(); navigate("ai"); return; }
+    if (action === "new-chat") { newAIChat(); return; }
+    if (action === "retry") { retryAI(); return; }
+    if (action === "suggestion") {
+      const prompt = el.dataset.prompt || "";
+      const model = el.dataset.model || "fast";
+      if (!canUseAI()) { toast("Multi-AI is locked on F-Tier Preview.", "info", 2400); return; }
+      state.ai.model = aiModels().some(m => m.id === model) ? model : state.ai.model;
+      state.ai.draft = "";
+      state.ai.pendingImage = ""; state.ai.pendingName = "";
+      sendAIMessage(prompt);
+      return;
+    }
+    if (action === "snap") {
+      if (!canUseAI()) { if (!state.ai.drawerOpen && currentRoute() !== "ai") openAIDrawer({ focus: false }); toast("Snap Tab is available on C-Tier and above.", "info", 2400); return; }
+      snapActiveTabToAI();
+      return;
+    }
+    if (action === "explain-video") {
+      const id = el.dataset.ytId || state.yt.videoId || "";
+      const url = id ? ytWatchUrl(id) : (state.yt.currentUrl || "");
+      explainLinkWithAI(`I'm watching this YouTube video: ${url}\nHelp me take notes: summarize what I should look for, make a short study guide, and suggest questions to check my understanding.`);
+      return;
+    }
+    if (action === "explain-tiktok") {
+      const url = state.tiktok.info?.watchUrl || state.tiktok.currentUrl || "";
+      explainLinkWithAI(`I'm looking at this TikTok link: ${url}\nHelp me take notes, check any claims carefully, and suggest a short summary.`);
+      return;
+    }
+  }
+
+  function handleYtAction(action, el) {
+    if (action === "search") {
+      const input = $("#ytSearchInput");
+      const q = input ? input.value : state.yt.query;
+      state.yt.query = q;
+      runYouTubeSearch(q);
+      return;
+    }
+    if (action === "suggest") { runYouTubeSearch(el.dataset.q || ""); return; }
+    if (action === "play") {
+      const result = findYouTubeResult(el.dataset.id);
+      if (!result) { toast("That result is no longer available. Search again.", "warn"); return; }
+      openYouTubeVideo(result.id, { title: result.title, author: result.author, consume: true, query: state.yt.query });
+      return;
+    }
+    if (action === "mode") { switchYouTubeMode(el.dataset.mode); return; }
+    if (action === "next-mirror") { nextYouTubeMirror(); return; }
+    if (action === "retry") {
+      if (state.yt.query) runYouTubeSearch(state.yt.query);
+      else if (state.yt.videoId) { state.yt.error = ""; renderYouTubeView(); }
+      return;
+    }
+    if (action === "open-external") { openYouTubeExternal(); return; }
+    if (action === "snap") { snapActiveTabToAI(); return; }
+    if (action === "open-blank") {
+      openPortalInAboutBlank({ route: "youtube", params: state.yt.videoId ? { v: state.yt.videoId } : { url: state.yt.currentUrl }, redirectOriginal: false });
+      return;
+    }
+  }
+
+  function handleTtAction(action, el) {
+    if (action === "search") {
+      const input = $("#ttInput");
+      state.tiktok.query = input ? input.value : state.tiktok.query;
+      handleTikTokSubmit(state.tiktok.query);
+      return;
+    }
+    if (action === "suggest") { handleTikTokSubmit(el.dataset.q || ""); return; }
+    if (action === "mode") { switchTikTokMode(el.dataset.mode); return; }
+    if (action === "open-external") { openTikTokExternal(); return; }
+    if (action === "snap") {
+      if (!canUseAI()) { toast("Snap Active Tab is available on C-Tier and above.", "info", 2400); return; }
+      snapActiveTabToAI();
+      return;
+    }
+    if (action === "resolve-mirror") {
+      const id = state.tiktok.id || state.tiktok.info?.id || null;
+      if (id) {
+        if (!ensureTikTokLaunch(state.tiktok.currentUrl || ttWatchUrl(id))) return;
+        resolveTikTokInfo(id, state.tiktok.currentUrl || ttWatchUrl(id), { modeAfter: "mirror" });
+      } else renderTikTokView();
+      return;
+    }
+    if (action === "open-blank") {
+      const target = state.tiktok.info?.watchUrl || state.tiktok.currentUrl;
+      openPortalInAboutBlank({ route: "tiktok", params: target ? { url: target } : {}, redirectOriginal: false });
+      return;
+    }
+  }
+
+  function handleBrowserAction(action, el) {
+    if (action === "go") { handleBrowserGo(); return; }
+    if (action === "back") { browserBack(); return; }
+    if (action === "forward") { browserForward(); return; }
+    if (action === "reload") { reloadBrowser(false); return; }
+    if (action === "direct") { browserDirectOpen(); return; }
+    if (action === "snap") { browserSnap(); return; }
+    if (action === "quick") { openBrowserWithUrl(el.dataset.url || "", {}); return; }
+  }
+
+  function handleQuizAction(action, el) {
+    if (action === "tab") {
+      state.quiz.tab = el.dataset.tab === "flashcards" ? "flashcards" : "trivia";
+      state.quiz.session = null;
+      renderQuizView();
+      return;
+    }
+    if (action === "start") { startQuizDeck(state.quiz.tab, el.dataset.id || ""); return; }
+    if (action === "choose-deck") { state.quiz.session = null; renderQuizView(); return; }
+    if (action === "answer") { answerQuiz(Number(el.dataset.index)); return; }
+    if (action === "next") {
+      const s = state.quiz.session;
+      if (s && s.type === "flashcards") moveFlashcard(1);
+      else nextQuizQuestion();
+      return;
+    }
+    if (action === "prev") { moveFlashcard(-1); return; }
+    if (action === "flip") { flipFlashcard(); return; }
+    if (action === "shuffle") { shuffleFlashcards(); return; }
+    if (action === "create-set") { openCreateQuizSetModal(); return; }
+    if (action === "save-custom-set") { saveCustomSetFromForm(); return; }
+    if (action === "delete-set") {
+      const id = el.dataset.id || "";
+      const set = state.customQuiz.find(d => d.id === id);
+      if (set) deleteCustomSet(set.type, id);
+      return;
+    }
+  }
+
+  function handleDevAction(action, el) {
+    const email = el.dataset.email || "";
+    if (action === "load-overview") { loadAdminOverview(); return; }
+    if (action === "open-user") { openUserActionModal(email); return; }
+    if (action === "manage-email") {
+      const input = $("#manageEmailInput");
+      openUserActionModal(input ? input.value : "");
+      return;
+    }
+    if (["blacklist", "unblacklist", "whitelist", "unwhitelist"].includes(action)) {
+      const messages = { blacklist: "User blacklisted and kicked", unblacklist: "User removed from blacklist", whitelist: "User whitelisted", unwhitelist: "User removed from whitelist" };
+      performAdminAction({ action, email }, { closeModal: true, successMessage: messages[action] });
+      return;
+    }
+    if (action === "set-tier") {
+      const tier = el.dataset.tier || "";
+      performAdminAction({ action: "set-tier", email, tier }, { closeModal: true, successMessage: `Tier override set to ${tierDefinition(tier).label || tier}` });
+      return;
+    }
+    if (action === "clear-tier") {
+      performAdminAction({ action: "clear-tier", email }, { closeModal: true, successMessage: "Tier override cleared" });
+      return;
+    }
+    if (action === "send-broadcast") { sendAdminBroadcast(); return; }
+    if (action === "clear-broadcast") {
+      performAdminAction({ action: "clear-broadcast" }, { successMessage: "Broadcast cleared" });
+      state.broadcast = null;
+      renderBroadcast();
+      return;
+    }
+    if (action === "generate-codes") { generateAdminCodes(); return; }
+    if (action === "copy-last-codes") { copyText((state.devtools.lastCodes || []).map(c => c.code).join("\n"), "Copied last code batch"); return; }
+    if (action === "clear-recent-codes") {
+      state.generatedCodes = [];
+      saveGeneratedCodes();
+      renderRecentGeneratedCodesUI();
+      toast("Recent codes cleared from this device", "info", 1800);
+      return;
+    }
+    if (action === "toggle-inspector") {
+      const next = el.dataset.inspector === "network" ? "network" : "console";
+      state.devtools.inspector = state.devtools.inspector === next ? "none" : next;
+      refreshInspectorPanels();
+      return;
+    }
+    if (action === "force-refresh") { forceAdminRefresh(); return; }
+  }
+
+  function handleSettingsAction(action) {
+    if (action === "save") { saveSettingsFromModal(); return; }
+    if (action === "test-connection") { testSettingsConnection(); return; }
+    if (action === "clear-local-data") { clearLocalData(); return; }
+    if (action === "apply-cloak-now") {
+      const read = readCloakFieldsFromDom();
+      if (!read.ok) { toast(read.error, "error", 3400); return; }
+      persistCloakValues(read.values);
+      closeModal();
+      applyCloakMethod(state.settings.cloakMethod);
+      return;
+    }
+    if (action === "open-blank-from-modal") {
+      const read = readCloakFieldsFromDom();
+      if (!read.ok) { toast(read.error, "error", 3400); return; }
+      persistCloakValues(read.values);
+      state.settings.cloakMethod = "blank";
+      saveSettings();
+      closeModal();
+      openPortalInAboutBlank({ redirectOriginal: true });
+      return;
+    }
+    if (action === "save-cloak") { saveCloakFromModal(); return; }
+    if (action === "restore-cloak") { saveCloakFromModal({ forceOff: true }); return; }
+  }
+
+  function handleGenericAction(action) {
+    if (action === "settings") { closeWorkspaceMenu(); openSettingsModal(); return; }
+    if (action === "signout") { closeWorkspaceMenu(); signOut(); return; }
+    if (action === "blank-launcher") { openPortalInAboutBlank({ redirectOriginal: true }); return; }
+    if (action === "cloak") { closeWorkspaceMenu(); openCloakModal(); return; }
+    if (action === "proxy-menu") { openProxyPickerModal(); return; }
+    if (action === "add-proxy") { openAddProxyModal(); return; }
+    if (action === "save-custom-proxy") { saveCustomProxyFromModal(); return; }
+    if (action === "open-browser") {
+      navigate("proxies");
+      setTimeout(() => { const input = $("#browserAddressInput"); if (input) input.focus(); }, 180);
+      return;
+    }
+    if (action === "refresh-health") {
+      refreshHealth({ force: true });
+      toast("Checking proxy and mirror health…", "info", 2200);
+      return;
+    }
+    if (action === "clear-recents") { clearRecents(); return; }
+    if (action === "stop-sounds") { stopAllSounds(); return; }
+    if (action === "open-blank-generic") {
+      openPortalInAboutBlank({ redirectOriginal: false });
+      toast("Opened in a cloaked about:blank tab.", "info", 2200);
+      return;
+    }
+    if (action === "ps5-reload") { reloadPs5Port(); return; }
+    if (action === "ps5-blank") { openPs5PortInAboutBlank(); return; }
+    if (action === "ps5-fullscreen") {
+      const wrap = $("#ps5FrameWrap");
+      if (!wrap) return;
+      try {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else if (wrap.requestFullscreen) wrap.requestFullscreen();
+        else toast("Fullscreen is not available in this browser.", "warn");
+      } catch { toast("Fullscreen is not available in this browser.", "warn"); }
+      return;
+    }
+  }
+
+  function handleGlobalClick(event) {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (!target.closest(".hero-search-wrap")) closeSearchPanel();
+    if (!target.closest(".workspace-switcher") && !target.closest(".workspace-menu")) closeWorkspaceMenu();
+
+    const modalClose = target.closest("[data-modal-close]");
+    if (modalClose) { closeModal(); return; }
+
+    const codeCopy = target.closest("[data-copy-code]");
+    if (codeCopy) {
+      const block = codeCopy.closest(".code-block");
+      const code = block ? block.querySelector("code") : null;
+      if (code) copyText(code.textContent || "", "Code copied");
+      return;
+    }
+    const copyEl = target.closest("[data-copy]");
+    if (copyEl) { copyText(copyEl.dataset.copy || ""); return; }
+
+    if (target.closest("[data-broadcast-dismiss]")) { dismissBroadcast(); return; }
+
+    const favEl = target.closest("[data-fav-id]");
+    if (favEl) { toggleFavorite(favEl.dataset.favId || ""); return; }
+
+    const soundEl = target.closest("[data-sound-id]");
+    if (soundEl) { playSound(soundEl.dataset.soundId || ""); return; }
+    const soundCat = target.closest("[data-sound-category]");
+    if (soundCat) {
+      state.soundboard.category = soundCat.dataset.soundCategory || "All";
+      if (currentRoute() === "soundboard") renderRoute();
+      return;
+    }
+    const soundAction = target.closest("[data-sound-action]");
+    if (soundAction) {
+      if (soundAction.dataset.soundAction === "remove-custom") removeCustomSound(soundAction.dataset.id || "");
+      return;
+    }
+
+    const workspaceAction = target.closest("[data-workspace-action]");
+    if (workspaceAction) {
+      const action = workspaceAction.dataset.workspaceAction;
+      if (action === "settings") { closeWorkspaceMenu(); openSettingsModal(); }
+      else if (action === "copy-email") { closeWorkspaceMenu(); copyText(getUserEmail()); }
+      else if (action === "signout") { closeWorkspaceMenu(); signOut(); }
+      return;
+    }
+
+    const proxyAction = target.closest("[data-proxy-action]");
+    if (proxyAction) {
+      const action = proxyAction.dataset.proxyAction;
+      const id = proxyAction.dataset.proxyId || "";
+      if (action === "select") setActiveProxy(id);
+      else if (action === "delete") deleteCustomProxy(id);
+      return;
+    }
+
+    const devEl = target.closest("[data-dev-action]");
+    if (devEl) { handleDevAction(devEl.dataset.devAction || "", devEl); return; }
+    const quizEl = target.closest("[data-quiz-action]");
+    if (quizEl) { handleQuizAction(quizEl.dataset.quizAction || "", quizEl); return; }
+    const ytEl = target.closest("[data-yt-action]");
+    if (ytEl) { handleYtAction(ytEl.dataset.ytAction || "", ytEl); return; }
+    const ttEl = target.closest("[data-tt-action]");
+    if (ttEl) { handleTtAction(ttEl.dataset.ttAction || "", ttEl); return; }
+    const browserEl = target.closest("[data-browser-action]");
+    if (browserEl) { handleBrowserAction(browserEl.dataset.browserAction || "", browserEl); return; }
+    const aiEl = target.closest("[data-ai-action]");
+    if (aiEl) { handleAiAction(aiEl.dataset.aiAction || "", aiEl); return; }
+    const settingsEl = target.closest("[data-settings-action]");
+    if (settingsEl) { handleSettingsAction(settingsEl.dataset.settingsAction || ""); return; }
+    const actionEl = target.closest("[data-action]");
+    if (actionEl) { handleGenericAction(actionEl.dataset.action || ""); return; }
+
+    const routeEl = target.closest("[data-route]");
+    if (routeEl) { navigate(routeEl.dataset.route || "home"); return; }
+    const openItem = target.closest("[data-open-item]");
+    if (openItem) { triggerAction(openItem.dataset.openItem || ""); return; }
+    const recentEl = target.closest("[data-open-recent]");
+    if (recentEl) { executeRecent(Number(recentEl.dataset.openRecent)); return; }
+    const searchOpt = target.closest("[data-search-index]");
+    if (searchOpt) { executeSearchResult(state.search.results[Number(searchOpt.dataset.searchIndex)]); return; }
+    const paletteOpt = target.closest("[data-palette-index]");
+    if (paletteOpt) { executePaletteIndex(Number(paletteOpt.dataset.paletteIndex)); return; }
+  }
+
+  function handleGlobalInput(event) {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    const id = target.id;
+    if (id === "heroSearchInput") {
+      state.search.query = target.value;
+      updateMainSearchResults();
+      return;
+    }
+    if (id === "paletteInput") {
+      state.palette.query = target.value;
+      state.palette.activeIndex = 0;
+      renderPaletteResults();
+      return;
+    }
+    if (id === "ytSearchInput") { state.yt.query = target.value; return; }
+    if (id === "ttInput") { state.tiktok.query = target.value; return; }
+    if (id === "browserAddressInput") { state.browser.input = target.value; return; }
+    if (id === "soundSearchInput") { state.soundboard.query = target.value; renderSoundGrid(); return; }
+    if (target.matches("[data-ai-input]")) {
+      state.ai.draft = target.value;
+      syncAITextareas(target);
+      target.style.height = "auto";
+      target.style.height = `${Math.min(150, Math.max(42, target.scrollHeight))}px`;
+      return;
+    }
+  }
+
+  function handleGlobalChange(event) {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (target.matches("[data-ai-model-select]")) { setAIModel(target.value); return; }
+    if (target.id === "showOfflineProxies") {
+      state.showOfflineProxies = Boolean(target.checked);
+      if (currentRoute() === "proxies") renderRoute({ preserveScroll: true });
+      return;
+    }
+    if (target.id === "cloakPresetSelect") { syncCloakCustomFields(); return; }
+    if (target.id === "devWhitelistMode") {
+      const enabled = Boolean(target.checked);
+      performAdminAction({ action: "whitelist-mode", enabled }, { successMessage: `Whitelist-only mode ${enabled ? "enabled" : "disabled"}`, closeModal: false });
+      return;
+    }
+  }
+
+  function handleGlobalSubmit(event) {
+    const target = event.target;
+    if (!(target instanceof HTMLFormElement)) return;
+    if (target.id === "customSoundForm") {
+      event.preventDefault();
+      addCustomSoundFromForm();
+      return;
+    }
+  }
+
+  function handleGlobalKeydown(event) {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (panicKeyMatches(event)) {
+      event.preventDefault();
+      performPanicRedirect();
+      return;
+    }
+    const target = event.target;
+    const targetEl = target instanceof Element ? target : null;
+    const isEditable = Boolean(targetEl && (targetEl.closest("input, textarea, select, [contenteditable='true']")));
+
+    if ((event.key === "k" || event.key === "K") && (event.metaKey || event.ctrlKey) && !event.altKey) {
+      event.preventDefault();
+      if (!state.user || dom.app.hidden) return;
+      if (state.palette.open) { const input = $("#paletteInput"); if (input) input.focus(); }
+      else openPalette();
+      return;
+    }
+
+    if (event.key === "Escape") {
+      if (state.palette.open) { event.preventDefault(); closePalette(); return; }
+      if (dom.modalRoot && !dom.modalRoot.hidden) { event.preventDefault(); closeModal(); return; }
+      if (state.ai.drawerOpen) { event.preventDefault(); closeAIDrawer(); return; }
+      if (dom.workspaceMenu && !dom.workspaceMenu.hidden) { closeWorkspaceMenu(); return; }
+      if (state.search.open) { closeSearchPanel(); return; }
+      if (dom.sidebar && dom.sidebar.classList.contains("is-open")) { closeSidebar(); return; }
+      return;
+    }
+
+    if (targetEl) {
+      if (targetEl.id === "paletteInput") {
+        if (event.key === "ArrowDown") { event.preventDefault(); movePalette(1); return; }
+        if (event.key === "ArrowUp") { event.preventDefault(); movePalette(-1); return; }
+        if (event.key === "Enter") { event.preventDefault(); executePaletteIndex(state.palette.activeIndex); return; }
+      }
+      if (targetEl.id === "heroSearchInput") {
+        if (event.key === "ArrowDown") { event.preventDefault(); if (state.search.results.length) { state.search.activeIndex = (state.search.activeIndex + 1 + state.search.results.length) % state.search.results.length; renderSearchPanel(); } return; }
+        if (event.key === "ArrowUp") { event.preventDefault(); if (state.search.results.length) { state.search.activeIndex = (state.search.activeIndex - 1 + state.search.results.length) % state.search.results.length; renderSearchPanel(); } return; }
+        if (event.key === "Enter") {
+          event.preventDefault();
+          const result = state.search.results[state.search.activeIndex] || state.search.results[0];
+          if (result) executeSearchResult(result);
+          return;
+        }
+      }
+      if (targetEl.id === "ytSearchInput" && event.key === "Enter") {
+        event.preventDefault();
+        state.yt.query = targetEl.value;
+        runYouTubeSearch(targetEl.value);
+        return;
+      }
+      if (targetEl.id === "ttInput" && event.key === "Enter") {
+        event.preventDefault();
+        state.tiktok.query = targetEl.value;
+        handleTikTokSubmit(targetEl.value);
+        return;
+      }
+      if (targetEl.id === "browserAddressInput" && event.key === "Enter") {
+        event.preventDefault();
+        state.browser.input = targetEl.value;
+        handleBrowserGo();
+        return;
+      }
+      if (targetEl.matches("[data-ai-input]") && event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        const scope = targetEl.closest("[data-ai-surface]");
+        const input = scope ? scope.querySelector("[data-ai-input]") : targetEl;
+        state.ai.draft = input ? input.value : state.ai.draft;
+        sendAIMessage(input ? input.value : undefined);
+        return;
+      }
+    }
+
+    if ((event.key === "Enter" || event.key === " ") && targetEl && !isEditable) {
+      const pressable = targetEl.closest("[data-open-item], [data-open-recent], [data-sound-id], [data-proxy-action='select'], .flashcard[data-quiz-action='flip']");
+      if (pressable) { event.preventDefault(); pressable.click(); return; }
+    }
+  }
+
+  function handleGlobalPaste(event) {
+    if (!state.ai.drawerOpen && currentRoute() !== "ai") return;
+    const data = event.clipboardData;
+    if (!data || !data.items) return;
+    for (const item of data.items) {
+      if (item.kind === "file" && /^image\//i.test(item.type)) {
+        const file = item.getAsFile();
+        if (file) { event.preventDefault(); handleAIFiles([file]); return; }
+      }
+    }
+  }
+
+  function aiDropZone(target) {
+    return target instanceof Element ? target.closest(".ai-panel, .ai-full-view, .ai-drawer") : null;
+  }
+
+  function handleGlobalDragOver(event) {
+    if (!aiDropZone(event.target)) return;
+    if (state.ai.busy) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+  }
+
+  function handleGlobalDrop(event) {
+    if (!aiDropZone(event.target)) return;
+    event.preventDefault();
+    if (state.ai.busy) return;
+    if (event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files.length) handleAIFiles(event.dataTransfer.files);
+  }
+
+  /* ---------- Bootstrap ---------- */
+
+  function cacheDom() {
+    const ids = [
+      "authGate", "app", "loginForm", "loginEmail", "loginCode", "loginError", "loginSubmit", "toggleCodeVisibility",
+      "gateHint", "gatePreviewBtn", "gateSettingsBtn", "workspaceBtn", "workspaceMenu", "workspaceEmail", "workspaceTier",
+      "workspaceAvatar", "workspaceMenuEmail", "workspaceMenuTier", "quickSearchBtn", "sidebarNav", "sidebarBottom",
+      "sidebar", "sidebarScrim", "menuBtn", "topbar", "topbarTitle", "statusBadge", "statusText", "stopSoundsTop",
+      "openBlankTop", "openAiBtn", "broadcastSlot", "main", "view", "aiDrawer", "aiBackdrop", "paletteRoot", "modalRoot",
+      "toastRegion", "appFavicon"
+    ];
+    ids.forEach(id => { dom[id] = document.getElementById(id); });
+    dom.gate = dom.authGate;
+  }
+
+  function initIconsAndPlaceholders() {
+    $$("symbol[id^='i-']").forEach(symbol => state.knownIcons.add(symbol.id.slice(2)));
+    $$("[data-icon]").forEach(el => { el.innerHTML = icon(el.dataset.icon || "layout-grid"); });
+    state.defaultFavicon = dom.appFavicon ? dom.appFavicon.href : "";
+  }
+
+  function bindStaticEvents() {
+    if (dom.loginForm) dom.loginForm.addEventListener("submit", handleLoginSubmit);
+    if (dom.toggleCodeVisibility) {
+      dom.toggleCodeVisibility.addEventListener("click", () => {
+        if (!dom.loginCode) return;
+        const showing = dom.loginCode.type === "text";
+        dom.loginCode.type = showing ? "password" : "text";
+        dom.toggleCodeVisibility.textContent = showing ? "Show" : "Hide";
+        dom.toggleCodeVisibility.setAttribute("aria-label", showing ? "Show access code" : "Hide access code");
+      });
+    }
+    if (dom.gateSettingsBtn) dom.gateSettingsBtn.addEventListener("click", () => openSettingsModal({ fromGate: true }));
+    if (dom.gatePreviewBtn) dom.gatePreviewBtn.addEventListener("click", enterLocalPreview);
+    if (dom.menuBtn) dom.menuBtn.addEventListener("click", () => toggleSidebar());
+    if (dom.sidebarScrim) dom.sidebarScrim.addEventListener("click", closeSidebar);
+    if (dom.quickSearchBtn) dom.quickSearchBtn.addEventListener("click", () => openPalette());
+    if (dom.workspaceBtn) {
+      dom.workspaceBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const open = dom.workspaceMenu.hidden;
+        dom.workspaceMenu.hidden = !open;
+        dom.workspaceBtn.setAttribute("aria-expanded", String(open));
+      });
+    }
+    if (dom.openBlankTop) dom.openBlankTop.addEventListener("click", () => openPortalInAboutBlank({ redirectOriginal: true }));
+    if (dom.openAiBtn) dom.openAiBtn.addEventListener("click", toggleAIDrawerFromHeader);
+    if (dom.stopSoundsTop) dom.stopSoundsTop.addEventListener("click", () => stopAllSounds());
+    if (dom.statusBadge) dom.statusBadge.addEventListener("click", () => { if (currentRoute() === "whats-new") renderRoute({ preserveScroll: true }); else navigate("whats-new"); });
+    if (dom.modalRoot) dom.modalRoot.addEventListener("click", (event) => { if (event.target === dom.modalRoot) closeModal(); });
+    if (dom.paletteRoot) dom.paletteRoot.addEventListener("click", (event) => { if (event.target === dom.paletteRoot) closePalette(); });
+    document.addEventListener("click", handleGlobalClick);
+    document.addEventListener("input", handleGlobalInput);
+    document.addEventListener("change", handleGlobalChange);
+    document.addEventListener("submit", handleGlobalSubmit);
+    document.addEventListener("keydown", handleGlobalKeydown);
+    document.addEventListener("paste", handleGlobalPaste);
+    document.addEventListener("dragover", handleGlobalDragOver);
+    document.addEventListener("drop", handleGlobalDrop);
+    window.addEventListener("hashchange", handleRouteChange);
+    window.addEventListener("scroll", updateTopbarScroll, { passive: true });
+    window.addEventListener("resize", () => { if (window.innerWidth > 980 && dom.sidebar && dom.sidebar.classList.contains("is-open")) closeSidebar(); });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && state.user && state.token && !state.user.localPreview) startHeartbeat();
+    });
+  }
+
+  function init() {
+    loadLocalState();
+    cacheDom();
+    initIconsAndPlaceholders();
+    bindStaticEvents();
+    aiFileInput();
+    updateTopbarScroll();
+    if (state.settings.cloakMethod === "tab") {
+      try { applyTabDisguise(); } catch {}
+    }
+    bootAuth();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
+  else init();
+})();

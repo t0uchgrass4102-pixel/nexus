@@ -1,0 +1,31 @@
+name = "nexus-api"
+main = "worker.js"
+compatibility_date = "2026-12-21"
+workers_dev = true
+
+# Free scheduled health check (UTC). Runs once a day.
+[triggers]
+crons = ["17 6 * * *"]
+
+[vars]
+# Owner emails: comma-separated. Admin sign-in requires one of these emails + ADMIN_DEV_CODE.
+# Change both values before sharing the site.
+ADMIN_EMAILS = "admin@nexus.local"
+ADMIN_DEV_CODE = "nexus-admin"
+
+# Strongly recommended (free): hide the default fallback secret.
+# Run: npx wrangler secret put TOKEN_SECRET
+# TOKEN_SECRET is a secret, not a plain [vars] value.
+# TOKEN_FALLBACK = "optional second fallback secret"
+
+# Optional free Workers KV namespace (recommended) for global blacklist, whitelist,
+# tier overrides, broadcast, single-use codes, usage counters, presence and health snapshot.
+# Create it in Cloudflare Dashboard > Storage & Databases > KV, then paste its id here.
+# [[kv_namespaces]]
+# binding = "PORTAL_KV"
+# id = "paste-your-free-kv-namespace-id"
+
+# Optional free Workers AI binding (uses the daily free allocation).
+# Uncomment after enabling Workers AI in the dashboard.
+# [ai]
+# binding = "AI"

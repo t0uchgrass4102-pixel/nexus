@@ -1,0 +1,265 @@
+{
+  "version": "1.1.0",
+  "updated": "2026-12-21",
+  "site": {
+    "name": "Nexus",
+    "badge": "Auto-Updated Daily • Free • All-in-One Media, Proxy & Multi-AI Hub",
+    "tagline": "One clean workspace for media, games, study tools, web proxies, and multi-AI help.",
+    "dailyRefreshHourUTC": 6
+  },
+  "tiers": {
+    "admin": { "label": "Admin", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": true },
+    "B": { "label": "B-Tier", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
+    "C": { "label": "C-Tier", "aiDaily": 15, "proxyDaily": 10, "launchDaily": null, "devtools": false },
+    "F": { "label": "F-Tier Preview", "aiDaily": 0, "proxyDaily": 2, "launchDaily": 3, "devtools": false }
+  },
+  "proxies": [
+    {
+      "id": "primary",
+      "name": "Primary Worker",
+      "subtitle": "Built-in Cloudflare Worker proxy",
+      "type": "worker",
+      "base": "/api/proxy?url=",
+      "healthUrl": "/api/health",
+      "builtin": true,
+      "timeoutMs": 12000
+    },
+    {
+      "id": "backup",
+      "name": "Backup Relay",
+      "subtitle": "Public CORS fallback",
+      "type": "public",
+      "base": "https://api.allorigins.win/raw?url=",
+      "healthUrl": "https://api.allorigins.win/raw?url=https%3A%2F%2Fexample.com%2F",
+      "builtin": false,
+      "timeoutMs": 12000
+    }
+  ],
+  "games": {
+    "items": [
+      { "id": "fnaf", "title": "Five Nights at Freddy's", "subtitle": "Survival horror • FNAF", "icon": "eye", "url": "https://fnaf.gg/", "keywords": "fnaf five nights freddy horror scott cawthon animatronic" },
+      { "id": "fnf", "title": "Friday Night Funkin'", "subtitle": "Rhythm game • Official itch.io", "icon": "music", "url": "https://ninja-muffin24.itch.io/funkin", "keywords": "fnf friday night funkin rhythm music ninjamuffin" },
+      { "id": "1v1lol", "title": "1v1.LOL", "subtitle": "Build and battle arena", "icon": "crosshair", "url": "https://1v1.lol/", "keywords": "1v1 lol shooter build battle" },
+      { "id": "slither", "title": "Slither.io", "subtitle": "Multiplayer snake arena", "icon": "activity", "url": "https://slither.io/", "keywords": "slither io snake multiplayer .io" },
+      { "id": "chess", "title": "Chess", "subtitle": "Play instantly on Lichess", "icon": "crown", "url": "https://lichess.org/", "keywords": "chess lichess board strategy" },
+      { "id": "ps5-port", "title": "PS5 Port", "subtitle": "Arcade game • browser play", "icon": "gamepad", "route": "ps5", "targetUrl": "https://psclaud.com/", "keywords": "ps5 port arcade game browser play" }
+    ],
+    "trendingPool": [
+      { "id": "featured-krunker", "title": "Krunker.io", "subtitle": "Fast browser FPS", "icon": "crosshair", "url": "https://krunker.io/", "keywords": "krunker fps shooter" },
+      { "id": "featured-2048", "title": "2048", "subtitle": "Number puzzle", "icon": "layout-grid", "url": "https://play2048.co/", "keywords": "2048 puzzle numbers" },
+      { "id": "featured-agar", "title": "Agar.io", "subtitle": "Cell-eating arena", "icon": "circle", "url": "https://agar.io/", "keywords": "agar io cells multiplayer" },
+      { "id": "featured-wordle", "title": "Wordle", "subtitle": "Daily word puzzle", "icon": "help-circle", "url": "https://www.nytimes.com/games/wordle/index.html", "keywords": "wordle word puzzle daily" },
+      { "id": "featured-tetris", "title": "Tetris", "subtitle": "Classic block puzzle", "icon": "layout-grid", "url": "https://tetris.com/play-tetris", "keywords": "tetris blocks puzzle classic" }
+    ]
+  },
+  "portals": {
+    "items": [
+      { "id": "poki", "title": "Poki", "subtitle": "Thousands of free browser games", "icon": "gamepad", "url": "https://poki.com/", "keywords": "poki games portal" },
+      { "id": "crazygames", "title": "CrazyGames", "subtitle": "Instant multiplayer and solo games", "icon": "flame", "url": "https://www.crazygames.com/", "keywords": "crazygames games portal multiplayer" },
+      { "id": "blooket", "title": "Blooket", "subtitle": "Classroom quiz games", "icon": "graduation-cap", "url": "https://www.blooket.com/", "keywords": "blooket classroom quiz school" },
+      { "id": "gimkit", "title": "Gimkit", "subtitle": "Fast classroom game shows", "icon": "zap", "url": "https://www.gimkit.com/", "keywords": "gimkit classroom quiz school" },
+      { "id": "kahoot", "title": "Kahoot!", "subtitle": "Join a live quiz room", "icon": "help-circle", "url": "https://kahoot.it/", "keywords": "kahoot quiz classroom join" },
+      { "id": "quiz-study", "title": "Solo Trivia & Flashcards", "subtitle": "Local quiz sets and custom study decks", "icon": "book-open", "route": "quiz", "keywords": "trivia flashcards study quiz trainer local" }
+    ]
+  },
+  "movies": {
+    "platforms": [
+      { "id": "tubi", "title": "Tubi", "subtitle": "Free movies & TV • Ad-supported", "icon": "tv", "url": "https://tubitv.com/", "keywords": "tubi free movies streaming tv" },
+      { "id": "pluto", "title": "Pluto TV", "subtitle": "Free live TV & on-demand", "icon": "radio", "url": "https://pluto.tv/", "keywords": "pluto tv live free streaming" },
+      { "id": "plex", "title": "Plex", "subtitle": "Free movies & shows", "icon": "play-circle", "url": "https://watch.plex.tv/", "keywords": "plex free movies streaming" },
+      { "id": "youtube-movies", "title": "YouTube Movies", "subtitle": "Free movies with ads", "icon": "film", "url": "https://www.youtube.com/feed/storefront", "keywords": "youtube movies free streaming" }
+    ],
+    "trendingPool": [
+      { "id": "trend-tubi", "title": "Tubi free movie spotlight", "subtitle": "Ad-supported picks refreshed in the app", "icon": "tv", "url": "https://tubitv.com/movies", "keywords": "tubi free movies trending" },
+      { "id": "trend-pluto", "title": "Pluto TV live channels", "subtitle": "Always-on free channels", "icon": "radio", "url": "https://pluto.tv/live-tv", "keywords": "pluto live tv free channels" },
+      { "id": "trend-plex", "title": "Plex free movie collection", "subtitle": "Legal free films and shows", "icon": "play-circle", "url": "https://watch.plex.tv/", "keywords": "plex free movies collection" },
+      { "id": "trend-yt", "title": "YouTube free movies", "subtitle": "Ad-supported movie shelf", "icon": "film", "url": "https://www.youtube.com/feed/storefront", "keywords": "youtube free movies with ads" }
+    ]
+  },
+  "social": {
+    "items": [
+      { "id": "youtube", "title": "YouTube", "subtitle": "Search, embed and play without Error 153", "icon": "play", "route": "youtube", "keywords": "youtube video player search" },
+      { "id": "tiktok", "title": "TikTok", "subtitle": "Direct embeds, proxy and mirror modes", "icon": "music", "route": "tiktok", "keywords": "tiktok video embed proxy mirror" },
+      { "id": "roblox", "title": "Roblox", "subtitle": "Play and create experiences", "icon": "box", "url": "https://www.roblox.com/", "keywords": "roblox games" },
+      { "id": "fortnite", "title": "Fortnite", "subtitle": "Epic Games launcher page", "icon": "crosshair", "url": "https://www.fortnite.com/", "keywords": "fortnite epic games" },
+      { "id": "minecraft", "title": "Minecraft", "subtitle": "Official site and classic sandbox", "icon": "cube", "url": "https://www.minecraft.net/", "keywords": "minecraft sandbox" },
+      { "id": "snapchat", "title": "Snapchat", "subtitle": "Chat on the web", "icon": "ghost", "url": "https://web.snapchat.com/", "keywords": "snapchat chat web" },
+      { "id": "instagram", "title": "Instagram", "subtitle": "Photos, reels and stories", "icon": "camera", "url": "https://www.instagram.com/", "keywords": "instagram reels photos social" },
+      { "id": "discord", "title": "Discord", "subtitle": "Open the web app", "icon": "message-circle", "url": "https://discord.com/app", "keywords": "discord chat voice" }
+    ]
+  },
+  "cloud": {
+    "items": [
+      { "id": "xbox-cloud", "title": "Xbox Cloud Gaming", "subtitle": "Play Game Pass titles from the cloud", "icon": "gamepad", "url": "https://www.xbox.com/play", "keywords": "xbox cloud gaming game pass" },
+      { "id": "geforce-now", "title": "GeForce NOW", "subtitle": "Stream your PC game library", "icon": "monitor", "url": "https://play.geforcenow.com/", "keywords": "nvidia geforce now cloud gaming" },
+      { "id": "amazon-luna", "title": "Amazon Luna", "subtitle": "Cloud gaming channels", "icon": "moon", "url": "https://luna.amazon.com/", "keywords": "amazon luna cloud gaming" },
+      { "id": "boosteroid", "title": "Boosteroid", "subtitle": "Cloud gaming in the browser", "icon": "cpu", "url": "https://cloud.boosteroid.com/", "keywords": "boosteroid cloud gaming" },
+      { "id": "minecraft-classic", "title": "Minecraft Classic", "subtitle": "The original sandbox in your browser", "icon": "cube", "url": "https://classic.minecraft.net/", "keywords": "minecraft classic sandbox browser" },
+      { "id": "browser-sandbox", "title": "Browser Sandbox", "subtitle": "Open any URL through the active proxy node", "icon": "globe", "route": "proxies", "keywords": "browser sandbox proxy iframe web" }
+    ]
+  },
+  "soundboard": {
+    "categories": ["All", "Memes", "Gaming", "Anime", "Reaction", "Custom"],
+    "sounds": [
+      { "id": "vine-boom", "name": "Vine Boom", "category": "Memes", "icon": "volume-2", "synth": "vineBoom", "description": "Low bass impact" },
+      { "id": "bruh", "name": "Bruh", "category": "Reaction", "icon": "user", "synth": "bruh", "description": "Deadpan two-syllable drop" },
+      { "id": "metal-pipe", "name": "Metal Pipe", "category": "Memes", "icon": "zap", "synth": "metalPipe", "description": "Clanging pipe fall" },
+      { "id": "airhorn", "name": "Airhorn", "category": "Memes", "icon": "megaphone", "synth": "airhorn", "description": "Three blasts and a long one" },
+      { "id": "xp-error", "name": "Windows XP Error", "category": "Gaming", "icon": "monitor", "synth": "xpError", "description": "Descending chime error" },
+      { "id": "sad-violin", "name": "Sad Violin", "category": "Reaction", "icon": "music", "synth": "sadViolin", "description": "Slow descending minor phrase" },
+      { "id": "nani", "name": "Anime \"Nani?!\"", "category": "Anime", "icon": "sparkles", "synth": "nani", "description": "Surprised rising chirp" },
+      { "id": "fnaf-ambience", "name": "FNAF Ambience", "category": "Gaming", "icon": "moon", "synth": "fnafAmbience", "description": "Low drone and static swell" }
+    ]
+  },
+  "quiz": {
+    "trivia": [
+      {
+        "id": "general",
+        "title": "General Knowledge",
+        "description": "A quick mixed-bag warm-up.",
+        "questions": [
+          { "q": "Which planet is known as the Red Planet?", "options": ["Venus", "Mars", "Jupiter", "Mercury"], "answer": 1, "explanation": "Mars appears red because of iron oxide (rust) on its surface." },
+          { "q": "How many continents are commonly recognized on Earth?", "options": ["5", "6", "7", "8"], "answer": 2, "explanation": "The common model recognizes seven continents." },
+          { "q": "What is the largest ocean on Earth?", "options": ["Atlantic", "Indian", "Arctic", "Pacific"], "answer": 3, "explanation": "The Pacific Ocean covers more area than all land on Earth combined." }
+        ]
+      },
+      {
+        "id": "science",
+        "title": "Science & Space",
+        "description": "Three quick science check-ins.",
+        "questions": [
+          { "q": "What gas do plants primarily absorb for photosynthesis?", "options": ["Oxygen", "Nitrogen", "Carbon dioxide", "Hydrogen"], "answer": 2, "explanation": "Photosynthesis uses carbon dioxide and water to produce glucose and oxygen." },
+          { "q": "What force keeps planets in orbit around the Sun?", "options": ["Magnetism", "Gravity", "Friction", "Tension"], "answer": 1, "explanation": "Gravity provides the centripetal pull that curves each planet's path." },
+          { "q": "Which particle has a negative electric charge?", "options": ["Proton", "Neutron", "Electron", "Photon"], "answer": 2, "explanation": "Electrons carry a charge of −1 elementary charge." }
+        ]
+      },
+      {
+        "id": "web",
+        "title": "Web & Cloud",
+        "description": "Cloudflare and web basics.",
+        "questions": [
+          { "q": "What does HTTP status code 404 mean?", "options": ["Server error", "Not found", "Unauthorized", "Moved permanently"], "answer": 1, "explanation": "404 means the server could not find the requested resource." },
+          { "q": "Which Cloudflare product runs code close to users at the edge?", "options": ["Workers", "Registrar", "WARP", "R2"], "answer": 0, "explanation": "Cloudflare Workers run JavaScript on Cloudflare's global edge network." },
+          { "q": "What does X-Frame-Options help control?", "options": ["Caching", "Whether a page can be embedded in a frame", "DNS routing", "Image compression"], "answer": 1, "explanation": "X-Frame-Options restricts which origins may embed a page in an iframe." }
+        ]
+      }
+    ],
+    "flashcards": [
+      {
+        "id": "vocab",
+        "title": "SAT / Vocabulary",
+        "description": "High-value words for reading and writing.",
+        "cards": [
+          { "front": "Ubiquitous", "back": "Present, appearing, or found everywhere." },
+          { "front": "Candid", "back": "Truthful and straightforward; frank." },
+          { "front": "Meticulous", "back": "Showing great attention to detail; very careful." },
+          { "front": "Pragmatic", "back": "Dealing with things sensibly and realistically." },
+          { "front": "Resilient", "back": "Able to recover quickly after difficulty or change." },
+          { "front": "Eloquent", "back": "Fluent or persuasive in speaking or writing." }
+        ]
+      },
+      {
+        "id": "spanish",
+        "title": "Spanish Basics",
+        "description": "Everyday words and phrases.",
+        "cards": [
+          { "front": "Buenos días", "back": "Good morning" },
+          { "front": "¿Cómo estás?", "back": "How are you?" },
+          { "front": "Por favor", "back": "Please" },
+          { "front": "Gracias", "back": "Thank you" },
+          { "front": "Hasta luego", "back": "See you later" },
+          { "front": "¿Dónde está...?", "back": "Where is...?" }
+        ]
+      },
+      {
+        "id": "cloud",
+        "title": "Cloud & Web Terms",
+        "description": "Key ideas behind the portal.",
+        "cards": [
+          { "front": "Edge network", "back": "Servers placed close to users to reduce latency." },
+          { "front": "CORS", "back": "Browser rules that control cross-origin reads; the Worker adds CORS headers for API calls." },
+          { "front": "HMAC", "back": "A keyed hash used to sign data and verify it was not changed." },
+          { "front": "Cron trigger", "back": "A scheduled Worker invocation, used here for daily health checks." },
+          { "front": "iframe", "back": "A frame that embeds another HTML page inside the current page." },
+          { "front": "Cache-Control", "back": "HTTP headers that tell browsers and edge caches how long content may be reused." }
+        ]
+      }
+    ]
+  },
+  "youtube": {
+    "playerBase": "https://www.youtube-nocookie.com/embed/",
+    "referrerPolicy": "strict-origin-when-cross-origin",
+    "searchApis": {
+      "invidious": ["https://yt.chocolatemoo53.com"],
+      "piped": ["https://api.piped.private.coffee", "https://pipedapi.ducks.party"]
+    },
+    "mirrors": [
+      { "id": "piped-coffee", "name": "Piped Private Coffee", "watchBase": "https://piped.private.coffee/watch?v=", "healthUrl": "https://piped.private.coffee/" },
+      { "id": "piped-ducks", "name": "Piped Ducks Party", "watchBase": "https://piped.ducks.party/watch?v=", "healthUrl": "https://piped.ducks.party/" },
+      { "id": "invidious-choco", "name": "Invidious Choco", "watchBase": "https://yt.chocolatemoo53.com/watch?v=", "healthUrl": "https://yt.chocolatemoo53.com/" },
+      { "id": "invidious-nerd", "name": "Invidious NerdVPN", "watchBase": "https://invidious.nerdvpn.de/watch?v=", "healthUrl": "https://invidious.nerdvpn.de/" },
+      { "id": "invidious-nadeko", "name": "Invidious Nadeko", "watchBase": "https://inv.nadeko.net/watch?v=", "healthUrl": "https://inv.nadeko.net/" },
+      { "id": "piped-video", "name": "Piped Video", "watchBase": "https://piped.video/watch?v=", "healthUrl": "https://piped.video/" }
+    ]
+  },
+  "tiktok": {
+    "playerBase": "https://www.tiktok.com/player/v1/",
+    "embedBase": "https://www.tiktok.com/embed/v2/",
+    "watchBase": "https://www.tiktok.com/video/",
+    "apiBase": "https://www.tikwm.com/api/?url=",
+    "mirrors": [
+      { "id": "tikwm", "name": "TikWM", "type": "api", "healthUrl": "https://www.tikwm.com/" },
+      { "id": "urlebird", "name": "Urlebird", "type": "viewer", "healthUrl": "https://urlebird.com/" },
+      { "id": "tikvideo", "name": "TikVideo", "type": "viewer", "healthUrl": "https://tikvideo.app/" }
+    ]
+  },
+  "ai": {
+    "models": [
+      { "id": "fast", "name": "Fast General AI", "short": "Quick answers", "kind": "text", "icon": "zap", "description": "Concise everyday answers, summaries, and brainstorming." },
+      { "id": "vision", "name": "Vision & Screenshot Pro", "short": "Reads images", "kind": "vision", "icon": "eye", "description": "Analyzes screenshots, mistakes, UI details, and text in images." },
+      { "id": "reasoning", "name": "Homework & Study Helper", "short": "Step by step", "kind": "text", "icon": "graduation-cap", "description": "Explains problems carefully and checks its work." },
+      { "id": "coding", "name": "Coding Assistant", "short": "Build and debug", "kind": "text", "icon": "code", "description": "Writes, reviews, and fixes code with brief explanations." },
+      { "id": "image", "name": "Image Generator", "short": "Creates images", "kind": "image", "icon": "image", "description": "Generates an image from your prompt using Pollinations." }
+    ]
+  },
+  "changelog": [
+    {
+      "date": "2026-12-21",
+      "title": "Nexus rebrand, PS5 Port, and customizable Website Cloak",
+      "items": [
+        "Renamed the portal to Nexus across the dashboard, catalog, and Worker messages.",
+        "Added PS5 Port to Arcade Games with a dedicated in-app frame and no visible destination URL.",
+        "Added a Website Cloak settings panel: Tab Disguise, about:blank Embed, Off / Reset, four presets, custom title/favicon, and a customizable panic key.",
+        "Added an optional F-Tier local preview and Chromebook-friendly keyboard shortcuts (Ctrl+K)."
+      ]
+    },
+    {
+      "date": "2026-12-21",
+      "title": "Tiered access gate + Admin Dev Tools",
+      "items": [
+        "Email + access-code gate with Admin, B-Tier, C-Tier, and F-Tier Preview roles.",
+        "Instant signed code generator with expiry and optional single-use limits.",
+        "Live user presence, one-click whitelist/blacklist, and global broadcast banner.",
+        "Daily AI and proxy limits for C-Tier; F-Tier gets a 3-launch preview."
+      ]
+    },
+    {
+      "date": "2026-12-20",
+      "title": "Smarter media routing",
+      "items": [
+        "YouTube embeds use youtube-nocookie.com with strict-origin-when-cross-origin referrers.",
+        "TikTok proxy strips frame headers, rewrites paths, and supports a direct mirror player.",
+        "Automatic fallback across Invidious and Piped instances when a source is down."
+      ]
+    },
+    {
+      "date": "2026-12-19",
+      "title": "Daily health + faster workspace",
+      "items": [
+        "Proxy and mirror health checks rank the fastest working nodes first.",
+        "Dead nodes are hidden automatically; custom proxy URLs stay in localStorage.",
+        "Daily featured games and streaming picks rotate from the edge catalog."
+      ]
+    }
+  ]
+}

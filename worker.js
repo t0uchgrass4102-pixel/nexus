@@ -1,0 +1,2269 @@
+/**
+ * Nexus — Cloudflare Worker (single ES module, free-tier friendly).
+ *
+ * Bindings (all optional except the defaults in wrangler.toml):
+ *   PORTAL_KV  — optional free Workers KV namespace for blacklist/whitelist/overrides,
+ *                broadcast state, usage counters, presence and the daily health snapshot.
+ *   AI         — optional free Workers AI binding (text + vision fallback).
+ *
+ * Secrets / vars:
+ *   ADMIN_EMAILS    comma-separated owner emails (admin requires email + ADMIN_DEV_CODE)
+ *   ADMIN_DEV_CODE  Dev Code for admin emails and the default HMAC secret fallback
+ *   TOKEN_SECRET    preferred HMAC-SHA256 signing secret (set with `wrangler secret put`)
+ */
+
+import catalog from "./catalog.json";
+
+const VERSION = "1.0.0";
+const DEFAULT_ADMIN_EMAIL = "admin@nexus.local";
+const DEFAULT_ADMIN_CODE = "nexus-admin";
+const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+const PROXY_TOKEN_TTL_SECONDS = 12 * 60 * 60;
+const MAX_JSON_BYTES = 5 * 1024 * 1024;
+const MAX_REWRITE_BYTES = 1_500_000;
+const MAX_CSS_BYTES = 450_000;
+const HEALTH_TTL_SECONDS = 2 * 24 * 60 * 60;
+const PRESENCE_ONLINE_MS = 80_000;
+const PRESENCE_IDLE_MS = 5 * 60 * 1000;
+const PRESENCE_KV_TTL_SECONDS = 900;
+const PRESENCE_KV_WRITE_INTERVAL_MS = 5 * 60 * 1000;
+const BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+const mem = globalThis.__PORTAL_HUB_MEM || (globalThis.__PORTAL_HUB_MEM = {
+  blacklist: new Set(),
+  whitelist: new Set(),
+  overrides: new Map(),
+  usedCodes: new Map(),
+  usage: new Map(),
+  presence: new Map(),
+  lastKvPresenceWrite: new Map(),
+  activity: [],
+  broadcast: null,
+  whitelistMode: false,
+  health: null,
+  metrics: { total: 0, errors: 0, startedAt: Date.now(), routes: new Map() }
+});
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Portal-LLM7, X-Portal-HF, X-Portal-Pollinations, X-Portal-Gemini",
+  "Access-Control-Max-Age": "86400"
+};
+
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin"
+};
+
+function baseHeaders(extra = {}) {
+  return { ...CORS_HEADERS, ...SECURITY_HEADERS, ...extra };
+}
+
+function json(data, status = 200, extra = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: baseHeaders({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...extra })
+  });
+}
+
+function textResponse(text, status = 200, contentType = "text/plain; charset=utf-8", extra = {}) {
+  return new Response(text, {
+    status,
+    headers: baseHeaders({ "Content-Type": contentType, "Cache-Control": "no-store", ...extra })
+  });
+}
+
+function errorJson(message, status = 400, code = "BAD_REQUEST", extra = {}) {
+  return json({ ok: false, error: message, code, ...extra }, status);
+}
+
+function nowMs() { return Date.now(); }
+function isoDay(ms = Date.now()) { return new Date(ms).toISOString().slice(0, 10); }
+function nextUtcMidnight(ms = Date.now()) {
+  const d = new Date(ms);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+}
+function clampString(value, max = 400) {
+  return String(value == null ? "" : value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, max);
+}
+function normalizeEmail(value) { return String(value || "").trim().toLowerCase().slice(0, 254); }
+function validEmail(email) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254; }
+function safeJsonParse(value, fallback = null) { try { return JSON.parse(value); } catch { return fallback; } }
+function hostOf(url) { try { return new URL(url).hostname.toLowerCase(); } catch { return ""; } }
+
+/* ---------- Cloudflare env helpers ---------- */
+
+function kv(env) {
+  return env && env.PORTAL_KV && typeof env.PORTAL_KV.get === "function" ? env.PORTAL_KV : null;
+}
+
+function adminEmailSet(env) {
+  const list = String(env && env.ADMIN_EMAILS || "")
+    .split(",").map(s => normalizeEmail(s)).filter(Boolean);
+  return new Set(list.length ? list : [DEFAULT_ADMIN_EMAIL]);
+}
+function adminDevCode(env) {
+  return String(env && env.ADMIN_DEV_CODE || DEFAULT_ADMIN_CODE).trim();
+}
+function isAdminEmail(env, email) { return adminEmailSet(env).has(normalizeEmail(email)); }
+function isSetupMode(env) {
+  const list = [...adminEmailSet(env)];
+  return list.length === 1 && list[0] === DEFAULT_ADMIN_EMAIL && adminDevCode(env) === DEFAULT_ADMIN_CODE;
+}
+function tokenSecret(env) {
+  return String(env && env.TOKEN_SECRET || `${adminDevCode(env)}:${(env && env.TOKEN_FALLBACK) || "portal-hub-local-fallback"}`);
+}
+function tierDefinition(tier) {
+  const key = tier === "admin" ? "admin" : String(tier || "F").toUpperCase();
+  return catalog.tiers && catalog.tiers[key] ? catalog.tiers[key] : { label: key, aiDaily: 0, proxyDaily: 0, launchDaily: 0, devtools: false };
+}
+function normalizeTier(value) {
+  return value === "admin" ? "admin" : (["B", "C", "F"].includes(String(value).toUpperCase()) ? String(value).toUpperCase() : null);
+}
+
+/* ---------- Crypto: HMAC-SHA256, session + proxy + access tokens ---------- */
+
+function b64url(bytes) {
+  let binary = "";
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (let i = 0; i < arr.length; i++) binary += String.fromCharCode(arr[i]);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function b64urlDecode(value) {
+  const normalized = String(value).replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "===".slice((normalized.length + 3) % 4);
+  const binary = atob(padded);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+function randomBase62(length = 16) {
+  const bytes = crypto.getRandomValues(new Uint8Array(length));
+  let out = "";
+  for (let i = 0; i < length; i++) out += BASE62[bytes[i] % BASE62.length];
+  return out;
+}
+function randomId(prefix = "") { return `${prefix}${crypto.randomUUID()}`; }
+function timingSafeEqual(a, b) {
+  const left = String(a), right = String(b);
+  if (left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i++) diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return diff === 0;
+}
+async function hmacBytes(secret, data) {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(String(secret)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(String(data))));
+}
+async function hmacB64(secret, data) { return b64url(await hmacBytes(secret, data)); }
+
+async function signSessionToken(env, email, tier) {
+  const now = Math.floor(Date.now() / 1000);
+  const payload = {
+    v: 1, scope: "session", sub: normalizeEmail(email), tier,
+    iat: now, exp: now + SESSION_TTL_SECONDS, jti: randomBase62(18)
+  };
+  const body = b64url(encoder.encode(JSON.stringify(payload)));
+  const sig = await hmacB64(tokenSecret(env), `session.${body}`);
+  return `PH1.${body}.${sig}`;
+}
+
+async function signProxyToken(env, email, tier) {
+  const now = Math.floor(Date.now() / 1000);
+  const payload = {
+    v: 1, scope: "proxy", sub: normalizeEmail(email), tier,
+    iat: now, exp: now + PROXY_TOKEN_TTL_SECONDS, jti: randomBase62(10)
+  };
+  const body = b64url(encoder.encode(JSON.stringify(payload)));
+  const sig = await hmacB64(tokenSecret(env), `proxy.${body}`);
+  return `PH1.${body}.${sig}`;
+}
+
+async function verifySignedToken(env, token, expectedScope) {
+  try {
+    const parts = String(token || "").trim().split(".");
+    if (parts.length !== 3 || parts[0] !== "PH1") return null;
+    const expected = await hmacB64(tokenSecret(env), `${expectedScope}.${parts[1]}`);
+    if (!timingSafeEqual(expected, parts[2])) return null;
+    const payload = safeJsonParse(decoder.decode(b64urlDecode(parts[1])), null);
+    if (!payload || payload.v !== 1 || payload.scope !== expectedScope) return null;
+    if (!payload.sub || !payload.exp || payload.exp <= Math.floor(Date.now() / 1000)) return null;
+    if (!["admin", "B", "C", "F"].includes(payload.tier)) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+async function signAccessCode(env, tier, expSeconds, nonce, singleUse) {
+  const expPart = expSeconds ? Math.floor(expSeconds).toString(36) : "0";
+  const flagPart = singleUse ? "1" : "0";
+  const data = `access.${tier}.${expPart}.${nonce}.${flagPart}`;
+  const sig = (await hmacB64(tokenSecret(env), data)).slice(0, 16);
+  return `PH1.${tier}.${expPart}.${nonce}.${flagPart}.${sig}`;
+}
+
+async function verifyAccessCode(env, code) {
+  const parts = String(code || "").trim().split(".");
+  if (parts.length !== 6 || parts[0] !== "PH1") return { ok: false, error: "That access code is not valid." };
+  const [, tier, expPart, nonce, flagPart, sig] = parts;
+  if (!["B", "C", "F"].includes(tier) || !/^[0-9A-Za-z]{6,24}$/.test(nonce) || !["0", "1"].includes(flagPart)) {
+    return { ok: false, error: "That access code is not valid." };
+  }
+  const expSeconds = expPart === "0" ? 0 : parseInt(expPart, 36);
+  if (!Number.isFinite(expSeconds)) return { ok: false, error: "That access code is not valid." };
+  if (expSeconds && expSeconds * 1000 <= Date.now()) return { ok: false, error: "That access code has expired." };
+  const data = `access.${tier}.${expPart}.${nonce}.${flagPart}`;
+  const expected = (await hmacB64(tokenSecret(env), data)).slice(0, 16);
+  if (!timingSafeEqual(expected, sig)) return { ok: false, error: "That access code is not valid." };
+  return { ok: true, tier, expSeconds, nonce, singleUse: flagPart === "1" };
+}
+
+/* ---------- Optional KV with in-memory fallback ---------- */
+
+async function kvGetText(env, key) {
+  const store = kv(env);
+  if (!store) return null;
+  try { return await store.get(key); } catch (err) { console.warn("KV get failed", key, err && err.message); return null; }
+}
+async function kvGetJson(env, key) {
+  const store = kv(env);
+  if (!store) return null;
+  try { return await store.get(key, "json"); } catch (err) { console.warn("KV get json failed", key, err && err.message); return null; }
+}
+async function kvPut(env, key, value, options) {
+  const store = kv(env);
+  if (!store) return false;
+  try { await store.put(key, value, options); return true; } catch (err) { console.warn("KV put failed", key, err && err.message); return false; }
+}
+async function kvDelete(env, key) {
+  const store = kv(env);
+  if (!store) return false;
+  try { await store.delete(key); return true; } catch (err) { console.warn("KV delete failed", key, err && err.message); return false; }
+}
+async function kvListKeys(env, prefix, limit = 100) {
+  const store = kv(env);
+  if (!store) return [];
+  try {
+    const out = await store.list({ prefix, limit });
+    return (out && out.keys || []).map(item => item.name);
+  } catch (err) { console.warn("KV list failed", prefix, err && err.message); return []; }
+}
+
+async function isBlacklisted(env, email) {
+  const e = normalizeEmail(email);
+  const cached = await kvGetText(env, `blacklist:${e}`);
+  if (cached != null) return cached === "1";
+  return mem.blacklist.has(e);
+}
+async function setBlacklisted(env, email, enabled) {
+  const e = normalizeEmail(email);
+  if (enabled) { mem.blacklist.add(e); await kvPut(env, `blacklist:${e}`, "1"); }
+  else { mem.blacklist.delete(e); await kvDelete(env, `blacklist:${e}`); }
+}
+async function isWhitelisted(env, email) {
+  const e = normalizeEmail(email);
+  const cached = await kvGetText(env, `whitelist:${e}`);
+  if (cached != null) return cached === "1";
+  return mem.whitelist.has(e);
+}
+async function setWhitelisted(env, email, enabled) {
+  const e = normalizeEmail(email);
+  if (enabled) { mem.whitelist.add(e); await kvPut(env, `whitelist:${e}`, "1"); }
+  else { mem.whitelist.delete(e); await kvDelete(env, `whitelist:${e}`); }
+}
+async function getTierOverride(env, email) {
+  const e = normalizeEmail(email);
+  const cached = await kvGetText(env, `tier:${e}`);
+  const tier = normalizeTier(cached);
+  if (tier) return tier;
+  return mem.overrides.get(e) || null;
+}
+async function setTierOverride(env, email, tier) {
+  const e = normalizeEmail(email);
+  const clean = normalizeTier(tier);
+  if (clean) { mem.overrides.set(e, clean); await kvPut(env, `tier:${e}`, clean); }
+  else { mem.overrides.delete(e); await kvDelete(env, `tier:${e}`); }
+}
+async function getWhitelistMode(env) {
+  const cached = await kvGetText(env, "config:whitelistMode");
+  if (cached != null) return cached === "1";
+  return Boolean(mem.whitelistMode);
+}
+async function setWhitelistMode(env, enabled) {
+  mem.whitelistMode = Boolean(enabled);
+  await kvPut(env, "config:whitelistMode", enabled ? "1" : "0");
+}
+async function getBroadcast(env) {
+  const cached = await kvGetJson(env, "broadcast:current");
+  if (cached && cached.message) return cached;
+  return mem.broadcast;
+}
+async function setBroadcast(env, broadcast) {
+  mem.broadcast = broadcast;
+  if (broadcast) await kvPut(env, "broadcast:current", JSON.stringify(broadcast), { expirationTtl: Math.max(60, Math.ceil((broadcast.expiresAt - Date.now()) / 1000) + 60) });
+  else await kvDelete(env, "broadcast:current");
+}
+function activeBroadcast(broadcast) {
+  if (!broadcast || !broadcast.message) return null;
+  if (broadcast.expiresAt && broadcast.expiresAt <= Date.now()) return null;
+  return broadcast;
+}
+
+async function codeAlreadyUsed(env, nonce) {
+  const used = await kvGetText(env, `codeused:${nonce}`);
+  if (used != null) return true;
+  const localExpiry = mem.usedCodes.get(nonce);
+  if (localExpiry) {
+    if (localExpiry > Date.now()) return true;
+    mem.usedCodes.delete(nonce);
+  }
+  return false;
+}
+async function markCodeUsed(env, nonce, email, ttlSeconds) {
+  const ttl = Math.max(120, Math.min(Number(ttlSeconds) || 3650 * 24 * 3600, 3650 * 24 * 3600));
+  mem.usedCodes.set(nonce, Date.now() + ttl * 1000);
+  await kvPut(env, `codeused:${nonce}`, normalizeEmail(email), { expirationTtl: ttl });
+}
+
+/* ---------- Daily usage counters ---------- */
+
+function usageMemoryKey(day, email, kind) { return `${day}|${normalizeEmail(email)}|${kind}`; }
+async function getUsage(env, email, kind, day = isoDay()) {
+  const key = `usage:${day}:${normalizeEmail(email)}:${kind}`;
+  const raw = await kvGetText(env, key);
+  const parsed = raw == null ? NaN : parseInt(raw, 10);
+  if (Number.isFinite(parsed)) return Math.max(0, parsed);
+  return Math.max(0, mem.usage.get(usageMemoryKey(day, email, kind)) || 0);
+}
+async function incrementUsage(env, email, kind, by = 1) {
+  const day = isoDay();
+  const next = (await getUsage(env, email, kind, day)) + by;
+  mem.usage.set(usageMemoryKey(day, email, kind), next);
+  await kvPut(env, `usage:${day}:${normalizeEmail(email)}:${kind}`, String(next), { expirationTtl: 2 * 24 * 60 * 60 });
+  return next;
+}
+async function usageSnapshot(env, email, tier, kind) {
+  const limits = { ai: tierDefinition(tier).aiDaily, proxy: tierDefinition(tier).proxyDaily };
+  const limit = limits[kind];
+  const used = (tier === "admin" || tier === "B") ? await getUsage(env, email, kind) : await getUsage(env, email, kind);
+  const unlimited = limit == null;
+  return {
+    kind, used: unlimited ? used : used,
+    limit: unlimited ? null : limit,
+    remaining: unlimited ? null : Math.max(0, limit - used),
+    resetAt: nextUtcMidnight()
+  };
+}
+
+/* ---------- Activity log + metrics ---------- */
+
+function addActivity(type, text, email, meta = {}) {
+  const entry = {
+    id: randomBase62(10),
+    at: Date.now(),
+    type: String(type || "event").slice(0, 32),
+    text: clampString(text, 260),
+    email: email ? normalizeEmail(email) : null,
+    ...meta
+  };
+  mem.activity.unshift(entry);
+  if (mem.activity.length > 240) mem.activity.length = 240;
+  return entry;
+}
+
+function recordMetric(path, ms, status) {
+  const route = path.startsWith("/api/") ? path : "/other";
+  mem.metrics.total += 1;
+  if (status >= 500) mem.metrics.errors += 1;
+  let item = mem.metrics.routes.get(route);
+  if (!item) { item = { count: 0, errors: 0, samples: [] }; mem.metrics.routes.set(route, item); }
+  item.count += 1;
+  if (status >= 500) item.errors += 1;
+  item.samples.push(ms);
+  if (item.samples.length > 120) item.samples.shift();
+}
+
+function percentile(sorted, p) {
+  if (!sorted.length) return 0;
+  const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[index];
+}
+function metricsOverview() {
+  const samples = [];
+  for (const item of mem.metrics.routes.values()) samples.push(...item.samples);
+  samples.sort((a, b) => a - b);
+  const avg = samples.length ? Math.round(samples.reduce((sum, n) => sum + n, 0) / samples.length) : 0;
+  const routes = [...mem.metrics.routes.entries()]
+    .map(([route, item]) => {
+      const sorted = [...item.samples].sort((a, b) => a - b);
+      return {
+        route, count: item.count, errors: item.errors,
+        avgMs: sorted.length ? Math.round(sorted.reduce((sum, n) => sum + n, 0) / sorted.length) : 0,
+        p95Ms: percentile(sorted, 95)
+      };
+    })
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 10);
+  return {
+    totalRequests: mem.metrics.total,
+    serverErrors: mem.metrics.errors,
+    uptimeSeconds: Math.floor((Date.now() - mem.metrics.startedAt) / 1000),
+    avgMs: avg,
+    p50Ms: percentile(samples, 50),
+    p95Ms: percentile(samples, 95),
+    sampleCount: samples.length,
+    routes
+  };
+}
+
+/* ---------- Presence + users ---------- */
+
+function sanitizeSection(value) {
+  const section = String(value || "home").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 32);
+  return section || "home";
+}
+async function touchPresence(env, email, tier, section, state, request) {
+  const e = normalizeEmail(email);
+  const existing = mem.presence.get(e);
+  const now = Date.now();
+  const entry = {
+    email: e,
+    tier,
+    section: section || (existing && existing.section) || "home",
+    state: state === "idle" ? "idle" : "online",
+    firstSeen: existing ? existing.firstSeen : now,
+    lastSeen: now,
+    agent: clampString(request && request.headers.get("User-Agent") || "", 160)
+  };
+  mem.presence.set(e, entry);
+  const lastKvWrite = mem.lastKvPresenceWrite.get(e) || 0;
+  if (now - lastKvWrite >= PRESENCE_KV_WRITE_INTERVAL_MS) {
+    mem.lastKvPresenceWrite.set(e, now);
+    await kvPut(env, `presence:${e}`, JSON.stringify(entry), { expirationTtl: PRESENCE_KV_TTL_SECONDS });
+  }
+  return entry;
+}
+function presenceStatus(entry, now = Date.now()) {
+  if (!entry || !entry.lastSeen) return "offline";
+  const age = now - entry.lastSeen;
+  if (age > PRESENCE_IDLE_MS) return "offline";
+  if (age > PRESENCE_ONLINE_MS) return "idle";
+  return entry.state === "idle" ? "idle" : "online";
+}
+async function collectPresence(env) {
+  const now = Date.now();
+  const map = new Map();
+  for (const entry of mem.presence.values()) map.set(entry.email, entry);
+  const keys = await kvListKeys(env, "presence:", 100);
+  for (const key of keys) {
+    const entry = await kvGetJson(env, key);
+    if (entry && entry.email && !map.has(entry.email)) map.set(entry.email, entry);
+  }
+  const users = [...map.values()]
+    .filter(entry => now - (entry.lastSeen || 0) <= PRESENCE_IDLE_MS)
+    .map(entry => ({ ...entry, status: presenceStatus(entry, now), ageMs: now - (entry.lastSeen || 0) }))
+    .sort((a, b) => b.lastSeen - a.lastSeen);
+  return users;
+}
+async function removePresence(env, email) {
+  const e = normalizeEmail(email);
+  mem.presence.delete(e);
+  mem.lastKvPresenceWrite.delete(e);
+  await kvDelete(env, `presence:${e}`);
+}
+
+/* ---------- Health snapshot (proxies + YouTube/TikTok mirrors) ---------- */
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function probeTarget(target) {
+  const started = Date.now();
+  try {
+    const res = await fetchWithTimeout(target.url, {
+      method: "GET",
+      redirect: "follow",
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 PortalHubHealth/1.0",
+        "Accept": "text/html,application/json;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Range": "bytes=0-4096"
+      }
+    }, 6000);
+    const latencyMs = Date.now() - started;
+    const ok = res.status < 500 && res.status !== 407 && res.status !== 451;
+    try { await res.body?.cancel(); } catch {}
+    return { id: target.id, name: target.name, url: target.url, ok, status: res.status, latencyMs, checkedAt: Date.now() };
+  } catch (err) {
+    return { id: target.id, name: target.name, url: target.url, ok: false, status: 0, latencyMs: Date.now() - started, checkedAt: Date.now(), error: "timeout_or_network" };
+  }
+}
+
+async function getHealthSnapshot(env) {
+  const stored = await kvGetJson(env, "health:latest");
+  if (stored && stored.results) return stored;
+  return mem.health;
+}
+
+async function runHealthChecks(env) {
+  const targets = [];
+  for (const p of catalog.proxies || []) {
+    if (p.healthUrl && /^https:\/\//i.test(p.healthUrl)) targets.push({ id: `proxy:${p.id}`, name: p.name, url: p.healthUrl });
+  }
+  for (const m of catalog.youtube?.mirrors || []) {
+    if (m.healthUrl) targets.push({ id: `youtube:${m.id}`, name: m.name, url: m.healthUrl });
+  }
+  for (const m of catalog.tiktok?.mirrors || []) {
+    if (m.healthUrl) targets.push({ id: `tiktok:${m.id}`, name: m.name, url: m.healthUrl });
+  }
+  const unique = [];
+  const seen = new Set();
+  for (const target of targets) {
+    if (!seen.has(target.url) && unique.length < 14) { seen.add(target.url); unique.push(target); }
+  }
+  const results = await Promise.all(unique.map(probeTarget));
+  const snapshot = { checkedAt: Date.now(), nextCheckAt: nextUtcMidnight(), results };
+  mem.health = snapshot;
+  await kvPut(env, "health:latest", JSON.stringify(snapshot), { expirationTtl: HEALTH_TTL_SECONDS });
+  return snapshot;
+}
+
+
+/* ---------- Body parsing ---------- */
+
+async function readJsonBody(request, maxBytes = MAX_JSON_BYTES) {
+  const length = Number(request.headers.get("content-length") || 0);
+  if (length && length > maxBytes) {
+    const err = new Error("Request body is too large.");
+    err.status = 413; err.code = "BODY_TOO_LARGE";
+    throw err;
+  }
+  const raw = await request.text();
+  if (raw.length > maxBytes) {
+    const err = new Error("Request body is too large.");
+    err.status = 413; err.code = "BODY_TOO_LARGE";
+    throw err;
+  }
+  if (!raw.trim()) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      const err = new Error("Expected a JSON object.");
+      err.status = 400; err.code = "INVALID_JSON";
+      throw err;
+    }
+    return parsed;
+  } catch (err) {
+    if (err && err.status) throw err;
+    const bad = new Error("The request body is not valid JSON.");
+    bad.status = 400; bad.code = "INVALID_JSON";
+    throw bad;
+  }
+}
+
+/* ---------- Users, sessions, and entitlement snapshots ---------- */
+
+async function buildUser(env, email, tier) {
+  const e = normalizeEmail(email);
+  const def = tierDefinition(tier);
+  const [aiUsage, proxyUsage, whitelisted, override] = await Promise.all([
+    usageSnapshot(env, e, tier, "ai"),
+    usageSnapshot(env, e, tier, "proxy"),
+    isWhitelisted(env, e),
+    getTierOverride(env, e)
+  ]);
+  return {
+    email: e,
+    tier,
+    tierLabel: def.label || tier,
+    isAdmin: tier === "admin",
+    whitelisted,
+    overridden: tier !== "admin" && Boolean(override),
+    limits: {
+      aiDaily: def.aiDaily == null ? null : def.aiDaily,
+      proxyDaily: def.proxyDaily == null ? null : def.proxyDaily,
+      launchDaily: def.launchDaily == null ? null : def.launchDaily,
+      devtools: Boolean(def.devtools)
+    },
+    usage: { ai: aiUsage, proxy: proxyUsage },
+    quota: {
+      aiDaily: def.aiDaily == null ? null : def.aiDaily,
+      proxyDaily: def.proxyDaily == null ? null : def.proxyDaily,
+      launchDaily: def.launchDaily == null ? null : def.launchDaily
+    }
+  };
+}
+
+async function issueSession(env, email, tier) {
+  const token = await signSessionToken(env, email, tier);
+  const proxyToken = await signProxyToken(env, email, tier);
+  const user = await buildUser(env, email, tier);
+  return { token, proxyToken, user };
+}
+
+async function requireUser(request, env, options = {}) {
+  const header = request.headers.get("Authorization") || "";
+  if (!header.startsWith("Bearer ")) {
+    return { ok: false, response: errorJson("Sign in required.", 401, "AUTH_REQUIRED") };
+  }
+  const payload = await verifySignedToken(env, header.slice(7).trim(), "session");
+  if (!payload) {
+    return { ok: false, response: errorJson("Your session has expired. Please sign in again.", 401, "SESSION_EXPIRED") };
+  }
+  const email = normalizeEmail(payload.sub);
+  const admin = isAdminEmail(env, email);
+  if (!admin && await isBlacklisted(env, email)) {
+    return {
+      ok: false, blacklisted: true,
+      response: errorJson("Your access was revoked by an admin.", 403, "BLACKLISTED", { revoked: true })
+    };
+  }
+  const override = admin ? null : await getTierOverride(env, email);
+  const tier = admin ? "admin" : (override || payload.tier);
+  if (!tierDefinition(tier)) {
+    return { ok: false, response: errorJson("Your tier is no longer valid.", 403, "INVALID_TIER") };
+  }
+  return { ok: true, email, tier, isAdmin: admin, admin, payload };
+}
+
+async function requireAdmin(request, env) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth;
+  if (!auth.isAdmin) {
+    return { ok: false, response: errorJson("Admin Dev Tools are only available to owner emails.", 403, "ADMIN_ONLY") };
+  }
+  return auth;
+}
+
+/* ---------- Auth endpoints ---------- */
+
+async function handleLogin(request, env) {
+  let body;
+  try { body = await readJsonBody(request); }
+  catch (err) { return errorJson(err.message || "Invalid request.", err.status || 400, err.code || "BAD_REQUEST"); }
+  const email = normalizeEmail(body.email);
+  const code = clampString(body.code, 256).trim();
+  if (!validEmail(email)) return errorJson("Enter a valid email address.", 400, "INVALID_EMAIL");
+  if (!code) return errorJson("Enter your access code.", 400, "CODE_REQUIRED");
+
+  const owner = isAdminEmail(env, email);
+  if (owner) {
+    if (code !== adminDevCode(env)) {
+      return errorJson("That owner email needs the admin Dev Code.", 401, "ADMIN_CODE_REQUIRED");
+    }
+    const session = await issueSession(env, email, "admin");
+    await touchPresence(env, email, "admin", "home", "online", request);
+    addActivity("login", `Admin ${email} signed in`, email, { tier: "admin" });
+    return json({ ok: true, ...session });
+  }
+
+  if (await isBlacklisted(env, email)) {
+    return errorJson("This email has been blacklisted. Ask an admin to restore access.", 403, "BLACKLISTED", { revoked: true });
+  }
+  if (await getWhitelistMode(env) && !(await isWhitelisted(env, email))) {
+    return errorJson("Whitelist-only mode is enabled. Ask the admin to whitelist this email first.", 403, "WHITELIST_ONLY");
+  }
+
+  const parsed = await verifyAccessCode(env, code);
+  if (!parsed.ok) return errorJson(parsed.error, 401, "INVALID_CODE");
+  if (parsed.singleUse) {
+    if (await codeAlreadyUsed(env, parsed.nonce)) {
+      return errorJson("This single-use access code has already been redeemed.", 401, "CODE_USED");
+    }
+    const remaining = parsed.expSeconds ? parsed.expSeconds - Math.floor(Date.now() / 1000) : 3650 * 24 * 3600;
+    await markCodeUsed(env, parsed.nonce, email, remaining);
+  }
+
+  const override = await getTierOverride(env, email);
+  const tier = override || parsed.tier;
+  const session = await issueSession(env, email, tier);
+  await touchPresence(env, email, tier, "home", "online", request);
+  addActivity("login", `${email} signed in with a ${tierDefinition(tier).label} code`, email, { tier });
+  return json({ ok: true, ...session });
+}
+
+async function handleMe(request, env) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const proxyToken = await signProxyToken(env, auth.email, auth.tier);
+  const user = await buildUser(env, auth.email, auth.tier);
+  return json({ ok: true, proxyToken, user });
+}
+
+async function handleLogout(request, env) {
+  const header = request.headers.get("Authorization") || "";
+  if (header.startsWith("Bearer ")) {
+    const payload = await verifySignedToken(env, header.slice(7).trim(), "session");
+    if (payload && payload.sub) {
+      const email = normalizeEmail(payload.sub);
+      await removePresence(env, email);
+      addActivity("logout", `${email} signed out`, email, {});
+    }
+  }
+  return json({ ok: true });
+}
+
+async function handleHeartbeat(request, env) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  let body = {};
+  try { body = await readJsonBody(request, 32_000); } catch { body = {}; }
+  const section = sanitizeSection(body.section);
+  const state = body.state === "idle" ? "idle" : "online";
+  const before = mem.presence.get(auth.email);
+  const entry = await touchPresence(env, auth.email, auth.tier, section, state, request);
+  if (!before || before.section !== section) {
+    addActivity("section", `${auth.email} opened ${section}`, auth.email, { tier: auth.tier, section });
+  }
+  const broadcast = activeBroadcast(await getBroadcast(env));
+  const proxyToken = await signProxyToken(env, auth.email, auth.tier);
+  return json({
+    ok: true,
+    now: Date.now(),
+    tier: auth.tier,
+    tierLabel: tierDefinition(auth.tier).label || auth.tier,
+    proxyToken,
+    broadcast,
+    presence: { status: presenceStatus(entry), section: entry.section }
+  });
+}
+
+/* ---------- Admin Dev Tools endpoints ---------- */
+
+async function collectAdminLists(env) {
+  const [blacklistKeys, whitelistKeys, overrideKeys] = await Promise.all([
+    kvListKeys(env, "blacklist:", 200),
+    kvListKeys(env, "whitelist:", 200),
+    kvListKeys(env, "tier:", 200)
+  ]);
+  const blacklist = new Set([...mem.blacklist, ...blacklistKeys.map(k => k.slice("blacklist:".length))]);
+  const whitelist = new Set([...mem.whitelist, ...whitelistKeys.map(k => k.slice("whitelist:".length))]);
+  const overrides = new Map(mem.overrides);
+  for (const key of overrideKeys) {
+    const email = key.slice("tier:".length);
+    const tier = normalizeTier(await kvGetText(env, key));
+    if (tier) overrides.set(email, tier);
+  }
+  for (const e of [...blacklist, ...whitelist, ...overrides.keys()]) {
+    // Keep an eye on case: all stored keys are lower-case, but normalize defensively.
+    const normalized = normalizeEmail(e);
+    if (normalized !== e) {
+      if (blacklist.delete(e)) blacklist.add(normalized);
+      if (whitelist.delete(e)) whitelist.add(normalized);
+      if (overrides.has(e)) { const t = overrides.get(e); overrides.delete(e); overrides.set(normalized, t); }
+    }
+  }
+  return { blacklist, whitelist, overrides };
+}
+
+async function handleAdminOverview(request, env) {
+  const auth = await requireAdmin(request, env);
+  if (!auth.ok) return auth.response;
+  const [presence, lists, broadcast, health, whitelistMode] = await Promise.all([
+    collectPresence(env),
+    collectAdminLists(env),
+    getBroadcast(env),
+    getHealthSnapshot(env),
+    getWhitelistMode(env)
+  ]);
+  const now = Date.now();
+  const ownerEmails = [...adminEmailSet(env)];
+  const known = new Map();
+  for (const entry of presence) {
+    const admin = isAdminEmail(env, entry.email);
+    const override = admin ? null : (lists.overrides.get(entry.email) || null);
+    known.set(entry.email, {
+      email: entry.email,
+      tier: admin ? "admin" : (override || entry.tier),
+      tierLabel: admin ? "Admin" : tierDefinition(override || entry.tier).label || (override || entry.tier),
+      status: entry.status,
+      section: entry.section || "—",
+      lastSeen: entry.lastSeen || 0,
+      firstSeen: entry.firstSeen || 0,
+      ageMs: entry.ageMs || 0,
+      blacklisted: lists.blacklist.has(entry.email),
+      whitelisted: lists.whitelist.has(entry.email),
+      override,
+      isAdmin: admin,
+      online: entry.status === "online",
+      idle: entry.status === "idle"
+    });
+  }
+  const addKnown = (email, fallbackTier = "—") => {
+    const e = normalizeEmail(email);
+    if (!e || known.has(e)) return;
+    const admin = isAdminEmail(env, e);
+    const override = admin ? null : (lists.overrides.get(e) || null);
+    known.set(e, {
+      email: e,
+      tier: admin ? "admin" : (override || fallbackTier),
+      tierLabel: admin ? "Admin" : (override ? (tierDefinition(override).label || override) : fallbackTier),
+      status: "offline",
+      section: "—",
+      lastSeen: 0,
+      firstSeen: 0,
+      ageMs: null,
+      blacklisted: lists.blacklist.has(e),
+      whitelisted: lists.whitelist.has(e),
+      override,
+      isAdmin: admin,
+      online: false,
+      idle: false
+    });
+  };
+  lists.blacklist.forEach(e => addKnown(e));
+  lists.whitelist.forEach(e => addKnown(e));
+  lists.overrides.forEach((_, e) => addKnown(e, lists.overrides.get(e)));
+  ownerEmails.forEach(e => addKnown(e, "admin"));
+  const order = { online: 0, idle: 1, offline: 2 };
+  const users = [...known.values()].sort((a, b) => {
+    const diff = (order[a.status] ?? 3) - (order[b.status] ?? 3);
+    if (diff) return diff;
+    if ((b.lastSeen || 0) !== (a.lastSeen || 0)) return (b.lastSeen || 0) - (a.lastSeen || 0);
+    return a.email.localeCompare(b.email);
+  });
+  return json({
+    ok: true,
+    now,
+    users,
+    lists: {
+      blacklist: [...lists.blacklist].sort(),
+      whitelist: [...lists.whitelist].sort(),
+      overrides: [...lists.overrides.entries()].map(([email, tier]) => ({ email, tier })).sort((a, b) => a.email.localeCompare(b.email))
+    },
+    whitelistMode,
+    broadcast: activeBroadcast(broadcast),
+    activity: mem.activity.slice(0, 80),
+    health,
+    metrics: metricsOverview(),
+    worker: {
+      version: VERSION,
+      kv: Boolean(kv(env)),
+      aiBinding: Boolean(env && env.AI && typeof env.AI.run === "function"),
+      setupMode: isSetupMode(env),
+      colo: request.cf && request.cf.colo || null,
+      startedAt: mem.metrics.startedAt
+    },
+    tiers: catalog.tiers
+  });
+}
+
+async function handleAdminAction(request, env, ctx) {
+  const auth = await requireAdmin(request, env);
+  if (!auth.ok) return auth.response;
+  let body;
+  try { body = await readJsonBody(request); }
+  catch (err) { return errorJson(err.message || "Invalid request.", err.status || 400, err.code || "BAD_REQUEST"); }
+  const action = clampString(body.action, 40).trim().toLowerCase();
+  const email = normalizeEmail(body.email);
+  const now = Date.now();
+
+  if (["blacklist", "unblacklist", "whitelist", "unwhitelist", "set-tier", "clear-tier"].includes(action)) {
+    if (!validEmail(email)) return errorJson("Enter a valid email address for this action.", 400, "INVALID_EMAIL");
+    if (action === "blacklist") {
+      await setBlacklisted(env, email, true);
+      await setWhitelisted(env, email, false);
+      await removePresence(env, email);
+      addActivity("admin", `${auth.email} blacklisted ${email}`, email, { action });
+      return json({ ok: true, action, email });
+    }
+    if (action === "unblacklist") {
+      await setBlacklisted(env, email, false);
+      addActivity("admin", `${auth.email} removed ${email} from the blacklist`, email, { action });
+      return json({ ok: true, action, email });
+    }
+    if (action === "whitelist") {
+      await setWhitelisted(env, email, true);
+      await setBlacklisted(env, email, false);
+      addActivity("admin", `${auth.email} whitelisted ${email}`, email, { action });
+      return json({ ok: true, action, email });
+    }
+    if (action === "unwhitelist") {
+      await setWhitelisted(env, email, false);
+      addActivity("admin", `${auth.email} removed ${email} from the whitelist`, email, { action });
+      return json({ ok: true, action, email });
+    }
+    if (action === "set-tier") {
+      const tier = normalizeTier(body.tier);
+      if (!tier) return errorJson("Choose B, C, or F for the tier override.", 400, "INVALID_TIER");
+      await setTierOverride(env, email, tier);
+      addActivity("admin", `${auth.email} set ${email} to ${tierDefinition(tier).label} override`, email, { action, tier });
+      return json({ ok: true, action, email, tier });
+    }
+    if (action === "clear-tier") {
+      await setTierOverride(env, email, null);
+      addActivity("admin", `${auth.email} cleared the tier override for ${email}`, email, { action });
+      return json({ ok: true, action, email });
+    }
+  }
+
+  if (action === "broadcast") {
+    const message = clampString(body.message, 380).replace(/\s+/g, " ").trim();
+    if (message.length < 2) return errorJson("Write a broadcast message first.", 400, "EMPTY_BROADCAST");
+    const tone = ["info", "warning", "success"].includes(body.tone) ? body.tone : "info";
+    const hours = Math.min(168, Math.max(0.25, Number(body.expiresInHours) || 24));
+    const broadcast = {
+      id: randomBase62(12),
+      message: clampString(message, 380),
+      tone,
+      createdAt: now,
+      expiresAt: now + Math.round(hours * 3600 * 1000),
+      createdBy: auth.email
+    };
+    await setBroadcast(env, broadcast);
+    addActivity("broadcast", `${auth.email} sent a global broadcast`, auth.email, { action });
+    return json({ ok: true, broadcast });
+  }
+  if (action === "clear-broadcast") {
+    await setBroadcast(env, null);
+    addActivity("broadcast", `${auth.email} cleared the global broadcast`, auth.email, { action });
+    return json({ ok: true });
+  }
+  if (action === "whitelist-mode") {
+    const enabled = Boolean(body.enabled);
+    await setWhitelistMode(env, enabled);
+    addActivity("admin", `${auth.email} turned whitelist-only mode ${enabled ? "on" : "off"}`, auth.email, { action });
+    return json({ ok: true, whitelistMode: enabled });
+  }
+  return errorJson("Unknown admin action.", 400, "UNKNOWN_ACTION");
+}
+
+async function handleAdminCodes(request, env) {
+  const auth = await requireAdmin(request, env);
+  if (!auth.ok) return auth.response;
+  let body;
+  try { body = await readJsonBody(request); }
+  catch (err) { return errorJson(err.message || "Invalid request.", err.status || 400, err.code || "BAD_REQUEST"); }
+  const tier = normalizeTier(body.tier);
+  if (!tier || tier === "admin") return errorJson("Choose B-Tier, C-Tier, or F-Tier for generated codes.", 400, "INVALID_TIER");
+  const hoursRaw = Number(body.expiresInHours);
+  const hours = Number.isFinite(hoursRaw) && hoursRaw > 0 ? Math.min(8760, hoursRaw) : 0;
+  const singleUse = Boolean(body.singleUse);
+  const count = Math.max(1, Math.min(10, Math.floor(Number(body.count) || 1)));
+  const nowSec = Math.floor(Date.now() / 1000);
+  const expSeconds = hours > 0 ? nowSec + Math.round(hours * 3600) : 0;
+  const codes = [];
+  for (let i = 0; i < count; i++) {
+    const nonce = randomBase62(8);
+    const code = await signAccessCode(env, tier, expSeconds, nonce, singleUse);
+    codes.push({
+      code, tier,
+      tierLabel: tierDefinition(tier).label || tier,
+      expiresAt: expSeconds ? expSeconds * 1000 : null,
+      singleUse
+    });
+  }
+  addActivity("codes", `${auth.email} generated ${codes.length} ${tierDefinition(tier).label} code${codes.length === 1 ? "" : "s"}`, auth.email, { tier });
+  return json({ ok: true, codes, createdAt: Date.now(), kvStoredSingleUse: Boolean(kv(env)) });
+}
+
+async function handleAdminRefresh(request, env, ctx) {
+  const auth = await requireAdmin(request, env);
+  if (!auth.ok) return auth.response;
+  const health = await runHealthChecks(env);
+  try {
+    if (ctx && ctx.waitUntil && typeof caches !== "undefined" && caches.default) {
+      ctx.waitUntil(caches.default.delete(new Request(new URL("/api/daily-feed", request.url).toString(), { method: "GET" })));
+    }
+  } catch {}
+  addActivity("refresh", `${auth.email} forced a daily refresh`, auth.email, { action: "refresh" });
+  return json({ ok: true, health, metrics: metricsOverview(), refreshedAt: Date.now() });
+}
+
+async function handleHealthcheck(request, env) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const url = new URL(request.url);
+  const force = url.searchParams.get("force") === "1";
+  let snapshot = await getHealthSnapshot(env);
+  const maxAge = force && auth.isAdmin ? 0 : 12 * 60 * 60 * 1000;
+  if (!snapshot || !snapshot.checkedAt || (Date.now() - snapshot.checkedAt > maxAge)) {
+    snapshot = await runHealthChecks(env);
+  }
+  return json({ ok: true, health: snapshot });
+}
+
+
+/* ---------- YouTube search with automatic instance fallback ---------- */
+
+const DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const MOBILE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Mobile/15E148 Safari/604.1";
+
+function parseDurationText(value) {
+  const text = String(value || "").trim();
+  if (!text) return 0;
+  if (/^\d+$/.test(text)) return Number(text);
+  const parts = text.split(":").map(n => parseInt(n, 10));
+  if (parts.some(n => !Number.isFinite(n))) return 0;
+  return parts.reduce((total, n) => total * 60 + n, 0);
+}
+function youtubeIdFromUrl(value) {
+  try {
+    const url = new URL(value, "https://www.youtube.com");
+    if (url.hostname === "youtu.be") return url.pathname.split("/").filter(Boolean)[0] || null;
+    if (url.pathname.startsWith("/shorts/") || url.pathname.startsWith("/embed/") || url.pathname.startsWith("/live/")) {
+      return url.pathname.split("/").filter(Boolean)[1] || null;
+    }
+    return url.searchParams.get("v");
+  } catch {}
+  const match = String(value || "").match(/[?&]v=([A-Za-z0-9_-]{11})|(?:youtu\.be\/|shorts\/|embed\/|live\/)([A-Za-z0-9_-]{11})/);
+  return match ? (match[1] || match[2]) : null;
+}
+function ytThumb(id) { return `https://i.ytimg.com/vi/${id}/mqdefault.jpg`; }
+
+function extractJsonObjectAfter(text, marker) {
+  const markerIndex = text.indexOf(marker);
+  if (markerIndex < 0) return null;
+  const start = text.indexOf("{", markerIndex + marker.length);
+  if (start < 0) return null;
+  let depth = 0, inString = false, escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') { inString = true; continue; }
+    if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
+function collectYouTubeRenderers(root, maxItems = 20) {
+  const out = [];
+  const seen = new Set();
+  const stack = [root];
+  let steps = 0;
+  while (stack.length && out.length < maxItems && steps < 8000) {
+    steps++;
+    const node = stack.pop();
+    if (!node || typeof node !== "object") continue;
+    if (Array.isArray(node)) {
+      for (let i = node.length - 1; i >= 0; i--) stack.push(node[i]);
+      continue;
+    }
+    const renderer = node.videoRenderer;
+    if (renderer && renderer.videoId && !seen.has(renderer.videoId)) {
+      const id = String(renderer.videoId);
+      if (/^[A-Za-z0-9_-]{11}$/.test(id)) {
+        seen.add(id);
+        const title = renderer.title?.runs?.map(r => r.text || "").join("") || renderer.title?.simpleText || "Untitled video";
+        const author = renderer.ownerText?.runs?.map(r => r.text || "").join("") ||
+          renderer.longBylineText?.runs?.map(r => r.text || "").join("") ||
+          renderer.shortBylineText?.runs?.map(r => r.text || "").join("") || "";
+        out.push({
+          id,
+          title: clampString(title, 180),
+          author: clampString(author, 90),
+          duration: parseDurationText(renderer.lengthText?.simpleText || ""),
+          thumbnail: ytThumb(id),
+          url: `https://www.youtube.com/watch?v=${id}`
+        });
+      }
+    }
+    const values = Object.values(node);
+    for (let i = values.length - 1; i >= 0; i--) {
+      if (values[i] && typeof values[i] === "object") stack.push(values[i]);
+    }
+  }
+  return out;
+}
+
+async function searchYouTubeDirect(query) {
+  const endpoint = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&hl=en&gl=US&persist_hl=1&persist_gl=1`;
+  const res = await fetchWithTimeout(endpoint, {
+    headers: {
+      "User-Agent": DESKTOP_UA,
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "en-US,en;q=0.9",
+      "Cookie": "CONSENT=YES+cb.20210328-17-p0.en+FX+123"
+    },
+    redirect: "follow"
+  }, 7500);
+  if (!res.ok) throw new Error(`YouTube returned ${res.status}`);
+  const html = await res.text();
+  const raw = extractJsonObjectAfter(html, "ytInitialData");
+  if (!raw) throw new Error("YouTube search data was not found");
+  const data = safeJsonParse(raw, null);
+  const items = collectYouTubeRenderers(data, 18);
+  if (!items.length) throw new Error("YouTube returned no videos");
+  return { items, source: "YouTube" };
+}
+
+async function searchPiped(base, query) {
+  const endpoint = `${String(base).replace(/\/$/, "")}/search?q=${encodeURIComponent(query)}&filter=videos`;
+  const res = await fetchWithTimeout(endpoint, {
+    headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+  }, 7500);
+  if (!res.ok) throw new Error(`Piped returned ${res.status}`);
+  const data = await res.json();
+  if (!data || !Array.isArray(data.items)) throw new Error("Piped returned no list");
+  const seen = new Set();
+  const items = [];
+  for (const item of data.items) {
+    if (item.type && item.type !== "stream") continue;
+    const id = youtubeIdFromUrl(item.url || "") || youtubeIdFromUrl(item.uploaderUrl || "");
+    if (!id || seen.has(id) || !/^[A-Za-z0-9_-]{11}$/.test(id)) continue;
+    seen.add(id);
+    items.push({
+      id,
+      title: clampString(item.title || "Untitled video", 180),
+      author: clampString(item.uploaderName || "", 90),
+      duration: Number(item.duration || 0) || 0,
+      thumbnail: ytThumb(id),
+      url: `https://www.youtube.com/watch?v=${id}`
+    });
+    if (items.length >= 18) break;
+  }
+  if (!items.length) throw new Error("Piped returned no videos");
+  return { items, source: `Piped · ${new URL(base).hostname}` };
+}
+
+async function searchInvidious(base, query) {
+  const endpoint = `${String(base).replace(/\/$/, "")}/api/v1/search?q=${encodeURIComponent(query)}&type=video`;
+  const res = await fetchWithTimeout(endpoint, {
+    headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+  }, 7500);
+  if (!res.ok) throw new Error(`Invidious returned ${res.status}`);
+  const data = await res.json();
+  if (!Array.isArray(data)) throw new Error("Invidious returned no list");
+  const seen = new Set();
+  const items = [];
+  for (const item of data) {
+    const id = item.videoId && /^[A-Za-z0-9_-]{11}$/.test(item.videoId) ? item.videoId : null;
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    items.push({
+      id,
+      title: clampString(item.title || "Untitled video", 180),
+      author: clampString(item.author || "", 90),
+      duration: Number(item.lengthSeconds || 0) || 0,
+      thumbnail: ytThumb(id),
+      url: `https://www.youtube.com/watch?v=${id}`
+    });
+    if (items.length >= 18) break;
+  }
+  if (!items.length) throw new Error("Invidious returned no videos");
+  return { items, source: `Invidious · ${new URL(base).hostname}` };
+}
+
+async function handleYouTubeSearch(request, env) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const url = new URL(request.url);
+  const query = clampString(url.searchParams.get("q") || "", 120).trim();
+  if (!query) return errorJson("Enter a search term or paste a YouTube link.", 400, "QUERY_REQUIRED");
+  const direct = youtubeIdFromUrl(query);
+  if (direct) {
+    return json({
+      ok: true, query, source: "Direct link",
+      items: [{ id: direct, title: "Pasted YouTube video", author: "", duration: 0, thumbnail: ytThumb(direct), url: `https://www.youtube.com/watch?v=${direct}` }]
+    });
+  }
+
+  const apis = catalog.youtube?.searchApis || {};
+  const invidious = (apis.invidious || []).filter(Boolean).slice(0, 2);
+  const piped = (apis.piped || []).filter(Boolean).slice(0, 2);
+  const tasks = [searchYouTubeDirect(query)];
+  for (const base of piped) tasks.push(searchPiped(base, query));
+  for (const base of invidious) tasks.push(searchInvidious(base, query));
+
+  try {
+    const result = await Promise.any(tasks);
+    return json({ ok: true, query, ...result });
+  } catch {
+    return errorJson("YouTube search sources did not respond. Try again, or add a working Piped/Invidious API in catalog.json.", 502, "SEARCH_UNAVAILABLE");
+  }
+}
+
+/* ---------- TikTok resolver (direct id + mirror playback) ---------- */
+
+function extractTikTokId(value) {
+  const text = String(value || "");
+  const directId = text.trim().match(/^\d{8,25}$/);
+  if (directId) return directId[0];
+  const patterns = [
+    /\/video\/(\d{8,25})/i,
+    /\/v\/(\d{8,25})/i,
+    /\/embed\/v2\/(\d{8,25})/i,
+    /\/embed\/(\d{8,25})/i,
+    /\/player\/v1\/(\d{8,25})/i,
+    /[?&](?:item_id|video_id|aweme_id)=(\d{8,25})/i
+  ];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match) return match[1];
+  }
+  return null;
+}
+
+function tikTokHostAllowed(hostname) {
+  const host = String(hostname || "").toLowerCase();
+  return host === "tiktok.com" || host.endsWith(".tiktok.com");
+}
+
+async function resolveTikTokIdFromUrl(raw) {
+  if (!/^https?:\/\//i.test(raw)) {
+    const withScheme = `https://${raw}`;
+    return resolveTikTokIdFromUrl(withScheme);
+  }
+  const input = new URL(raw);
+  if (!tikTokHostAllowed(input.hostname)) throw new Error("Only tiktok.com links can be resolved.");
+  const direct = extractTikTokId(input.pathname + input.search);
+  if (direct) return direct;
+  const res = await fetchWithTimeout(input.toString(), {
+    headers: {
+      "User-Agent": MOBILE_UA,
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "en-US,en;q=0.9",
+      "Referer": "https://www.tiktok.com/"
+    },
+    redirect: "follow"
+  }, 9000);
+  const finalUrl = res.url || input.toString();
+  let finalHost = "";
+  try { finalHost = new URL(finalUrl).hostname; } catch {}
+  if (finalHost && !tikTokHostAllowed(finalHost)) throw new Error("The short link redirected outside TikTok.");
+  let id = extractTikTokId(finalUrl);
+  if (id) return id;
+  const html = await res.text();
+  const patterns = [
+    /"aweme_id"\s*:\s*"(\d{8,25})"/,
+    /"itemId"\s*:\s*"(\d{8,25})"/,
+    /"id"\s*:\s*"(\d{8,25})"/,
+    /\/video\/(\d{8,25})/
+  ];
+  for (const pattern of patterns) {
+    const match = html.match(pattern);
+    if (match) { id = match[1]; break; }
+  }
+  if (!id) throw new Error("No video id was found in that TikTok link. Use a video URL instead of a profile or search link.");
+  return id;
+}
+
+async function handleTikTokResolve(request, env) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const url = new URL(request.url);
+  let id = clampString(url.searchParams.get("id") || "", 30).trim();
+  const raw = clampString(url.searchParams.get("url") || "", 500).trim();
+  try {
+    if (!/^\d{8,25}$/.test(id)) {
+      if (!raw) return errorJson("Paste a TikTok video link first.", 400, "URL_REQUIRED");
+      id = await resolveTikTokIdFromUrl(raw);
+    }
+  } catch (err) {
+    return errorJson(err.message || "Could not resolve that TikTok link.", 422, "TIKTOK_RESOLVE_FAILED");
+  }
+
+  const target = `https://www.tiktok.com/video/${id}`;
+  const playerBase = catalog.tiktok?.playerBase || "https://www.tiktok.com/player/v1/";
+  const embedBase = catalog.tiktok?.embedBase || "https://www.tiktok.com/embed/v2/";
+  const apiBase = catalog.tiktok?.apiBase || "https://www.tikwm.com/api/?url=";
+  let meta = { title: "", author: "", cover: "", playUrl: "", hdUrl: "", provider: "TikTok" };
+
+  try {
+    const res = await fetchWithTimeout(`${apiBase}${encodeURIComponent(target)}`, {
+      headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+    }, 10000);
+    if (res.ok) {
+      const payload = await res.json();
+      const d = payload && payload.code === 0 ? payload.data : null;
+      if (d) {
+        const normalizeMediaUrl = (value) => {
+          const s = String(value || "").trim();
+          if (!s) return "";
+          if (s.startsWith("//")) return `https:${s}`;
+          if (s.startsWith("/")) return `https://www.tikwm.com${s}`;
+          return /^https:\/\//i.test(s) ? s : "";
+        };
+        meta = {
+          title: clampString(d.title || "", 300),
+          author: clampString(d.author?.unique_id ? `@${d.author.unique_id}` : (d.author?.nickname || ""), 80),
+          cover: normalizeMediaUrl(d.cover || d.origin_cover || ""),
+          playUrl: normalizeMediaUrl(d.play || d.wmplay || ""),
+          hdUrl: normalizeMediaUrl(d.hdplay || ""),
+          provider: "TikWM mirror"
+        };
+      }
+    }
+  } catch {}
+
+  if (!meta.title || !meta.author || !meta.cover) {
+    try {
+      const res = await fetchWithTimeout(`https://www.tiktok.com/oembed?url=${encodeURIComponent(target)}`, {
+        headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+      }, 6500);
+      if (res.ok) {
+        const o = await res.json();
+        meta.title = meta.title || clampString(o.title || "", 300);
+        meta.author = meta.author || clampString(o.author_name ? `@${String(o.author_name).replace(/^@/, "")}` : "", 80);
+        meta.cover = meta.cover || clampString(o.thumbnail_url || "", 1000);
+        if (!meta.provider) meta.provider = "TikTok oEmbed";
+      }
+    } catch {}
+  }
+
+  return json({
+    ok: true,
+    id,
+    watchUrl: target,
+    playerUrl: `${playerBase}${id}?music_info=1&description=1&autoplay=0`,
+    embedUrl: `${embedBase}${id}`,
+    title: meta.title || "TikTok video",
+    author: meta.author || "",
+    cover: meta.cover || "",
+    playUrl: meta.playUrl || "",
+    hdUrl: meta.hdUrl || "",
+    provider: meta.provider
+  });
+}
+
+
+/* ---------- Web proxy (iframe-compatible, header stripping, URL rewriting) ---------- */
+
+const STRIP_RESPONSE_HEADERS = new Set([
+  "x-frame-options", "content-security-policy", "content-security-policy-report-only",
+  "cross-origin-opener-policy", "cross-origin-embedder-policy", "cross-origin-resource-policy",
+  "permissions-policy", "strict-transport-security", "set-cookie", "set-cookie2",
+  "content-encoding", "content-length", "transfer-encoding", "connection", "keep-alive",
+  "proxy-authenticate", "proxy-authorization", "upgrade", "te", "trailer"
+]);
+
+function isPrivateIpv4(host) {
+  const parts = host.split(".");
+  if (parts.length !== 4 || parts.some(p => !/^\d{1,3}$/.test(p))) return false;
+  const n = parts.map(Number);
+  if (n.some(v => v < 0 || v > 255)) return false;
+  const [a, b, c] = n;
+  return a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 198 && (b === 18 || b === 19 || b === 51)) ||
+    (a === 203 && b === 0 && c === 113);
+}
+
+function isPrivateHostname(hostname) {
+  let host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host) return true;
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+      host.endsWith(".internal") || host.endsWith(".home.arpa") || host.endsWith(".lan") ||
+      host === "metadata.google.internal" || host === "metadata.goog" || host === "instance-data") return true;
+  if (host.includes(":")) {
+    if (host === "::1" || host === "::" || host.startsWith("fc") || host.startsWith("fd") ||
+        host.startsWith("fe8") || host.startsWith("fe9") || host.startsWith("fea") || host.startsWith("feb") ||
+        host.startsWith("ff")) return true;
+    const mapped = host.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped && isPrivateIpv4(mapped[1])) return true;
+    return false;
+  }
+  if (/^\d+(\.\d+){3}$/.test(host)) return isPrivateIpv4(host);
+  return false;
+}
+
+function validateProxyTarget(raw) {
+  if (!raw) return { ok: false, error: "Missing url parameter." };
+  let target;
+  try { target = new URL(raw); } catch { return { ok: false, error: "That is not a valid URL." }; }
+  if (!/^https?:$/.test(target.protocol)) return { ok: false, error: "Only http and https URLs can be proxied." };
+  if (target.username || target.password) return { ok: false, error: "URLs with embedded credentials are not allowed." };
+  if (target.port && !["80", "443", "8080", "8443"].includes(target.port)) return { ok: false, error: "Only standard web ports are allowed." };
+  if (isPrivateHostname(target.hostname)) return { ok: false, error: "Private and local network addresses are blocked." };
+  if (target.href.length > 3000) return { ok: false, error: "That URL is too long." };
+  return { ok: true, target };
+}
+
+function proxyUrlFor(ctx, absoluteUrl) {
+  return `${ctx.origin}/api/proxy?url=${encodeURIComponent(absoluteUrl)}&pt=${encodeURIComponent(ctx.pt)}&ua=${ctx.ua}`;
+}
+
+function rewriteUrlValue(value, baseUrl, ctx) {
+  const raw = String(value == null ? "" : value).trim();
+  if (!raw || /^(?:data:|blob:|javascript:|mailto:|tel:|about:|#)/i.test(raw)) return value;
+  if (raw.startsWith(`${ctx.origin}/api/proxy?`)) return value;
+  try {
+    const absolute = new URL(raw, baseUrl).href;
+    if (!/^https?:/i.test(absolute)) return value;
+    return proxyUrlFor(ctx, absolute);
+  } catch { return value; }
+}
+
+function rewriteCssUrls(css, baseUrl, ctx) {
+  let out = String(css || "").replace(/@import\s+(['"])([^'"]+)\1/gi, (match, quote, href) => {
+    return `@import ${quote}${rewriteUrlValue(href, baseUrl, ctx)}${quote}`;
+  });
+  out = out.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, (match, quote, href) => {
+    const next = rewriteUrlValue(href.trim(), baseUrl, ctx);
+    return `url(${quote}${next}${quote})`;
+  });
+  return out;
+}
+
+function rewriteSrcset(value, baseUrl, ctx) {
+  const raw = String(value || "").trim();
+  if (!raw) return raw;
+  if (raw.startsWith("data:")) return raw;
+  return raw.split(",").map(part => {
+    const bits = part.trim().split(/\s+/);
+    if (!bits[0]) return part;
+    bits[0] = rewriteUrlValue(bits[0], baseUrl, ctx);
+    return bits.join(" ");
+  }).join(", ");
+}
+
+function proxyPatchScript(ctx) {
+  const proxyPrefix = `${ctx.origin}/api/proxy?url=`;
+  const tail = `&pt=${encodeURIComponent(ctx.pt)}&ua=${ctx.ua}`;
+  const upstream = ctx.targetUrl;
+  const upstreamOrigin = ctx.targetOrigin;
+  const script = `(function(){try{
+var PX=${JSON.stringify(proxyPrefix)},TAIL=${JSON.stringify(tail)},UP=${JSON.stringify(upstream)},UPO=${JSON.stringify(upstreamOrigin)};
+function toProxy(u,base){try{var abs=new URL(String(u),base||UP).href;if(!/^https?:/i.test(abs))return u;if(abs.indexOf(PX)===0)return abs;if(new URL(abs).origin!==UPO)return abs;return PX+encodeURIComponent(abs)+TAIL;}catch(e){return u;}}
+var of=window.fetch;if(of){window.fetch=function(input,init){try{if(typeof input==="string"||input instanceof URL){input=toProxy(String(input),document.baseURI);}else if(input&&input.url){var next=toProxy(input.url,document.baseURI);if(next!==input.url)input=new Request(next,input);}}catch(e){}return of.call(this,input,init);};}
+var ox=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(method,url){try{arguments[1]=toProxy(String(url),document.baseURI);}catch(e){}return ox.apply(this,arguments);};
+var ow=window.open;if(ow){window.open=function(url){try{if(url)arguments[0]=toProxy(String(url),document.baseURI);}catch(e){}return ow.apply(window,arguments);};}
+var oa=window.HTMLAnchorElement&&HTMLAnchorElement.prototype;if(oa){var oc=oa.click;oa.click=function(){try{var href=this.getAttribute("href");if(href&&!/^(javascript:|mailto:|tel:|#)/i.test(href))this.setAttribute("href",toProxy(href,document.baseURI));}catch(e){}return oc.apply(this,arguments);};}
+}catch(e){}})();`;
+  return `<script>${script}</script>`;
+}
+
+function rewriteHtmlDocument(html, targetUrl, ctx) {
+  let out = String(html || "");
+  out = out.replace(/<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi, "");
+  out = out.replace(/<base\b[^>]*>/gi, "");
+  out = out.replace(/\s+integrity\s*=\s*(?:"[^"]*"|'[^']*')/gi, "");
+
+  out = out.replace(/\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)')/gi, (match, dq, sq) => {
+    const quote = dq !== undefined ? '"' : "'";
+    return `srcset=${quote}${rewriteSrcset(dq !== undefined ? dq : sq, targetUrl, ctx)}${quote}`;
+  });
+  out = out.replace(/\b(src|href|action|poster|data-src|data-href|data-url|data-original)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi, (match, attr, dq, sq) => {
+    const quote = dq !== undefined ? '"' : "'";
+    const value = dq !== undefined ? dq : sq;
+    return `${attr}=${quote}${rewriteUrlValue(value, targetUrl, ctx)}${quote}`;
+  });
+  out = out.replace(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi, (match, dq, sq) => {
+    const quote = dq !== undefined ? '"' : "'";
+    const value = dq !== undefined ? dq : sq;
+    return `style=${quote}${rewriteCssUrls(value, targetUrl, ctx)}${quote}`;
+  });
+  out = out.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (match, open, css, close) => {
+    return `${open}${rewriteCssUrls(css, targetUrl, ctx)}${close}`;
+  });
+
+  const injection = `<base href="${String(targetUrl).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">${proxyPatchScript(ctx)}`;
+  if (/<head[^>]*>/i.test(out)) out = out.replace(/<head[^>]*>/i, match => `${match}${injection}`);
+  else if (/<html[^>]*>/i.test(out)) out = out.replace(/<html[^>]*>/i, match => `${match}<head>${injection}</head>`);
+  else out = `${injection}${out}`;
+  return out;
+}
+
+function upstreamHeadersFor(request, target, ctx) {
+  const headers = new Headers();
+  headers.set("User-Agent", ctx.ua === "mobile" ? MOBILE_UA : DESKTOP_UA);
+  const incomingAccept = request.headers.get("Accept");
+  if (incomingAccept && !/text\/html/i.test(incomingAccept)) headers.set("Accept", incomingAccept);
+  else headers.set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8");
+  headers.set("Accept-Language", request.headers.get("Accept-Language") || "en-US,en;q=0.9");
+  const range = request.headers.get("Range");
+  if (range) headers.set("Range", range);
+  const cacheControl = request.headers.get("Cache-Control");
+  if (cacheControl) headers.set("Cache-Control", cacheControl);
+  const ifNoneMatch = request.headers.get("If-None-Match");
+  if (ifNoneMatch) headers.set("If-None-Match", ifNoneMatch);
+  const ifModifiedSince = request.headers.get("If-Modified-Since");
+  if (ifModifiedSince) headers.set("If-Modified-Since", ifModifiedSince);
+
+  let referer = `${target.origin}/`;
+  const incomingReferer = request.headers.get("Referer");
+  if (incomingReferer) {
+    try {
+      const ref = new URL(incomingReferer);
+      const upstreamRef = ref.searchParams.get("url");
+      if (upstreamRef) referer = upstreamRef;
+      else if (/^https?:$/.test(ref.protocol)) referer = ref.href;
+    } catch {}
+  }
+  headers.set("Referer", referer);
+  if (request.method === "POST") headers.set("Origin", target.origin);
+  return headers;
+}
+
+function proxyPassthroughHeaders(upstreamHeaders, rewritten = false) {
+  const out = new Headers();
+  const hadEncoding = Boolean(upstreamHeaders.get("content-encoding"));
+  for (const [key, value] of upstreamHeaders.entries()) {
+    const lower = key.toLowerCase();
+    if (lower === "content-length") { if (!rewritten && !hadEncoding) out.set(key, value); continue; }
+    if (STRIP_RESPONSE_HEADERS.has(lower)) continue;
+    out.set(key, value);
+  }
+  out.set("X-Portal-Proxy", "1");
+  out.set("Cache-Control", "no-store");
+  out.set("Access-Control-Allow-Origin", "*");
+  out.set("X-Content-Type-Options", "nosniff");
+  return out;
+}
+
+function proxyMessagePage(title, message, statusWord = "") {
+  const esc = (s) => String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>html,body{margin:0;height:100%;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#fff;color:#111827}.wrap{min-height:100%;display:flex;align-items:center;justify-content:center;padding:28px;box-sizing:border-box;text-align:center}.card{max-width:460px}.mark{width:44px;height:44px;border-radius:13px;background:linear-gradient(135deg,#fb923c,#ea580c);display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:20px;margin-bottom:16px}h1{font-size:22px;letter-spacing:-.03em;margin:0 0 8px}p{font-size:14px;line-height:1.65;color:#6b7280;margin:0}small{display:block;margin-top:14px;color:#9ca3af;font-size:12px}</style></head><body><div class="wrap"><div class="card"><div class="mark">P</div><h1>${esc(title)}</h1><p>${esc(message)}</p>${statusWord ? `<small>${esc(statusWord)}</small>` : ""}</div></div></body></html>`;
+}
+
+async function handleProxy(request, env, ctx, url) {
+  const pt = url.searchParams.get("pt") || "";
+  const proxyAuth = await verifySignedToken(env, pt, "proxy");
+  if (!proxyAuth) {
+    return textResponse(proxyMessagePage("Proxy session expired", "Reload Nexus and open the page again.", "401 · proxy token"), 401, "text/html; charset=utf-8");
+  }
+  const targetCheck = validateProxyTarget(url.searchParams.get("url") || "");
+  if (!targetCheck.ok) {
+    return textResponse(proxyMessagePage("Cannot open that URL", targetCheck.error, "400 · bad target"), 400, "text/html; charset=utf-8");
+  }
+  const target = targetCheck.target;
+  const method = request.method.toUpperCase();
+  if (!["GET", "HEAD", "POST"].includes(method)) {
+    return textResponse("Method not allowed", 405, "text/plain; charset=utf-8", { Allow: "GET, HEAD, POST" });
+  }
+
+  const targetHost = target.hostname.toLowerCase();
+  const uaParam = url.searchParams.get("ua");
+  const uaMode = uaParam === "mobile" ? "mobile" : (uaParam === "desktop" ? "desktop" : (targetHost.endsWith("tiktok.com") ? "mobile" : "desktop"));
+  const fetchContext = {
+    env, request, origin: url.origin, pt, ua: uaMode,
+    targetUrl: target.href, targetOrigin: target.origin
+  };
+
+  const dest = (request.headers.get("Sec-Fetch-Dest") || "").toLowerCase();
+  const mode = (request.headers.get("Sec-Fetch-Mode") || "").toLowerCase();
+  const isTopLevelNavigation = dest === "iframe" || dest === "document" || (mode === "navigate" && dest !== "fetch");
+  if (isTopLevelNavigation) {
+    const owner = isAdminEmail(env, proxyAuth.sub);
+    if (!owner && await isBlacklisted(env, proxyAuth.sub)) {
+      return textResponse(proxyMessagePage("Access revoked", "An admin removed this email. Reload Nexus and sign in again.", "403 · blacklisted"), 403, "text/html; charset=utf-8");
+    }
+    const tier = owner ? "admin" : ((await getTierOverride(env, proxyAuth.sub)) || proxyAuth.tier);
+    const limit = tierDefinition(tier).proxyDaily;
+    if (limit != null) {
+      const used = await getUsage(env, proxyAuth.sub, "proxy");
+      if (used >= limit) {
+        const label = tierDefinition(tier).label || tier;
+        return textResponse(proxyMessagePage("Daily proxy limit reached", `Your ${label} plan includes ${limit} proxied pages per day. B-Tier and Admin browsing are unlimited. The counter resets at 00:00 UTC.`, "429 · daily proxy limit"), 429, "text/html; charset=utf-8");
+      }
+      await incrementUsage(env, proxyAuth.sub, "proxy");
+    }
+  }
+
+  let body;
+  let headers = upstreamHeadersFor(request, target, fetchContext);
+  if (method === "POST") {
+    const incomingLength = Number(request.headers.get("content-length") || 0);
+    if (incomingLength > 512 * 1024) {
+      return textResponse(proxyMessagePage("Request too large", "POST bodies through the proxy are limited to 512 KB.", "413 · body too large"), 413, "text/html; charset=utf-8");
+    }
+    body = await request.arrayBuffer();
+    const ct = request.headers.get("Content-Type");
+    if (ct) headers.set("Content-Type", ct);
+  }
+
+  let upstream;
+  try {
+    upstream = await fetchWithTimeout(target.href, {
+      method,
+      headers,
+      body: method === "POST" ? body : undefined,
+      redirect: "follow"
+    }, 20000);
+  } catch (err) {
+    const timedOut = err && (err.name === "AbortError" || /abort/i.test(String(err.message || "")));
+    return textResponse(proxyMessagePage(timedOut ? "The site took too long" : "The site did not respond", timedOut ? "The upstream server did not answer within 20 seconds. Try again or use the Backup Relay node." : "The proxy could not reach that address. Check the URL or switch proxy nodes.", timedOut ? "504 · gateway timeout" : "502 · bad gateway"), timedOut ? 504 : 502, "text/html; charset=utf-8");
+  }
+
+  const contentType = (upstream.headers.get("content-type") || "").toLowerCase();
+  const contentLength = Number(upstream.headers.get("content-length") || 0);
+  const isHtml = contentType.includes("text/html") || contentType.includes("application/xhtml+xml");
+  const isCss = contentType.includes("text/css");
+  const canRewriteHtml = method !== "HEAD" && upstream.status === 200 && isHtml && (!contentLength || contentLength <= MAX_REWRITE_BYTES * 2);
+  const canRewriteCss = method !== "HEAD" && upstream.status === 200 && isCss && (!contentLength || contentLength <= MAX_CSS_BYTES * 2);
+
+  if (canRewriteHtml) {
+    try {
+      const html = await upstream.text();
+      const next = html.length <= MAX_REWRITE_BYTES ? rewriteHtmlDocument(html, target.href, fetchContext) : html;
+      const outHeaders = proxyPassthroughHeaders(upstream.headers, true);
+      outHeaders.set("Content-Type", "text/html; charset=utf-8");
+      return new Response(next, {
+        status: 200,
+        headers: outHeaders
+      });
+    } catch {
+      return textResponse(proxyMessagePage("Could not rewrite the page", "The page loaded but could not be prepared for the portal frame.", "502 · rewrite error"), 502, "text/html; charset=utf-8");
+    }
+  }
+
+  if (canRewriteCss) {
+    try {
+      const css = await upstream.text();
+      const next = css.length <= MAX_CSS_BYTES ? rewriteCssUrls(css, target.href, fetchContext) : css;
+      const outHeaders = proxyPassthroughHeaders(upstream.headers, true);
+      outHeaders.set("Content-Type", "text/css; charset=utf-8");
+      return new Response(next, { status: 200, headers: outHeaders });
+    } catch {
+      // Fall through to the passthrough below for uncommon CSS responses.
+    }
+  }
+
+  const noBody = method === "HEAD" || upstream.status === 204 || upstream.status === 304 || (upstream.status >= 300 && upstream.status < 400);
+  return new Response(noBody ? null : upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: proxyPassthroughHeaders(upstream.headers, false)
+  });
+}
+
+
+/* ---------- Multi-AI (free endpoints, optional user keys, automatic failover) ---------- */
+
+const MODEL_SYSTEM_PROMPTS = {
+  fast: "You are Nexus's Fast General AI. Give concise, accurate, friendly answers. Use Markdown when it helps.",
+  vision: "You are Nexus's Vision & Screenshot Pro. Inspect the attached screenshot or image carefully. Describe what is visible, read important text, identify errors or UI details, and give practical next steps. Never invent details that are not visible.",
+  reasoning: "You are a patient homework and study helper. Break problems into clear steps, show your reasoning, check your work, and finish with a direct answer. Be honest when something is uncertain.",
+  coding: "You are a senior full-stack engineer. Give working, production-ready code and concise explanations. Mention important edge cases, security concerns, and how to test the result.",
+  image: "You turn ideas into a clear, safe, visually descriptive image prompt."
+};
+
+function cleanKeyHeader(value) {
+  return clampString(value || "", 512).trim();
+}
+
+function sanitizeAiMessages(input) {
+  const src = Array.isArray(input) ? input.slice(-14) : [];
+  const out = [];
+  for (const item of src) {
+    if (!item || typeof item !== "object") continue;
+    const role = item.role === "assistant" ? "assistant" : (item.role === "system" ? "system" : "user");
+    const content = clampString(typeof item.content === "string" ? item.content : "", 6000).trim();
+    if (!content) continue;
+    out.push({ role, content });
+  }
+  while (out.length && out[0].role === "assistant") out.shift();
+  let total = 0;
+  const trimmed = [];
+  for (let i = out.length - 1; i >= 0; i--) {
+    const len = out[i].content.length;
+    if (trimmed.length >= 12 || (total + len > 12000 && trimmed.length)) break;
+    trimmed.unshift(out[i]);
+    total += len;
+  }
+  return trimmed;
+}
+
+function lastUserMessage(messages) {
+  for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === "user") return messages[i];
+  return null;
+}
+
+function validateAiImage(value) {
+  const image = typeof value === "string" ? value.trim() : "";
+  if (!image) return "";
+  if (!/^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(image)) {
+    const err = new Error("Attached image must be a base64 PNG, JPEG, WebP, or GIF data URL.");
+    err.status = 400; err.code = "INVALID_IMAGE";
+    throw err;
+  }
+  if (image.length > 5_000_000) {
+    const err = new Error("Attached image is too large. Keep it under about 3.5 MB.");
+    err.status = 413; err.code = "IMAGE_TOO_LARGE";
+    throw err;
+  }
+  return image;
+}
+
+function imageMimeAndData(image) {
+  const comma = image.indexOf(",");
+  if (comma < 0) return { mime: "image/jpeg", data: "" };
+  const mimeMatch = image.slice(0, comma).match(/^data:([^;]+)/i);
+  return { mime: mimeMatch ? mimeMatch[1] : "image/jpeg", data: image.slice(comma + 1).replace(/\s+/g, "") };
+}
+
+function buildOpenAiMessages(messages, image, includeSystem = true) {
+  const lastUserIndex = (() => {
+    for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === "user") return i;
+    return -1;
+  })();
+  return messages
+    .map((m, originalIndex) => ({ m, originalIndex }))
+    .filter(({ m }) => includeSystem || m.role !== "system")
+    .map(({ m, originalIndex }) => {
+      if (originalIndex === lastUserIndex && image) {
+        return {
+          role: m.role,
+          content: [
+            { type: "text", text: m.content || "Analyze this image." },
+            { type: "image_url", image_url: { url: image } }
+          ]
+        };
+      }
+      return { role: m.role, content: m.content };
+    });
+}
+
+function parseOpenAiContent(data) {
+  const message = data && data.choices && data.choices[0] && data.choices[0].message;
+  let content = message && message.content;
+  if (content == null && data && data.choices && data.choices[0]) content = data.choices[0].text;
+  if (Array.isArray(content)) content = content.map(part => typeof part === "string" ? part : (part && (part.text || part.content)) || "").join("");
+  return String(content || "").trim();
+}
+
+async function providerHttpError(res, provider) {
+  let detail = "";
+  try {
+    const raw = await res.text();
+    const parsed = safeJsonParse(raw, null);
+    detail = parsed && (parsed.error?.message || parsed.error || parsed.message || parsed.detail) || raw;
+  } catch {}
+  detail = clampString(detail, 280).replace(/\s+/g, " ");
+  const err = new Error(`${provider} returned ${res.status}${detail ? `: ${detail}` : ""}`);
+  err.status = res.status;
+  err.retryAfter = res.headers.get("retry-after");
+  throw err;
+}
+
+async function callOpenAiCompatible(endpoint, options, provider, timeoutMs = 14000) {
+  const res = await fetchWithTimeout(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+      "User-Agent": DESKTOP_UA,
+      ...(options.headers || {})
+    },
+    body: JSON.stringify(options.body),
+    redirect: "follow"
+  }, timeoutMs);
+  if (!res.ok) await providerHttpError(res, provider);
+  const payload = await res.json();
+  const text = parseOpenAiContent(payload);
+  if (!text) throw new Error(`${provider} returned an empty answer`);
+  return { text, provider, model: payload.model || options.modelLabel || "" };
+}
+
+function withTimeout(promise, timeoutMs, label = "provider") {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out`)), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+async function tryWorkersAi(env, model, messages, image) {
+  if (!env || !env.AI || typeof env.AI.run !== "function") throw new Error("Workers AI binding is not configured");
+  if (image) {
+    const { data } = imageMimeAndData(image);
+    const prompt = messages.filter(m => m.role !== "system").map(m => `${m.role === "assistant" ? "Assistant" : "User"}: ${m.content}`).join("\n").slice(-6000) || "Describe this image.";
+    const out = await withTimeout(env.AI.run("@cf/llava-hf/llava-1.5-7b-hf", { image: [data], prompt, max_tokens: 512 }), 22000, "Workers AI");
+    const text = String(out && (out.description || out.response || out.result?.response) || "").trim();
+    if (!text) throw new Error("Workers AI returned an empty description");
+    return { text, provider: "Cloudflare Workers AI", model: "LLaVA 1.5" };
+  }
+  const preferred = model.id === "reasoning"
+    ? "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b"
+    : "@cf/meta/llama-3.1-8b-instruct";
+  const aiMessages = messages.map(m => ({ role: m.role, content: m.content }));
+  let out;
+  try {
+    out = await withTimeout(env.AI.run(preferred, { messages: aiMessages, max_tokens: model.id === "reasoning" ? 900 : 640 }), 22000, "Workers AI");
+  } catch (err) {
+    if (preferred === "@cf/meta/llama-3.1-8b-instruct") throw err;
+    out = await withTimeout(env.AI.run("@cf/meta/llama-3.1-8b-instruct", { messages: aiMessages, max_tokens: 640 }), 22000, "Workers AI");
+  }
+  const text = String(out && (out.response || out.result?.response) || "").trim();
+  if (!text) throw new Error("Workers AI returned an empty answer");
+  return { text, provider: "Cloudflare Workers AI", model: preferred };
+}
+
+async function tryGemini(env, key, model, messages, image) {
+  if (!key) throw new Error("No Gemini key");
+  const systemText = messages.filter(m => m.role === "system").map(m => m.content).join("\n").trim();
+  const contents = [];
+  let lastUserId = -1;
+  for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === "user") { lastUserId = i; break; }
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    if (m.role === "system") continue;
+    const role = m.role === "assistant" ? "model" : "user";
+    const parts = [{ text: m.content }];
+    if (i === lastUserId && image) {
+      const { mime, data } = imageMimeAndData(image);
+      parts.push({ inline_data: { mime_type: mime, data } });
+    }
+    contents.push({ role, parts });
+  }
+  if (!contents.length) throw new Error("No user message for Gemini");
+  const requestBody = {
+    contents,
+    systemInstruction: systemText ? { parts: [{ text: systemText }] } : undefined,
+    generationConfig: { temperature: 0.65, maxOutputTokens: model.id === "reasoning" ? 1800 : 1400 }
+  };
+  if (!requestBody.systemInstruction) delete requestBody.systemInstruction;
+  const preferred = String(env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+  const candidates = [...new Set([preferred, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"].filter(Boolean))];
+  let lastError;
+  for (const candidate of candidates) {
+    const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key, "User-Agent": DESKTOP_UA },
+      body: JSON.stringify(requestBody),
+      redirect: "follow"
+    }, 18000);
+    if (!res.ok) {
+      if (res.status === 404 && candidate !== candidates[candidates.length - 1]) { lastError = new Error(`Gemini model ${candidate} not found`); continue; }
+      await providerHttpError(res, "Gemini");
+    }
+    const data = await res.json();
+    const parts = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
+    const text = Array.isArray(parts) ? parts.map(p => p.text || "").join("").trim() : "";
+    if (!text) {
+      const reason = data && data.candidates && data.candidates[0] && data.candidates[0].finishReason;
+      throw new Error(`Gemini returned no text${reason ? ` (${reason})` : ""}`);
+    }
+    return { text, provider: "Google Gemini", model: candidate };
+  }
+  throw lastError || new Error("Gemini did not respond");
+}
+
+async function tryHuggingFace(env, token, model, messages, image) {
+  if (!token) throw new Error("No Hugging Face token");
+  const hfModel = image
+    ? String(env.HF_VISION_MODEL || "Qwen/Qwen2.5-VL-7B-Instruct")
+    : (model.id === "reasoning"
+      ? String(env.HF_REASONING_MODEL || "deepseek-ai/DeepSeek-R1-Distill-Qwen-7B")
+      : (model.id === "coding"
+        ? String(env.HF_CODING_MODEL || "Qwen/Qwen2.5-Coder-32B-Instruct")
+        : String(env.HF_TEXT_MODEL || "meta-llama/Llama-3.1-8B-Instruct")));
+  const body = {
+    model: hfModel,
+    messages: buildOpenAiMessages(messages, image),
+    max_tokens: model.id === "reasoning" ? 1200 : 900,
+    temperature: 0.6,
+    stream: false
+  };
+  return callOpenAiCompatible("https://router.huggingface.co/v1/chat/completions", {
+    headers: { "Authorization": `Bearer ${token}` },
+    body, modelLabel: hfModel
+  }, "Hugging Face", 20000);
+}
+
+async function tryPollinationsKey(env, token, model, messages, image) {
+  if (!token) throw new Error("No Pollinations key");
+  const body = {
+    model: String(env.POLLINATIONS_MODEL || "openai"),
+    messages: buildOpenAiMessages(messages, image),
+    max_tokens: model.id === "reasoning" ? 1400 : 1000,
+    temperature: 0.6
+  };
+  return callOpenAiCompatible("https://gen.pollinations.ai/v1/chat/completions", {
+    headers: { "Authorization": `Bearer ${token}` },
+    body, modelLabel: body.model
+  }, "Pollinations", 20000);
+}
+
+async function tryPollinationsFree(model, messages, image) {
+  if (image) {
+    const body = {
+      model: "openai-fast",
+      messages: buildOpenAiMessages(messages, image),
+      max_tokens: 900
+    };
+    return callOpenAiCompatible("https://text.pollinations.ai/openai", { body, modelLabel: "openai-fast" }, "Pollinations Free", 14000);
+  }
+  const body = { messages: buildOpenAiMessages(messages, "").map(m => ({ role: m.role, content: m.content })) };
+  const res = await fetchWithTimeout("https://text.pollinations.ai/", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Accept": "text/plain", "User-Agent": DESKTOP_UA },
+    body: JSON.stringify(body),
+    redirect: "follow"
+  }, 14000);
+  if (!res.ok) await providerHttpError(res, "Pollinations Free");
+  const text = (await res.text()).trim();
+  if (!text) throw new Error("Pollinations Free returned an empty answer");
+  return { text, provider: "Pollinations Free", model: "openai-fast" };
+}
+
+async function tryLlm7(token, model, messages, image) {
+  const body = {
+    model: "gemma4:31b",
+    messages: buildOpenAiMessages(messages, image),
+    max_tokens: 1000,
+    temperature: 0.6,
+    stream: false
+  };
+  return callOpenAiCompatible("https://api.llm7.io/v1/chat/completions", {
+    headers: { "Authorization": `Bearer ${token || "unused"}` },
+    body, modelLabel: "gemma4:31b"
+  }, "LLM7", 14000);
+}
+
+async function generatePollinationsImage(prompt, env, ctx) {
+  const seed = Math.floor(Math.random() * 1_000_000);
+  const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=768&height=768&seed=${seed}&nologo=true&safe=true`;
+  let retryAfter = 45;
+  try {
+    const head = await fetchWithTimeout(imageUrl, {
+      method: "HEAD",
+      headers: { "User-Agent": DESKTOP_UA, "Accept": "image/*" },
+      redirect: "follow"
+    }, 7000);
+    if (head.status === 402 || head.status === 429) {
+      const raw = head.headers.get("retry-after");
+      const parsed = raw ? Number(raw) : NaN;
+      retryAfter = Number.isFinite(parsed) && parsed > 0 ? Math.ceil(parsed) : 45;
+      throw Object.assign(new Error("Image generator is cooling down"), { status: 429, retryAfter });
+    }
+  } catch (err) {
+    if (err && err.status === 429) {
+      const e = new Error(`The free image generator is cooling down. Try again in about ${retryAfter} seconds.`);
+      e.status = 429; e.code = "IMAGE_RATE_LIMIT"; e.retryAfter = retryAfter;
+      throw e;
+    }
+    // A failed HEAD check is not fatal; the browser may still load the image URL.
+  }
+  return {
+    type: "image",
+    images: [{ url: imageUrl, alt: clampString(prompt, 180) }],
+    provider: "Pollinations Image",
+    model: "Image Generator"
+  };
+}
+
+async function handleAiChat(request, env, ctx) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const tier = auth.tier;
+  if (tier === "F") {
+    return errorJson("Multi-AI is available on C-Tier and above. F-Tier is a read-only preview.", 403, "AI_LOCKED", { tier, upgrade: "B" });
+  }
+  let body;
+  try { body = await readJsonBody(request, MAX_JSON_BYTES); }
+  catch (err) { return errorJson(err.message || "Invalid request.", err.status || 400, err.code || "BAD_REQUEST"); }
+
+  const models = catalog.ai?.models || [];
+  let model = models.find(m => m.id === body.model) || models.find(m => m.id === "fast") || { id: "fast", name: "Fast General AI", kind: "text", icon: "zap" };
+  const rawImage = typeof body.image === "string" ? body.image : "";
+  let image = "";
+  try { image = validateAiImage(rawImage); }
+  catch (err) { return errorJson(err.message, err.status || 400, err.code || "INVALID_IMAGE"); }
+
+  const rawMessages = sanitizeAiMessages(body.messages);
+  const finalUser = lastUserMessage(rawMessages);
+  if (!finalUser) return errorJson("Write a message first.", 400, "EMPTY_PROMPT");
+
+  const keys = {
+    gemini: cleanKeyHeader(request.headers.get("X-Portal-Gemini")),
+    hf: cleanKeyHeader(request.headers.get("X-Portal-HF")),
+    pollinations: cleanKeyHeader(request.headers.get("X-Portal-Pollinations")),
+    llm7: cleanKeyHeader(request.headers.get("X-Portal-LLM7"))
+  };
+
+  const limits = tierDefinition(tier).aiDaily;
+  if (limits != null) {
+    const used = await getUsage(env, auth.email, "ai");
+    if (used >= limits) {
+      return json({
+        ok: false, code: "DAILY_LIMIT", kind: "ai",
+        error: `Daily AI limit reached (${limits} messages on ${tierDefinition(tier).label}). B-Tier has unlimited AI.`,
+        limit: limits, used, remaining: 0, resetAt: nextUtcMidnight()
+      }, 429);
+    }
+  }
+
+  const finishUsage = async () => {
+    if (limits == null) {
+      return { kind: "ai", limit: null, used: null, remaining: null, resetAt: nextUtcMidnight() };
+    }
+    const used = await incrementUsage(env, auth.email, "ai");
+    return { kind: "ai", limit: limits, used, remaining: Math.max(0, limits - used), resetAt: nextUtcMidnight() };
+  };
+
+  if (model.kind === "image" || model.id === "image") {
+    const prompt = clampString(finalUser.content, 1500).trim();
+    if (!prompt) return errorJson("Describe the image you want to generate.", 400, "EMPTY_PROMPT");
+    try {
+      const result = await generatePollinationsImage(prompt, env, ctx);
+      const usage = await finishUsage();
+      addActivity("ai", `${auth.email} generated an image`, auth.email, { model: "image", tier });
+      return json({
+        ok: true, ...result,
+        prompt: clampString(prompt, 300),
+        usage,
+        tier, tierLabel: tierDefinition(tier).label
+      });
+    } catch (err) {
+      if (err && err.code === "IMAGE_RATE_LIMIT") {
+        return json({
+          ok: false, code: "IMAGE_RATE_LIMIT", error: err.message,
+          retryAfter: err.retryAfter || 45, usage: await usageSnapshot(env, auth.email, tier, "ai")
+        }, 429);
+      }
+      return errorJson("The image generator is unavailable right now. Try again in a moment.", 502, "IMAGE_UNAVAILABLE");
+    }
+  }
+
+  if (image && model.kind !== "vision") {
+    model = models.find(m => m.id === "vision") || model;
+  }
+  const systemPrompt = MODEL_SYSTEM_PROMPTS[model.id] || MODEL_SYSTEM_PROMPTS.fast;
+  const modelMessages = [{ role: "system", content: systemPrompt }, ...rawMessages];
+
+  const attempts = [];
+  if (env && env.AI && typeof env.AI.run === "function") {
+    attempts.push({ name: "Cloudflare Workers AI", run: () => tryWorkersAi(env, model, modelMessages, image) });
+  }
+  if (keys.gemini) {
+    attempts.push({ name: "Google Gemini", run: () => tryGemini(env, keys.gemini, model, modelMessages, image) });
+  }
+  if (keys.hf) {
+    attempts.push({ name: "Hugging Face", run: () => tryHuggingFace(env, keys.hf, model, modelMessages, image) });
+  }
+  if (keys.pollinations) {
+    attempts.push({ name: "Pollinations", run: () => tryPollinationsKey(env, keys.pollinations, model, modelMessages, image) });
+  }
+  if (image) {
+    attempts.push({ name: "LLM7", run: () => tryLlm7(keys.llm7, model, modelMessages, image) });
+    attempts.push({ name: "Pollinations Free", run: () => tryPollinationsFree(model, modelMessages, image) });
+  } else {
+    attempts.push({ name: "Pollinations Free", run: () => tryPollinationsFree(model, modelMessages, "") });
+    attempts.push({ name: "LLM7", run: () => tryLlm7(keys.llm7, model, modelMessages, "") });
+  }
+
+  let lastError = null;
+  for (const attempt of attempts) {
+    try {
+      const result = await attempt.run();
+      const usage = await finishUsage();
+      addActivity("ai", `${auth.email} used ${model.name || model.id}`, auth.email, { model: model.id, tier, provider: result.provider });
+      return json({
+        ok: true,
+        type: "text",
+        text: result.text,
+        model: model.id,
+        modelName: model.name || model.id,
+        provider: result.provider,
+        providerModel: result.model || null,
+        usage,
+        tier,
+        tierLabel: tierDefinition(tier).label
+      });
+    } catch (err) {
+      lastError = err;
+      // Try the next free provider or bound key.
+    }
+  }
+
+  const hint = image
+    ? "All AI providers are busy or rate-limited. Add a free Google AI Studio key (best for screenshots) or Hugging Face token in Settings, or try again shortly."
+    : "All AI providers are busy or rate-limited. Add a free Google AI Studio key or Hugging Face token in Settings, or try again shortly.";
+  console.warn("AI providers exhausted", attempts.map(a => a.name).join(", "), lastError && lastError.message);
+  return json({
+    ok: false, code: "AI_UNAVAILABLE",
+    error: hint,
+    usage: await usageSnapshot(env, auth.email, tier, "ai"),
+    attempts: attempts.map(a => a.name)
+  }, 502);
+}
+
+
+/* ---------- Daily feed, routing, and Worker entry points ---------- */
+
+async function handleDailyFeed(request, env, ctx) {
+  const feedUrl = new URL("/api/daily-feed", request.url).toString();
+  const cache = (typeof caches !== "undefined" && caches.default) ? caches.default : null;
+  const cacheKey = new Request(feedUrl, { method: "GET" });
+  if (request.method === "GET" && cache) {
+    try {
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        const headers = new Headers(cached.headers);
+        headers.set("X-Portal-Cache", "HIT");
+        return new Response(cached.body, { status: cached.status, headers });
+      }
+    } catch {}
+  }
+  const health = await getHealthSnapshot(env);
+  const payload = {
+    ...catalog,
+    health: health || null,
+    servedAt: Date.now(),
+    workerVersion: VERSION
+  };
+  const headers = baseHeaders({
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "public, max-age=300, s-maxage=300, stale-while-revalidate=300",
+    "X-Portal-Cache": "MISS"
+  });
+  const response = new Response(JSON.stringify(payload), { status: 200, headers });
+  if (cache && ctx && typeof ctx.waitUntil === "function" && request.method === "GET") {
+    ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));
+  }
+  return response;
+}
+
+function methodNotAllowed(allow) {
+  return json({ ok: false, error: "Method not allowed.", code: "METHOD_NOT_ALLOWED" }, 405, { Allow: allow });
+}
+
+async function routeRequest(request, env, ctx) {
+  const url = new URL(request.url);
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: baseHeaders({ "Access-Control-Max-Age": "86400" }) });
+  }
+  const pathname = url.pathname.replace(/\/+$/, "") || "/";
+
+  if (pathname === "/" || pathname === "/api") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return json({
+      ok: true,
+      name: "Nexus Worker",
+      version: VERSION,
+      documentation: "Deploy the static frontend on Cloudflare Pages and set its Worker API Base URL in Settings.",
+      endpoints: [
+        "GET /api/health", "GET /api/daily-feed", "POST /api/auth/login", "GET /api/auth/me",
+        "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck",
+        "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "POST /api/ai/chat",
+        "GET|HEAD|POST /api/proxy?url=&pt=", "GET /api/admin/overview", "POST /api/admin/action",
+        "POST /api/admin/codes", "POST /api/admin/refresh"
+      ]
+    });
+  }
+
+  if (pathname === "/api/health") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return json({
+      ok: true,
+      service: "portal-hub-worker",
+      version: VERSION,
+      now: Date.now(),
+      kv: Boolean(kv(env)),
+      aiBinding: Boolean(env && env.AI && typeof env.AI.run === "function"),
+      setupMode: isSetupMode(env),
+      catalogVersion: catalog.version || "unknown"
+    });
+  }
+
+  if (pathname === "/api/daily-feed") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleDailyFeed(request, env, ctx);
+  }
+
+  if (pathname === "/api/auth/login") {
+    if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+    return handleLogin(request, env);
+  }
+  if (pathname === "/api/auth/me") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleMe(request, env);
+  }
+  if (pathname === "/api/auth/logout") {
+    if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+    return handleLogout(request, env);
+  }
+  if (pathname === "/api/heartbeat") {
+    if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+    return handleHeartbeat(request, env);
+  }
+  if (pathname === "/api/healthcheck") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleHealthcheck(request, env);
+  }
+  if (pathname === "/api/youtube/search") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleYouTubeSearch(request, env);
+  }
+  if (pathname === "/api/tiktok/resolve") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleTikTokResolve(request, env);
+  }
+  if (pathname === "/api/ai/chat") {
+    if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+    return handleAiChat(request, env, ctx);
+  }
+  if (pathname === "/api/proxy") {
+    return handleProxy(request, env, ctx, url);
+  }
+  if (pathname === "/api/admin/overview") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleAdminOverview(request, env);
+  }
+  if (pathname === "/api/admin/action") {
+    if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+    return handleAdminAction(request, env, ctx);
+  }
+  if (pathname === "/api/admin/codes") {
+    if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+    return handleAdminCodes(request, env);
+  }
+  if (pathname === "/api/admin/refresh") {
+    if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+    return handleAdminRefresh(request, env, ctx);
+  }
+
+  if (pathname.startsWith("/api/")) {
+    return errorJson("API endpoint not found.", 404, "NOT_FOUND");
+  }
+  return textResponse("Nexus Worker is running. The static frontend is served from Cloudflare Pages.", 200, "text/plain; charset=utf-8");
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const started = performance.now();
+    const requestUrl = new URL(request.url);
+    let response;
+    try {
+      response = await routeRequest(request, env, ctx);
+    } catch (err) {
+      console.error("Unhandled Worker error", err && err.message);
+      response = errorJson("The Worker hit an unexpected error. Try again in a moment.", 500, "WORKER_ERROR");
+    }
+    const elapsed = Math.round((performance.now() - started) * 100) / 100;
+    try { recordMetric(requestUrl.pathname, elapsed, response.status); } catch {}
+    try {
+      const headers = new Headers(response.headers);
+      headers.set("X-Portal-Elapsed-Ms", String(elapsed));
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    } catch {
+      return response;
+    }
+  },
+
+  async scheduled(controller, env, ctx) {
+    const task = runHealthChecks(env)
+      .then(snapshot => {
+        addActivity("cron", `Daily health check completed — ${snapshot.results.filter(r => r.ok).length}/${snapshot.results.length} sources online`, null, {});
+      })
+      .catch(err => console.warn("Scheduled health check failed", err && err.message));
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(task);
+    else await task;
+  }
+};

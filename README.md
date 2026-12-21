@@ -1,0 +1,196 @@
+# Nexus
+
+Nexus is a free-tier Cloudflare portal: a static Cloudflare Pages frontend plus one lightweight Cloudflare Worker backend. It includes tiered email + access-code sign-in, Admin Dev Tools, daily health checks, web proxies, YouTube/TikTok viewers, Multi-AI with screenshots, a soundboard, a local quiz/flashcard trainer, PS5 Port, and a customizable Website Cloak + panic key.
+
+## Files
+
+- `index.html` — app shell, login gate, icon sprite
+- `styles.css` — responsive white/gray SaaS design
+- `app.js` — all client logic
+- `catalog.json` — daily catalog (games, portals, movies, social, sounds, quiz sets, AI models, mirrors, proxies, changelog)
+- `worker.js` — Cloudflare Worker ES module (auth, HMAC codes, AI routing, proxy, YouTube/TikTok helpers, admin, health cron)
+- `wrangler.toml` — Worker deploy config and cron
+- `_headers` — Cloudflare Pages headers
+
+## 1. Free Cloudflare servers (about 2 minutes)
+
+Everything runs on Cloudflare's free tiers: Pages (static hosting), Workers (100k requests/day), Workers KV (optional free namespace), Workers AI (optional free daily allocation), and Cron Triggers (free).
+
+1. Install Wrangler or use `npx`:
+   ```bash
+   npx wrangler login
+   ```
+2. Open `wrangler.toml` and change:
+   ```toml
+   ADMIN_EMAILS = "you@example.com"
+   ADMIN_DEV_CODE = "make-a-long-private-admin-code"
+   ```
+   You can list several owner emails separated by commas. Admin sign-in requires an owner email **and** the Dev Code.
+3. Set a signing secret (recommended):
+   ```bash
+   npx wrangler secret put TOKEN_SECRET
+   ```
+   If you skip this, the Worker derives a fallback secret from `ADMIN_DEV_CODE`; it works, but a dedicated secret is better.
+4. Deploy the Worker from this folder:
+   ```bash
+   npx wrangler deploy
+   ```
+   Copy the printed URL, for example `https://nexus-api.yourname.workers.dev`.
+5. Deploy the static frontend to Cloudflare Pages:
+   ```bash
+   npx wrangler pages deploy . --project-name nexus
+   ```
+   Or use Dashboard → Workers & Pages → Create → Pages → Connect to Git, with build command empty and output directory `/`.
+   Your free frontend URL will be `https://<project-name>.pages.dev` (for example `https://nexus.pages.dev` if that name is available).
+6. Open the Pages URL, click **Connection settings** on the login gate, paste the Worker URL, and save. The Worker URL is also stored in this browser's `localStorage`; you can edit it later in Settings.
+
+No paid servers, no D1, no R2, and no npm packages are required.
+
+### Strongly recommended: bind the free `PORTAL_KV` namespace
+
+Without KV, blacklist/whitelist, tier overrides, broadcasts, single-use code tracking, usage counters, and presence fall back to the current Worker isolate's memory (works, but is not global or permanent).
+
+1. Cloudflare Dashboard → **Storage & Databases → KV → Create namespace**, name it `nexus-portal-kv`.
+2. Uncomment and fill the binding in `wrangler.toml`:
+   ```toml
+   [[kv_namespaces]]
+   binding = "PORTAL_KV"
+   id = "paste-the-namespace-id"
+   ```
+3. Redeploy: `npx wrangler deploy`.
+
+KV free tier is enough for this app. Presence heartbeat writes are throttled to at most once per user every 5 minutes, and health snapshots are written once per health check, so ordinary use stays well inside the free daily write allowance.
+
+### Optional: free Workers AI
+
+Uncomment this in `wrangler.toml` and redeploy to use the free daily Workers AI allocation as the first AI fallback:
+
+```toml
+[ai]
+binding = "AI"
+```
+
+## 2. First sign-in
+
+- Default owner email: `admin@nexus.local`
+- Default Dev Code: `nexus-admin`
+
+Change both in `wrangler.toml` before sharing. The gate shows a setup hint while these defaults are active. If the Worker is unreachable (or you have not deployed it yet), click **Open local preview** on the gate: it opens an F-Tier Preview using `catalog.json` with 3 launches/day and no AI.
+
+## 3. Tiers
+
+| Tier | Access |
+| --- | --- |
+| Admin / Dev | Everything + Dev Tools, user management, broadcasts, code generation, 30-second heartbeat presence |
+| B-Tier | All games, movies, soundboards, proxies and unlimited Multi-AI; no Dev Tools |
+| C-Tier | Core apps and games; 15 AI messages/day + 10 proxy pages/day (resets 00:00 UTC); no Dev Tools |
+| F-Tier Preview | Read-only preview tour; 3 external launches/day and 2 proxy pages/day; no AI or Dev Tools |
+
+C-Tier and F-Tier limits are in `catalog.json` under `tiers`. To change them, edit that file and redeploy Pages and the Worker (the Worker imports `catalog.json`).
+
+### Generating access codes
+
+Sign in as an owner → **Dev Tools** → **Instant Code Generator**. Choose B/C/F, expiry, quantity, and optional single-use, then generate and copy. Codes are HMAC-SHA256 signed in `worker.js`; they do not need to be stored. Single-use enforcement is global with `PORTAL_KV` bound, and in-memory per isolate otherwise.
+
+## 4. Admin Dev Tools
+
+Owner emails see **Dev Tools** in the sidebar. It includes:
+
+- live online/idle users and last active section
+- click any email for one-click Blacklist / Unblacklist, Whitelist / Unwhitelist, set B/C/F override, clear override
+- whitelist-only login mode
+- global broadcast banner (delivered in heartbeat responses) with tone and expiry
+- instant signed code generator
+- Worker latency, top routes, health snapshot, KV status
+- Network and Client Console inspectors
+- **Force daily refresh** button
+- 15-second overview polling while the tab is visible
+
+Users are kicked when blacklisted on their next heartbeat (within about 30 seconds). No page reload is needed.
+
+## 5. Multi-AI + screenshots
+
+No keys are needed to start. Requests go through `worker.js` with automatic failover:
+
+1. Bound Workers AI (if enabled)
+2. Optional user key: Google AI Studio / Gemini (best free vision)
+3. Optional user key: Hugging Face
+4. Optional user key: Pollinations
+5. Free Pollinations endpoint
+6. Free LLM7 endpoint
+
+Optional keys are entered in **Settings → Optional AI keys** and stay in this browser's `localStorage`. They are sent to your Worker in `X-Portal-*` headers and then to the provider; they are not committed to the repo. For reliable **Vision & Screenshot Pro** use, add a free Google AI Studio key. Free no-login providers are rate-limited and can be busy; the app shows a clear error instead of hanging.
+
+Screen tools:
+
+- **Share Screen**: `getDisplayMedia` live preview inside the AI panel, with **Capture & Send** (canvas frame capture)
+- **Snap Tab**: one-click getDisplayMedia → frame → Multi-AI, available in the AI composer and the YouTube/TikTok/Browser toolbars
+- attach images with the paperclip, drag-and-drop, or `Ctrl+V` / `Cmd+V`
+- images are resized to max 1400px and kept under the Worker's 5 MB JSON limit
+
+## 6. Dedicated YouTube and TikTok layers
+
+### YouTube
+
+- Search or paste any youtube.com / youtu.be / Shorts / live link.
+- Embed uses `https://www.youtube-nocookie.com/embed/{id}` with `referrerpolicy="strict-origin-when-cross-origin"` and an `origin` parameter when available, preventing Error 153.
+- Search tries YouTube HTML, Piped APIs, and Invidious API instances in parallel; the fastest working source wins.
+- Playback modes: **Embed / Proxy / Mirror / about:blank**.
+- Mirror mode cycles public Piped/Invidious frontends from `catalog.json`.
+
+### TikTok
+
+- Paste a video link, `@profile`, or keywords.
+- **Embed**: official TikTok player iframe.
+- **Proxy**: Worker strips `X-Frame-Options`, `Frame-Options`, CSP and related headers, rewrites relative HTML/CSS paths, forwards realistic mobile/desktop User-Agent and Referer headers, and injects a same-origin fetch/XHR/open hook.
+- **Mirror**: Worker resolves public mirror metadata (TikWM + TikTok oEmbed fallback) and plays the direct video URL in a native `<video>` when available.
+- **about:blank**: opens the TikTok viewer in the cloaked wrapper tab.
+- Public mirror instances are listed in `catalog.json` and health-checked daily; offline ones sink to the bottom.
+
+## 7. Website Cloak + panic key
+
+Open **Settings → Website Cloak** (or sidebar **Tab Cloak / Panic Mode**):
+
+- **Cloak method**
+  - **Tab Disguise** — changes this tab's title and favicon immediately without leaving the page.
+  - **about:blank Embed** — opens a new `about:blank` tab containing Nexus in a full-screen iframe, applies the chosen title/favicon, and redirects this tab to your safe URL (default Google).
+  - **Off / Reset** — restores the normal title and favicon.
+- **Presets**: Google Docs, Google Drive, Calculator, Wikipedia, or Custom.
+- **Custom**: your own tab title and any `https://` favicon image URL (or `data:image/...`).
+- **Safe URL / panic URL**: both default to `https://www.google.com/`.
+- **Panic key**: default `~`; you can set `Escape`, a single key, or a combo such as `Ctrl+Shift+X`. Pressing it immediately sends the current tab (or its top wrapper) to the panic URL.
+- **Auto-launch** toggle: when on, opening a link with `?cloak=1` opens the cloaked about:blank tab and sends the original tab to the safe URL. A popup blocker can still stop automatic tabs; allow popups once if that happens.
+
+Everything here is saved in `localStorage` and reapplied on reload. Tab Disguise and Off / Reset apply immediately on load. `about:blank Embed` needs a user gesture/popup permission on a fresh top-level load, so use the button or `?cloak=1` with auto-launch.
+
+## 8. PS5 Port
+
+`PS5 Port` is in the **Arcade Games** catalog and opens inside Nexus's own full-frame game view. The destination URL is not shown in the title, rows, or page copy. It opens through your active proxy node; if you are on F-Tier Preview, it counts as a proxied launch. Use **Reload game** or **Open in about:blank** if the frame needs a fresh start.
+
+## 9. Chromebook
+
+Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome with no install or developer mode:
+
+- open the Pages URL in Chrome
+- `Ctrl+K` opens Quick Search (the app handles both `Ctrl+K` and `⌘K`)
+- keep the Pages tab pinned for one-click access
+- optional: Chrome menu → Cast, save and share → Install page as app (if offered by Chrome)
+- screen share / Snap Tab use Chrome's standard picker; choose **This tab** to capture the current page
+
+## 10. Optional catalog edits
+
+- Add games, portals, movies, social apps, sounds, quiz sets, proxies, mirrors, and AI models in `catalog.json`.
+- `targetUrl` on the `ps5-port` game is the frame destination; the UI deliberately does not display it.
+- The Worker imports `catalog.json`, so redeploy the Worker (`npx wrangler deploy`) after editing it for backend changes, and redeploy Pages for frontend catalog changes.
+- Daily health checks run on load and through the Cron Trigger (`17 6 * * *` UTC); the fastest working nodes sort first and dead nodes hide from quick lists.
+
+## 11. Free-tier notes and limitations
+
+- No-login AI, proxy, and YouTube/TikTok services are best-effort and rate-limited. Optional keys (Gemini, Hugging Face, Pollinations, LLM7) and binding Workers AI / `PORTAL_KV` make them much more reliable.
+- The worker-side proxy is a stateless renderer: it strips cookies and frame headers, so authenticated sites that require login inside the iframe may not work. Use a new-tab direct open or the backup relay for those.
+- In-memory fallbacks reset when the Worker isolate recycles. Bind `PORTAL_KV` if you need global persistence.
+- Keep `ADMIN_DEV_CODE` long and private; set `TOKEN_SECRET` before sharing the site.
+
+## Live URL
+
+A live URL is created when you run the Pages deploy in step 5. It is not possible to deploy to your Cloudflare account from the code folder alone because Cloudflare login is required in your environment. The resulting link is `https://<your-pages-project>.pages.dev`; if you choose the project name `nexus` and it is available, that is `https://nexus.pages.dev`.
