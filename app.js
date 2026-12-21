@@ -764,7 +764,7 @@
     openModal(modalShell({
       title, subtitle: "Tier limits", iconName: "crown", size: "",
       body: `<div class="notice is-warn">${icon("alert-triangle")}<div>${esc(message)}</div></div>
-        <p class="field-help mt-3">Your email: <span class="inline-code">${esc(getUserEmail() || "not signed in")}</span>. B-Tier and Admin browsing are unlimited. Ask an owner for a B-Tier code, or use the Admin Dev Tools code generator.</p>`,
+        <p class="field-help mt-3">Your email: <span class="inline-code">${esc(getUserEmail() || "not signed in")}</span>. B-Tier stays active until an admin stops (blacklists) it, and C-Tier is only for today. Ask a Dev email for a code.</p>`,
       footer: `<button type="button" class="btn" data-copy="${attr(getUserEmail())}">${icon("copy")} Copy my email</button><button type="button" class="btn btn-primary" data-modal-close>Got it</button>`
     }), { type: "upgrade" });
   }
@@ -1597,7 +1597,7 @@
   function renderWorkspace() {
     const u = state.user;
     if (!u) return;
-    const statusLine = u.localPreview ? "Local preview • no Worker" : (u.tier === "admin" ? "Owner • Dev Tools enabled" : (u.tier === "C" ? "C-Tier • unlimited access" : (u.tier === "F" ? "F-Tier • unlimited access" : "Unlimited access")));
+    const statusLine = u.localPreview ? "Local preview • no Worker" : (u.tier === "admin" ? "Owner • Dev Tools enabled" : (u.tier === "B" ? "B-Tier • until blacklisted" : (u.tier === "C" ? "C-Tier • today only" : (u.tier === "F" ? "F-Tier • preview" : "Unlimited access"))));
     dom.workspaceEmail.textContent = u.email;
     dom.workspaceEmail.title = u.email;
     dom.workspaceTier.innerHTML = `${tierBadge(u.tier, u.tierLabel)}<span class="truncate">${esc(statusLine)}</span>`;
@@ -2101,7 +2101,7 @@
   }
 
   function unauthorizedViewHtml() {
-    return `<div class="empty-state" style="min-height:58vh">${icon("lock")}<h3>Dev Tools are for owner emails</h3><p>This panel is only visible to Admin / Dev Tier accounts. Sign in with an owner email and the Dev Code, or ask an owner to promote your tier.</p><button type="button" class="btn btn-primary" data-route="home">Back to Home</button></div>`;
+    return `<div class="empty-state" style="min-height:58vh">${icon("lock")}<h3>Dev Tools are for Dev emails</h3><p>Dev Tools are only for the four Dev (owner) email accounts. B, C, and F access codes never unlock Dev Tools.</p><button type="button" class="btn btn-primary" data-route="home">Back to Home</button></div>`;
   }
 
   function toolCardHtml(actionId, options = {}) {
@@ -4219,13 +4219,14 @@
           <section class="card" aria-label="Instant code generator">
             <div class="card-title">${icon("key")} Instant Code Generator</div>
             <div class="field-row" style="grid-template-columns:1fr 1fr;display:grid;gap:8px">
-              <div><label class="field-label" for="codeTier">Tier</label><select class="select" id="codeTier"><option value="B">B-Tier • unlimited</option><option value="C">C-Tier • unlimited</option><option value="F">F-Tier • unlimited</option></select></div>
-              <div><label class="field-label" for="codeHours">Expires</label><select class="select" id="codeHours"><option value="0">Never</option><option value="1">1 hour</option><option value="24" selected>24 hours</option><option value="168">7 days</option><option value="720">30 days</option></select></div>
+              <div><label class="field-label" for="codeTier">Tier</label><select class="select" id="codeTier"><option value="B">B-Tier • until blacklisted</option><option value="C">C-Tier • today only</option><option value="F">F-Tier • preview</option></select></div>
+              <div><label class="field-label" for="codeHours">Expires (F-Tier only)</label><select class="select" id="codeHours"><option value="0">Never</option><option value="1">1 hour</option><option value="24" selected>24 hours</option><option value="168">7 days</option><option value="720">30 days</option></select></div>
             </div>
             <div class="field-row" style="grid-template-columns:1fr 1fr;display:grid;gap:8px">
               <div><label class="field-label" for="codeCount">How many</label><input class="field" id="codeCount" type="number" min="1" max="10" value="1"></div>
               <div style="display:flex;align-items:flex-end;padding-bottom:7px"><label class="switch"><input type="checkbox" id="codeSingleUse"><span class="switch-track"></span><span>Single-use code</span></label></div>
             </div>
+            <p class="field-help" id="codeTierHint">B-Tier codes never expire and the user stays signed in until you blacklist them. C-Tier codes and sessions end tonight at midnight your time. F-Tier uses the Expires setting. All tiers are unlimited.</p>
             <div class="cluster"><button type="button" class="btn btn-primary" data-dev-action="generate-codes">${icon("wand-2")} Generate codes</button><button type="button" class="btn" data-dev-action="copy-last-codes" id="copyLastCodesBtn" disabled>${icon("copy")} Copy last batch</button></div>
             <p class="field-help mt-2">Codes are HMAC-SHA256 signed in the Worker. Single-use enforcement is global when <span class="inline-code">PORTAL_KV</span> is bound; otherwise it is in-memory per isolate.</p>
             <div class="code-output" id="devCodeOutput"></div>
@@ -4373,9 +4374,25 @@
     }
     const copyLast = $("#copyLastCodesBtn");
     if (copyLast) copyLast.disabled = !state.devtools.lastCodes.length;
+    syncCodeTierFields();
     renderCodeOutputUI();
     renderRecentGeneratedCodesUI();
     refreshInspectorPanels();
+  }
+
+  function syncCodeTierFields() {
+    const tierEl = $("#codeTier"), hoursEl = $("#codeHours"), hint = $("#codeTierHint");
+    if (!tierEl) return;
+    const tier = tierEl.value;
+    const auto = tier === "B" || tier === "C";
+    if (hoursEl) { hoursEl.disabled = auto; hoursEl.setAttribute("aria-disabled", String(auto)); }
+    if (hint) {
+      hint.textContent = tier === "B"
+        ? "B-Tier has no time limit: the code never expires and the user stays signed in until you blacklist or stop them."
+        : (tier === "C"
+          ? "C-Tier is only for today: the code and the signed-in session both end tonight at midnight your time."
+          : "F-Tier preview codes use the Expires setting. All tiers get unlimited AI, proxy pages, and launches.");
+    }
   }
 
   function renderCodeOutputUI() {
@@ -4479,8 +4496,10 @@
     const expiresInHours = Number(hoursEl ? hoursEl.value : 24);
     const count = Math.max(1, Math.min(10, Math.floor(Number(countEl ? countEl.value : 1) || 1)));
     const singleUse = Boolean(singleEl && singleEl.checked);
+    let timeZone = "";
+    try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch {}
     state.devtools.busy = true;
-    const res = await apiFetch("/api/admin/codes", { method: "POST", body: { tier, expiresInHours, singleUse, count }, timeoutMs: 18000 });
+    const res = await apiFetch("/api/admin/codes", { method: "POST", body: { tier, expiresInHours, singleUse, count, timeZone }, timeoutMs: 18000 });
     state.devtools.busy = false;
     if (res.ok && res.data && res.data.ok) {
       const codes = Array.isArray(res.data.codes) ? res.data.codes : [];
@@ -5573,6 +5592,7 @@
       return;
     }
     if (target.id === "cloakPresetSelect") { syncCloakCustomFields(); return; }
+    if (target.id === "codeTier") { syncCodeTierFields(); return; }
     if (target.id === "devWhitelistMode") {
       const enabled = Boolean(target.checked);
       performAdminAction({ action: "whitelist-mode", enabled }, { successMessage: `Whitelist-only mode ${enabled ? "enabled" : "disabled"}`, closeModal: false });

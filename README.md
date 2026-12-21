@@ -89,20 +89,20 @@ If the Worker is unreachable (or you have not deployed it yet), click **Open loc
 
 | Tier | Access |
 | --- | --- |
-| Admin / Dev | Dev emails only; they skip the access code and get the Dev unlock animation, Dev Tools, user management, broadcasts, code generation, 30-second heartbeat presence |
-| B-Tier | Unlimited games, movies, soundboards, proxies, and Multi-AI; no Dev Tools |
-| C-Tier | Unlimited games, movies, soundboards, proxies, and Multi-AI; no Dev Tools |
-| F-Tier Preview | Unlimited games, movies, soundboards, proxies, and Multi-AI; no Dev Tools |
+| Dev emails | The four Dev (owner) emails only; they skip the access code, get the Dev unlock animation, Dev Tools, user management, broadcasts, code generation, and 30-second heartbeat presence. This is not an "A-Tier" code — no other tier gets Dev Tools. |
+| B-Tier | Everything unlimited, with no time limit: B codes never expire and the signed-in session stays active until an admin blacklists or stops that user. No Dev Tools. |
+| C-Tier | Everything unlimited, but only for today: C codes and sessions both end tonight at midnight (the admin's time zone). A new code is needed the next day. No Dev Tools. |
+| F-Tier Preview | Unlimited preview code with the expiry you choose in the generator. No Dev Tools. |
 
-Every tier is unlimited: no daily AI, proxy, or launch caps. Limits still live in `catalog.json` under `tiers` (set to `null` for unlimited), so you can add a cap again later by editing that file and redeploying the frontend and the Worker (the Worker imports `catalog.json`).
+Every tier is unlimited for AI, proxy pages, and launches — no daily caps. Limits still live in `catalog.json` under `tiers` (set to `null` for unlimited). C-Tier's midnight uses the time zone sent by the Dev Tools code generator; if a C override signs in without a day-limited code, the Worker falls back to `PORTAL_TIMEZONE` (default `America/Chicago`).
 
 ### Generating access codes
 
-Sign in with a Dev email (leave the code blank) → **Dev Tools** → **Instant Code Generator**. Choose B/C/F, expiry, quantity, and optional single-use, then generate and copy. Codes are HMAC-SHA256 signed in `worker.js`; they do not need to be stored. Single-use enforcement is global with `PORTAL_KV` bound, and in-memory per isolate otherwise.
+Sign in with a Dev email (leave the code blank) → **Dev Tools** → **Instant Code Generator**. Choose **B-Tier (until blacklisted)**, **C-Tier (today only)**, or **F-Tier (preview)**, quantity, and optional single-use, then generate and copy. The Expires selector only applies to F-Tier codes. Codes are HMAC-SHA256 signed in `worker.js`; they do not need to be stored. Single-use enforcement is global with `PORTAL_KV` bound, and in-memory per isolate otherwise.
 
 ## 4. Admin Dev Tools
 
-Dev emails (the four configured in `ADMIN_EMAILS`) see **Dev Tools** in the sidebar. Nobody else sees or can use Dev Tools. It includes:
+Only the four Dev emails configured in `ADMIN_EMAILS` see **Dev Tools** in the sidebar. Nobody else sees or can use it, and B/C/F tier overrides never grant Dev Tools. It includes:
 
 - live online/idle users and last active section
 - click any email for one-click Blacklist / Unblacklist, Whitelist / Unwhitelist, set B/C/F override, clear override

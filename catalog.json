@@ -1,5 +1,5 @@
 {
-  "version": "1.2.0",
+  "version": "1.2.1",
   "updated": "2026-12-21",
   "site": {
     "name": "Nexus",
@@ -223,6 +223,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-21",
+      "title": "B lasts until stopped, C is today only",
+      "items": [
+        "B-Tier has no time limit: B codes never expire and the signed-in session stays active until an admin blacklists or stops that user.",
+        "C-Tier is a day pass: C codes and sessions both end tonight at midnight (the admin's time zone), then a fresh code is needed.",
+        "F-Tier preview codes keep the Expires setting. All tiers remain unlimited for AI, proxy pages, and launches.",
+        "Dev Tools remain limited to the four Dev (owner) email accounts — B, C, and F codes never unlock them."
+      ]
+    },
     {
       "date": "2026-12-21",
       "title": "Unlimited access + full-screen viewers",

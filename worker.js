@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.2.1";
+const VERSION = "1.2.2";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -37,6 +37,8 @@ const STATIC_FILES = {
 const DEFAULT_ADMIN_EMAIL = "t0uchgrass.4102@gmail.com";
 const DEFAULT_ADMIN_CODE = "nexus-admin";
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+const B_SESSION_TTL_SECONDS = 10 * 365 * 24 * 60 * 60;
+const C_DAY_TIMEZONE = "America/Chicago";
 const PROXY_TOKEN_TTL_SECONDS = 12 * 60 * 60;
 const MAX_JSON_BYTES = 5 * 1024 * 1024;
 const MAX_REWRITE_BYTES = 1_500_000;
@@ -180,11 +182,12 @@ async function hmacBytes(secret, data) {
 }
 async function hmacB64(secret, data) { return b64url(await hmacBytes(secret, data)); }
 
-async function signSessionToken(env, email, tier) {
+async function signSessionToken(env, email, tier, expSeconds) {
   const now = Math.floor(Date.now() / 1000);
+  const exp = Number.isFinite(Number(expSeconds)) && Number(expSeconds) > now ? Math.floor(Number(expSeconds)) : now + SESSION_TTL_SECONDS;
   const payload = {
     v: 1, scope: "session", sub: normalizeEmail(email), tier,
-    iat: now, exp: now + SESSION_TTL_SECONDS, jti: randomBase62(18)
+    iat: now, exp, jti: randomBase62(18)
   };
   const body = b64url(encoder.encode(JSON.stringify(payload)));
   const sig = await hmacB64(tokenSecret(env), `session.${body}`);
@@ -625,8 +628,49 @@ async function buildUser(env, email, tier) {
   };
 }
 
-async function issueSession(env, email, tier) {
-  const token = await signSessionToken(env, email, tier);
+function portalTimeZone(env) {
+  const raw = String((env && env.PORTAL_TIMEZONE) || "").trim() || C_DAY_TIMEZONE;
+  try { new Intl.DateTimeFormat("en-US", { timeZone: raw }).format(new Date()); return raw; } catch { return "UTC"; }
+}
+
+function safeTimeZone(candidate, fallback) {
+  const value = String(candidate || "").trim();
+  if (!value) return fallback;
+  try { new Intl.DateTimeFormat("en-US", { timeZone: value }).format(new Date()); return value; } catch { return fallback; }
+}
+
+function endOfDayEpochSeconds(env, nowMs = Date.now(), timeZone = "") {
+  const tz = safeTimeZone(timeZone, portalTimeZone(env));
+  const baseMs = Math.floor(nowMs / 1000) * 1000;
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    }).formatToParts(new Date(baseMs));
+    const num = (type) => Number((parts.find(p => p.type === type) || {}).value || 0);
+    const year = num("year"), month = num("month"), day = num("day");
+    const offsetMs = Date.UTC(year, month - 1, day, num("hour"), num("minute"), num("second")) - baseMs;
+    return Math.floor((Date.UTC(year, month - 1, day + 1, 0, 0, 0) - offsetMs) / 1000);
+  } catch {
+    const dayMs = 24 * 60 * 60 * 1000;
+    return Math.floor((Math.floor(baseMs / dayMs) + 1) * dayMs / 1000);
+  }
+}
+
+function sessionExpiryForTier(env, tier, nowSec, codeExpSeconds = 0) {
+  if (tier === "B") return nowSec + B_SESSION_TTL_SECONDS;
+  const codeExp = Number(codeExpSeconds) > 0 ? Math.floor(Number(codeExpSeconds)) : 0;
+  if (tier === "C") {
+    const end = codeExp > 0 ? codeExp : endOfDayEpochSeconds(env);
+    return Math.max(nowSec + 1, Math.min(end, nowSec + 24 * 60 * 60));
+  }
+  return nowSec + SESSION_TTL_SECONDS;
+}
+
+async function issueSession(env, email, tier, options = {}) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const exp = sessionExpiryForTier(env, tier, nowSec, options.codeExpSeconds || 0);
+  const token = await signSessionToken(env, email, tier, exp);
   const proxyToken = await signProxyToken(env, email, tier);
   const user = await buildUser(env, email, tier);
   return { token, proxyToken, user };
@@ -704,7 +748,7 @@ async function handleLogin(request, env) {
 
   const override = await getTierOverride(env, email);
   const tier = override || parsed.tier;
-  const session = await issueSession(env, email, tier);
+  const session = await issueSession(env, email, tier, { codeExpSeconds: parsed.expSeconds });
   await touchPresence(env, email, tier, "home", "online", request);
   addActivity("login", `${email} signed in with a ${tierDefinition(tier).label} code`, email, { tier });
   return json({ ok: true, ...session });
@@ -970,7 +1014,11 @@ async function handleAdminCodes(request, env) {
   const singleUse = Boolean(body.singleUse);
   const count = Math.max(1, Math.min(10, Math.floor(Number(body.count) || 1)));
   const nowSec = Math.floor(Date.now() / 1000);
-  const expSeconds = hours > 0 ? nowSec + Math.round(hours * 3600) : 0;
+  const requestedTimeZone = clampString(body.timeZone || "", 80).trim();
+  let expSeconds = 0;
+  if (tier === "B") expSeconds = 0;
+  else if (tier === "C") expSeconds = endOfDayEpochSeconds(env, Date.now(), requestedTimeZone);
+  else expSeconds = hours > 0 ? nowSec + Math.round(hours * 3600) : 0;
   const codes = [];
   for (let i = 0; i < count; i++) {
     const nonce = randomBase62(8);
