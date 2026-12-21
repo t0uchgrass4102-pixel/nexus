@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.2.0";
+const VERSION = "1.2.1";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -2011,9 +2011,6 @@ async function handleAiChat(request, env, ctx) {
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
   const tier = auth.tier;
-  if (tier === "F") {
-    return errorJson("Multi-AI is available on C-Tier and above. F-Tier is a read-only preview.", 403, "AI_LOCKED", { tier, upgrade: "B" });
-  }
   let body;
   try { body = await readJsonBody(request, MAX_JSON_BYTES); }
   catch (err) { return errorJson(err.message || "Invalid request.", err.status || 400, err.code || "BAD_REQUEST"); }
