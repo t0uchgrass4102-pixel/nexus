@@ -185,7 +185,8 @@ Screen tools:
 ### Movies & streaming
 
 - **Entertainment → Movies & Streaming** lists legal free platforms (Tubi, Pluto TV, Plex, YouTube Movies) and a daily trending pick. Each card opens inside the in-app Browser Sandbox.
-- The Worker proxy now calls `history.replaceState` so the frame's address matches the real site path and query (for example `/` instead of `/api/proxy?url=…`), and its fetch/XHR hook maps same-origin requests made against the Worker origin back to the real site. That fixes SPA sites that check their own path — Tubi, Pluto TV, Plex, and YouTube Movies now load their real pages.
+- **Tubi** and **Pluto TV** open **directly** in the in-app frame (`"open": "direct"` in `catalog.json`) — they allow framing, so their full sites run with no proxy in between.
+- **Plex** and **YouTube Movies** open through the Worker proxy. The proxy now calls `history.replaceState` so the frame's address matches the real site path and query (for example `/` instead of `/api/proxy?url=…`), and its fetch/XHR hook maps same-origin requests made against the Worker origin back to the real site — so SPA sites that check their own path load their real pages. If a proxied page is still blocked, tap **Direct** in the Browser Sandbox toolbar to load the real URL in the frame.
 
 ### Device Simulations
 

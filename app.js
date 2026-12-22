@@ -111,7 +111,7 @@
     quiz: { tab: "trivia", session: null, flashIndex: 0, flashFlipped: false, flashOrder: [] },
     yt: { query: "", mode: "embed", videoId: null, currentUrl: "", results: [], source: "", loading: false, error: "", mirrorId: "", paramApplied: "" },
     tiktok: { query: "", mode: "embed", id: null, currentUrl: "", info: null, loading: false, error: "", consumedLaunch: "", consumedProxy: "", pendingAuto: false },
-    browser: { input: "", currentUrl: "", proxyUrl: "", stack: [], index: -1, pendingUrl: "", nodeId: "" },
+    browser: { input: "", currentUrl: "", proxyUrl: "", stack: [], index: -1, pendingUrl: "", pendingDirect: false, nodeId: "" },
     view: { route: "home", params: new URLSearchParams() },
     search: { query: "", results: [], open: false, activeIndex: -1 },
     palette: { open: false, query: "", results: [], activeIndex: 0 },
@@ -2114,8 +2114,10 @@
     }
     if (route === "proxies" && state.browser.pendingUrl) {
       const pending = state.browser.pendingUrl;
+      const pendingDirect = Boolean(state.browser.pendingDirect);
       state.browser.pendingUrl = "";
-      setTimeout(() => openBrowserWithUrl(pending, { skipNavigate: true }), 0);
+      state.browser.pendingDirect = false;
+      setTimeout(() => openBrowserWithUrl(pending, { skipNavigate: true, direct: pendingDirect }), 0);
     }
     if (route === "devtools" && isAdminUser()) {
       if (!state.devtools.data && !state.devtools.loading) loadAdminOverview();
@@ -2511,7 +2513,7 @@
     const featured = dailyFeaturedMovie();
     return `
       ${pageHeadHtml("Movies & Streaming", "Free, legal, ad-supported streaming platforms and a daily trending shelf pick. Availability varies by region and changes over time.", `<button type="button" class="btn" data-route="youtube">${icon("play")} YouTube player</button>`, "film")}
-      <div class="notice is-info">${icon("shield")}<div>Only free and ad-supported services are listed: Tubi, Pluto TV, Plex, and YouTube Movies. No pirated streams or unlicensed mirrors are included in the catalog.</div></div>
+      <div class="notice is-info">${icon("shield")}<div>Only free and ad-supported services are listed: Tubi, Pluto TV, Plex, and YouTube Movies. Tubi and Pluto TV open <strong>directly</strong> in the in-app frame so their full sites run; Plex and YouTube Movies open through the Worker proxy. If a page is blocked, tap <strong>Direct</strong> in the Browser Sandbox toolbar.</div></div>
       ${featured ? `<div class="hero-card mt-3"><div class="eyebrow">${icon("trending-up")} Trending today</div><h2>${esc(featured.title)}</h2><p>${esc(featured.subtitle || "A legal streaming shelf picked by today's catalog rotation.")}</p><div class="cluster"><button type="button" class="btn btn-primary" data-open-item="trending-movie:${attr(featured.id)}">${icon("external-link")} Open today's pick</button></div></div>` : ""}
       <div class="tool-grid mt-4">${platformIds.map(id => toolCardHtml(id)).join("") || `<div class="empty-state">${icon("film")}<h3>No streaming platforms loaded</h3><p>Add legal platforms in <span class="inline-code">catalog.json</span>.</p></div>`}</div>
       <div class="card mt-4"><div class="card-title">${icon("trending-up")} Daily trending shelf <span class="spacer"></span><span class="badge">Rotates daily</span></div><div class="quick-list">${trendingIds.map(id => quickRow(id)).join("") || `<p class="small muted">Trending picks will appear after the next catalog update.</p>`}</div></div>`;
@@ -4796,7 +4798,7 @@
       state.browser.stack = stack;
       state.browser.index = stack.length - 1;
     }
-    const proxied = getProxyUrl(href);
+    const proxied = options.direct ? { url: href, node: null, direct: true } : getProxyUrl(href);
     state.browser.currentUrl = href;
     state.browser.input = href;
     state.browser.nodeId = proxied.node ? proxied.node.id : "";
@@ -4810,12 +4812,12 @@
         if (badge) { badge.textContent = hostLabel(href); badge.className = "badge badge-green"; }
         // Replace the compact route/status text without rebuilding the whole iframe.
         const info = $("#browserRouteInfo");
-        if (info) info.innerHTML = proxied.node ? `Loaded through <strong>${esc(proxied.node.name)}</strong> (${esc(nodeLatencyLabel(proxied.node).text)}).` : "No proxy token available — opened as a direct URL fallback. Frame headers may block this page.";
+        if (info) info.innerHTML = proxied.node ? `Loaded through <strong>${esc(proxied.node.name)}</strong> (${esc(nodeLatencyLabel(proxied.node).text)}).` : (proxied.direct ? "Opened <strong>directly</strong> in the frame — no proxy, so the site runs its real app." : "No proxy token available — opened as a direct URL fallback. Frame headers may block this page.");
       } else {
         renderRoute({ preserveScroll: true });
       }
     }
-    if (options.addRecent !== false && !options.fromHistory) addBrowserRecent(href, proxied.node ? proxied.node.name : "");
+    if (options.addRecent !== false && !options.fromHistory) addBrowserRecent(href, proxied.node ? proxied.node.name : (proxied.direct ? "Direct" : ""));
     state.browser.lastLoad = { at: Date.now(), nodeId: proxied.node?.id || "", nodeName: proxied.node?.name || "", direct: Boolean(proxied.direct) };
     logClient("info", `Browser ${options.fromHistory ? "history" : "opened"} ${hostLabel(href)} via ${proxied.node?.name || "direct URL"}`);
     return true;
@@ -4831,7 +4833,7 @@
       if (!consumeLaunch("proxy")) return false;
     }
     if (options.skipNavigate || currentRoute() === "proxies") {
-      return loadBrowserUrl(target.href, { addRecent: true, recordHistory: true });
+      return loadBrowserUrl(target.href, { addRecent: true, recordHistory: true, direct: Boolean(options.direct) });
     }
     state.browser.pendingUrl = target.href;
     navigate("proxies");
@@ -6687,9 +6689,15 @@
     }
     if (action.kind === "url") {
       if (!action.url) { toast("This item has no destination URL.", "warn"); return false; }
-      if (action.open === "proxy") {
+      if (action.open === "direct") {
         if (!consumeLaunch("proxy")) return false;
         state.browser.pendingUrl = normalizeUrl(action.url);
+        state.browser.pendingDirect = true;
+        navigate("proxies");
+      } else if (action.open === "proxy") {
+        if (!consumeLaunch("proxy")) return false;
+        state.browser.pendingUrl = normalizeUrl(action.url);
+        state.browser.pendingDirect = false;
         navigate("proxies");
       } else {
         if (!openInNexusBrowser(action.url)) return false;

@@ -65,8 +65,8 @@
   },
   "movies": {
     "platforms": [
-      { "id": "tubi", "title": "Tubi", "subtitle": "Free movies & TV • Ad-supported", "icon": "tv", "url": "https://tubitv.com/", "keywords": "tubi free movies streaming tv" },
-      { "id": "pluto", "title": "Pluto TV", "subtitle": "Free live TV & on-demand", "icon": "radio", "url": "https://pluto.tv/", "keywords": "pluto tv live free streaming" },
+      { "id": "tubi", "title": "Tubi", "subtitle": "Free movies & TV • Ad-supported", "icon": "tv", "url": "https://tubitv.com/", "open": "direct", "keywords": "tubi free movies streaming tv" },
+      { "id": "pluto", "title": "Pluto TV", "subtitle": "Free live TV & on-demand", "icon": "radio", "url": "https://pluto.tv/", "open": "direct", "keywords": "pluto tv live free streaming" },
       { "id": "plex", "title": "Plex", "subtitle": "Free movies & shows", "icon": "play-circle", "url": "https://watch.plex.tv/", "keywords": "plex free movies streaming" },
       { "id": "youtube-movies", "title": "YouTube Movies", "subtitle": "Free movies with ads", "icon": "film", "url": "https://www.youtube.com/feed/storefront", "keywords": "youtube movies free streaming" }
     ],
@@ -248,7 +248,7 @@
         "The simulation remembers your device, screen size, zoom, open tabs, and the tab you were on — even after a reload — and the status clocks follow the real time.",
         "Image generation is fixed: it no longer does a rate-limit check that could fail before the image was even made. Cloudflare Workers AI (FLUX schnell) now makes images first, with Pollinations as the backup, so images come back as instant pictures with no key and no credits.",
         "Multi-AI Hub now lists 180+ free models with zero credits needed: 27 Cloudflare Workers AI models, 6 free LLM7 models, 140+ free Pollinations models, 5 Gemini free-tier models, plus the built-in Nexus models. The model picker is grouped by provider, and every request falls back to the built-in free chain if the chosen model is busy.",
-        "Movies now work: the Worker proxy keeps the real page address for proxied sites, so Tubi, Pluto TV, Plex, and YouTube Movies load their real home page instead of a black loading screen.",
+        "Movies now work: Tubi and Pluto TV open directly in the in-app frame (no proxy), so their real sites run, while Plex and YouTube Movies open through the Worker proxy. The proxy also keeps the real page address for proxied sites and maps same-origin requests back to the real site, so SPA pages load where they used to show a black loading screen.",
         "Roblox has a new hub page with 12 popular games (Blox Fruits, Adopt Me!, Brookhaven RP, Murder Mystery 2, Grow a Garden, Doors, Piggy, Tower of Hell, Arsenal, Work at a Pizza Place, Natural Disaster Survival, and Pet Simulator 99) that open the real roblox.com game page inside Nexus, plus Discover, Charts, and the now.gg cloud player.",
         "Guest Mode is now as good as B-Tier: the Guest tier lookup was missing its lowercase key, so Guests were treated as a 0-launch, 0-proxy plan. Guests now get unlimited AI, unlimited proxied pages, and unlimited launches — the same as B-Tier, with no time limit.",
         "The open in-app browser now opens web addresses from the simulated address bar, and the in-app browser's own path stays correct on sites that check their page address."
