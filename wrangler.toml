@@ -21,12 +21,12 @@ ADMIN_DEV_CODE = "nexus-admin"
 # TOKEN_SECRET is a secret, not a plain [vars] value.
 # TOKEN_FALLBACK = "optional second fallback secret"
 
-# Optional free Workers KV namespace (recommended) for global blacklist, whitelist,
+# Free Workers KV namespace (free tier): global Guest Mode invites, blacklist, whitelist,
 # tier overrides, broadcast, single-use codes, usage counters, presence and health snapshot.
-# Create it in Cloudflare Dashboard > Storage & Databases > KV, then paste its id here.
-# [[kv_namespaces]]
-# binding = "PORTAL_KV"
-# id = "paste-your-free-kv-namespace-id"
+# The deployed Nexus Worker is bound to this namespace (nexus-portal-kv).
+[[kv_namespaces]]
+binding = "PORTAL_KV"
+id = "e6b97e6653bf4c37b70285c575223000"
 
 # Optional free Workers AI binding (uses the daily free allocation).
 # Uncomment after enabling Workers AI in the dashboard.
