@@ -1068,28 +1068,130 @@ button.hero-card:hover { border-color: var(--border-strong); box-shadow: var(--s
 .mini-player .icon-btn { width: 34px; height: 34px; }
 .mini-player .mini-play { background: var(--text); color: #fff; border-radius: 50%; }
 body.has-mini-player .view { padding-bottom: 92px; }
-/* Chromebook simulation */
-.cb-controls { display: flex; flex-direction: column; gap: 8px; }
-.cb-stage { position: relative; width: 100%; overflow-x: auto; overflow-y: hidden; padding: 4px; border-radius: 18px; background: radial-gradient(600px 300px at 50% 0%, #1e293b, #0b1220); }
-.cb-screen { transform-origin: top left; position: relative; overflow: hidden; border-radius: 10px; background: #0f172a; box-shadow: 0 24px 60px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.06); }
-.cb-window { position: absolute; inset: 0 0 34px 0; display: flex; flex-direction: column; background: #fff; border-radius: 10px 10px 0 0; overflow: hidden; }
-.cb-tabs { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #1f2937; color: #e5e7eb; font-size: 11px; }
-.cb-tab { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px 8px 0 0; background: #374151; font-weight: 600; }
-.cb-tab.is-active { background: #fff; color: #111827; }
-.cb-tab-add { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; border-radius: 6px; background: rgba(255,255,255,.12); }
-.cb-window-dots { display: inline-flex; gap: 5px; }
-.cb-window-dots i { width: 9px; height: 9px; border-radius: 50%; background: #fb923c; display: block; }
-.cb-window-dots i:nth-child(2) { background: #facc15; }
-.cb-window-dots i:nth-child(3) { background: #22c55e; }
-.cb-omnibox { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #f3f4f6; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-size: 11px; }
-.cb-url { flex: 1; min-width: 0; padding: 4px 10px; border-radius: 999px; background: #fff; border: 1px solid #e5e7eb; color: #374151; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cb-viewport { position: relative; flex: 1; min-height: 0; }
-.cb-frame { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
-.cb-shelf { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: rgba(17,24,39,.96); color: #e5e7eb; font-size: 11px; }
-.cb-launcher { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; border-radius: 50%; background: rgba(255,255,255,.14); }
-.cb-shelf-app { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: 6px; background: rgba(255,255,255,.1); }
-.cb-shelf-app.is-active { background: rgba(255,255,255,.24); box-shadow: 0 2px 0 #fb923c inset; }
-.cb-status { display: inline-flex; align-items: center; gap: 6px; color: #cbd5e1; }
+/* Device simulations */
+.sim-controls { display: flex; flex-direction: column; gap: 4px; }
+.sim-device-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.sim-device-chip { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 12px; background: #fff; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.sim-device-chip span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sim-device-chip strong { font-size: 12.5px; font-weight: 650; }
+.sim-device-chip small { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sim-device-chip.is-active { border-color: #fb923c; background: #fff7ed; box-shadow: 0 0 0 2px rgba(251,146,60,.18); }
+.sim-stage { position: relative; width: 100%; overflow-x: auto; overflow-y: hidden; padding: 4px; border-radius: 18px; background: radial-gradient(600px 300px at 50% 0%, #1e293b, #0b1220); }
+.sim-screen { transform-origin: top left; position: relative; overflow: hidden; border-radius: 10px; background: #0f172a; box-shadow: 0 24px 60px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.06); }
+.sim-device { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
+.sim-viewport { position: relative; flex: 1; min-height: 0; background: #fff; }
+.sim-frame { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+.sim-omnibox { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 3px 6px; border-radius: 999px; background: #fff; border: 1px solid #e5e7eb; color: #6b7280; }
+.sim-address { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 11px; color: #111827; padding: 3px 2px; }
+.sim-address::placeholder { color: #9ca3af; }
+.sim-go-btn, .sim-icon-btn { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: #4b5563; cursor: pointer; flex: none; }
+.sim-go-btn { background: #111827; color: #fff; }
+.sim-icon-btn { border-radius: 7px; }
+.sim-tabs { display: flex; align-items: flex-end; gap: 4px; flex: 1; min-width: 0; overflow: hidden; }
+.sim-tab { display: inline-flex; align-items: center; min-width: 0; max-width: 170px; border-radius: 8px 8px 0 0; background: rgba(255,255,255,.1); }
+.sim-tab.is-active { background: #fff; }
+.sim-tab-btn { display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding: 5px 4px 5px 8px; border: 0; background: transparent; font: inherit; font-size: 11px; font-weight: 600; color: inherit; cursor: pointer; }
+.sim-tab.is-active .sim-tab-btn { color: #111827; }
+.sim-tab-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sim-tab-close { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; opacity: .7; flex: none; }
+.sim-tab-add { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: rgba(255,255,255,.12); color: inherit; cursor: pointer; flex: none; }
+.sim-clock { font-variant-numeric: tabular-nums; }
+.sim-shelf-app, .sim-dock-app { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border: 0; border-radius: 7px; background: rgba(255,255,255,.1); color: inherit; cursor: pointer; flex: none; }
+.sim-shelf-app.is-round { border-radius: 50%; background: rgba(255,255,255,.16); }
+.sim-shelf-app:hover, .sim-dock-app:hover { background: rgba(255,255,255,.22); }
+.sim-status-btn, .sim-menubar-status { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 0; border-radius: 999px; background: rgba(255,255,255,.08); color: inherit; font: inherit; font-size: 11px; cursor: pointer; flex: none; }
+/* ChromeOS */
+.sim-cros-top { display: flex; align-items: center; gap: 8px; padding: 6px 10px 0; background: #1f2937; color: #e5e7eb; min-height: 34px; flex: none; }
+.sim-cros-top .sim-tab { background: #374151; }
+.sim-cros-top .sim-tab.is-active { background: #f9fafb; color: #111827; }
+.sim-win-dots { display: inline-flex; gap: 5px; padding-bottom: 8px; }
+.sim-win-dots i { width: 9px; height: 9px; border-radius: 50%; background: #fb923c; display: block; }
+.sim-win-dots i:nth-child(2) { background: #facc15; }
+.sim-win-dots i:nth-child(3) { background: #22c55e; }
+.sim-omnibox-row { display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: #f3f4f6; border-bottom: 1px solid #e5e7eb; flex: none; }
+.sim-shelf { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; background: rgba(17,24,39,.96); color: #e5e7eb; flex: none; }
+/* Windows 11 */
+.sim-windows { background: #f3f4f6; }
+.sim-win11-top { display: flex; align-items: flex-end; gap: 6px; padding: 4px 0 0 8px; background: #e5e7eb; color: #374151; min-height: 34px; border-bottom: 1px solid #d1d5db; flex: none; }
+.sim-tabs-edge .sim-tab { background: #cbd5e1; }
+.sim-tabs-edge .sim-tab.is-active { background: #fff; }
+.sim-win-controls { display: inline-flex; align-items: stretch; align-self: stretch; margin-left: auto; }
+.sim-win-controls span { display: inline-flex; width: 30px; align-items: center; justify-content: center; }
+.sim-windows .sim-omnibox-row { background: #fff; }
+.sim-taskbar { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 10px; background: rgba(30,41,59,.97); color: #e5e7eb; flex: none; }
+.sim-start-btn { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; border: 0; border-radius: 7px; background: transparent; color: #60a5fa; cursor: pointer; flex: none; }
+.sim-search-pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; border: 1px solid rgba(255,255,255,.16); border-radius: 999px; background: rgba(255,255,255,.08); color: #e5e7eb; font: inherit; font-size: 11px; cursor: pointer; flex: none; }
+/* macOS */
+.sim-macos { background: #e5e7eb; }
+.sim-menubar { display: flex; align-items: center; gap: 10px; height: 26px; padding: 0 10px; background: rgba(17,24,39,.92); color: #f9fafb; font-size: 11px; flex: none; }
+.sim-apple { display: inline-flex; width: 18px; align-items: center; justify-content: center; }
+.sim-menu-item { opacity: .82; }
+.sim-menubar-status { padding: 2px 4px; background: transparent; color: #f9fafb; }
+.sim-mac-window { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 8px 10px 0; border-radius: 10px 10px 0 0; background: #fff; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+.sim-mac-toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #f9fafb; border-bottom: 1px solid #e5e7eb; flex: none; }
+.sim-traffic { display: inline-flex; gap: 5px; margin-right: 6px; }
+.sim-traffic i { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; display: block; }
+.sim-traffic i:nth-child(2) { background: #f59e0b; }
+.sim-traffic i:nth-child(3) { background: #22c55e; }
+.sim-tabs-mac { background: #f3f4f6; padding: 4px 8px 0; color: #374151; flex: none; }
+.sim-tabs-mac .sim-tab { background: #e5e7eb; }
+.sim-tabs-mac .sim-tab.is-active { background: #fff; }
+.sim-tabs-mac .sim-tab-add { background: #e5e7eb; color: #374151; }
+.sim-dock { display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; margin: 6px auto 8px; padding: 0 10px; border-radius: 14px; background: rgba(255,255,255,.6); width: fit-content; flex: none; }
+.sim-dock .sim-dock-app { width: 30px; height: 30px; border-radius: 8px; background: #fff; color: #374151; box-shadow: 0 4px 12px rgba(0,0,0,.18); }
+/* iPadOS */
+.sim-ipados { background: #f3f4f6; }
+.sim-ipad-status { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 12px; background: #f9fafb; color: #374151; font-size: 11px; flex: none; }
+.sim-ipad-date { opacity: .7; }
+.sim-safari-bar { display: flex; align-items: center; gap: 6px; padding: 5px 10px; background: #f9fafb; border-bottom: 1px solid #e5e7eb; flex: none; }
+.sim-tabs-ipad { background: #fff; padding: 5px 10px 0; color: #374151; border-bottom: 1px solid #e5e7eb; flex: none; }
+.sim-tabs-ipad .sim-tab { background: #f3f4f6; }
+.sim-tabs-ipad .sim-tab.is-active { background: #e5e7eb; }
+.sim-tabs-ipad .sim-tab-add { background: #f3f4f6; color: #374151; }
+.sim-ipad-dock { display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; margin: 4px auto 0; padding: 0 10px; border-radius: 14px; background: rgba(255,255,255,.75); width: fit-content; flex: none; }
+.sim-ipad-dock .sim-dock-app { background: #fff; color: #374151; box-shadow: 0 3px 10px rgba(0,0,0,.16); width: 30px; height: 30px; border-radius: 8px; }
+.sim-home-bar { width: 120px; height: 5px; margin: 4px auto 6px; border-radius: 999px; background: rgba(17,24,39,.55); flex: none; }
+/* Android */
+.sim-android { background: #f3f4f6; }
+.sim-android-status { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 12px; background: #111827; color: #e5e7eb; font-size: 11px; flex: none; }
+.sim-chrome-bar { display: flex; align-items: center; gap: 6px; padding: 5px 10px; background: #f9fafb; border-bottom: 1px solid #e5e7eb; flex: none; }
+.sim-chrome-tabcount { display: inline-flex; align-items: center; gap: 3px; padding: 3px 6px; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; color: #374151; font: inherit; font-size: 11px; font-weight: 650; cursor: pointer; flex: none; }
+.sim-android-nav { display: flex; align-items: center; justify-content: center; gap: 40px; height: 34px; background: #111827; color: #e5e7eb; flex: none; }
+.sim-nav-btn { display: inline-flex; width: 30px; height: 26px; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+/* Simulation overlays */
+.sim-overlay { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(15,23,42,.45); padding: 20px; }
+.sim-overlay[hidden] { display: none; }
+.sim-launcher-card { width: min(100%, 520px); max-height: 100%; overflow: auto; padding: 14px; border-radius: 18px; background: rgba(255,255,255,.96); color: #111827; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+.sim-launcher-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; }
+.sim-launcher-head .sim-icon-btn { color: #374151; background: #f3f4f6; }
+.sim-app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.sim-app-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border: 0; border-radius: 12px; background: transparent; color: #111827; font: inherit; font-size: 11px; cursor: pointer; }
+.sim-app-tile:hover { background: #f3f4f6; }
+.sim-panel-wrap { align-items: flex-end; justify-content: flex-end; padding: 10px; }
+.sim-panel { width: min(100%, 280px); padding: 12px; border-radius: 16px; background: rgba(255,255,255,.97); color: #111827; box-shadow: 0 18px 50px rgba(0,0,0,.35); display: flex; flex-direction: column; gap: 8px; }
+.sim-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sim-panel-head .sim-clock { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+.sim-panel-date { font-size: 11px; color: #6b7280; }
+.sim-panel-label { font-size: 11px; color: #6b7280; }
+.sim-volume { width: 100%; }
+.sim-panel-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.sim-toggle { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 1px solid #e5e7eb; border-radius: 10px; background: #f9fafb; color: #6b7280; font: inherit; font-size: 10.5px; cursor: pointer; }
+.sim-toggle.is-on { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
+.sim-panel-row { display: flex; gap: 6px; }
+.sim-panel-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 7px 6px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; color: #374151; font: inherit; font-size: 11px; cursor: pointer; }
+.sim-lock { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; color: #f9fafb; background: radial-gradient(800px 500px at 50% 20%, #1e3a8a, #0b1220 70%); }
+.sim-lock[hidden] { display: none; }
+.sim-lock-clock { font-size: 64px; font-weight: 800; letter-spacing: -.04em; line-height: 1; }
+.sim-lock-date { font-size: 15px; opacity: .82; }
+.sim-lock-user { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 12.5px; opacity: .92; }
+.sim-lock-avatar { display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; border-radius: 50%; background: #fb923c; color: #fff; font-weight: 700; }
+.sim-lock-hint { font-size: 11px; opacity: .65; margin: 0; }
+.sim-tips { margin: 6px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.7; color: var(--muted); }
+.sim-tips li + li { margin-top: 4px; }
+.sim-tips strong { color: var(--text); }
+.roblox-card { display: flex; flex-direction: column; justify-content: space-between; }
+.roblox-card .quick-card-head { border: 0; padding: 0; margin: 0; }
+.roblox-card small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
 /* Full screen everywhere */
 .card, .quick-card { position: relative; }
 .card-fs-btn { width: 26px; height: 26px; margin-left: 0; }
@@ -1108,8 +1210,8 @@ body.has-mini-player .view { padding-bottom: 92px; }
 .ai-drawer.is-fullscreen { position: fixed !important; inset: 0 !important; width: auto !important; max-width: none !important; height: auto !important; transform: none !important; opacity: 1 !important; visibility: visible !important; border-radius: 0 !important; }
 .music-dock.is-fullscreen { position: fixed !important; inset: 0 !important; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; background: #fff; overflow-y: auto; }
 .music-dock.is-fullscreen .music-dock-inner { width: min(100%, 760px); border: 0; box-shadow: none; background: transparent; }
-.cb-stage.is-fullscreen { position: fixed !important; inset: 0 !important; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 6px; border-radius: 0; background: #0b1220; }
-.cb-screen { flex: none; }
+.sim-stage.is-fullscreen { position: fixed !important; inset: 0 !important; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 6px; border-radius: 0; background: #0b1220; overflow: hidden; }
+.sim-screen { flex: none; }
 @media (prefers-reduced-motion: reduce) {
   .dev-unlock, .guest-unlock { display: none; }
   .music-play.is-loading .icon { animation: none; }

@@ -23,7 +23,9 @@
     musicQueue: "portal.music.queue.v2",
     musicPlaylists: "portal.music.playlists.v2",
     musicFavorites: "portal.music.favorites.v2",
-    musicCache: "portal.music.cache.v2"
+    musicCache: "portal.music.cache.v2",
+    sim: "portal.sim.v1",
+    aiCatalog: "portal.aiCatalog.v1"
   };
 
   const MUSIC_STORE = {
@@ -42,8 +44,8 @@
     home: "Home", recents: "Recents", favorites: "Favorites", "whats-new": "What's New",
     games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox", movies: "Movies & Streaming",
     soundboard: "Meme Soundboard", social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
-    music: "Music", chromebook: "Chromebook Simulation",
-    quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Dev Tools", ps5: "PS5 Port"
+    music: "Music", chromebook: "Simulations",
+    quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Dev Tools", ps5: "PS5 Port", roblox: "Roblox"
   };
 
   const ROUTE_ICONS = {
@@ -51,7 +53,7 @@
     games: "gamepad", portals: "layout-grid", cloud: "cloud", movies: "film",
     soundboard: "volume-2", social: "share-2", youtube: "play", tiktok: "music",
     music: "headphones", chromebook: "laptop",
-    quiz: "book-open", proxies: "globe", ai: "bot", devtools: "terminal", ps5: "gamepad"
+    quiz: "book-open", proxies: "globe", ai: "bot", devtools: "terminal", ps5: "gamepad", roblox: "box"
   };
 
   const DISGUISES = {
@@ -142,7 +144,13 @@
     musicPlaylists: [],
     musicFavorites: [],
     musicCache: {},
-    chromebook: { tab: "screen", width: 1366, height: 768, scale: "fit", os: "chromeos", zoom: 100, talk: false }
+    aiCatalog: [],
+    aiCatalogAt: 0,
+    aiCatalogLoading: false,
+    sim: {
+      device: "chromeos", zoom: 100, sizes: {}, tabs: ["home"], active: 0,
+      launcher: false, panel: false, locked: false
+    }
   };
 
   const dom = {};
@@ -231,8 +239,11 @@
   function tierDefinition(tier) {
     const cat = state.catalog && state.catalog.tiers;
     const table = cat && typeof cat === "object" ? cat : FALLBACK_TIERS;
-    const key = tier === "admin" ? "admin" : String(tier || "").toUpperCase();
-    return table[key] || FALLBACK_TIERS[key] || { label: key || "Preview", aiDaily: 0, proxyDaily: 0, launchDaily: 0, devtools: false };
+    const key = tier === "admin" ? "admin" : (tier === "guest" ? "guest" : String(tier || "").toUpperCase());
+    const found = table[key] || FALLBACK_TIERS[key];
+    if (found) return found;
+    if (tier === "guest") return FALLBACK_TIERS.guest;
+    return { label: key || "Preview", aiDaily: 0, proxyDaily: 0, launchDaily: 0, devtools: false };
   }
   function isAdminUser() { return Boolean(state.user && state.user.isAdmin); }
   function canUseAI() { return Boolean(state.user && !state.user.localPreview); }
@@ -317,6 +328,17 @@
         }
       : null;
     loadMusicState();
+    loadSimState();
+    loadAiCatalogCache();
+  }
+
+  function loadAiCatalogCache() {
+    const saved = lsGet(LS.aiCatalog, null);
+    if (!saved || typeof saved !== "object" || !Array.isArray(saved.models)) return;
+    const age = Date.now() - Number(saved.at || 0);
+    if (age > 12 * 60 * 60 * 1000) return;
+    state.aiCatalog = saved.models.filter(m => m && typeof m.id === "string" && typeof m.name === "string").slice(0, 400);
+    state.aiCatalogAt = Number(saved.at || 0);
   }
 
   function saveSettings() { lsSet(LS.settings, state.settings); }
@@ -670,7 +692,7 @@
     addNavAction("youtube", "Search and embed YouTube without Error 153", "Apps & Tools", "play");
     addNavAction("tiktok", "TikTok embeds, proxy, and mirror modes", "Apps & Tools", "music");
     addNavAction("music", "Full-song music player, queue, playlists, and favorites", "Apps & Tools", "headphones");
-    addNavAction("chromebook", "Simulate a school Chromebook screen", "Apps & Tools", "laptop");
+    addNavAction("chromebook", "Simulate a Chromebook, Windows, Mac, iPad, or Android screen", "Apps & Tools", "laptop");
     addNavAction("quiz", "Solo trivia and flashcard trainer", "Apps & Tools", "book-open");
     addNavAction("proxies", "Proxy manager and sandbox browser", "Apps & Tools", "globe");
     addNavAction("ai", "Multi-AI assistant with screenshots", "Apps & Tools", "bot");
@@ -1696,6 +1718,7 @@
     renderWorkspace();
     renderSidebar();
     updateTopbarStatus();
+    loadAiCatalog();
     if (!window.location.hash || window.location.hash === "#" || window.location.hash === "#/") {
       try { history.replaceState(null, "", "#/home"); } catch { window.location.hash = "#/home"; }
     }
@@ -1778,11 +1801,12 @@
       { label: "Apps & Tools", items: [
         { route: "social", label: "Social & Media", icon: "share-2", subs: [
           { route: "youtube", label: "YouTube", icon: "play" },
-          { route: "tiktok", label: "TikTok", icon: "music" }
+          { route: "tiktok", label: "TikTok", icon: "music" },
+          { route: "roblox", label: "Roblox", icon: "box" }
         ]},
         { route: "quiz", label: "Quiz & Study Tools", icon: "book-open" },
         { route: "music", label: "Music", icon: "headphones" },
-        { route: "chromebook", label: "Chromebook Simulation", icon: "laptop" },
+        { route: "chromebook", label: "Simulations", icon: "laptop" },
         { route: "proxies", label: "Web Proxies", icon: "globe" },
         { route: "ai", label: "Multi-AI Hub", icon: "bot", lockedWhenPreview: true }
       ]}
@@ -2071,7 +2095,8 @@
     else if (route === "youtube") dom.view.innerHTML = youtubeViewHtml();
     else if (route === "tiktok") dom.view.innerHTML = tiktokViewHtml();
     else if (route === "music") dom.view.innerHTML = musicViewHtml();
-    else if (route === "chromebook") dom.view.innerHTML = chromebookViewHtml();
+    else if (route === "chromebook") dom.view.innerHTML = simViewHtml();
+    else if (route === "roblox") dom.view.innerHTML = robloxViewHtml();
     else if (route === "ai") dom.view.innerHTML = aiFullViewHtml();
     else if (route === "devtools") dom.view.innerHTML = isAdminUser() ? devToolsViewHtml() : unauthorizedViewHtml();
     else if (route === "ps5") dom.view.innerHTML = ps5PortViewHtml();
@@ -2097,7 +2122,7 @@
       startDevToolsPolling();
       refreshDevToolsDynamic();
     }
-    if (route === "chromebook") setTimeout(fitChromebookSim, 0);
+    if (route === "chromebook") setTimeout(() => { fitSimulation(); bindSimFrameEvents(); }, 0);
     renderMiniPlayer();
     if (previousScroll != null) window.scrollTo(0, previousScroll);
   }
@@ -4031,98 +4056,637 @@
     });
   }
 
-  /* ---------- Chromebook simulation ---------- */
+  /* ---------- Device simulations (Chromebook, Windows 11, MacBook, iPad, Android) ---------- */
 
-  function chromebookFrameUrl() {
+  const SIM_DEVICES = [
+    {
+      id: "chromeos", label: "Chromebook", os: "ChromeOS", icon: "laptop", hint: "School Chromebook",
+      sizes: [
+        { id: "1366x768", label: "1366 × 768 — school Chromebook" },
+        { id: "1280x800", label: "1280 × 800 — small Chromebook" },
+        { id: "1920x1080", label: "1920 × 1080 — full HD" },
+        { id: "1024x768", label: "1024 × 768 — older screen" }
+      ]
+    },
+    {
+      id: "windows", label: "Windows 11", os: "Windows 11", icon: "windows", hint: "School lab PC",
+      sizes: [
+        { id: "1366x768", label: "1366 × 768 — school laptop" },
+        { id: "1920x1080", label: "1920 × 1080 — full HD" },
+        { id: "1536x864", label: "1536 × 864 — 125% scale" },
+        { id: "1280x720", label: "1280 × 720 — HD" }
+      ]
+    },
+    {
+      id: "macos", label: "MacBook", os: "macOS", icon: "laptop", hint: "MacBook Air or Pro",
+      sizes: [
+        { id: "1440x900", label: "1440 × 900 — MacBook Air" },
+        { id: "1512x982", label: "1512 × 982 — MacBook Pro 14″" },
+        { id: "1728x1117", label: "1728 × 1117 — MacBook Pro 16″" },
+        { id: "1280x800", label: "1280 × 800 — small MacBook" }
+      ]
+    },
+    {
+      id: "ipados", label: "iPad", os: "iPadOS", icon: "tablet", hint: "iPad in landscape",
+      sizes: [
+        { id: "1180x820", label: "1180 × 820 — iPad Air" },
+        { id: "1024x768", label: "1024 × 768 — iPad" },
+        { id: "1080x810", label: "1080 × 810 — iPad 10.9″" },
+        { id: "820x1180", label: "820 × 1180 — iPad portrait" }
+      ]
+    },
+    {
+      id: "android", label: "Android Tablet", os: "Android", icon: "smartphone", hint: "Android tablet",
+      sizes: [
+        { id: "1280x800", label: "1280 × 800 — Android tablet" },
+        { id: "1920x1200", label: "1920 × 1200 — large tablet" },
+        { id: "1024x768", label: "1024 × 768 — small tablet" }
+      ]
+    }
+  ];
+
+  const SIM_APPS = [
+    { route: "home", label: "Home", icon: "home" },
+    { route: "youtube", label: "YouTube", icon: "play" },
+    { route: "tiktok", label: "TikTok", icon: "music" },
+    { route: "roblox", label: "Roblox", icon: "box" },
+    { route: "music", label: "Music", icon: "headphones" },
+    { route: "ai", label: "Multi-AI", icon: "bot" },
+    { route: "games", label: "Games", icon: "gamepad" },
+    { route: "portals", label: "Portals", icon: "layout-grid" },
+    { route: "movies", label: "Movies", icon: "film" },
+    { route: "quiz", label: "Quiz", icon: "book-open" },
+    { route: "soundboard", label: "Sounds", icon: "volume-2" },
+    { route: "proxies", label: "Browser", icon: "globe" },
+    { route: "cloud", label: "Cloud", icon: "cloud" },
+    { route: "whats-new", label: "What's New", icon: "sparkles" }
+  ];
+
+  function simDevice() { return SIM_DEVICES.find(d => d.id === state.sim.device) || SIM_DEVICES[0]; }
+  function simEnsureTabs() {
+    if (!Array.isArray(state.sim.tabs) || !state.sim.tabs.length) state.sim.tabs = ["home"];
+    state.sim.tabs = state.sim.tabs.map(r => ROUTE_TITLES[r] ? r : "home").slice(0, 8);
+    const active = Number(state.sim.active);
+    state.sim.active = Math.max(0, Math.min(state.sim.tabs.length - 1, Number.isFinite(active) ? Math.round(active) : 0));
+  }
+  function simActiveRoute() { simEnsureTabs(); return state.sim.tabs[state.sim.active] || "home"; }
+  function simSizeId() {
+    const dev = simDevice();
+    const id = state.sim.sizes[dev.id];
+    return dev.sizes.some(s => s.id === id) ? id : dev.sizes[0].id;
+  }
+  function simSize() {
+    const dev = simDevice();
+    const size = dev.sizes.find(s => s.id === simSizeId()) || dev.sizes[0];
+    const parts = String(size.id).split("x").map(Number);
+    return { id: size.id, w: parts[0] || 1366, h: parts[1] || 768 };
+  }
+  function loadSimState() {
+    const saved = lsGet(LS.sim, null);
+    if (!saved || typeof saved !== "object") return;
+    if (SIM_DEVICES.some(d => d.id === saved.device)) state.sim.device = saved.device;
+    state.sim.zoom = Math.max(50, Math.min(150, Number(saved.zoom) || 100));
+    if (saved.sizes && typeof saved.sizes === "object") {
+      SIM_DEVICES.forEach(dev => {
+        const value = String(saved.sizes[dev.id] || "");
+        if (dev.sizes.some(s => s.id === value)) state.sim.sizes[dev.id] = value;
+      });
+    }
+    if (Array.isArray(saved.tabs)) state.sim.tabs = saved.tabs.filter(r => typeof r === "string" && ROUTE_TITLES[r]).slice(0, 8);
+    state.sim.active = Math.round(Number(saved.active) || 0);
+    simEnsureTabs();
+  }
+  function saveSimState() {
+    lsSet(LS.sim, { device: state.sim.device, zoom: state.sim.zoom, sizes: state.sim.sizes, tabs: state.sim.tabs, active: state.sim.active });
+  }
+  function simFrameUrl(route) {
     try {
       const u = new URL(window.location.href);
-      u.hash = "#/home";
+      u.hash = `#/${ROUTE_TITLES[route] ? route : "home"}`;
       u.searchParams.set("sim", "1");
       return u.href;
-    } catch { return "#/home"; }
+    } catch { return `#/${route || "home"}`; }
   }
-  function chromebookDisplayUrl() {
-    try { const u = new URL(window.location.href); return `${u.host}/#/home`; } catch { return "nexus"; }
+  function simDisplayUrl(route) {
+    try { const u = new URL(window.location.href); return `${u.host}/#/${ROUTE_TITLES[route] ? route : "home"}`; } catch { return `nexus/#/${route || "home"}`; }
   }
-  function chromebookViewHtml() {
-    const cb = state.chromebook;
-    const currentSize = `${cb.width}x${cb.height}`;
-    const sizes = [
-      { id: "1366x768", label: "1366 × 768 — school Chromebook" },
-      { id: "1280x800", label: "1280 × 800 — small Chromebook" },
-      { id: "1920x1080", label: "1920 × 1080 — full HD" },
-      { id: "1024x768", label: "1024 × 768 — older screen" }
-    ].map(s => `<option value="${s.id}" ${currentSize === s.id ? "selected" : ""}>${esc(s.label)}</option>`).join("");
-    return `${pageHeadHtml("Chromebook Simulation", "Preview Nexus on a school Chromebook screen. This simulated ChromeOS window loads Nexus inside a real Chromebook-size frame, so you can check the layout, the gate, tabs, games, AI, and music at 1366 × 768 before class.", `<button type="button" class="btn" data-chromebook-action="reload">${icon("refresh-cw")} Reload Nexus</button>`, "laptop")}
-      <div class="card cb-controls">
-        <div class="field-row"><label class="field-label" for="cbSizeSelect">Screen size</label><select class="select" id="cbSizeSelect">${sizes}</select></div>
-        <div class="cluster">
-          <button type="button" class="btn btn-sm" data-chromebook-action="zoom" data-dir="-1">${icon("minus")} Zoom out</button>
-          <span class="badge" id="cbZoomBadge">${cb.zoom}%</span>
-          <button type="button" class="btn btn-sm" data-chromebook-action="zoom" data-dir="1">${icon("plus")} Zoom in</button>
-          <span class="spacer"></span>
-          <button type="button" class="btn btn-sm" data-chromebook-action="fullscreen">${icon("maximize")} Full screen</button>
-          <button type="button" class="btn btn-sm" data-chromebook-action="fit">${icon("maximize")} Fit to the screen</button>
+  function simTabIcon(route) {
+    const app = SIM_APPS.find(a => a.route === route);
+    return app ? app.icon : (ROUTE_ICONS[route] || "globe");
+  }
+  function simTabsInnerHtml() {
+    simEnsureTabs();
+    const tabs = state.sim.tabs.map((route, index) => {
+      const active = index === state.sim.active;
+      const title = ROUTE_TITLES[route] || "Nexus";
+      return `<div class="sim-tab ${active ? "is-active" : ""}">
+        <button type="button" class="sim-tab-btn" data-sim-action="tab" data-index="${index}" title="${attr(title)}">${icon(simTabIcon(route), "icon icon-sm")}<span class="sim-tab-label">${esc(title)}</span></button>
+        ${state.sim.tabs.length > 1 ? `<button type="button" class="sim-tab-close" data-sim-action="close-tab" data-index="${index}" aria-label="Close ${attr(title)} tab">${icon("x", "icon icon-sm")}</button>` : ""}
+      </div>`;
+    }).join("");
+    return `${tabs}<button type="button" class="sim-tab-add" data-sim-action="new-tab" aria-label="New tab" title="New tab">${icon("plus", "icon icon-sm")}</button>`;
+  }
+  function simOmniboxForm() {
+    return `<form class="sim-omnibox" data-sim-form="omnibox" autocomplete="off">
+        ${icon("lock", "icon icon-sm")}
+        <input class="sim-address" data-sim-address type="text" inputmode="url" enterkeyhint="go" spellcheck="false" autocapitalize="off" value="${attr(simDisplayUrl(simActiveRoute()))}" placeholder="Search or type a web address" aria-label="Address bar">
+        <button type="submit" class="sim-go-btn" aria-label="Go">${icon("arrow-right", "icon icon-sm")}</button>
+        <button type="button" class="sim-icon-btn" data-sim-action="reload-frame" aria-label="Reload page" title="Reload">${icon("refresh-cw", "icon icon-sm")}</button>
+      </form>`;
+  }
+  function simStatusHtml() {
+    return `<button type="button" class="sim-status-btn" data-sim-action="panel" aria-label="Quick settings and clock" title="Quick settings">${icon("wifi", "icon icon-sm")}${icon("volume-2", "icon icon-sm")}${icon("battery", "icon icon-sm")}<span class="sim-clock" data-sim-clock>—</span></button>`;
+  }
+  function simDockAppsHtml() {
+    return SIM_APPS.slice(0, 6).map(app => `<button type="button" class="sim-dock-app" data-sim-action="app" data-route="${attr(app.route)}" title="${attr(app.label)}" aria-label="${attr(app.label)}">${icon(app.icon, "icon icon-sm")}</button>`).join("");
+  }
+  function simOverlayHtml() {
+    const tiles = SIM_APPS.map(app => `<button type="button" class="sim-app-tile" data-sim-action="app" data-route="${attr(app.route)}">${icon(app.icon)}<span>${esc(app.label)}</span></button>`).join("");
+    const email = state.user && state.user.email ? state.user.email : "Nexus";
+    return `<div class="sim-overlay sim-launcher" data-sim-overlay="launcher" ${state.sim.launcher ? "" : "hidden"}>
+        <div class="sim-launcher-card" role="dialog" aria-label="Apps">
+          <div class="sim-launcher-head"><strong>${esc(simDevice().label)} apps</strong><span class="spacer"></span><button type="button" class="sim-icon-btn" data-sim-action="close-overlay" aria-label="Close apps">${icon("x", "icon icon-sm")}</button></div>
+          <div class="sim-app-grid">${tiles}</div>
         </div>
-        <p class="field-help mt-2">Chromebook keys: <kbd>Ctrl</kbd>+<kbd>K</kbd> opens Nexus Quick Search, <kbd>Esc</kbd> closes panels and full screen, and the sign-in gate works with <kbd>Tab</kbd> and <kbd>Enter</kbd>. Everything inside the frame is Nexus — nothing opens outside it.</p>
       </div>
-      <div class="cb-stage" id="cbStage">
-        <div class="cb-screen" id="cbScreen" style="width:${cb.width}px;height:${cb.height}px;transform:scale(var(--cb-scale,0.5))">
-          <div class="cb-window">
-            <div class="cb-tabs"><span class="cb-tab is-active">${icon("laptop", "icon icon-sm")} Nexus</span><span class="cb-tab-add">${icon("plus", "icon icon-sm")}</span><span class="spacer"></span><span class="cb-window-dots"><i></i><i></i><i></i></span></div>
-            <div class="cb-omnibox">${icon("lock", "icon icon-sm")}<span class="cb-url">${esc(chromebookDisplayUrl())}</span><span class="spacer"></span>${icon("refresh-cw", "icon icon-sm")}</div>
-            <div class="cb-viewport"><iframe id="cbFrame" class="cb-frame" src="${attr(chromebookFrameUrl())}" title="Nexus in a simulated Chromebook screen"></iframe></div>
+      <div class="sim-overlay sim-panel-wrap" data-sim-overlay="panel" ${state.sim.panel ? "" : "hidden"}>
+        <div class="sim-panel" role="dialog" aria-label="Quick settings">
+          <div class="sim-panel-head"><span class="sim-clock" data-sim-clock>—</span><span class="sim-panel-date" data-sim-date>—</span></div>
+          <label class="sim-panel-label" for="simVolume">Volume</label>
+          <input type="range" id="simVolume" class="sim-volume" min="0" max="1" step="0.05" value="0.9" aria-label="Device volume">
+          <div class="sim-panel-grid">
+            <button type="button" class="sim-toggle is-on" data-sim-action="toggle-setting">${icon("wifi", "icon icon-sm")} Wi-Fi</button>
+            <button type="button" class="sim-toggle is-on" data-sim-action="toggle-setting">${icon("radio", "icon icon-sm")} Bluetooth</button>
+            <button type="button" class="sim-toggle" data-sim-action="toggle-setting">${icon("moon", "icon icon-sm")} Night light</button>
           </div>
-          <div class="cb-shelf"><span class="cb-launcher">${icon("circle")}</span><span class="cb-shelf-app is-active">${icon("laptop")}</span><span class="cb-shelf-app">${icon("globe")}</span><span class="cb-shelf-app">${icon("play")}</span><span class="spacer"></span><span class="cb-status">${icon("wifi", "icon icon-sm")}${icon("volume-2", "icon icon-sm")}${icon("circle-dot", "icon icon-sm")} <span id="cbClock">—</span></span></div>
+          <div class="sim-panel-row">
+            <button type="button" class="sim-panel-btn" data-sim-action="lock">${icon("lock", "icon icon-sm")} Lock</button>
+            <button type="button" class="sim-panel-btn" data-sim-action="reload">${icon("refresh-cw", "icon icon-sm")} Reload Nexus</button>
+          </div>
+        </div>
+      </div>
+      <div class="sim-lock" data-sim-overlay="lock" ${state.sim.locked ? "" : "hidden"}>
+        <div class="sim-lock-clock" data-sim-clock>—</div>
+        <div class="sim-lock-date" data-sim-date>—</div>
+        <div class="sim-lock-user"><span class="sim-lock-avatar">${esc(String(email).slice(0, 1).toUpperCase())}</span><span>${esc(email)}</span></div>
+        <button type="button" class="btn btn-primary" data-sim-action="unlock">${icon("unlock", "icon icon-sm")} Unlock</button>
+        <p class="sim-lock-hint">Press Enter or tap Unlock</p>
+      </div>`;
+  }
+  function simViewportHtml() {
+    return `<div class="sim-viewport"><iframe id="simFrame" class="sim-frame" src="${attr(simFrameUrl(simActiveRoute()))}" title="Nexus in the simulated ${attr(simDevice().label)} screen" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture"></iframe></div>`;
+  }
+  function simChromeosShell() {
+    return `<div class="sim-device sim-chromeos">
+        <div class="sim-cros-top">
+          <div class="sim-tabs" data-sim-tabs>${simTabsInnerHtml()}</div>
+          <div class="sim-win-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+        </div>
+        <div class="sim-omnibox-row">${simOmniboxForm()}</div>
+        ${simViewportHtml()}
+        <div class="sim-shelf">
+          <button type="button" class="sim-shelf-app is-round" data-sim-action="launcher" aria-label="Open apps" title="Apps">${icon("circle", "icon icon-sm")}</button>
+          ${simDockAppsHtml()}
+          <span class="spacer"></span>
+          ${simStatusHtml()}
         </div>
       </div>`;
   }
-  function fitChromebookSim() {
+  function simWindowsShell() {
+    return `<div class="sim-device sim-windows">
+        <div class="sim-win11-top">
+          <div class="sim-tabs sim-tabs-edge" data-sim-tabs>${simTabsInnerHtml()}</div>
+          <div class="sim-win-controls" aria-hidden="true"><span class="sim-win-min">${icon("minus", "icon icon-sm")}</span><span class="sim-win-max">${icon("maximize", "icon icon-sm")}</span><span class="sim-win-close">${icon("x", "icon icon-sm")}</span></div>
+        </div>
+        <div class="sim-omnibox-row sim-edge-bar">${simOmniboxForm()}</div>
+        ${simViewportHtml()}
+        <div class="sim-taskbar">
+          <button type="button" class="sim-start-btn" data-sim-action="launcher" aria-label="Start" title="Start">${icon("windows", "icon icon-sm")}</button>
+          <button type="button" class="sim-search-pill" data-sim-action="launcher">${icon("search", "icon icon-sm")} <span>Search</span></button>
+          ${simDockAppsHtml()}
+          <span class="spacer"></span>
+          ${simStatusHtml()}
+        </div>
+      </div>`;
+  }
+  function simMacosShell() {
+    return `<div class="sim-device sim-macos">
+        <div class="sim-menubar">
+          <span class="sim-apple" aria-hidden="true">${icon("command", "icon icon-sm")}</span>
+          <strong>Nexus</strong>
+          <span class="sim-menu-item">File</span><span class="sim-menu-item">Edit</span><span class="sim-menu-item">View</span><span class="sim-menu-item">Window</span><span class="sim-menu-item">Help</span>
+          <span class="spacer"></span>
+          <button type="button" class="sim-menubar-status" data-sim-action="panel" aria-label="Quick settings and clock">${icon("wifi", "icon icon-sm")}${icon("volume-2", "icon icon-sm")}${icon("battery", "icon icon-sm")}<span class="sim-clock" data-sim-clock>—</span></button>
+        </div>
+        <div class="sim-mac-window">
+          <div class="sim-mac-toolbar">
+            <span class="sim-traffic" aria-hidden="true"><i></i><i></i><i></i></span>
+            <button type="button" class="sim-icon-btn" data-sim-action="back-frame" aria-label="Back">${icon("chevron-left", "icon icon-sm")}</button>
+            <button type="button" class="sim-icon-btn" data-sim-action="forward-frame" aria-label="Forward">${icon("chevron-right", "icon icon-sm")}</button>
+            ${simOmniboxForm()}
+          </div>
+          <div class="sim-tabs sim-tabs-mac" data-sim-tabs>${simTabsInnerHtml()}</div>
+          ${simViewportHtml()}
+        </div>
+        <div class="sim-dock">
+          ${simDockAppsHtml()}
+          <button type="button" class="sim-dock-app is-launchpad" data-sim-action="launcher" aria-label="Apps" title="Apps">${icon("layout-grid", "icon icon-sm")}</button>
+        </div>
+      </div>`;
+  }
+  function simIpadShell() {
+    return `<div class="sim-device sim-ipados">
+        <div class="sim-ipad-status"><span class="sim-clock" data-sim-clock>—</span><span class="sim-ipad-date" data-sim-date>—</span><span class="spacer"></span>${icon("wifi", "icon icon-sm")}${icon("battery", "icon icon-sm")}</div>
+        <div class="sim-safari-bar">
+          <button type="button" class="sim-icon-btn" data-sim-action="launcher" aria-label="Apps">${icon("layout-grid", "icon icon-sm")}</button>
+          <button type="button" class="sim-icon-btn" data-sim-action="back-frame" aria-label="Back">${icon("chevron-left", "icon icon-sm")}</button>
+          ${simOmniboxForm()}
+        </div>
+        <div class="sim-tabs sim-tabs-ipad" data-sim-tabs>${simTabsInnerHtml()}</div>
+        ${simViewportHtml()}
+        <div class="sim-ipad-dock">${simDockAppsHtml()}<button type="button" class="sim-dock-app" data-sim-action="panel" aria-label="Quick settings" title="Quick settings">${icon("settings", "icon icon-sm")}</button></div>
+        <div class="sim-home-bar" aria-hidden="true"></div>
+      </div>`;
+  }
+  function simAndroidShell() {
+    return `<div class="sim-device sim-android">
+        <div class="sim-android-status"><span class="sim-clock" data-sim-clock>—</span><span class="spacer"></span>${icon("wifi", "icon icon-sm")}${icon("volume-2", "icon icon-sm")}${icon("battery", "icon icon-sm")}</div>
+        <div class="sim-chrome-bar">
+          <button type="button" class="sim-chrome-tabcount" data-sim-action="launcher" aria-label="Tabs and apps">${icon("box", "icon icon-sm")}<span data-sim-tab-count>${state.sim.tabs.length}</span></button>
+          ${simOmniboxForm()}
+        </div>
+        ${simViewportHtml()}
+        <div class="sim-android-nav">
+          <button type="button" class="sim-nav-btn" data-sim-action="back-frame" aria-label="Back">${icon("chevron-left", "icon icon-sm")}</button>
+          <button type="button" class="sim-nav-btn" data-sim-action="home-frame" aria-label="Home">${icon("circle", "icon icon-sm")}</button>
+          <button type="button" class="sim-nav-btn" data-sim-action="recents-frame" aria-label="Recents">${icon("layout-grid", "icon icon-sm")}</button>
+        </div>
+      </div>`;
+  }
+  function simShellHtml() {
+    const id = simDevice().id;
+    if (id === "windows") return simWindowsShell();
+    if (id === "macos") return simMacosShell();
+    if (id === "ipados") return simIpadShell();
+    if (id === "android") return simAndroidShell();
+    return simChromeosShell();
+  }
+  function simViewHtml() {
+    simEnsureTabs();
+    const dev = simDevice();
+    const size = simSize();
+    const deviceChips = SIM_DEVICES.map(d => `<button type="button" class="sim-device-chip ${d.id === dev.id ? "is-active" : ""}" data-sim-action="device" data-device="${attr(d.id)}" aria-pressed="${d.id === dev.id ? "true" : "false"}">${icon(d.icon, "icon icon-sm")}<span><strong>${esc(d.label)}</strong><small>${esc(d.hint)}</small></span></button>`).join("");
+    const sizes = dev.sizes.map(s => `<option value="${attr(s.id)}" ${size.id === s.id ? "selected" : ""}>${esc(s.label)}</option>`).join("");
+    const notes = {
+      chromeos: "ChromeOS shelf, launcher, and quick settings. Everything inside the frame is Nexus — tabs, the address bar, and the shelf all drive the Nexus page inside the screen.",
+      windows: "Windows 11 desktop with the Start button, search, taskbar, and a Microsoft Edge-style address bar and tabs.",
+      macos: "macOS menu bar, Safari-style toolbar, traffic lights, and a Dock. Use the Dock or Launchpad to jump between Nexus apps.",
+      ipados: "iPadOS status bar, Safari-style address bar, compact tab bar, and a Home indicator. The dock opens Nexus apps inside the frame.",
+      android: "Android tablet with a Chrome-style tab counter and address bar, plus Back, Home, and Recents buttons that control the Nexus frame."
+    };
+    const note = notes[dev.id] || notes.chromeos;
+    return `${pageHeadHtml("Simulations", "Preview Nexus on a school Chromebook, a Windows 11 laptop, a MacBook, an iPad, or an Android tablet. Each simulation draws that device's real window, tabs, address bar, and app dock around a live Nexus screen — with working tabs, an address bar, an app launcher, quick settings, and a lock screen.", `<button type="button" class="btn" data-sim-action="reload">${icon("refresh-cw")} Reload Nexus</button>`, "laptop")}
+      <div class="card sim-controls">
+        <div class="sim-device-grid" role="group" aria-label="Choose a device to simulate">${deviceChips}</div>
+        <div class="field-row mt-3"><label class="field-label" for="simSizeSelect">Screen size</label><select class="select" id="simSizeSelect">${sizes}</select></div>
+        <div class="cluster mt-2">
+          <button type="button" class="btn btn-sm" data-sim-action="zoom" data-dir="-1">${icon("minus")} Zoom out</button>
+          <span class="badge" id="simZoomBadge">${state.sim.zoom}%</span>
+          <button type="button" class="btn btn-sm" data-sim-action="zoom" data-dir="1">${icon("plus")} Zoom in</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-sm" data-sim-action="fullscreen">${icon("maximize")} Full screen</button>
+          <button type="button" class="btn btn-sm" data-sim-action="fit">${icon("minimize")} Fit to the screen</button>
+        </div>
+        <p class="field-help mt-2">${esc(note)} Keys: <kbd>Ctrl</kbd>+<kbd>K</kbd> opens Quick Search, <kbd>Esc</kbd> closes panels, and <kbd>Enter</kbd> unlocks the lock screen. Your device, size, zoom, and open tabs are saved on this device.</p>
+      </div>
+      <div class="sim-stage" id="simStage" data-device="${attr(dev.id)}">
+        <div class="sim-screen" id="simScreen" style="width:${size.w}px;height:${size.h}px;transform:scale(var(--sim-scale,0.5))">
+          ${simShellHtml()}
+          ${simOverlayHtml()}
+        </div>
+      </div>`;
+  }
+  function fitSimulation() {
     if (currentRoute() !== "chromebook") return;
-    const stage = $("#cbStage"), screen = $("#cbScreen");
+    const stage = $("#simStage"), screen = $("#simScreen");
     if (!stage || !screen) return;
+    const size = simSize();
     const fullscreen = stage.classList.contains("is-fullscreen");
     const availW = Math.max(220, (stage.clientWidth || 320) - 8);
     const availH = fullscreen ? Math.max(160, (stage.clientHeight || 320) - 16) : 0;
-    const zoom = Math.max(50, Math.min(150, Number(state.chromebook.zoom) || 100)) / 100;
-    let scale = Math.min(1, availW / state.chromebook.width) * zoom;
-    if (availH) scale = Math.min(scale, availH / state.chromebook.height);
+    const zoom = Math.max(50, Math.min(150, Number(state.sim.zoom) || 100)) / 100;
+    let scale = Math.min(1, availW / size.w) * zoom;
+    if (availH) scale = Math.min(scale, availH / size.h);
     scale = Math.max(0.18, scale);
-    screen.style.setProperty("--cb-scale", String(scale));
-    stage.style.height = fullscreen ? "" : `${Math.round(state.chromebook.height * scale + 16)}px`;
-    const clock = $("#cbClock");
-    if (clock) { try { clock.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); } catch {} }
+    screen.style.setProperty("--sim-scale", String(scale));
+    stage.style.height = fullscreen ? "" : `${Math.round(size.h * scale + 16)}px`;
+    updateSimClocks();
   }
-  function handleChromebookAction(action, el) {
-    if (action === "reload") {
-      const frame = $("#cbFrame");
-      if (frame) {
-        try { const u = new URL(chromebookFrameUrl()); u.searchParams.set("t", String(Date.now())); frame.src = u.href; toast("Reloaded Nexus in the Chromebook screen", "info", 1800); } catch {}
+  function updateSimClocks() {
+    const now = new Date();
+    let time = "—", date = "—";
+    try { time = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); } catch {}
+    try { date = now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }); } catch {}
+    $$("[data-sim-clock]").forEach(el => { el.textContent = time; });
+    $$("[data-sim-date]").forEach(el => { el.textContent = date; });
+  }
+  function simOverlayEl(name) { return $(`[data-sim-overlay="${name}"]`); }
+  function closeSimOverlays() {
+    state.sim.launcher = false;
+    state.sim.panel = false;
+    const launcher = simOverlayEl("launcher");
+    if (launcher) launcher.hidden = true;
+    const panel = simOverlayEl("panel");
+    if (panel) panel.hidden = true;
+  }
+  function refreshSimChrome() {
+    simEnsureTabs();
+    $$(".sim-tabs").forEach(host => { host.innerHTML = simTabsInnerHtml(); });
+    const address = simDisplayUrl(simActiveRoute());
+    $$("[data-sim-address]").forEach(input => { if (document.activeElement !== input) input.value = address; });
+    $$("[data-sim-tab-count]").forEach(el => { el.textContent = String(state.sim.tabs.length); });
+    updateSimClocks();
+  }
+  function simNavigateFrame(route) {
+    const target = ROUTE_TITLES[route] ? route : "home";
+    const frame = $("#simFrame");
+    if (!frame) return;
+    try {
+      const win = frame.contentWindow;
+      if (win && win.location && String(win.location.href || "").indexOf(window.location.origin) === 0) {
+        win.location.hash = `#/${target}`;
+        return;
       }
+    } catch {}
+    frame.src = simFrameUrl(target);
+  }
+  function simSwitchToRoute(route) {
+    simEnsureTabs();
+    state.sim.tabs[state.sim.active] = ROUTE_TITLES[route] ? route : "home";
+    saveSimState();
+    simNavigateFrame(state.sim.tabs[state.sim.active]);
+    refreshSimChrome();
+  }
+  function simSyncFromFrame() {
+    if (currentRoute() !== "chromebook") return;
+    const frame = $("#simFrame");
+    if (!frame) return;
+    try {
+      const hash = String(frame.contentWindow.location.hash || "");
+      const raw = hash.replace(/^#\/?/, "").split("?")[0].replace(/\/+$/, "").toLowerCase();
+      if (!ROUTE_TITLES[raw]) return;
+      simEnsureTabs();
+      if (state.sim.tabs[state.sim.active] !== raw) {
+        state.sim.tabs[state.sim.active] = raw;
+        saveSimState();
+        refreshSimChrome();
+      }
+    } catch {}
+  }
+  function bindSimFrameEvents() {
+    const frame = $("#simFrame");
+    if (!frame || frame.dataset.simBound === "1") return;
+    frame.dataset.simBound = "1";
+    frame.addEventListener("load", () => {
+      try {
+        const win = frame.contentWindow;
+        if (win) win.addEventListener("hashchange", simSyncFromFrame);
+      } catch {}
+      simSyncFromFrame();
+      updateSimClocks();
+    });
+    try {
+      const win = frame.contentWindow;
+      if (win && win.location && String(win.location.href || "") !== "about:blank") win.addEventListener("hashchange", simSyncFromFrame);
+    } catch {}
+  }
+  function simPostToFrame(message) {
+    const frame = $("#simFrame");
+    if (!frame) return;
+    try { if (frame.contentWindow) frame.contentWindow.postMessage(message, window.location.origin); } catch {}
+  }
+  function simParseOmnibox(raw) {
+    const text = String(raw || "").trim();
+    if (!text) return { type: "route", route: "home" };
+    const hashIndex = text.indexOf("#/");
+    if (hashIndex >= 0) {
+      const route = text.slice(hashIndex + 2).split("?")[0].replace(/\/+$/, "").toLowerCase();
+      if (ROUTE_TITLES[route]) return { type: "route", route };
+    }
+    const lower = text.toLowerCase();
+    if (ROUTE_TITLES[lower]) return { type: "route", route: lower };
+    if (/^nexus\s+/i.test(text)) {
+      const route = text.replace(/^nexus\s+/i, "").trim().toLowerCase();
+      if (ROUTE_TITLES[route]) return { type: "route", route };
+    }
+    if (/^https?:\/\//i.test(text)) return { type: "url", url: text };
+    if (/^[a-z0-9-]+(\.[a-z]{2,})(\/[^\s]*)?$/i.test(text) && !/\s/.test(text)) return { type: "url", url: `https://${text}` };
+    return { type: "url", url: `https://www.google.com/search?q=${encodeURIComponent(text)}` };
+  }
+  function submitSimOmnibox(form) {
+    const input = form.querySelector("[data-sim-address]");
+    const parsed = simParseOmnibox(input ? input.value : "");
+    if (parsed.type === "route") {
+      simSwitchToRoute(parsed.route);
+      if (input) input.blur();
+      return;
+    }
+    simPostToFrame({ type: "nexus-sim-open-url", url: parsed.url });
+    simSwitchToRoute("proxies");
+    if (input) input.blur();
+    toast("Opening in the Nexus browser…", "info", 1800);
+  }
+  function handleSimAction(action, el) {
+    if (action === "device") {
+      const id = el.dataset.device || "";
+      if (!SIM_DEVICES.some(d => d.id === id) || state.sim.device === id) return;
+      state.sim.device = id;
+      state.sim.launcher = false;
+      state.sim.panel = false;
+      state.sim.locked = false;
+      saveSimState();
+      renderRoute({ preserveScroll: true });
+      setTimeout(() => { fitSimulation(); bindSimFrameEvents(); }, 0);
       return;
     }
     if (action === "zoom") {
       const dir = el.dataset.dir === "-1" ? -1 : 1;
-      state.chromebook.zoom = Math.max(50, Math.min(150, (Number(state.chromebook.zoom) || 100) + dir * 10));
-      const badge = $("#cbZoomBadge");
-      if (badge) badge.textContent = `${state.chromebook.zoom}%`;
-      fitChromebookSim();
+      state.sim.zoom = Math.max(50, Math.min(150, (Number(state.sim.zoom) || 100) + dir * 10));
+      const badge = $("#simZoomBadge");
+      if (badge) badge.textContent = `${state.sim.zoom}%`;
+      saveSimState();
+      fitSimulation();
       return;
     }
     if (action === "fit") {
-      state.chromebook.zoom = 100;
-      const badge = $("#cbZoomBadge");
+      state.sim.zoom = 100;
+      const badge = $("#simZoomBadge");
       if (badge) badge.textContent = "100%";
-      fitChromebookSim();
+      saveSimState();
+      fitSimulation();
+      return;
+    }
+    if (action === "reload") {
+      const frame = $("#simFrame");
+      if (frame) {
+        try {
+          const u = new URL(simFrameUrl(simActiveRoute()));
+          u.searchParams.set("t", String(Date.now()));
+          frame.src = u.href;
+          toast("Reloaded Nexus in the simulated screen", "info", 1800);
+        } catch {}
+      }
       return;
     }
     if (action === "fullscreen") {
-      const stage = $("#cbStage");
+      const stage = $("#simStage");
       if (!stage) return;
       toggleFullscreenElement(stage);
-      setTimeout(fitChromebookSim, 90);
+      setTimeout(fitSimulation, 90);
       return;
     }
+    if (action === "new-tab") {
+      simEnsureTabs();
+      if (state.sim.tabs.length >= 8) { toast("Tab limit reached (8 tabs)", "info", 1800); return; }
+      state.sim.tabs.push("home");
+      state.sim.active = state.sim.tabs.length - 1;
+      saveSimState();
+      simNavigateFrame("home");
+      refreshSimChrome();
+      return;
+    }
+    if (action === "tab") {
+      simEnsureTabs();
+      const index = Math.max(0, Math.min(state.sim.tabs.length - 1, Number(el.dataset.index) || 0));
+      if (index === state.sim.active) return;
+      state.sim.active = index;
+      saveSimState();
+      simNavigateFrame(simActiveRoute());
+      refreshSimChrome();
+      return;
+    }
+    if (action === "close-tab") {
+      simEnsureTabs();
+      if (state.sim.tabs.length <= 1) return;
+      const index = Math.max(0, Math.min(state.sim.tabs.length - 1, Number(el.dataset.index) || 0));
+      const closing = index === state.sim.active;
+      state.sim.tabs.splice(index, 1);
+      if (index < state.sim.active) state.sim.active -= 1;
+      else if (closing) state.sim.active = Math.max(0, Math.min(state.sim.tabs.length - 1, index));
+      saveSimState();
+      if (closing) simNavigateFrame(simActiveRoute());
+      refreshSimChrome();
+      return;
+    }
+    if (action === "reload-frame") {
+      const frame = $("#simFrame");
+      if (frame) { try { frame.src = simFrameUrl(simActiveRoute()); } catch {} }
+      return;
+    }
+    if (action === "launcher") {
+      const next = !state.sim.launcher;
+      closeSimOverlays();
+      state.sim.launcher = next;
+      const launcher = simOverlayEl("launcher");
+      if (launcher) launcher.hidden = !next;
+      return;
+    }
+    if (action === "panel") {
+      const next = !state.sim.panel;
+      closeSimOverlays();
+      state.sim.panel = next;
+      const panel = simOverlayEl("panel");
+      if (panel) panel.hidden = !next;
+      updateSimClocks();
+      return;
+    }
+    if (action === "close-overlay") { closeSimOverlays(); return; }
+    if (action === "toggle-setting") {
+      if (!el) return;
+      el.classList.toggle("is-on");
+      el.setAttribute("aria-pressed", el.classList.contains("is-on") ? "true" : "false");
+      return;
+    }
+    if (action === "app") {
+      const route = el.dataset.route || "home";
+      closeSimOverlays();
+      simSwitchToRoute(route);
+      return;
+    }
+    if (action === "back-frame" || action === "forward-frame") {
+      const frame = $("#simFrame");
+      try {
+        const win = frame && frame.contentWindow;
+        if (win && win.history) {
+          if (action === "back-frame") win.history.back(); else win.history.forward();
+          return;
+        }
+      } catch {}
+      return;
+    }
+    if (action === "home-frame") { simSwitchToRoute("home"); return; }
+    if (action === "recents-frame") { simSwitchToRoute("whats-new"); return; }
+    if (action === "lock") {
+      closeSimOverlays();
+      state.sim.locked = true;
+      const lock = simOverlayEl("lock");
+      if (lock) lock.hidden = false;
+      updateSimClocks();
+      return;
+    }
+    if (action === "unlock") {
+      state.sim.locked = false;
+      const lock = simOverlayEl("lock");
+      if (lock) lock.hidden = true;
+      return;
+    }
+  }
+
+  /* ---------- Roblox hub ---------- */
+
+  const ROBLOX_GAMES = [
+    { id: "2753915549", title: "Blox Fruits", subtitle: "Sail, fight, and level up fruit powers", icon: "box" },
+    { id: "920587237", title: "Adopt Me!", subtitle: "Hatch pets and trade with friends", icon: "heart" },
+    { id: "4924922222", title: "Brookhaven RP", subtitle: "Roleplay around town with other players", icon: "home" },
+    { id: "142823291", title: "Murder Mystery 2", subtitle: "Find the murderer before time runs out", icon: "crosshair" },
+    { id: "126884695634066", title: "Grow a Garden", subtitle: "Plant, grow, and harvest with friends", icon: "sparkles" },
+    { id: "6516141723", title: "Doors", subtitle: "Survive the haunted hotel with friends", icon: "ghost" },
+    { id: "4623386862", title: "Piggy", subtitle: "Co-op survival horror with a twist", icon: "eye" },
+    { id: "1962086868", title: "Tower of Hell", subtitle: "Climb the tower past tricky obstacles", icon: "layers" },
+    { id: "286090429", title: "Arsenal", subtitle: "Fast-paced FPS with classic weapons", icon: "target" },
+    { id: "192800", title: "Work at a Pizza Place", subtitle: "Work, deliver, and build your house", icon: "box" },
+    { id: "189707", title: "Natural Disaster Survival", subtitle: "Survive disasters on a small island", icon: "zap" },
+    { id: "8737899170", title: "Pet Simulator 99", subtitle: "Collect coins, pets, and rare items", icon: "star" }
+  ];
+  function robloxViewHtml() {
+    const cards = ROBLOX_GAMES.map(game => {
+      const url = `https://www.roblox.com/games/${game.id}`;
+      return `<div class="quick-card roblox-card">
+        <div class="quick-card-head"><span class="row-icon">${icon(game.icon, "icon icon-sm")}</span><div><strong>${esc(game.title)}</strong><small>${esc(game.subtitle)}</small></div></div>
+        <div class="cluster mt-2">
+          <button type="button" class="btn btn-sm btn-primary" data-roblox-action="open" data-url="${attr(url)}">${icon("external-link", "icon icon-sm")} Open in Nexus</button>
+          <button type="button" class="btn btn-sm" data-roblox-action="copy" data-url="${attr(url)}">${icon("copy", "icon icon-sm")} Copy link</button>
+        </div>
+      </div>`;
+    }).join("");
+    return `${pageHeadHtml("Roblox", "Open Roblox inside Nexus: the home page, charts, discover, and the most-played games all load through the Worker proxy, which now keeps the real roblox.com page path so Roblox's own router works inside the in-app browser.", `<button type="button" class="btn btn-primary" data-roblox-action="open" data-url="https://www.roblox.com/">${icon("play")} Open Roblox</button>`, "box")}
+      <div class="notice is-info">${icon("shield")}<div>Roblox opens in the in-app Browser Sandbox, so nothing leaves Nexus. Sign in inside the frame if you want your avatar and friends. If a game asks to open the Roblox app, close that prompt and play from the game page — or try the cloud player.</div></div>
+      <div class="hero-card mt-3"><div class="eyebrow">${icon("box")} Roblox in Nexus</div><h2>Games that open in the in-app browser</h2><p>Every card below opens the real roblox.com game page through the Worker proxy. The proxy maps the address back to roblox.com, so Roblox's router loads its real page instead of a blank screen.</p><div class="cluster"><button type="button" class="btn" data-roblox-action="open" data-url="https://www.roblox.com/discover">${icon("search")} Discover</button><button type="button" class="btn" data-roblox-action="open" data-url="https://www.roblox.com/charts">${icon("trending-up")} Charts</button><button type="button" class="btn" data-roblox-action="open" data-url="https://now.gg/apps/roblox-corporation/5349/roblox.html">${icon("cloud")} Cloud play (now.gg)</button></div></div>
+      <div class="tool-grid mt-4">${cards}</div>
+      <div class="card mt-4"><div class="card-title">${icon("info")} Roblox tips</div>
+        <ul class="sim-tips">
+          <li><strong>Sign in inside the frame</strong> — Roblox loads its own page inside the in-app browser, so sign in there if you want your avatar, friends, and saved games.</li>
+          <li><strong>If a page says “Open app”</strong> — close that prompt and tap the game card again; the game page still opens at <span class="inline-code">roblox.com/games</span>.</li>
+          <li><strong>Need the link elsewhere?</strong> — use Copy link and paste it into the address bar, or open it inside a simulation.</li>
+          <li><strong>Cloud play</strong> — now.gg streams Roblox from the cloud when the Roblox site asks for the desktop app.</li>
+        </ul>
+      </div>`;
+  }
+  function handleRobloxAction(action, el) {
+    const url = el.dataset.url || "";
+    if (!url) return;
+    if (action === "open") { openInNexusBrowser(url); return; }
+    if (action === "copy") { copyText(url); toast("Copied the Roblox link", "info", 1800); return; }
   }
 
   /* ---------- Web proxies + sandbox browser ---------- */
@@ -4406,15 +4970,47 @@
   /* ---------- Multi-AI assistant (shared by drawer + full view) ---------- */
 
   function aiModels() {
-    const models = state.catalog?.ai?.models;
-    return Array.isArray(models) && models.length ? models : minimalCatalog().ai.models;
+    const builtIn = state.catalog?.ai?.models;
+    const base = Array.isArray(builtIn) && builtIn.length ? builtIn : minimalCatalog().ai.models;
+    const extra = Array.isArray(state.aiCatalog) ? state.aiCatalog : [];
+    if (!extra.length) return base;
+    const out = [...base];
+    const seen = new Set(base.map(m => m.id));
+    extra.forEach(m => {
+      if (!m || typeof m.id !== "string" || typeof m.name !== "string" || seen.has(m.id)) return;
+      seen.add(m.id);
+      out.push({
+        id: m.id, name: m.name,
+        kind: m.kind === "image" || m.kind === "vision" ? m.kind : "text",
+        icon: "bot", description: m.description || "", provider: m.provider || "",
+        needsKey: m.needsKey || "", free: m.free !== false
+      });
+    });
+    return out;
+  }
+  async function loadAiCatalog(force = false) {
+    if (!state.token || state.aiCatalogLoading) return;
+    if (!force && state.aiCatalog.length && Date.now() - state.aiCatalogAt < 30 * 60 * 1000) return;
+    state.aiCatalogLoading = true;
+    try {
+      const res = await apiFetch("/api/ai/models", { timeoutMs: 16000, quiet: true, skipAuthHandling: true });
+      if (res.ok && res.data && res.data.ok && Array.isArray(res.data.models)) {
+        state.aiCatalog = res.data.models.filter(m => m && typeof m.id === "string" && typeof m.name === "string").slice(0, 400);
+        state.aiCatalogAt = Date.now();
+        lsSet(LS.aiCatalog, { at: state.aiCatalogAt, models: state.aiCatalog });
+        if (!aiModels().some(m => m.id === state.ai.model)) state.ai.model = "fast";
+        renderAIPanels({ scroll: false });
+        logClient("info", `Loaded ${state.aiCatalog.length} free AI models`);
+      }
+    } catch {}
+    finally { state.aiCatalogLoading = false; }
   }
   function currentAIModel() {
     return aiModels().find(m => m.id === state.ai.model) || aiModels()[0] || { id: "fast", name: "Fast General AI", kind: "text", description: "" };
   }
   function aiQuotaText() {
     const def = tierDefinition(getUserTier());
-    if (def.aiDaily == null) return "Unlimited AI • automatic free-provider failover";
+    if (def.aiDaily == null) return `Unlimited AI • ${aiModels().length} free AIs • 0 credits needed`;
     const usage = state.user?.usage?.ai || {};
     const limit = Number(def.aiDaily);
     if (Number.isFinite(Number(usage.remaining))) return `${Math.max(0, Number(usage.remaining))} of ${limit} AI messages left today • resets 00:00 UTC`;
@@ -4428,12 +5024,34 @@
       const hasServerAI = Boolean(state.workerHealth.data && state.workerHealth.data.aiBinding);
       if (!state.keys.gemini && !state.keys.hf && !state.keys.pollinations && !hasServerAI) bits.push("Tip: a free Google AI Studio key in Settings gives the most reliable screenshot reading; the no-key fallback may be rate-limited.");
     }
-    if (model.kind === "image") bits.push("Free images are rate-limited by the provider (about 45 seconds between requests).");
+    if (model.kind === "image") bits.push("Free image generation — Cloudflare Workers AI first, Pollinations as backup. No credits, no key.");
+    if (model.needsKey === "gemini") bits.push("Add a free Google AI Studio key in Settings (no billing) — otherwise the built-in free AIs answer instead.");
+    if (model.needsKey === "pollinations") bits.push("Add a free Pollinations key in Settings (no credits needed for free models) — otherwise the built-in free AIs answer instead.");
+    if (model.provider) bits.push(`${model.provider} • no credits needed`);
     if (getUserTier() === "C" && tierDefinition("C").aiDaily != null) bits.push(`C-Tier limit: ${tierDefinition("C").aiDaily} messages/day.`);
     return bits.filter(Boolean).join(" ");
   }
   function aiModelOptionsHtml() {
-    return aiModels().map(model => `<option value="${attr(model.id)}" ${state.ai.model === model.id ? "selected" : ""}>${esc(model.name)}${model.kind === "vision" ? " • Vision" : (model.kind === "image" ? " • Image" : "")}</option>`).join("");
+    const models = aiModels();
+    const groups = new Map();
+    models.forEach(model => {
+      const key = model.provider || "Nexus";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(model);
+    });
+    const order = ["Nexus", "Cloudflare Workers AI", "LLM7 Free", "Pollinations Free", "Google Gemini"];
+    const keys = [...groups.keys()].sort((a, b) => {
+      const ai = order.indexOf(a), bi = order.indexOf(b);
+      return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a.localeCompare(b);
+    });
+    return keys.map(key => {
+      const opts = groups.get(key).map(model => {
+        const tag = model.kind === "vision" ? " • Vision" : (model.kind === "image" ? " • Image" : "");
+        const keyHint = model.needsKey ? " • free key" : "";
+        return `<option value="${attr(model.id)}" ${state.ai.model === model.id ? "selected" : ""}>${esc(model.name)}${tag}${keyHint}</option>`;
+      }).join("");
+      return `<optgroup label="${attr(`${key} — free`)}">${opts}</optgroup>`;
+    }).join("");
   }
 
   function renderInlineMarkdown(text) {
@@ -4543,7 +5161,16 @@
       }
       if (msg.type === "image") {
         const images = Array.isArray(msg.images) ? msg.images : [];
-        const figures = images.map(img => `<figure class="ai-result-image"><img src="${attr(img.url)}" alt="${attr(img.alt || "Generated image")}" loading="eager" decoding="async" data-ai-image-url="${attr(img.url)}"><div class="ai-image-fallback" hidden><p>Couldn't load this image yet. The free generator may be busy.</p><button type="button" class="btn btn-xs" data-ai-action="retry-image">${icon("refresh-cw")} Try again</button></div><figcaption><span>${esc(msg.provider || "Generated image")}</span><span class="cluster"><button type="button" class="btn btn-xs" data-ai-action="fullscreen-image">${icon("maximize")} Full screen</button><a class="btn btn-xs" href="${attr(img.url)}" target="_blank" rel="noopener noreferrer">${icon("external-link")} Open</a><a class="btn btn-xs" href="${attr(img.url)}" download target="_blank" rel="noopener noreferrer">${icon("download")} Download</a></span></figcaption></figure>`).join("");
+        const figures = images.map((img, imgIndex) => {
+          const url = String(img.url || "");
+          const isData = /^data:/i.test(url);
+          const downloadName = `nexus-image-${Date.now()}-${imgIndex + 1}.jpg`;
+          const openLink = isData ? "" : `<a class="btn btn-xs" href="${attr(url)}" target="_blank" rel="noopener noreferrer">${icon("external-link")} Open</a>`;
+          const downloadLink = isData
+            ? `<a class="btn btn-xs" href="${attr(url)}" download="${attr(downloadName)}">${icon("download")} Download</a>`
+            : `<a class="btn btn-xs" href="${attr(url)}" download target="_blank" rel="noopener noreferrer">${icon("download")} Download</a>`;
+          return `<figure class="ai-result-image"><img src="${attr(url)}" alt="${attr(img.alt || "Generated image")}" loading="eager" decoding="async" data-ai-image-url="${attr(url)}"><div class="ai-image-fallback" hidden><p>Couldn't load this image yet. The free generator may be busy.</p><button type="button" class="btn btn-xs" data-ai-action="retry-image">${icon("refresh-cw")} Try again</button></div><figcaption><span>${esc(msg.provider || "Generated image")}</span><span class="cluster"><button type="button" class="btn btn-xs" data-ai-action="fullscreen-image">${icon("maximize")} Full screen</button>${openLink}${downloadLink}</span></figcaption></figure>`;
+        }).join("");
         html += `<div class="msg is-assistant"><div class="msg-bubble">${msg.content ? `<p>${esc(msg.content)}</p>` : ""}${figures}</div><div class="msg-meta">${icon("image", "icon icon-sm")} ${esc(msg.provider || "Image Generator")}</div></div>`;
         return;
       }
@@ -4809,7 +5436,7 @@
     } else {
       const data = res.data || {};
       let message = data.error || (res.networkError ? "Could not reach the Worker. Check your connection and try again." : "The AI request failed. Try again.");
-      if (data.retryAfter) message += ` Try again in about ${data.retryAfter} seconds.`;
+      if (data.retryAfter && !/try again in/i.test(message)) message += ` Try again in about ${data.retryAfter} seconds.`;
       if (data.usage && state.user) { state.user.usage = state.user.usage || {}; state.user.usage.ai = data.usage; renderWorkspace(); }
       if (data.code === "DAILY_LIMIT") {
         state.ai.lastRequest = null;
@@ -6610,6 +7237,7 @@
       const fallback = figure.querySelector(".ai-image-fallback");
       figure.classList.remove("is-failed");
       if (fallback) fallback.hidden = true;
+      if (/^data:/i.test(base)) { img.src = base; return; }
       try { const u = new URL(base, location.href); u.searchParams.set("retry", String(Date.now())); img.src = u.href; }
       catch { img.src = base; }
       return;
@@ -7162,8 +7790,10 @@
     if (fsEl) { handleFullscreenAction(fsEl.dataset.fsAction || "", fsEl); return; }
     const musicEl = target.closest("[data-music-action]");
     if (musicEl) { handleMusicAction(musicEl.dataset.musicAction || "", musicEl); return; }
-    const chromebookEl = target.closest("[data-chromebook-action]");
-    if (chromebookEl) { handleChromebookAction(chromebookEl.dataset.chromebookAction || "", chromebookEl); return; }
+    const simEl = target.closest("[data-sim-action]");
+    if (simEl) { handleSimAction(simEl.dataset.simAction || "", simEl); return; }
+    const robloxEl = target.closest("[data-roblox-action]");
+    if (robloxEl) { handleRobloxAction(robloxEl.dataset.robloxAction || "", robloxEl); return; }
     const aiLink = target.closest("[data-ai-link]");
     if (aiLink) {
       const href = aiLink.getAttribute("href") || "";
@@ -7234,6 +7864,11 @@
       return;
     }
     if (id === "soundSearchInput") { state.soundboard.query = target.value; renderSoundGrid(); return; }
+    if (id === "simVolume") {
+      const value = Math.max(0, Math.min(1, Number(target.value) || 0));
+      simPostToFrame({ type: "nexus-sim-volume", value, muted: value === 0 });
+      return;
+    }
     if (target.matches("[data-ai-input]")) {
       state.ai.draft = target.value;
       syncAITextareas(target);
@@ -7263,14 +7898,17 @@
       saveMusicQueue();
       return;
     }
-    if (target.id === "cbSizeSelect") {
-      const parts = String(target.value || "").split("x").map(Number);
-      if (parts.length === 2 && parts.every(n => Number.isFinite(n) && n >= 800 && n <= 2560)) {
-        state.chromebook.width = Math.round(parts[0]);
-        state.chromebook.height = Math.round(parts[1]);
-        state.chromebook.zoom = 100;
+    if (target.id === "simSizeSelect") {
+      const dev = simDevice();
+      const value = String(target.value || "");
+      if (dev.sizes.some(s => s.id === value)) {
+        state.sim.sizes[dev.id] = value;
+        state.sim.zoom = 100;
+        const badge = $("#simZoomBadge");
+        if (badge) badge.textContent = "100%";
+        saveSimState();
         renderRoute({ preserveScroll: true });
-        setTimeout(fitChromebookSim, 0);
+        setTimeout(() => { fitSimulation(); bindSimFrameEvents(); }, 0);
       }
       return;
     }
@@ -7297,6 +7935,11 @@
   function handleGlobalSubmit(event) {
     const target = event.target;
     if (!(target instanceof HTMLFormElement)) return;
+    if (target.matches("[data-sim-form='omnibox']")) {
+      event.preventDefault();
+      submitSimOmnibox(target);
+      return;
+    }
     if (target.id === "customSoundForm") {
       event.preventDefault();
       addCustomSoundFromForm();
@@ -7367,6 +8010,12 @@
       return;
     }
 
+    if (event.key === "Enter" && currentRoute() === "chromebook" && state.sim.locked) {
+      event.preventDefault();
+      handleSimAction("unlock", null);
+      return;
+    }
+
     if (event.key === "Escape") {
       if (state.palette.open) { event.preventDefault(); closePalette(); return; }
       if (dom.modalRoot && !dom.modalRoot.hidden) { event.preventDefault(); closeModal(); return; }
@@ -7374,6 +8023,7 @@
       if (dom.workspaceMenu && !dom.workspaceMenu.hidden) { closeWorkspaceMenu(); return; }
       if (state.search.open) { closeSearchPanel(); return; }
       if (dom.sidebar && dom.sidebar.classList.contains("is-open")) { closeSidebar(); return; }
+      if (currentRoute() === "chromebook" && (state.sim.launcher || state.sim.panel)) { event.preventDefault(); closeSimOverlays(); return; }
       return;
     }
 
@@ -7478,8 +8128,34 @@
     state.defaultFavicon = dom.appFavicon ? dom.appFavicon.href : "";
   }
 
+  function setupSimBridge() {
+    if (window.parent === window) return;
+    window.addEventListener("message", (event) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data;
+      if (!data || typeof data !== "object") return;
+      if (data.type === "nexus-sim-open-url" && typeof data.url === "string") {
+        openInNexusBrowser(data.url);
+        return;
+      }
+      if (data.type === "nexus-sim-volume") {
+        const value = Math.max(0, Math.min(1, Number(data.value) || 0));
+        state.player.volume = value;
+        state.player.muted = Boolean(data.muted) || value === 0;
+        if (musicAudio) { musicAudio.volume = value; musicAudio.muted = state.player.muted; }
+        try { updateMusicPlayerUI(); } catch {}
+        try { scheduleMusicSave(); } catch {}
+        return;
+      }
+      if (data.type === "nexus-sim-settings") {
+        openSettingsModal();
+      }
+    });
+  }
+
   function bindStaticEvents() {
     if (dom.loginForm) dom.loginForm.addEventListener("submit", handleLoginSubmit);
+    setupSimBridge();
     bindMusicAudio();
     if (dom.toggleCodeVisibility) {
       dom.toggleCodeVisibility.addEventListener("click", () => {
@@ -7517,7 +8193,7 @@
     document.addEventListener("keydown", handleGlobalKeydown);
     document.addEventListener("fullscreenchange", () => {
       if (!document.fullscreenElement) $$("[data-fs-active]").forEach(exitFullscreenElement);
-      if (currentRoute() === "chromebook") setTimeout(fitChromebookSim, 60);
+      if (currentRoute() === "chromebook") setTimeout(fitSimulation, 60);
     });
     document.addEventListener("paste", handleGlobalPaste);
     document.addEventListener("dragover", handleGlobalDragOver);
@@ -7526,7 +8202,7 @@
     window.addEventListener("scroll", updateTopbarScroll, { passive: true });
     window.addEventListener("resize", () => {
       if (window.innerWidth > 980 && dom.sidebar && dom.sidebar.classList.contains("is-open")) closeSidebar();
-      if (currentRoute() === "chromebook") fitChromebookSim();
+      if (currentRoute() === "chromebook") fitSimulation();
     });
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && state.user && state.token && !state.user.localPreview) startHeartbeat();
@@ -7540,6 +8216,7 @@
     bindStaticEvents();
     aiFileInput();
     updateTopbarScroll();
+    setInterval(() => { if (currentRoute() === "chromebook") updateSimClocks(); }, 15000);
     if (state.settings.cloakMethod === "tab") {
       try { applyTabDisguise(); } catch {}
     }

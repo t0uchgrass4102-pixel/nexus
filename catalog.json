@@ -1,5 +1,5 @@
 {
-  "version": "1.3.2",
+  "version": "1.4.0",
   "updated": "2026-12-22",
   "site": {
     "name": "Nexus",
@@ -81,7 +81,7 @@
     "items": [
       { "id": "youtube", "title": "YouTube", "subtitle": "Search, embed and play without Error 153", "icon": "play", "route": "youtube", "keywords": "youtube video player search" },
       { "id": "tiktok", "title": "TikTok", "subtitle": "Direct embeds, proxy and mirror modes", "icon": "music", "route": "tiktok", "keywords": "tiktok video embed proxy mirror" },
-      { "id": "roblox", "title": "Roblox", "subtitle": "Play and create experiences", "icon": "box", "url": "https://www.roblox.com/", "keywords": "roblox games" },
+      { "id": "roblox", "title": "Roblox", "subtitle": "Play and create experiences", "icon": "box", "route": "roblox", "url": "https://www.roblox.com/", "keywords": "roblox games" },
       { "id": "fortnite", "title": "Fortnite", "subtitle": "Epic Games launcher page", "icon": "crosshair", "url": "https://www.fortnite.com/", "keywords": "fortnite epic games" },
       { "id": "minecraft", "title": "Minecraft", "subtitle": "Official site and classic sandbox", "icon": "cube", "url": "https://www.minecraft.net/", "keywords": "minecraft sandbox" },
       { "id": "snapchat", "title": "Snapchat", "subtitle": "Chat on the web", "icon": "ghost", "url": "https://web.snapchat.com/", "keywords": "snapchat chat web" },
@@ -240,6 +240,20 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-22",
+      "title": "Simulations for every device, 100+ free AIs, working movies, better Roblox, and Guest Mode as good as B-Tier",
+      "items": [
+        "Simulations now covers five devices: a school Chromebook (ChromeOS), a Windows 11 laptop, a MacBook, an iPad, and an Android tablet. Each one draws that device's own window, tabs, address bar, and shelf, taskbar, Dock, or Home indicator around a live Nexus screen — and every control works: new tabs, switching and closing tabs, an address bar that opens Nexus pages or any web address in the in-app browser, an app launcher, quick settings with a volume slider, and a lock screen.",
+        "The simulation remembers your device, screen size, zoom, open tabs, and the tab you were on — even after a reload — and the status clocks follow the real time.",
+        "Image generation is fixed: it no longer does a rate-limit check that could fail before the image was even made. Cloudflare Workers AI (FLUX schnell) now makes images first, with Pollinations as the backup, so images come back as instant pictures with no key and no credits.",
+        "Multi-AI Hub now lists 180+ free models with zero credits needed: 27 Cloudflare Workers AI models, 6 free LLM7 models, 140+ free Pollinations models, 5 Gemini free-tier models, plus the built-in Nexus models. The model picker is grouped by provider, and every request falls back to the built-in free chain if the chosen model is busy.",
+        "Movies now work: the Worker proxy keeps the real page address for proxied sites, so Tubi, Pluto TV, Plex, and YouTube Movies load their real home page instead of a black loading screen.",
+        "Roblox has a new hub page with 12 popular games (Blox Fruits, Adopt Me!, Brookhaven RP, Murder Mystery 2, Grow a Garden, Doors, Piggy, Tower of Hell, Arsenal, Work at a Pizza Place, Natural Disaster Survival, and Pet Simulator 99) that open the real roblox.com game page inside Nexus, plus Discover, Charts, and the now.gg cloud player.",
+        "Guest Mode is now as good as B-Tier: the Guest tier lookup was missing its lowercase key, so Guests were treated as a 0-launch, 0-proxy plan. Guests now get unlimited AI, unlimited proxied pages, and unlimited launches — the same as B-Tier, with no time limit.",
+        "The open in-app browser now opens web addresses from the simulated address bar, and the in-app browser's own path stays correct on sites that check their page address."
+      ]
+    },
     {
       "date": "2026-12-22",
       "title": "Music, Chromebook Simulation, easier codes, and TikTok fixed",

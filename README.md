@@ -1,6 +1,6 @@
 # Nexus
 
-Nexus is a free-tier Cloudflare portal: a static frontend (served by the Worker itself, or optionally from Cloudflare Pages) plus one lightweight Cloudflare Worker backend. It includes tiered email + access-code sign-in, Admin Dev Tools, daily health checks, web proxies, YouTube/TikTok viewers, a full-song Music player, a Chromebook Simulation, Multi-AI with screenshots, a soundboard, a local quiz/flashcard trainer, PS5 Port, and a customizable Website Cloak + panic key.
+Nexus is a free-tier Cloudflare portal: a static frontend (served by the Worker itself, or optionally from Cloudflare Pages) plus one lightweight Cloudflare Worker backend. It includes tiered email + access-code sign-in, Admin Dev Tools, daily health checks, web proxies, YouTube/TikTok viewers, a full-song Music player, Device Simulations (Chromebook, Windows 11, MacBook, iPad, Android), a Roblox hub, Multi-AI with 180+ free models and free image generation, a soundboard, a local quiz/flashcard trainer, PS5 Port, and a customizable Website Cloak + panic key.
 
 ## Files
 
@@ -135,6 +135,10 @@ No keys are needed to start. Requests go through `worker.js` with automatic fail
 
 Optional keys are entered in **Settings → Optional AI keys** and stay in this browser's `localStorage`. They are sent to your Worker in `X-Portal-*` headers and then to the provider; they are not committed to the repo. For reliable **Vision & Screenshot Pro** use, add a free Google AI Studio key. Free no-login providers are rate-limited and can be busy; the app shows a clear error instead of hanging.
 
+**180+ free models, 0 credits:** the model picker is filled from `GET /api/ai/models`, which lists the built-in Nexus models, 27 Cloudflare Workers AI models (free with the `AI` binding — no key, no credits), 6 free LLM7 models (no key), 140+ free Pollinations models (free Pollinations key, `paid_only:false` models only — 0 pollen), and 5 Gemini free-tier models (free Google AI Studio key). Requests are routed to the chosen model first (`wa:…`, `llm7:…`, `pgen:…`, `gemini:…`), and if that model is busy or needs a key you have not added, the built-in free chain answers instead, so the Hub always works.
+
+**Image generation (fixed, free):** the Image Generator no longer does a rate-limit check before making an image. The Worker asks Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`, then `flux-2-klein-4b`) first and falls back to Pollinations Classic. Images come back as instant `data:` pictures with no key and no credits; if Pollinations is cooling down the error says how many seconds remain and **Try again** retries.
+
 Screen tools:
 
 - **Share Screen**: `getDisplayMedia` live preview inside the AI panel, with **Capture & Send** (canvas frame capture)
@@ -172,9 +176,32 @@ Screen tools:
 - Every tier including Guest can listen; the song keeps playing while you move around other Nexus pages.
 - **Pinned songs**: entries in `music.featured` in `catalog.json` show in a **Featured song** row at the top of the Music page and in Quick Search / the command palette. `I Will Survive` by Demi Lovato is pinned from Internet Archive — press Play, Queue, or the heart to save it.
 
-### Chromebook Simulation
+### Roblox
 
-Apps & Tools → **Chromebook Simulation** loads Nexus inside a simulated ChromeOS window (tabs, omnibox, shelf, status area) at a real Chromebook screen size — 1366 × 768 by default, with 1280 × 800, 1920 × 1080, and 1024 × 768 options, zoom in/out, and fit-to-screen. It stays inside Nexus and is meant for checking the layout, gate, tabs, games, AI, and music on a school Chromebook.
+- **Social & Media → Roblox** (or `#/roblox`) opens the Roblox hub: **Open Roblox**, Discover, Charts, the now.gg cloud player, and 12 popular games — Blox Fruits, Adopt Me!, Brookhaven RP, Murder Mystery 2, Grow a Garden, Doors, Piggy, Tower of Hell, Arsenal, Work at a Pizza Place, Natural Disaster Survival, and Pet Simulator 99.
+- Every game card opens the real `https://www.roblox.com/games/<placeId>` page inside the in-app Browser Sandbox (nothing leaves Nexus), with a Copy link button for pasting elsewhere.
+- The proxy now keeps the real page address for proxied sites (see Movies below), so Roblox's own router loads its real page instead of a blank screen.
+
+### Movies & streaming
+
+- **Entertainment → Movies & Streaming** lists legal free platforms (Tubi, Pluto TV, Plex, YouTube Movies) and a daily trending pick. Each card opens inside the in-app Browser Sandbox.
+- The Worker proxy now calls `history.replaceState` so the frame's address matches the real site path and query (for example `/` instead of `/api/proxy?url=…`), and its fetch/XHR hook maps same-origin requests made against the Worker origin back to the real site. That fixes SPA sites that check their own path — Tubi, Pluto TV, Plex, and YouTube Movies now load their real pages.
+
+### Device Simulations
+
+Apps & Tools → **Simulations** (`#/chromebook`) now simulates five devices: **Chromebook (ChromeOS)**, **Windows 11**, **MacBook (macOS)**, **iPad (iPadOS)**, and **Android Tablet** — each with its own real screen sizes (1366 × 768 and more; MacBook 1440 × 900 / 1512 × 982; iPad 1180 × 820; Android 1280 × 800, …), zoom 50–150%, fit-to-screen, and full screen.
+
+Each simulation draws that device's own shell around a live Nexus screen, and everything works:
+
+- **Tabs**: open with **+**, switch by tapping a tab, close with **×** (up to 8 tabs); the tab label follows the Nexus page inside the frame.
+- **Address bar**: type a Nexus page (`music`, `#/ai`, `nexus music`) or any web address/search. Web addresses open in the in-app proxy browser inside the frame — nothing leaves Nexus.
+- **App launcher**: the ChromeOS launcher, Windows Start button and search pill, macOS Launchpad, iPad dock grid, or Android tab counter opens an app grid that jumps the frame to any Nexus app.
+- **Quick settings**: the clock/status area opens a panel with the time, date, a volume slider that controls the Music player inside the frame, Wi-Fi / Bluetooth / Night light toggles, **Reload Nexus**, and **Lock**.
+- **Lock screen**: big clock, date, your account, and **Unlock** (press Enter or tap Unlock).
+- **Back/Forward/Home/Recents** on macOS, iPad, and Android control the Nexus frame's own history.
+- The device, screen size, zoom, open tabs, and active tab are saved on this device (`portal.sim.v1`), so the simulation comes back exactly where you left it.
+
+It stays inside Nexus and is meant for checking the layout, gate, tabs, games, AI, and music on a school Chromebook or any other screen.
 
 Nothing in Nexus sends you out to another tab or site: **Open on YouTube**, **Open on TikTok**, **Open original**, **Direct**, video files, catalog links, and links in AI answers open inside the in-app proxy browser (the panic key and cloak still use their own safe URL by design).
 
@@ -205,7 +232,7 @@ Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome wi
 - open `https://nexus-api.t0uchgrass-4102.workers.dev/` in Chrome — the Worker serves the frontend itself, so school filters that block `raw.githack.com` no longer stop it
 - `Ctrl+K` opens Quick Search (the app handles both `Ctrl+K` and `⌘K`)
 - keyboard: `Tab` moves through buttons and fields, `Enter`/`Space` activates them, `Esc` exits full screen and closes panels
-- full screen works everywhere — use **Full screen** in the top bar or on any page, the full-screen button on every card, or the viewer Full screen buttons for YouTube, TikTok, the Web Proxies browser, PS5 Port, and generated images; the Multi-AI panel, dialogs, the Music player, and the Chromebook Simulation also have their own full-screen buttons. Native Fullscreen API when available, with a full-viewport fallback on phones; `Esc` exits
+- full screen works everywhere — use **Full screen** in the top bar or on any page, the full-screen button on every card, or the viewer Full screen buttons for YouTube, TikTok, the Web Proxies browser, PS5 Port, and generated images; the Multi-AI panel, dialogs, the Music player, and Simulations also have their own full-screen buttons. Native Fullscreen API when available, with a full-viewport fallback on phones; `Esc` exits
 - keep the tab pinned for one-click access
 - optional: Chrome menu → Cast, save and share → Install page as app (if offered by Chrome)
 - screen share / Snap Tab use Chrome's standard picker; choose **This tab** to capture the current page
@@ -220,7 +247,7 @@ Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome wi
 ## 11. Free-tier notes and limitations
 
 - No-login AI, proxy, and YouTube/TikTok services are best-effort and rate-limited. Optional keys (Gemini, Hugging Face, Pollinations, LLM7) and binding Workers AI / `PORTAL_KV` make them much more reliable.
-- The worker-side proxy is a stateless renderer: it strips frame headers, and most cookies, so authenticated sites that require login inside the iframe may not work (TikTok cookies are kept in `PORTAL_KV` so TikTok.com works). Most games, portals, movies, social apps, and search results open inside the built-in proxy browser, with a **Full screen** button for YouTube, TikTok, the proxy browser, PS5 Port, and generated images.
+- The worker-side proxy is a stateless renderer: it strips frame headers, and most cookies, so authenticated sites that require login inside the iframe may not work (TikTok cookies are kept in `PORTAL_KV` so TikTok.com works). It rewrites the frame's address to the real site path and maps same-origin requests back to the real site, so SPA sites such as Tubi, Pluto TV, Plex, YouTube Movies, and Roblox load their real pages. Most games, portals, movies, social apps, and search results open inside the built-in proxy browser, with a **Full screen** button for YouTube, TikTok, the proxy browser, PS5 Port, and generated images.
 - In-memory fallbacks reset when the Worker isolate recycles. Bind `PORTAL_KV` if you need global persistence.
 - Keep the Dev email list limited to people you trust; set `TOKEN_SECRET` before sharing the site.
 

@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -159,8 +159,12 @@ function tokenSecret(env) {
   return String(env && env.TOKEN_SECRET || `${adminDevCode(env)}:${(env && env.TOKEN_FALLBACK) || "portal-hub-local-fallback"}`);
 }
 function tierDefinition(tier) {
-  const key = tier === "admin" ? "admin" : String(tier || "F").toUpperCase();
-  return catalog.tiers && catalog.tiers[key] ? catalog.tiers[key] : { label: key, aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false };
+  const key = tier === "admin" ? "admin" : (tier === "guest" ? "guest" : String(tier || "F").toUpperCase());
+  const found = catalog.tiers && catalog.tiers[key];
+  if (found) return found;
+  // Guest is as good as B-Tier: unlimited AI, proxies, and launches (no daily caps).
+  if (tier === "guest") return { label: "Guest", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false };
+  return { label: key, aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false };
 }
 function normalizeTier(value) {
   return value === "admin" ? "admin" : (["B", "C", "F"].includes(String(value).toUpperCase()) ? String(value).toUpperCase() : null);
@@ -1880,8 +1884,9 @@ function proxyPatchScript(ctx) {
   const upstreamOrigin = ctx.targetOrigin;
   const script = `(function(){try{
 var PX=${JSON.stringify(proxyPrefix)},TAIL=${JSON.stringify(tail)},UP=${JSON.stringify(upstream)},UPO=${JSON.stringify(upstreamOrigin)};
-try{if(new URL(UP).hostname.toLowerCase().endsWith("tiktok.com")&&window.location.pathname.indexOf("/api/proxy")===0){var VU=new URL(UP);var VP=window.location.origin+((VU.pathname+VU.search+VU.hash)||"/");history.replaceState(history.state,"",VP);}}catch(e){}
-function toProxy(u,base){try{var abs=new URL(String(u),base||UP).href;if(!/^https?:/i.test(abs))return u;if(abs.indexOf(PX)===0)return abs;if(new URL(abs).origin!==UPO)return abs;return PX+encodeURIComponent(abs)+TAIL;}catch(e){return u;}}
+var VU=null;try{VU=new URL(UP);}catch(e){}
+try{if(VU&&window.location.origin!==VU.origin&&window.location.pathname.indexOf("/api/proxy")===0){var want=(VU.pathname+VU.search+VU.hash)||"/";history.replaceState(history.state,"",want);}}catch(e){}
+function toProxy(u,base){try{var abs=new URL(String(u),base||document.baseURI).href;if(!/^https?:/i.test(abs))return u;if(abs.indexOf(PX)===0)return abs;var o=new URL(abs);if(o.origin===UPO)return PX+encodeURIComponent(abs)+TAIL;if(o.origin===window.location.origin&&o.pathname.indexOf("/api/")!==0){return PX+encodeURIComponent(UPO+o.pathname+o.search+o.hash)+TAIL;}return abs;}catch(e){return u;}}
 var of=window.fetch;if(of){window.fetch=function(input,init){try{if(typeof input==="string"||input instanceof URL){input=toProxy(String(input),document.baseURI);}else if(input&&input.url){var next=toProxy(input.url,document.baseURI);if(next!==input.url)input=new Request(next,input);}}catch(e){}return of.call(this,input,init);};}
 var ox=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(method,url){try{arguments[1]=toProxy(String(url),document.baseURI);}catch(e){}return ox.apply(this,arguments);};
 var ow=window.open;if(ow){window.open=function(url){try{if(url)arguments[0]=toProxy(String(url),document.baseURI);}catch(e){}return ow.apply(window,arguments);};}
@@ -2356,7 +2361,7 @@ async function tryWorkersAi(env, model, messages, image) {
   throw lastError || new Error("Workers AI failed");
 }
 
-async function tryGemini(env, key, model, messages, image) {
+async function tryGemini(env, key, model, messages, image, preferredModel = "") {
   if (!key) throw new Error("No Gemini key");
   const systemText = messages.filter(m => m.role === "system").map(m => m.content).join("\n").trim();
   const contents = [];
@@ -2380,8 +2385,8 @@ async function tryGemini(env, key, model, messages, image) {
     generationConfig: { temperature: 0.65, maxOutputTokens: model.id === "reasoning" ? 1800 : 1400 }
   };
   if (!requestBody.systemInstruction) delete requestBody.systemInstruction;
-  const preferred = String(env.GEMINI_MODEL || "gemini-2.5-flash").trim();
-  const candidates = [...new Set([preferred, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"].filter(Boolean))];
+  const preferred = String(preferredModel || env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+  const candidates = [...new Set([preferred, env.GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"].filter(Boolean))];
   let lastError;
   for (const candidate of candidates) {
     const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:generateContent`, {
@@ -2478,36 +2483,224 @@ async function tryLlm7(token, model, messages, image) {
   }, "LLM7", 14000);
 }
 
+async function tryLlm7Model(token, modelId, messages) {
+  const body = {
+    model: modelId,
+    messages: buildOpenAiMessages(messages, "").map(m => ({ role: m.role, content: m.content })),
+    max_tokens: 1000,
+    temperature: 0.6,
+    stream: false
+  };
+  return callOpenAiCompatible("https://api.llm7.io/v1/chat/completions", {
+    headers: { "Authorization": `Bearer ${token || "unused"}` },
+    body, modelLabel: modelId
+  }, "LLM7", 20000);
+}
+
+async function tryPollinationsGen(token, modelId, messages, image) {
+  const body = {
+    model: modelId,
+    messages: buildOpenAiMessages(messages, image),
+    max_tokens: 1000,
+    stream: false
+  };
+  return callOpenAiCompatible("https://gen.pollinations.ai/v1/chat/completions", {
+    headers: { "Authorization": `Bearer ${token}` },
+    body, modelLabel: modelId
+  }, "Pollinations", 22000);
+}
+
+async function tryWorkersAiModel(env, aiModel, messages, image) {
+  if (!env || !env.AI || typeof env.AI.run !== "function") throw new Error("Workers AI binding is not configured");
+  let payload;
+  if (image) {
+    const lastUserIndex = (() => {
+      for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === "user") return i;
+      return -1;
+    })();
+    payload = {
+      messages: messages.map((m, index) => index === lastUserIndex
+        ? { role: "user", content: [{ type: "text", text: m.content || "Analyze this screenshot." }, { type: "image_url", image_url: { url: image } }] }
+        : { role: m.role, content: m.content }),
+      max_tokens: 640
+    };
+  } else {
+    payload = { messages: messages.map(m => ({ role: m.role, content: m.content })), max_tokens: 800 };
+  }
+  const out = await withTimeout(env.AI.run(aiModel, payload), 24000, "Workers AI");
+  const text = workersAiResponseText(out);
+  if (!text) throw new Error("Workers AI returned an empty answer");
+  return { text, provider: "Cloudflare Workers AI", model: aiModel };
+}
+
+function bytesToBase64(bytes) {
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < arr.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, arr.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function imageDataUrl(base64, mime = "image/jpeg") {
+  const clean = String(base64 || "").replace(/^data:image\/[a-z0-9.+-]+;base64,/i, "").replace(/\s+/g, "");
+  if (!clean) return "";
+  return `data:${mime || "image/jpeg"};base64,${clean}`;
+}
+
+async function generateWorkersAiImage(env, prompt) {
+  if (!env || !env.AI || typeof env.AI.run !== "function") throw new Error("Workers AI image binding is not configured");
+  let lastError = null;
+  for (const aiModel of ["@cf/black-forest-labs/flux-1-schnell", "@cf/black-forest-labs/flux-2-klein-4b"]) {
+    try {
+      const out = await withTimeout(env.AI.run(aiModel, { prompt, steps: 4 }), 26000, "Workers AI image");
+      const raw = out && (out.image || (Array.isArray(out.images) ? out.images[0] : "") || (out.result && out.result.image) || "");
+      const base64 = typeof raw === "string" ? raw : (raw && raw.base64) || "";
+      const dataUrl = imageDataUrl(base64, "image/jpeg");
+      if (!dataUrl) throw new Error("Workers AI returned no image");
+      return {
+        type: "image",
+        images: [{ url: dataUrl, alt: clampString(prompt, 180) }],
+        provider: "Cloudflare Workers AI",
+        model: aiModel
+      };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error("Workers AI image failed");
+}
+
 async function generatePollinationsImage(prompt, env, ctx) {
   const seed = Math.floor(Math.random() * 1_000_000);
   const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=768&height=768&seed=${seed}&nologo=true&safe=true`;
-  let retryAfter = 45;
+  let upstream;
   try {
-    const head = await fetchWithTimeout(imageUrl, {
-      method: "HEAD",
+    upstream = await fetchWithTimeout(imageUrl, {
+      method: "GET",
       headers: { "User-Agent": DESKTOP_UA, "Accept": "image/*" },
       redirect: "follow"
-    }, 7000);
-    if (head.status === 402 || head.status === 429) {
-      const raw = head.headers.get("retry-after");
-      const parsed = raw ? Number(raw) : NaN;
-      retryAfter = Number.isFinite(parsed) && parsed > 0 ? Math.ceil(parsed) : 45;
-      throw Object.assign(new Error("Image generator is cooling down"), { status: 429, retryAfter });
-    }
+    }, 20000);
   } catch (err) {
-    if (err && err.status === 429) {
-      const e = new Error(`The free image generator is cooling down. Try again in about ${retryAfter} seconds.`);
-      e.status = 429; e.code = "IMAGE_RATE_LIMIT"; e.retryAfter = retryAfter;
-      throw e;
-    }
-    // A failed HEAD check is not fatal; the browser may still load the image URL.
+    const e = new Error("The free image generator did not answer in time. Try again in a moment.");
+    e.status = 504; e.code = "IMAGE_TIMEOUT";
+    throw e;
   }
+  const type = (upstream.headers.get("content-type") || "").toLowerCase();
+  if (upstream.status === 402 || upstream.status === 429) {
+    const raw = upstream.headers.get("retry-after");
+    const parsed = raw ? Number(raw) : NaN;
+    let retryAfter = Number.isFinite(parsed) && parsed > 0 ? Math.ceil(parsed) : 45;
+    if (retryAfter > 90) retryAfter = 90;
+    const e = new Error(`The free image generator is cooling down. Try again in about ${retryAfter} seconds.`);
+    e.status = 429; e.code = "IMAGE_RATE_LIMIT"; e.retryAfter = retryAfter;
+    throw e;
+  }
+  if (!upstream.ok || !type.startsWith("image/")) throw new Error(`Pollinations image returned ${upstream.status}`);
+  const buf = await upstream.arrayBuffer();
+  if (!buf || buf.byteLength < 64) throw new Error("Pollinations image was empty");
+  const mime = type.split(";")[0].trim() || "image/jpeg";
   return {
     type: "image",
-    images: [{ url: imageUrl, alt: clampString(prompt, 180) }],
+    images: [{ url: imageDataUrl(bytesToBase64(buf), mime), alt: clampString(prompt, 180), sourceUrl: imageUrl }],
     provider: "Pollinations Image",
     model: "Image Generator"
   };
+}
+
+/* ---------- Free AI model catalog (100+ models, no credits needed) ---------- */
+
+const WORKERS_AI_TEXT_MODELS = [
+  ["@cf/openai/gpt-oss-120b", "GPT-OSS 120B"],
+  ["@cf/openai/gpt-oss-20b", "GPT-OSS 20B"],
+  ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "Llama 3.3 70B"],
+  ["@cf/meta/llama-4-scout-17b-16e-instruct", "Llama 4 Scout"],
+  ["@cf/meta/llama-3.2-11b-vision-instruct", "Llama 3.2 Vision 11B"],
+  ["@cf/meta/llama-3.1-8b-instruct", "Llama 3.1 8B"],
+  ["@cf/meta/llama-guard-3-8b", "Llama Guard 3 8B"],
+  ["@cf/mistralai/mistral-small-3.1-24b-instruct", "Mistral Small 3.1 24B"],
+  ["@cf/mistral/mistral-7b-instruct-v0.2-lora", "Mistral 7B"],
+  ["@cf/qwen/qwen2.5-coder-32b-instruct", "Qwen 2.5 Coder 32B"],
+  ["@cf/qwen/qwen3-30b-a3b-fp8", "Qwen 3 30B"],
+  ["@cf/qwen/qwq-32b", "QwQ 32B"],
+  ["@cf/qwen/qwen3.8-27b", "Qwen 3.8 27B"],
+  ["@cf/deepseek-ai/deepseek-r1-distill-qwen-32b", "DeepSeek R1 Distill 32B"],
+  ["@cf/deepseek-ai/deepseek-v4.1-flash-1017", "DeepSeek V4.1 Flash"],
+  ["@cf/deepseek-ai/deepseek-v4.1-flash-1214", "DeepSeek V4.1 Flash 1214"],
+  ["@cf/google/gemma-3-12b-it", "Gemma 3 12B"],
+  ["@cf/google/gemma-4-26b-a4b-it", "Gemma 4 26B"],
+  ["@cf/zai/glm-4.7-flash", "GLM 4.7 Flash"],
+  ["@cf/zai/glm-5.3", "GLM 5.3"],
+  ["@cf/ibm-granite/granite-4.0-h-micro", "Granite 4 Micro"],
+  ["@cf/thinkingmachines/inkling-2-small", "Inkling 2 Small"],
+  ["@cf/nvidia/nemotron-3.5-super-vl", "Nemotron 3.5 Super VL"],
+  ["@cf/swiss-ai/apertus-v1.5-8b", "Apertus 8B"],
+  ["@cf/utter-project/eurollm-9b-it", "EuroLLM 9B"],
+  ["@cf/aisingapore/gemma-sea-lion-v4-27b-it", "SEA-LION 27B"],
+  ["@cf/daily-co/phonellm-mini-alpha-2", "PhoneLLM Mini"]
+];
+
+const LLM7_FREE_MODELS = [
+  ["gemma4:31b", "Gemma 4 31B"],
+  ["gpt-oss:120b", "GPT-OSS 120B (LLM7)"],
+  ["gpt-oss:20b", "GPT-OSS 20B (LLM7)"],
+  ["kimi-k2.7-code", "Kimi K2.7 Code"],
+  ["minimax-m3", "MiniMax M3"],
+  ["mistral-Nemo-Instruct-2407", "Mistral Nemo"]
+];
+
+const GEMINI_FREE_MODELS = [
+  ["gemini-2.5-flash", "Gemini 2.5 Flash"],
+  ["gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite"],
+  ["gemini-2.5-pro", "Gemini 2.5 Pro"],
+  ["gemini-2.0-flash", "Gemini 2.0 Flash"],
+  ["gemini-2.0-flash-lite", "Gemini 2.0 Flash Lite"]
+];
+
+const genModelsCache = { at: 0, list: [] };
+
+async function fetchPollinationsGenModels() {
+  if (genModelsCache.list.length && Date.now() - genModelsCache.at < 30 * 60 * 1000) return genModelsCache.list;
+  try {
+    const res = await fetchWithTimeout("https://gen.pollinations.ai/v1/models", {
+      headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+    }, 9000);
+    if (!res.ok) return genModelsCache.list;
+    const data = await res.json();
+    const list = (Array.isArray(data.data) ? data.data : [])
+      .filter(m => m && m.category === "text" && m.paid_only === false && typeof m.id === "string")
+      .map(m => ({
+        id: `pgen:${m.id}`,
+        name: clampString(String(m.title || m.id), 60),
+        provider: "Pollinations Free",
+        description: clampString(String(m.description || "Free Pollinations model"), 110),
+        kind: "text",
+        free: true,
+        needsKey: "pollinations",
+        community: m.community === true
+      }));
+    list.sort((a, b) => Number(a.community) - Number(b.community) || a.name.localeCompare(b.name));
+    if (list.length) genModelsCache.list = list;
+    genModelsCache.at = Date.now();
+    return genModelsCache.list;
+  } catch {
+    return genModelsCache.list;
+  }
+}
+
+async function handleAiModels(request, env) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const out = [];
+  const seen = new Set();
+  const add = (m) => { if (!m || !m.id || seen.has(m.id)) return; seen.add(m.id); out.push(m); };
+  (catalog.ai?.models || []).forEach(m => add({ id: m.id, name: m.name || m.id, provider: "Nexus", description: m.description || "", kind: m.kind || "text", free: true }));
+  WORKERS_AI_TEXT_MODELS.forEach(([id, name]) => add({ id: `wa:${id}`, name, provider: "Cloudflare Workers AI", description: "Free with the Worker's Workers AI binding — no key, no credits.", kind: "text", free: true }));
+  LLM7_FREE_MODELS.forEach(([id, name]) => add({ id: `llm7:${id}`, name, provider: "LLM7 Free", description: "Free LLM7 model — no key, no credits.", kind: "text", free: true }));
+  GEMINI_FREE_MODELS.forEach(([id, name]) => add({ id: `gemini:${id}`, name, provider: "Google Gemini", description: "Gemini free tier — add a free Google AI Studio key in Settings (no billing).", kind: "text", free: true, needsKey: "gemini" }));
+  (await fetchPollinationsGenModels()).forEach(m => add(m));
+  return json({ ok: true, version: VERSION, total: out.length, models: out });
 }
 
 async function handleAiChat(request, env, ctx) {
@@ -2519,7 +2712,17 @@ async function handleAiChat(request, env, ctx) {
   catch (err) { return errorJson(err.message || "Invalid request.", err.status || 400, err.code || "BAD_REQUEST"); }
 
   const models = catalog.ai?.models || [];
-  let model = models.find(m => m.id === body.model) || models.find(m => m.id === "fast") || { id: "fast", name: "Fast General AI", kind: "text", icon: "zap" };
+  const requestedModel = clampString(String(body.model || "fast"), 160).trim();
+  let model = models.find(m => m.id === requestedModel) || models.find(m => m.id === "fast") || { id: "fast", name: "Fast General AI", kind: "text", icon: "zap" };
+  let modelPromptKey = MODEL_SYSTEM_PROMPTS[model.id] ? model.id : "fast";
+  const providerPrefix = requestedModel.startsWith("wa:") ? "wa" : (requestedModel.startsWith("llm7:") ? "llm7" : (requestedModel.startsWith("gemini:") ? "gemini" : (requestedModel.startsWith("pgen:") ? "pgen" : "")));
+  const providerModel = providerPrefix ? requestedModel.slice(providerPrefix.length + 1).trim() : "";
+  if (providerPrefix && providerModel) {
+    const providerLabel = { wa: "Cloudflare Workers AI", llm7: "LLM7 Free", gemini: "Google Gemini", pgen: "Pollinations Free" }[providerPrefix];
+    const shortName = providerModel.split("/").pop().replace(/^@cf\//, "").replace(/^@/, "");
+    model = { id: requestedModel, name: shortName, kind: "text", icon: "bot", provider: providerLabel };
+    modelPromptKey = /reason|coder|thinking|deepseek|qwq|r1|o1|o3|sol|astra/i.test(providerModel) ? "reasoning" : (/cod/i.test(providerModel) ? "coding" : "fast");
+  }
   const rawImage = typeof body.image === "string" ? body.image : "";
   let image = "";
   try { image = validateAiImage(rawImage); }
@@ -2559,34 +2762,53 @@ async function handleAiChat(request, env, ctx) {
   if (model.kind === "image" || model.id === "image") {
     const prompt = clampString(finalUser.content, 1500).trim();
     if (!prompt) return errorJson("Describe the image you want to generate.", 400, "EMPTY_PROMPT");
-    try {
-      const result = await generatePollinationsImage(prompt, env, ctx);
-      const usage = await finishUsage();
-      addActivity("ai", `${auth.email} generated an image`, auth.email, { model: "image", tier });
-      return json({
-        ok: true, ...result,
-        prompt: clampString(prompt, 300),
-        usage,
-        tier, tierLabel: tierDefinition(tier).label
-      });
-    } catch (err) {
-      if (err && err.code === "IMAGE_RATE_LIMIT") {
+    const imageAttempts = [];
+    if (env && env.AI && typeof env.AI.run === "function") imageAttempts.push({ name: "Workers AI image", run: () => generateWorkersAiImage(env, prompt) });
+    imageAttempts.push({ name: "Pollinations Image", run: () => generatePollinationsImage(prompt, env, ctx) });
+    let lastImageError = null;
+    for (const attempt of imageAttempts) {
+      try {
+        const result = await attempt.run();
+        const usage = await finishUsage();
+        addActivity("ai", `${auth.email} generated an image`, auth.email, { model: "image", tier, provider: result.provider });
         return json({
-          ok: false, code: "IMAGE_RATE_LIMIT", error: err.message,
-          retryAfter: err.retryAfter || 45, usage: await usageSnapshot(env, auth.email, tier, "ai")
-        }, 429);
+          ok: true, ...result,
+          prompt: clampString(prompt, 300),
+          usage,
+          tier, tierLabel: tierDefinition(tier).label
+        });
+      } catch (err) {
+        lastImageError = err;
       }
-      return errorJson("The image generator is unavailable right now. Try again in a moment.", 502, "IMAGE_UNAVAILABLE");
     }
+    if (lastImageError && lastImageError.code === "IMAGE_RATE_LIMIT") {
+      return json({
+        ok: false, code: "IMAGE_RATE_LIMIT", error: lastImageError.message,
+        retryAfter: lastImageError.retryAfter || 45, usage: await usageSnapshot(env, auth.email, tier, "ai")
+      }, 429);
+    }
+    return errorJson("The image generator is unavailable right now. Try again in a moment.", 502, "IMAGE_UNAVAILABLE");
   }
 
-  if (image && model.kind !== "vision") {
+  if (image && model.kind !== "vision" && !providerPrefix) {
     model = models.find(m => m.id === "vision") || model;
   }
-  const systemPrompt = MODEL_SYSTEM_PROMPTS[model.id] || MODEL_SYSTEM_PROMPTS.fast;
+  const systemPrompt = MODEL_SYSTEM_PROMPTS[modelPromptKey] || MODEL_SYSTEM_PROMPTS.fast;
   const modelMessages = [{ role: "system", content: systemPrompt }, ...rawMessages];
 
   const attempts = [];
+  if (providerPrefix === "wa" && env && env.AI && typeof env.AI.run === "function") {
+    attempts.push({ name: "Cloudflare Workers AI", run: () => tryWorkersAiModel(env, providerModel, modelMessages, image) });
+  }
+  if (providerPrefix === "llm7" && !image) {
+    attempts.push({ name: "LLM7", run: () => tryLlm7Model(keys.llm7, providerModel, modelMessages) });
+  }
+  if (providerPrefix === "gemini" && keys.gemini) {
+    attempts.push({ name: "Google Gemini", run: () => tryGemini(env, keys.gemini, model, modelMessages, image, providerModel) });
+  }
+  if (providerPrefix === "pgen" && keys.pollinations) {
+    attempts.push({ name: "Pollinations", run: () => tryPollinationsGen(keys.pollinations, providerModel, modelMessages, image) });
+  }
   if (env && env.AI && typeof env.AI.run === "function") {
     attempts.push({ name: "Cloudflare Workers AI", run: () => tryWorkersAi(env, model, modelMessages, image) });
   }
@@ -2736,7 +2958,7 @@ async function routeRequest(request, env, ctx) {
       endpoints: [
         "GET /api/health", "GET /api/daily-feed", "POST /api/auth/guest-check", "POST /api/auth/login", "GET /api/auth/me",
         "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck",
-        "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "GET /api/music/search?q=", "GET /api/music/tracks?id=", "GET|HEAD /api/music/stream?src=&pt=", "POST /api/ai/chat",
+        "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "GET /api/music/search?q=", "GET /api/music/tracks?id=", "GET|HEAD /api/music/stream?src=&pt=", "POST /api/ai/chat", "GET /api/ai/models",
         "GET|HEAD|POST /api/proxy?url=&pt=", "GET /api/admin/overview", "POST /api/admin/action",
         "POST /api/admin/codes", "POST /api/admin/guest-mode", "POST /api/admin/refresh"
       ]
@@ -2809,6 +3031,10 @@ async function routeRequest(request, env, ctx) {
   if (pathname === "/api/ai/chat") {
     if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
     return handleAiChat(request, env, ctx);
+  }
+  if (pathname === "/api/ai/models") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleAiModels(request, env);
   }
   if (pathname === "/api/proxy") {
     return handleProxy(request, env, ctx, url);
