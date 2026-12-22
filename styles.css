@@ -930,6 +930,9 @@ button.hero-card:hover { border-color: var(--border-strong); box-shadow: var(--s
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .topbar-actions .status-pill { display: none; }
   .broadcast-slot { padding-top: 2px; }
+  .viewer-search { flex-wrap: wrap; }
+  .viewer-search .field { flex: 1 1 100%; }
+  .viewer-search .btn { flex: 1 1 auto; justify-content: center; }
   .viewer-toolbar .mode-switch { width: 100%; overflow-x: auto; }
   .viewer-toolbar .mode-btn { flex: 1; justify-content: center; }
   .custom-sound-row .row-sub { max-width: 60vw; }
