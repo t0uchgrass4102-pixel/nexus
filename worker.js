@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.2.6";
+const VERSION = "1.2.7";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -200,13 +200,14 @@ async function hmacBytes(secret, data) {
 }
 async function hmacB64(secret, data) { return b64url(await hmacBytes(secret, data)); }
 
-async function signSessionToken(env, email, tier, expSeconds) {
+async function signSessionToken(env, email, tier, expSeconds, options = {}) {
   const now = Math.floor(Date.now() / 1000);
   const exp = Number.isFinite(Number(expSeconds)) && Number(expSeconds) > now ? Math.floor(Number(expSeconds)) : now + SESSION_TTL_SECONDS;
   const payload = {
     v: 1, scope: "session", sub: normalizeEmail(email), tier,
     iat: now, exp, jti: randomBase62(18)
   };
+  if (options.guestMode) payload.guestMode = true;
   const body = b64url(encoder.encode(JSON.stringify(payload)));
   const sig = await hmacB64(tokenSecret(env), `session.${body}`);
   return `PH1.${body}.${sig}`;
@@ -615,14 +616,14 @@ async function readJsonBody(request, maxBytes = MAX_JSON_BYTES) {
 
 /* ---------- Users, sessions, and entitlement snapshots ---------- */
 
-async function buildUser(env, email, tier) {
+async function buildUser(env, email, tier, options = {}) {
   const e = normalizeEmail(email);
   const def = tierDefinition(tier);
   const [aiUsage, proxyUsage, whitelisted, override] = await Promise.all([
     usageSnapshot(env, e, tier, "ai"),
     usageSnapshot(env, e, tier, "proxy"),
     isWhitelisted(env, e),
-    getTierOverride(env, e)
+    options.guestMode ? Promise.resolve(null) : getTierOverride(env, e)
   ]);
   return {
     email: e,
@@ -688,9 +689,9 @@ function sessionExpiryForTier(env, tier, nowSec, codeExpSeconds = 0) {
 async function issueSession(env, email, tier, options = {}) {
   const nowSec = Math.floor(Date.now() / 1000);
   const exp = sessionExpiryForTier(env, tier, nowSec, options.codeExpSeconds || 0);
-  const token = await signSessionToken(env, email, tier, exp);
+  const token = await signSessionToken(env, email, tier, exp, { guestMode: Boolean(options.guestMode) });
   const proxyToken = await signProxyToken(env, email, tier);
-  const user = await buildUser(env, email, tier);
+  const user = await buildUser(env, email, tier, { guestMode: Boolean(options.guestMode) });
   return { token, proxyToken, user };
 }
 
@@ -703,20 +704,21 @@ async function requireUser(request, env, options = {}) {
   if (!payload) {
     return { ok: false, response: errorJson("Your session has expired. Please sign in again.", 401, "SESSION_EXPIRED") };
   }
+  const guestMode = payload.guestMode === true;
   const email = normalizeEmail(payload.sub);
-  const admin = isAdminEmail(env, email);
-  if (!admin && await isBlacklisted(env, email)) {
+  const admin = guestMode ? false : isAdminEmail(env, email);
+  if (!guestMode && !admin && await isBlacklisted(env, email)) {
     return {
       ok: false, blacklisted: true,
       response: errorJson("Your access was revoked by an admin.", 403, "BLACKLISTED", { revoked: true })
     };
   }
-  const override = admin ? null : await getTierOverride(env, email);
-  const tier = admin ? "admin" : (override || payload.tier);
+  const override = (admin || guestMode) ? null : await getTierOverride(env, email);
+  const tier = admin ? "admin" : (guestMode ? "guest" : (override || payload.tier));
   if (!tierDefinition(tier)) {
     return { ok: false, response: errorJson("Your tier is no longer valid.", 403, "INVALID_TIER") };
   }
-  return { ok: true, email, tier, isAdmin: admin, admin, payload };
+  return { ok: true, email, tier, isAdmin: admin, admin, payload, guestMode };
 }
 
 async function requireAdmin(request, env) {
@@ -783,7 +785,7 @@ async function handleMe(request, env) {
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
   const proxyToken = await signProxyToken(env, auth.email, auth.tier);
-  const user = await buildUser(env, auth.email, auth.tier);
+  const user = await buildUser(env, auth.email, auth.tier, { guestMode: Boolean(auth.guestMode) });
   return json({ ok: true, proxyToken, user });
 }
 
@@ -1057,6 +1059,20 @@ async function handleAdminCodes(request, env) {
   }
   addActivity("codes", `${auth.email} generated ${codes.length} ${tierDefinition(tier).label} code${codes.length === 1 ? "" : "s"}`, auth.email, { tier });
   return json({ ok: true, codes, createdAt: Date.now(), kvStoredSingleUse: Boolean(kv(env)) });
+}
+
+async function handleAdminGuestMode(request, env, ctx) {
+  const auth = await requireAdmin(request, env);
+  if (!auth.ok) return auth.response;
+  let body;
+  try { body = await readJsonBody(request); }
+  catch (err) { return errorJson(err.message || "Invalid request.", err.status || 400, err.code || "BAD_REQUEST"); }
+  const email = normalizeEmail(body.email);
+  if (!validEmail(email)) return errorJson("Enter a valid email address to preview in Guest Mode.", 400, "INVALID_EMAIL");
+  const session = await issueSession(env, email, "guest", { guestMode: true });
+  await touchPresence(env, email, "guest", "home", "online", request);
+  addActivity("login", `${auth.email} opened Guest Mode as ${email}`, email, { tier: "guest", preview: true });
+  return json({ ok: true, ...session });
 }
 
 async function handleAdminRefresh(request, env, ctx) {
@@ -2309,7 +2325,7 @@ async function routeRequest(request, env, ctx) {
         "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck",
         "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "POST /api/ai/chat",
         "GET|HEAD|POST /api/proxy?url=&pt=", "GET /api/admin/overview", "POST /api/admin/action",
-        "POST /api/admin/codes", "POST /api/admin/refresh"
+        "POST /api/admin/codes", "POST /api/admin/guest-mode", "POST /api/admin/refresh"
       ]
     });
   }
@@ -2379,6 +2395,10 @@ async function routeRequest(request, env, ctx) {
   if (pathname === "/api/admin/codes") {
     if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
     return handleAdminCodes(request, env);
+  }
+  if (pathname === "/api/admin/guest-mode") {
+    if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+    return handleAdminGuestMode(request, env, ctx);
   }
   if (pathname === "/api/admin/refresh") {
     if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");

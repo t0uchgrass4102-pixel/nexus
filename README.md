@@ -107,6 +107,7 @@ Sign in with a Dev email (leave the code blank) → **Dev Tools** → **Make a c
 
 Only the four Dev emails configured in `ADMIN_EMAILS` see **Dev Tools** in the sidebar. Nobody else sees or can use it, and B/C/F tier overrides never grant Dev Tools. It includes:
 
+- **Guest Mode preview**: type any email in the Guest Mode card and tap **Enter Guest Mode** to switch this browser into a real Guest session for that email — even a Dev email or one with a B, C, or F override gets the Guest view (unlimited, no time limit, no Dev Tools) with the Guest welcome animation. Your Dev session is parked so **Return to Dev** in the bar at the top switches straight back (and it returns automatically if the Guest session is ended).
 - live online/idle users and last active section
 - click any email for one-click Blacklist / Unblacklist, Whitelist / Unwhitelist, set B/C/F override, clear override
 - whitelist-only login mode

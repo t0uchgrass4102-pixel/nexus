@@ -288,6 +288,13 @@ kbd {
 .broadcast-banner .broadcast-time { color: currentColor; opacity: .65; font-size: 11px; margin-left: 6px; white-space: nowrap; }
 .broadcast-close { border: 0; background: transparent; color: currentColor; opacity: .65; width: 24px; height: 24px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .broadcast-close:hover { opacity: 1; background: rgba(255,255,255,.5); }
+.guest-preview-slot { width: 100%; max-width: 1240px; margin: 0 auto; padding: 0 28px; }
+.guest-preview-bar { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 9px 11px; border-radius: 11px; border: 1px solid #a5f3fc; background: linear-gradient(135deg, #eff6ff, #ecfeff); color: #1e3a8a; font-size: 12.5px; line-height: 1.5; }
+.guest-preview-bar > .icon { flex: none; color: #0891b2; }
+.guest-preview-bar .guest-preview-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.guest-preview-bar .guest-preview-text strong { font-weight: 700; }
+.guest-preview-bar .guest-preview-text span { color: #1e40af; overflow-wrap: anywhere; }
+.guest-preview-bar .btn { flex: none; }
 .main { flex: 1; width: 100%; outline: none; }
 .view { width: 100%; max-width: 1240px; margin: 0 auto; padding: 12px 28px 56px; min-height: calc(100vh - var(--topbar-h)); animation: fadeIn .2s ease both; }
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 8px 0 18px; flex-wrap: wrap; }
@@ -838,11 +845,16 @@ html.viewer-fs-open, html.viewer-fs-open body { overflow: hidden; }
   .app { grid-template-columns: minmax(0, 1fr); }
   .view { padding: 10px 20px 48px; }
   .broadcast-slot { padding: 0 20px; }
+  .guest-preview-slot { padding: 0 20px; }
   .settings-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
   .view { padding-left: 15px; padding-right: 15px; }
   .broadcast-slot { padding: 0 15px; }
+  .guest-preview-slot { padding: 0 15px; }
+  .guest-preview-bar { flex-wrap: wrap; }
+  .guest-preview-bar .guest-preview-text { flex-basis: calc(100% - 34px); }
+  .guest-preview-bar .btn { margin-left: 28px; }
   .hero-title { font-size: 32px; margin-top: 13px; margin-bottom: 16px; }
   .hero-search { height: 48px; padding-left: 12px; gap: 8px; }
   .hero-search .search-kbd { display: none; }

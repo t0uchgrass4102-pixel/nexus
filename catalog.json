@@ -1,5 +1,5 @@
 {
-  "version": "1.2.4",
+  "version": "1.2.5",
   "updated": "2026-12-21",
   "site": {
     "name": "Nexus",
@@ -224,6 +224,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-21",
+      "title": "Guest Mode in Dev Tools",
+      "items": [
+        "Dev Tools now has a Guest Mode card: type the email of anyone you want to be in Guest mode and press Enter Guest Mode.",
+        "That email gets a real Guest session — unlimited, no time limit, no Dev Tools — and shows the Guest welcome animation, whichever email you type (even a Dev email or one with a B, C, or F override).",
+        "Your Dev session is parked while you preview; tap Return to Dev in the Guest Mode bar at the top to switch straight back."
+      ]
+    },
     {
       "date": "2026-12-21",
       "title": "Guest access with email only and a welcome animation",

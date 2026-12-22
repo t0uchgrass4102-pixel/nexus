@@ -18,7 +18,8 @@
     health: "portal.health.v2",
     usage: "portal.usage.v2",
     generatedCodes: "portal.generatedCodes.v2",
-    broadcastSeen: "portal.broadcastSeen.v2"
+    broadcastSeen: "portal.broadcastSeen.v2",
+    guestPreview: "portal.guestPreview.v2"
   };
 
   const FALLBACK_TIERS = {
@@ -111,7 +112,8 @@
     clientLog: [],
     modal: null,
     modalFromGate: false,
-    userAction: null
+    userAction: null,
+    guestPreview: null
   };
 
   const dom = {};
@@ -270,6 +272,18 @@
     if (!state.token) {
       try { state.token = sessionStorage.getItem(LS.session) || ""; } catch { state.token = ""; }
     }
+    const savedPreview = lsGet(LS.guestPreview, null);
+    state.guestPreview = savedPreview && typeof savedPreview.adminToken === "string" && savedPreview.adminToken
+      && typeof savedPreview.email === "string" && savedPreview.email
+      && savedPreview.adminUser && typeof savedPreview.adminUser === "object"
+      ? {
+          email: String(savedPreview.email),
+          adminToken: savedPreview.adminToken,
+          adminProxyToken: typeof savedPreview.adminProxyToken === "string" ? savedPreview.adminProxyToken : "",
+          adminUser: savedPreview.adminUser,
+          at: Number(savedPreview.at || 0)
+        }
+      : null;
   }
 
   function saveSettings() { lsSet(LS.settings, state.settings); }
@@ -1056,8 +1070,36 @@
     if (state.devtoolsTimer) { clearInterval(state.devtoolsTimer); state.devtoolsTimer = null; }
   }
 
+  /* ---------- Guest Mode preview (Dev Tools → park Dev, browse as a Guest) ---------- */
+
+  function guestPreviewActive() {
+    return Boolean(state.guestPreview && state.user && state.user.tier === "guest" && !state.user.localPreview);
+  }
+  function saveGuestPreview() { lsSet(LS.guestPreview, state.guestPreview); }
+  function clearGuestPreview() {
+    state.guestPreview = null;
+    lsRemove(LS.guestPreview);
+    renderGuestPreviewBar();
+  }
+  function renderGuestPreviewBar() {
+    const host = dom.guestPreviewSlot;
+    if (!host) return;
+    if (!guestPreviewActive()) { host.innerHTML = ""; return; }
+    host.innerHTML = `<div class="guest-preview-bar" role="status">
+        ${icon("eye")}
+        <div class="guest-preview-text"><strong>Guest Mode</strong><span>Previewing as ${esc(state.guestPreview.email)} — a real Guest session. Your Dev session is parked.</span></div>
+        <button type="button" class="btn btn-sm" data-guest-preview-action="exit">${icon("rotate-ccw")} Return to Dev</button>
+      </div>`;
+  }
+
   function handleSessionLost(message) {
     if (!state.token && !state.user) return;
+    if (guestPreviewActive()) {
+      exitDevGuestMode({ message: message || "The Guest session ended." });
+      return;
+    }
+    state.guestPreview = null;
+    lsRemove(LS.guestPreview);
     stopHeartbeat();
     stopDevToolsPolling();
     stopAllSounds(true);
@@ -1395,6 +1437,8 @@
     closePalette();
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
     clearStoredSession();
+    state.guestPreview = null;
+    lsRemove(LS.guestPreview);
     state.token = "";
     state.proxyToken = "";
     state.user = null;
@@ -1686,6 +1730,7 @@
     dom.workspaceMenuEmail.textContent = u.email;
     dom.workspaceMenuTier.innerHTML = `${esc(u.tierLabel || tierDefinition(u.tier).label || u.tier)}${u.overridden ? " • override" : ""}${u.localPreview ? " • local" : ""}`;
     dom.workspaceAvatar.textContent = String(u.email || "P").slice(0, 1).toUpperCase();
+    renderGuestPreviewBar();
   }
 
   function updateTopbarStatus() {
@@ -4325,6 +4370,15 @@
       <div class="card" style="padding:12px"><div class="stat-grid" id="devStats"><div class="stat-card"><div class="stat-label">Loading admin overview</div><div class="stat-value is-small">…</div><div class="stat-sub">Reading users, metrics, and KV state.</div></div></div></div>
       <div class="devtools-grid mt-4">
         <div class="stack">
+          <section class="card" aria-label="Guest Mode preview" id="devGuestModeCard">
+            <div class="card-title">${icon("eye")} Guest Mode <span class="spacer"></span><span class="badge badge-blue">Preview as a Guest</span></div>
+            <p class="field-help" style="margin-bottom:10px">Type the email of whoever you want to be in Guest mode. This browser switches to a real Guest session for that email — unlimited, no time limit, no Dev Tools — and your Dev session is parked so you can come straight back.</p>
+            <form class="input-group" id="devGuestForm" style="margin-bottom:8px" autocomplete="off">
+              <input class="field" id="devGuestEmail" type="email" placeholder="name@example.com — email to be in Guest mode" aria-label="Email to preview in Guest mode" required>
+              <button type="submit" class="btn btn-primary">${icon("sparkles")} Enter Guest Mode</button>
+            </form>
+            <p class="field-help">Works for any email — Dev emails and emails with a B, C, or F override still show the Guest view in Guest Mode. Tap <strong>Return to Dev</strong> in the bar at the top of the app to switch back.</p>
+          </section>
           <section class="card" aria-label="Live users">
             <div class="card-title">${icon("users")} Live Users &amp; Access <span class="spacer"></span><span class="badge" id="devUsersCount">—</span></div>
             <div class="input-group" style="margin-bottom:10px"><input class="field" id="manageEmailInput" type="email" placeholder="Add or manage an email manually..." autocomplete="off"><button type="button" class="btn" data-dev-action="manage-email">${icon("settings")} Open actions</button></div>
@@ -5525,6 +5579,99 @@
     }
   }
 
+  async function enterDevGuestMode(rawEmail) {
+    if (!isAdminUser() || state.devtools.busy || state.user.localPreview) return;
+    const email = String(rawEmail || "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("Enter a valid email address to preview in Guest mode.", "error", 3400); return; }
+    state.devtools.busy = true;
+    const res = await apiFetch("/api/admin/guest-mode", { method: "POST", body: { email }, timeoutMs: 18000 });
+    state.devtools.busy = false;
+    if (!res.ok || !res.data || !res.data.ok || !res.data.token || !res.data.user) {
+      toast(res.data && res.data.error ? res.data.error : "Could not enter Guest mode.", "error", 3800);
+      return;
+    }
+    state.guestPreview = {
+      email: res.data.user.email || email,
+      adminToken: state.token,
+      adminProxyToken: state.proxyToken || "",
+      adminUser: { email: state.user.email, tier: state.user.tier, tierLabel: state.user.tierLabel, isAdmin: state.user.isAdmin },
+      at: Date.now()
+    };
+    saveGuestPreview();
+    try { localStorage.setItem(LS.session, res.data.token); } catch {}
+    state.token = res.data.token;
+    state.proxyToken = res.data.proxyToken || "";
+    state.user = mergeUser(res.data.user);
+    state.ai.messages = [];
+    state.ai.draft = "";
+    state.ai.pendingImage = "";
+    state.ai.pendingName = "";
+    state.ai.lastRequest = null;
+    state.devtools.data = null;
+    state.devtools.lastCodes = [];
+    stopDevToolsPolling();
+    stopHeartbeat();
+    if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
+    closeSidebar();
+    try { sessionStorage.removeItem("nexus.guestUnlockSeen"); } catch {}
+    logClient("info", `Guest Mode on — previewing as ${state.user.email}`);
+    rebuildActionIndex();
+    renderSidebar();
+    renderWorkspace();
+    updateTopbarStatus();
+    navigate("home");
+    handleRouteChange();
+    startHeartbeat();
+    maybeDailyHealthCheck();
+    playGuestUnlockAnimation();
+    toast(`Guest Mode — previewing as ${state.user.email}`, "info", 3600);
+  }
+
+  async function exitDevGuestMode(options = {}) {
+    const parked = state.guestPreview;
+    if (!parked || !parked.adminToken) return;
+    stopHeartbeat();
+    stopDevToolsPolling();
+    state.token = parked.adminToken;
+    state.proxyToken = parked.adminProxyToken || "";
+    state.user = mergeUser(parked.adminUser);
+    state.guestPreview = null;
+    lsRemove(LS.guestPreview);
+    try { localStorage.setItem(LS.session, state.token); } catch {}
+    try { sessionStorage.removeItem("nexus.guestUnlockSeen"); } catch {}
+    state.ai.messages = [];
+    state.ai.draft = "";
+    state.ai.pendingImage = "";
+    state.ai.pendingName = "";
+    state.ai.lastRequest = null;
+    state.devtools.data = null;
+    state.devtools.lastCodes = [];
+    const res = await apiFetch("/api/auth/me", { timeoutMs: 12000, quiet: true, skipAuthHandling: true });
+    if (res.ok && res.data && res.data.ok && res.data.user) {
+      applySession(res.data);
+    } else {
+      clearStoredSession();
+      state.token = "";
+      state.proxyToken = "";
+      state.user = null;
+      renderGuestPreviewBar();
+      logClient("warn", "Dev session could not be restored; sign in again with a Dev email.");
+      showGate("Your Dev session ended. Sign in again with your Dev email.");
+      return;
+    }
+    rebuildActionIndex();
+    renderSidebar();
+    renderWorkspace();
+    updateTopbarStatus();
+    startHeartbeat();
+    if (currentRoute() === "devtools") {
+      startDevToolsPolling();
+      renderRoute({ preserveScroll: true });
+    }
+    logClient("ok", `Returned to Dev as ${state.user.email}`);
+    toast(options.message ? `Guest Mode ended — ${options.message} Back to Dev.` : "Back to Dev.", options.message ? "warn" : "success", options.message ? 4400 : 2400);
+  }
+
   function handleDevAction(action, el) {
     const email = el.dataset.email || "";
     if (action === "load-overview") { loadAdminOverview(); return; }
@@ -5657,6 +5804,11 @@
     if (copyEl) { copyText(copyEl.dataset.copy || "", copyEl.dataset.copyLabel || "Copied to clipboard"); return; }
 
     if (target.closest("[data-broadcast-dismiss]")) { dismissBroadcast(); return; }
+    const guestPreviewAction = target.closest("[data-guest-preview-action]");
+    if (guestPreviewAction) {
+      if (guestPreviewAction.dataset.guestPreviewAction === "exit") exitDevGuestMode();
+      return;
+    }
 
     const favEl = target.closest("[data-fav-id]");
     if (favEl) { toggleFavorite(favEl.dataset.favId || ""); return; }
@@ -5776,6 +5928,12 @@
     if (target.id === "customSoundForm") {
       event.preventDefault();
       addCustomSoundFromForm();
+      return;
+    }
+    if (target.id === "devGuestForm") {
+      event.preventDefault();
+      const input = $("#devGuestEmail");
+      enterDevGuestMode(input ? input.value : "");
       return;
     }
   }
@@ -5902,7 +6060,7 @@
       "gateHint", "gatePreviewBtn", "gateSettingsBtn", "workspaceBtn", "workspaceMenu", "workspaceEmail", "workspaceTier",
       "workspaceAvatar", "workspaceMenuEmail", "workspaceMenuTier", "quickSearchBtn", "sidebarNav", "sidebarBottom",
       "sidebar", "sidebarScrim", "menuBtn", "topbar", "topbarTitle", "statusBadge", "statusText", "stopSoundsTop",
-      "openBlankTop", "openAiBtn", "broadcastSlot", "main", "view", "aiDrawer", "aiBackdrop", "paletteRoot", "modalRoot",
+      "openBlankTop", "openAiBtn", "broadcastSlot", "guestPreviewSlot", "main", "view", "aiDrawer", "aiBackdrop", "paletteRoot", "modalRoot",
       "toastRegion", "appFavicon"
     ];
     ids.forEach(id => { dom[id] = document.getElementById(id); });
