@@ -1,5 +1,5 @@
 {
-  "version": "1.2.5",
+  "version": "1.2.6",
   "updated": "2026-12-21",
   "site": {
     "name": "Nexus",
@@ -226,11 +226,12 @@
   "changelog": [
     {
       "date": "2026-12-21",
-      "title": "Guest Mode in Dev Tools",
+      "title": "Devs add friends in Guest Mode — no codes",
       "items": [
-        "Dev Tools now has a Guest Mode card: type the email of anyone you want to be in Guest mode and press Enter Guest Mode.",
-        "That email gets a real Guest session — unlimited, no time limit, no Dev Tools — and shows the Guest welcome animation, whichever email you type (even a Dev email or one with a B, C, or F override).",
-        "Your Dev session is parked while you preview; tap Return to Dev in the Guest Mode bar at the top to switch straight back."
+        "A random email now needs a B, C, or F code. Only the four Dev emails and emails a Dev added in Guest Mode can sign in with just their email.",
+        "Entering an email in Dev Tools → Guest Mode adds them to Guest Mode everywhere: they sign in on their own device with just that email — no code — and get everything except Dev Tools (unlimited AI, proxies, and launches, no time limit).",
+        "Dev Tools → Live Users shows a Guest Mode badge, and the user actions have Add to Guest Mode / Remove Guest Mode access. Removing it ends their Guest session on the next heartbeat.",
+        "The sign-in screen now checks the email as you type and tells you whether you can go in with no code — Dev, Guest Mode, or a tier override — or that a code is needed."
       ]
     },
     {

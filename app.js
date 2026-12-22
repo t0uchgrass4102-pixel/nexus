@@ -113,7 +113,11 @@
     modal: null,
     modalFromGate: false,
     userAction: null,
-    guestPreview: null
+    guestPreview: null,
+    gateCheck: null,
+    gateCheckPending: false,
+    gateCheckTimer: null,
+    gateCheckSeq: 0
   };
 
   const dom = {};
@@ -450,8 +454,10 @@
       if (!result.ok) logClient("warn", `${method} ${path.split("?")[0]} → ${response.status} ${data.code || ""}`);
       else logClient("ok", `${method} ${path.split("?")[0]} → ${response.status} (${ms} ms)`);
     }
-    if (!options.skipAuthHandling && state.token && (response.status === 401 || (response.status === 403 && data.code === "BLACKLISTED"))) {
-      const message = data.code === "BLACKLISTED" ? "Your access was revoked by an admin." : "Your session expired. Please sign in again.";
+    if (!options.skipAuthHandling && state.token && (response.status === 401 || (response.status === 403 && ["BLACKLISTED", "GUEST_REVOKED"].includes(data.code)))) {
+      const message = data.code === "BLACKLISTED"
+        ? "Your access was revoked by an admin."
+        : (data.code === "GUEST_REVOKED" ? "Your Guest access was removed by a Dev." : "Your session expired. Please sign in again.");
       setTimeout(() => handleSessionLost(message), 0);
     }
     return result;
@@ -1087,7 +1093,7 @@
     if (!guestPreviewActive()) { host.innerHTML = ""; return; }
     host.innerHTML = `<div class="guest-preview-bar" role="status">
         ${icon("eye")}
-        <div class="guest-preview-text"><strong>Guest Mode</strong><span>Previewing as ${esc(state.guestPreview.email)} — a real Guest session. Your Dev session is parked.</span></div>
+        <div class="guest-preview-text"><strong>Guest Mode</strong><span>Previewing as ${esc(state.guestPreview.email)} — they can now sign in with just this email, no code. Your Dev session is parked.</span></div>
         <button type="button" class="btn btn-sm" data-guest-preview-action="exit">${icon("rotate-ccw")} Return to Dev</button>
       </div>`;
   }
@@ -1186,7 +1192,9 @@
       else { dom.loginError.textContent = ""; dom.loginError.hidden = true; }
     }
     if (dom.loginSubmit) { dom.loginSubmit.classList.remove("is-loading"); dom.loginSubmit.disabled = false; }
+    resetGateCheck();
     setGateCodeVisible(false);
+    scheduleGateCheck();
     updateGateConnection();
   }
 
@@ -1216,21 +1224,83 @@
     if (!key || key.indexOf("@") < 1) return false;
     return DEV_EMAILS.some(email => canonicalEmailKey(email) === key);
   }
+  function resetGateCheck() {
+    state.gateCheck = null;
+    state.gateCheckPending = false;
+    state.gateCheckSeq += 1;
+    if (state.gateCheckTimer) { clearTimeout(state.gateCheckTimer); state.gateCheckTimer = null; }
+  }
+
+  function scheduleGateCheck() {
+    if (!dom.loginEmail) return;
+    const email = dom.loginEmail.value.trim();
+    if (state.gateCheckTimer) { clearTimeout(state.gateCheckTimer); state.gateCheckTimer = null; }
+    const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    if (!valid || isKnownDevEmail(email)) {
+      state.gateCheck = null;
+      state.gateCheckPending = false;
+      state.gateCheckSeq += 1;
+      syncGateDevHint();
+      return;
+    }
+    const seq = ++state.gateCheckSeq;
+    state.gateCheckPending = true;
+    state.gateCheck = null;
+    syncGateDevHint();
+    state.gateCheckTimer = setTimeout(async () => {
+      state.gateCheckTimer = null;
+      if (seq !== state.gateCheckSeq) return;
+      const res = await apiFetch("/api/auth/guest-check", {
+        method: "POST", body: { email }, noAuth: true, noKeys: true, skipAuthHandling: true, quiet: true, timeoutMs: 8000
+      });
+      if (seq !== state.gateCheckSeq) return;
+      state.gateCheckPending = false;
+      state.gateCheck = res.ok && res.data && res.data.ok
+        ? { email: email.toLowerCase(), dev: Boolean(res.data.dev), guest: Boolean(res.data.guest), override: res.data.override || "", blocked: res.data.blocked || "" }
+        : null;
+      syncGateDevHint();
+    }, 350);
+  }
+
   function syncGateDevHint() {
     const hint = dom.loginDevHint || $("#loginDevHint");
     if (!hint) return;
     const email = dom.loginEmail ? dom.loginEmail.value.trim() : "";
+    const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    const check = valid && state.gateCheck && state.gateCheck.email === email.toLowerCase() ? state.gateCheck : null;
+    const dev = isKnownDevEmail(email) || Boolean(check && check.dev);
+    const guest = !dev && Boolean(check && check.guest);
+    const override = !dev && !guest && check ? check.override || "" : "";
+    const blocked = !dev && !guest && !override && check ? check.blocked || "" : "";
     const codeVisible = Boolean(dom.loginCodeWrap && !dom.loginCodeWrap.hidden);
     const code = codeVisible && dom.loginCode ? dom.loginCode.value.trim() : "";
-    const dev = isKnownDevEmail(email);
-    const guest = !dev && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !code;
-    hint.hidden = !(dev || guest);
-    hint.classList.toggle("is-guest", guest && !dev);
-    if (dev) hint.textContent = "Dev email detected — no access code needed. Press Continue to Nexus.";
-    else if (guest) hint.textContent = "No access code needed — press Continue as Guest. Only B, C, or F codes need a code.";
+    let message = "";
+    let tone = "";
+    let label = "Continue";
+    if (dev) {
+      tone = "is-guest";
+      label = "Continue to Nexus";
+      message = "Dev email detected — no access code needed. Press Continue to Nexus.";
+    } else if (guest) {
+      tone = "is-guest";
+      label = "Continue as Guest";
+      message = "Added in Guest Mode — no access code needed. Press Continue as Guest.";
+    } else if (override) {
+      tone = "is-guest";
+      message = `${tierDefinition(override).label || override} override — no access code needed. Press Continue.`;
+    } else if (valid && check) {
+      if (blocked === "blacklisted") { tone = "is-warn"; message = "This email is blacklisted — ask a Dev to restore it."; }
+      else if (blocked === "whitelist") { tone = "is-warn"; message = "Whitelist-only mode is on — this email needs to be whitelisted first."; }
+      else if (!code) { tone = "is-warn"; message = "This email needs a B, C, or F code — or ask a Dev to add it in Guest Mode."; }
+    }
+    if (code && !dev) message = "";
+    hint.hidden = !message;
+    hint.classList.toggle("is-guest", tone === "is-guest");
+    hint.classList.toggle("is-warn", tone === "is-warn");
+    hint.textContent = message;
     if (dom.loginForm) dom.loginForm.classList.toggle("is-dev-email", dev);
-    const label = dom.loginSubmit ? dom.loginSubmit.querySelector(".btn-label") : null;
-    if (label) label.textContent = dev ? "Continue to Nexus" : (guest ? "Continue as Guest" : "Continue");
+    const labelEl = dom.loginSubmit ? dom.loginSubmit.querySelector(".btn-label") : null;
+    if (labelEl) labelEl.textContent = label;
   }
 
   function setGateCodeVisible(visible, focus = false) {
@@ -1266,6 +1336,7 @@
     if (!res.ok || !res.data || !res.data.ok) {
       const message = res.data && res.data.error ? res.data.error : (res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Sign-in failed.");
       showLoginError(message);
+      if (res.data && res.data.code === "CODE_REQUIRED") setGateCodeVisible(true, true);
       logClient("warn", `Sign-in failed: ${message}`);
       return;
     }
@@ -4372,12 +4443,12 @@
         <div class="stack">
           <section class="card" aria-label="Guest Mode preview" id="devGuestModeCard">
             <div class="card-title">${icon("eye")} Guest Mode <span class="spacer"></span><span class="badge badge-blue">Preview as a Guest</span></div>
-            <p class="field-help" style="margin-bottom:10px">Type the email of whoever you want to be in Guest mode. This browser switches to a real Guest session for that email — unlimited, no time limit, no Dev Tools — and your Dev session is parked so you can come straight back.</p>
+            <p class="field-help" style="margin-bottom:10px">Add a friend as a Guest: type their email and enter Guest Mode. They can then sign in on their own device with just that email — no code — while this browser previews their Guest view. Guest Mode is everything except Dev Tools: unlimited AI, proxy pages, and launches, with no time limit.</p>
             <form class="input-group" id="devGuestForm" style="margin-bottom:8px" autocomplete="off">
-              <input class="field" id="devGuestEmail" type="email" placeholder="name@example.com — email to be in Guest mode" aria-label="Email to preview in Guest mode" required>
+              <input class="field" id="devGuestEmail" type="email" placeholder="name@example.com — friend's email for Guest Mode" aria-label="Email to add in Guest Mode" required>
               <button type="submit" class="btn btn-primary">${icon("sparkles")} Enter Guest Mode</button>
             </form>
-            <p class="field-help">Works for any email — Dev emails and emails with a B, C, or F override still show the Guest view in Guest Mode. Tap <strong>Return to Dev</strong> in the bar at the top of the app to switch back.</p>
+            <p class="field-help">Works for any email — Dev emails and emails with a B, C, or F override still show the Guest view in Guest Mode. Tap <strong>Return to Dev</strong> in the bar at the top of the app to switch back. Remove Guest access any time from Live Users → click the email.</p>
           </section>
           <section class="card" aria-label="Live users">
             <div class="card-title">${icon("users")} Live Users &amp; Access <span class="spacer"></span><span class="badge" id="devUsersCount">—</span></div>
@@ -4478,6 +4549,7 @@
   function userFlagsHtml(user) {
     const flags = [];
     if (user.isAdmin) flags.push(`<span class="badge badge-yellow">Owner</span>`);
+    if (user.guest) flags.push(`<span class="badge badge-blue">Guest Mode</span>`);
     if (user.blacklisted) flags.push(`<span class="badge badge-red">Blacklisted</span>`);
     if (user.whitelisted) flags.push(`<span class="badge badge-green">Whitelisted</span>`);
     if (user.override) flags.push(`<span class="badge badge-blue">Override ${esc(user.override)}</span>`);
@@ -4565,7 +4637,7 @@
           ${data.worker?.setupMode ? `<div class="notice is-warn mt-3">${icon("key")}<div><strong>Default admin credentials are active.</strong> Change <span class="inline-code">ADMIN_EMAILS</span> and <span class="inline-code">ADMIN_DEV_CODE</span> in <span class="inline-code">wrangler.toml</span> before sharing the site.</div></div>` : ""}
           <div class="small muted mt-3">Worker v${esc(data.worker?.version || "?")} • region ${esc(data.worker?.colo || "—")} • AI binding ${data.worker?.aiBinding ? "on" : "optional"} • last health check ${h?.checkedAt ? esc(formatDateTime(h.checkedAt)) : "not run"} • uptime ${Math.round(Number(data.metrics?.uptimeSeconds) || 0)}s</div>
           ${routes.length ? `<div class="mt-3"><div class="field-label">Top Worker routes</div>${routes.map(r => `<div class="row-between small" style="padding:4px 0;border-bottom:1px solid var(--border)"><span class="mono">${esc(r.route)}</span><span class="muted">${r.count} req • avg ${r.avgMs} ms • p95 ${r.p95Ms} ms</span></div>`).join("")}</div>` : ""}
-          <div class="mt-3"><div class="field-label">Stored lists</div><div class="emails-list">${(data.lists.blacklist || []).map(e => `<span class="email-chip">${icon("ban", "icon icon-sm")}${esc(e)}</span>`).join("")}${(data.lists.whitelist || []).map(e => `<span class="email-chip">${icon("check", "icon icon-sm")}${esc(e)}</span>`).join("")}${(data.lists.overrides || []).map(o => `<span class="email-chip">${esc(o.email)} → ${esc(o.tier)}</span>`).join("")}${!(data.lists.blacklist?.length || data.lists.whitelist?.length || data.lists.overrides?.length) ? `<span class="small muted">No blacklist, whitelist, or tier overrides yet.</span>` : ""}</div></div>`;
+          <div class="mt-3"><div class="field-label">Stored lists</div><div class="emails-list">${(data.lists.blacklist || []).map(e => `<span class="email-chip">${icon("ban", "icon icon-sm")}${esc(e)}</span>`).join("")}${(data.lists.whitelist || []).map(e => `<span class="email-chip">${icon("check", "icon icon-sm")}${esc(e)}</span>`).join("")}${(data.lists.guests || []).map(e => `<span class="email-chip">${icon("sparkles", "icon icon-sm")}${esc(e)}</span>`).join("")}${(data.lists.overrides || []).map(o => `<span class="email-chip">${esc(o.email)} → ${esc(o.tier)}</span>`).join("")}${!(data.lists.blacklist?.length || data.lists.whitelist?.length || data.lists.guests?.length || data.lists.overrides?.length) ? `<span class="small muted">No blacklist, whitelist, Guest Mode emails, or tier overrides yet.</span>` : ""}</div></div>`;
       }
     }
     const copyLast = $("#copyLastCodesBtn");
@@ -4650,7 +4722,8 @@
       user = {
         email: clean, tier: override ? override.tier : "—", tierLabel: override ? (tierDefinition(override.tier).label || override.tier) : "—",
         status: "offline", section: "—", lastSeen: 0, blacklisted: Boolean(data?.lists?.blacklist?.includes(clean)),
-        whitelisted: Boolean(data?.lists?.whitelist?.includes(clean)), override: override?.tier || null,
+        whitelisted: Boolean(data?.lists?.whitelist?.includes(clean)), guest: Boolean(data?.lists?.guests?.includes(clean)),
+        override: override?.tier || null,
         isAdmin: Boolean(Array.isArray(data?.ownerEmails) && data.ownerEmails.includes(clean))
       };
     }
@@ -4669,6 +4742,15 @@
             ? `<button type="button" data-dev-action="unwhitelist" data-email="${attr(clean)}">${icon("user-minus")} Remove from whitelist</button>`
             : `<button type="button" data-dev-action="whitelist" data-email="${attr(clean)}">${icon("user-check")} Whitelist this email</button>`}
         </div>
+        <div class="field-label mt-3">Guest Mode (no-code sign-in)</div>
+        ${user.isAdmin
+          ? `<p class="field-help">Dev emails skip the code and always sign in as Admin. Use Dev Tools → Guest Mode to preview their Guest view.</p>`
+          : `<div class="user-action-list">
+          ${user.guest
+            ? `<button type="button" data-dev-action="remove-guest" data-email="${attr(clean)}">${icon("user-minus")} Remove Guest Mode access</button>`
+            : `<button type="button" data-dev-action="add-guest" data-email="${attr(clean)}">${icon("sparkles")} Add to Guest Mode — sign in with no code</button>`}
+        </div>
+        <p class="field-help mt-2">Guest Mode gets everything except Dev Tools: unlimited AI, proxy pages, and launches with no time limit. Removing it ends their Guest session on the next heartbeat.</p>`}
         <div class="field-label mt-3">Tier override</div>
         <div class="tier-select-row">
           <button type="button" class="btn btn-sm" data-dev-action="set-tier" data-email="${attr(clean)}" data-tier="B">${icon("crown")} Set B-Tier</button>
@@ -5681,8 +5763,13 @@
       openUserActionModal(input ? input.value : "");
       return;
     }
-    if (["blacklist", "unblacklist", "whitelist", "unwhitelist"].includes(action)) {
-      const messages = { blacklist: "User blacklisted and kicked", unblacklist: "User removed from blacklist", whitelist: "User whitelisted", unwhitelist: "User removed from whitelist" };
+    if (["blacklist", "unblacklist", "whitelist", "unwhitelist", "add-guest", "remove-guest"].includes(action)) {
+      const messages = {
+        blacklist: "User blacklisted and kicked", unblacklist: "User removed from blacklist",
+        whitelist: "User whitelisted", unwhitelist: "User removed from whitelist",
+        "add-guest": "Added to Guest Mode — they can now sign in with no code",
+        "remove-guest": "Guest Mode access removed"
+      };
       performAdminAction({ action, email }, { closeModal: true, successMessage: messages[action] });
       return;
     }
@@ -5891,7 +5978,7 @@
     }
     if (id === "ytSearchInput") { state.yt.query = target.value; return; }
     if (id === "ttInput") { state.tiktok.query = target.value; return; }
-    if (id === "loginEmail") { syncGateDevHint(); return; }
+    if (id === "loginEmail") { scheduleGateCheck(); return; }
     if (id === "loginCode") { syncGateDevHint(); return; }
     if (id === "browserAddressInput") { state.browser.input = target.value; return; }
     if (id === "soundSearchInput") { state.soundboard.query = target.value; renderSoundGrid(); return; }

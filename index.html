@@ -145,7 +145,7 @@
       <div class="gate-card">
         <div class="gate-kicker"><span class="status-dot"></span> Free-tier Cloudflare portal</div>
         <h1 id="gateTitle">Sign in to get to work.</h1>
-        <p class="gate-sub">Just enter your email to come in as a Guest — no code needed. Dev emails skip the code and unlock Dev Tools. Only B, C, or F access codes need the code box: B lasts until an admin stops it, and C works today only.</p>
+        <p class="gate-sub">Dev emails go straight in and unlock Dev Tools. Anyone a Dev adds in Guest Mode also goes straight in as a Guest with no code. Everyone else needs a B, C, or F access code — B lasts until an admin stops it, and C works today only.</p>
         <form id="loginForm" class="gate-form" novalidate>
           <label for="loginEmail">Email address</label>
           <div class="field-wrap">
@@ -164,7 +164,7 @@
           </div>
           <div class="gate-error" id="loginError" role="alert" hidden></div>
           <button class="btn btn-primary gate-submit" id="loginSubmit" type="submit">
-            <span class="btn-label">Continue as Guest</span>
+            <span class="btn-label">Continue</span>
             <span class="btn-spinner" aria-hidden="true"></span>
           </button>
         </form>
@@ -173,7 +173,7 @@
           <summary>What each access level unlocks</summary>
           <div class="tier-legend">
             <div><span class="tier-badge tier-admin">Dev</span><p>Dev emails only. Everything unlimited, plus Dev Tools, code generation, broadcasts, whitelist/blacklist and live users. No other tier gets Dev Tools.</p></div>
-            <div><span class="tier-badge tier-guest">Guest</span><p>Email only — no code needed. Everything unlimited with no time limit, and it is not a B, C, or F code. No Dev Tools.</p></div>
+            <div><span class="tier-badge tier-guest">Guest</span><p>Added in Guest Mode by a Dev — email only, no code needed. Everything except Dev Tools, unlimited with no time limit, and not a B, C, or F code.</p></div>
             <div><span class="tier-badge tier-b">B-Tier</span><p>Everything unlimited, with no time limit — access stays active until an admin blacklists or stops it. No Dev Tools.</p></div>
             <div><span class="tier-badge tier-c">C-Tier</span><p>Everything unlimited, but only for the day — access ends tonight at midnight. No Dev Tools.</p></div>
             <div><span class="tier-badge tier-f">F-Tier</span><p>Unlimited preview code with the expiry you choose. No Dev Tools.</p></div>

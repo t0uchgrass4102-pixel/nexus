@@ -83,7 +83,7 @@ The Dev emails are already configured in `wrangler.toml`:
 
 Enter any Dev email and **leave the access code blank**. Dev emails skip the code, unlock the Dev unlock animation, and are the only people who see Admin / Dev Tools. Gmail dots, `+suffix` addressing, and `googlemail.com` are treated as the same Dev email, so `t0uchgrass4102@gmail.com` and `t0uchgrass.4102+chromebook@gmail.com` both work. The gate shows **“Dev email detected — no access code needed”** when it recognizes one.
 
-**Guest access:** anyone else can just enter their email — the access code box now starts hidden behind **“Have a B, C, or F access code?”**, so guests only fill in their email and press **Continue as Guest**. Guests get everything unlimited with no time limit (stays active until an admin blacklists them), never get Dev Tools, and see a blue-cyan **Guest Access** welcome animation on sign-in. A Guest is its own access level — not a B, C, or F code. B, C, and F codes still go in the code box.
+**Guest access:** a Dev adds a friend's email in **Dev Tools → Guest Mode** (or **Live Users → click the email → Add to Guest Mode**). From then on that person can just enter their email on the sign-in screen — the access code box starts hidden behind **“Have a B, C, or F access code?”** — and come in as a Guest with no code. Guests get everything except Dev Tools — unlimited AI, proxy pages, and launches, with no time limit (stays active until a Dev removes Guest Mode or blacklists them) — and see a blue-cyan **Guest Access** welcome animation on sign-in. A Guest is its own access level, not a B, C, or F code. **Any other email needs a B, C, or F code.**
 
 If the Worker is unreachable (or you have not deployed it yet), click **Open local preview** on the gate: it opens an F-Tier demo using `catalog.json` with unlimited launches and proxy pages, and AI once a Worker is connected.
 
@@ -92,7 +92,7 @@ If the Worker is unreachable (or you have not deployed it yet), click **Open loc
 | Tier | Access |
 | --- | --- |
 | Dev emails | The four Dev (owner) emails only; they skip the access code, get the Dev unlock animation, Dev Tools, user management, broadcasts, code generation, and 30-second heartbeat presence. This is not an "A-Tier" code — no other tier gets Dev Tools. |
-| Guest | Email only — no access code. Everything unlimited, no time limit (stays active until blacklisted), and a Guest welcome animation on sign-in. Not a B, C, or F code. No Dev Tools. |
+| Guest | Added in Guest Mode by a Dev — email only, no access code. Everything except Dev Tools, unlimited, no time limit (stays active until Guest Mode is removed or blacklisted), and a Guest welcome animation on sign-in. Not a B, C, or F code. |
 | B-Tier | Everything unlimited, with no time limit: B codes never expire and the signed-in session stays active until an admin blacklists or stops that user. No Dev Tools. |
 | C-Tier | Everything unlimited, but only for today: C codes and sessions both end tonight at midnight (the admin's time zone). A new code is needed the next day. No Dev Tools. |
 | F-Tier Preview | Unlimited preview code with the expiry you choose in the generator. No Dev Tools. |
@@ -107,9 +107,9 @@ Sign in with a Dev email (leave the code blank) → **Dev Tools** → **Make a c
 
 Only the four Dev emails configured in `ADMIN_EMAILS` see **Dev Tools** in the sidebar. Nobody else sees or can use it, and B/C/F tier overrides never grant Dev Tools. It includes:
 
-- **Guest Mode preview**: type any email in the Guest Mode card and tap **Enter Guest Mode** to switch this browser into a real Guest session for that email — even a Dev email or one with a B, C, or F override gets the Guest view (unlimited, no time limit, no Dev Tools) with the Guest welcome animation. Your Dev session is parked so **Return to Dev** in the bar at the top switches straight back (and it returns automatically if the Guest session is ended).
+- **Guest Mode**: type a friend's email and tap **Enter Guest Mode**. It adds that email to Guest Mode — from then on they sign in on their own device with just that email and no code — and switches this browser into a preview of their Guest view (even for a Dev email or one with a B, C, or F override). Your Dev session is parked so **Return to Dev** in the bar at the top switches straight back (and it returns automatically if the Guest session is ended). Remove Guest Mode access from the user actions.
 - live online/idle users and last active section
-- click any email for one-click Blacklist / Unblacklist, Whitelist / Unwhitelist, set B/C/F override, clear override
+- click any email for one-click Blacklist / Unblacklist, Whitelist / Unwhitelist, Add / Remove Guest Mode access, set B/C/F override, clear override
 - whitelist-only login mode
 - global broadcast banner (delivered in heartbeat responses) with tone and expiry
 - instant signed code generator
@@ -118,7 +118,7 @@ Only the four Dev emails configured in `ADMIN_EMAILS` see **Dev Tools** in the s
 - **Force daily refresh** button
 - 15-second overview polling while the tab is visible
 
-Users are kicked when blacklisted on their next heartbeat (within about 30 seconds). No page reload is needed.
+Remove an email from Guest Mode and that person's Guest session ends on their next heartbeat (within about 30 seconds). No page reload is needed.
 
 ## 5. Multi-AI + screenshots
 
@@ -214,6 +214,6 @@ Open [https://nexus-api.t0uchgrass-4102.workers.dev/](https://nexus-api.t0uchgra
 
 A static copy is also available at [https://raw.githack.com/t0uchgrass4102-pixel/nexus/c2fc7d1/index.html](https://raw.githack.com/t0uchgrass4102-pixel/nexus/c2fc7d1/index.html) where that host is allowed.
 
-Enter one of the four Dev emails and leave the code blank to sign in and see the Dev Access animation. Any other email with a blank code comes in as a Guest (not B, C, or F): unlimited, no time limit, no Dev Tools, with its own welcome animation. No KV or API-key binding is required for sign-in, Dev Tools, proxies, or AI failover. Bind `PORTAL_KV` only for persistent blacklist/whitelist/broadcast data.
+Enter one of the four Dev emails and leave the code blank to sign in and see the Dev Access animation. Any other email needs a B, C, or F code unless a Dev added it in Guest Mode — then leave the code blank to come in as a Guest (everything except Dev Tools, its own welcome animation). No KV or API-key binding is required for sign-in, Dev Tools, proxies, or AI failover. Bind `PORTAL_KV` only for persistent blacklist/whitelist/Guest Mode/broadcast data.
 
 

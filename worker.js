@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.2.7";
+const VERSION = "1.2.8";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -56,6 +56,7 @@ const decoder = new TextDecoder();
 const mem = globalThis.__PORTAL_HUB_MEM || (globalThis.__PORTAL_HUB_MEM = {
   blacklist: new Set(),
   whitelist: new Set(),
+  guests: new Set(),
   overrides: new Map(),
   usedCodes: new Map(),
   usage: new Map(),
@@ -316,6 +317,17 @@ async function setWhitelisted(env, email, enabled) {
   const e = normalizeEmail(email);
   if (enabled) { mem.whitelist.add(e); await kvPut(env, `whitelist:${e}`, "1"); }
   else { mem.whitelist.delete(e); await kvDelete(env, `whitelist:${e}`); }
+}
+async function isGuestInvited(env, email) {
+  const e = normalizeEmail(email);
+  const cached = await kvGetText(env, `guestAccess:${e}`);
+  if (cached != null) return cached === "1";
+  return mem.guests.has(e);
+}
+async function setGuestInvited(env, email, enabled) {
+  const e = normalizeEmail(email);
+  if (enabled) { mem.guests.add(e); await kvPut(env, `guestAccess:${e}`, "1"); }
+  else { mem.guests.delete(e); await kvDelete(env, `guestAccess:${e}`); }
 }
 async function getTierOverride(env, email) {
   const e = normalizeEmail(email);
@@ -718,6 +730,9 @@ async function requireUser(request, env, options = {}) {
   if (!tierDefinition(tier)) {
     return { ok: false, response: errorJson("Your tier is no longer valid.", 403, "INVALID_TIER") };
   }
+  if (!admin && !guestMode && tier === "guest" && !(await isGuestInvited(env, email))) {
+    return { ok: false, response: errorJson("Your Guest access was removed by a Dev. Ask a Dev to add you in Guest Mode again.", 403, "GUEST_REVOKED") };
+  }
   return { ok: true, email, tier, isAdmin: admin, admin, payload, guestMode };
 }
 
@@ -747,19 +762,25 @@ async function handleLogin(request, env) {
     addActivity("login", `Dev ${ownerEmail} signed in`, ownerEmail, { tier: "admin" });
     return json({ ok: true, ...session });
   }
+  const guestInvited = await isGuestInvited(env, email);
   if (await isBlacklisted(env, email)) {
     return errorJson("This email has been blacklisted. Ask an admin to restore access.", 403, "BLACKLISTED", { revoked: true });
   }
-  if (await getWhitelistMode(env) && !(await isWhitelisted(env, email))) {
+  if (await getWhitelistMode(env) && !(await isWhitelisted(env, email)) && !guestInvited) {
     return errorJson("Whitelist-only mode is enabled. Ask the admin to whitelist this email first.", 403, "WHITELIST_ONLY");
   }
 
   if (!code) {
     const override = await getTierOverride(env, email);
-    const tier = override || "guest";
+    const tier = override || (guestInvited ? "guest" : "");
+    if (!tier) {
+      return errorJson("Enter a B, C, or F access code — or ask a Dev to add this email in Guest Mode so it can sign in without a code.", 401, "CODE_REQUIRED");
+    }
     const session = await issueSession(env, email, tier);
     await touchPresence(env, email, tier, "home", "online", request);
-    addActivity("login", `${email} signed in as ${tierDefinition(tier).label || tier} (email only)`, email, { tier });
+    addActivity("login", override
+      ? `${email} signed in as ${tierDefinition(tier).label || tier} (tier override, no code)`
+      : `${email} signed in as ${tierDefinition(tier).label || tier} (Guest Mode, no code)`, email, { tier });
     return json({ ok: true, ...session });
   }
 
@@ -830,29 +851,32 @@ async function handleHeartbeat(request, env) {
 /* ---------- Admin Dev Tools endpoints ---------- */
 
 async function collectAdminLists(env) {
-  const [blacklistKeys, whitelistKeys, overrideKeys] = await Promise.all([
+  const [blacklistKeys, whitelistKeys, guestKeys, overrideKeys] = await Promise.all([
     kvListKeys(env, "blacklist:", 200),
     kvListKeys(env, "whitelist:", 200),
+    kvListKeys(env, "guestAccess:", 200),
     kvListKeys(env, "tier:", 200)
   ]);
   const blacklist = new Set([...mem.blacklist, ...blacklistKeys.map(k => k.slice("blacklist:".length))]);
   const whitelist = new Set([...mem.whitelist, ...whitelistKeys.map(k => k.slice("whitelist:".length))]);
+  const guests = new Set([...mem.guests, ...guestKeys.map(k => k.slice("guestAccess:".length))]);
   const overrides = new Map(mem.overrides);
   for (const key of overrideKeys) {
     const email = key.slice("tier:".length);
     const tier = normalizeTier(await kvGetText(env, key));
     if (tier) overrides.set(email, tier);
   }
-  for (const e of [...blacklist, ...whitelist, ...overrides.keys()]) {
+  for (const e of [...blacklist, ...whitelist, ...guests, ...overrides.keys()]) {
     // Keep an eye on case: all stored keys are lower-case, but normalize defensively.
     const normalized = normalizeEmail(e);
     if (normalized !== e) {
       if (blacklist.delete(e)) blacklist.add(normalized);
       if (whitelist.delete(e)) whitelist.add(normalized);
+      if (guests.delete(e)) guests.add(normalized);
       if (overrides.has(e)) { const t = overrides.get(e); overrides.delete(e); overrides.set(normalized, t); }
     }
   }
-  return { blacklist, whitelist, overrides };
+  return { blacklist, whitelist, guests, overrides };
 }
 
 async function handleAdminOverview(request, env) {
@@ -882,6 +906,7 @@ async function handleAdminOverview(request, env) {
       ageMs: entry.ageMs || 0,
       blacklisted: lists.blacklist.has(entry.email),
       whitelisted: lists.whitelist.has(entry.email),
+      guest: lists.guests.has(entry.email),
       override,
       isAdmin: admin,
       online: entry.status === "online",
@@ -904,6 +929,7 @@ async function handleAdminOverview(request, env) {
       ageMs: null,
       blacklisted: lists.blacklist.has(e),
       whitelisted: lists.whitelist.has(e),
+      guest: lists.guests.has(e),
       override,
       isAdmin: admin,
       online: false,
@@ -912,6 +938,7 @@ async function handleAdminOverview(request, env) {
   };
   lists.blacklist.forEach(e => addKnown(e));
   lists.whitelist.forEach(e => addKnown(e));
+  lists.guests.forEach(e => addKnown(e));
   lists.overrides.forEach((_, e) => addKnown(e, lists.overrides.get(e)));
   ownerEmails.forEach(e => addKnown(e, "admin"));
   const order = { online: 0, idle: 1, offline: 2 };
@@ -929,6 +956,7 @@ async function handleAdminOverview(request, env) {
     lists: {
       blacklist: [...lists.blacklist].sort(),
       whitelist: [...lists.whitelist].sort(),
+      guests: [...lists.guests].sort(),
       overrides: [...lists.overrides.entries()].map(([email, tier]) => ({ email, tier })).sort((a, b) => a.email.localeCompare(b.email))
     },
     whitelistMode,
@@ -958,7 +986,7 @@ async function handleAdminAction(request, env, ctx) {
   const email = normalizeEmail(body.email);
   const now = Date.now();
 
-  if (["blacklist", "unblacklist", "whitelist", "unwhitelist", "set-tier", "clear-tier"].includes(action)) {
+  if (["blacklist", "unblacklist", "whitelist", "unwhitelist", "add-guest", "remove-guest", "set-tier", "clear-tier"].includes(action)) {
     if (!validEmail(email)) return errorJson("Enter a valid email address for this action.", 400, "INVALID_EMAIL");
     if (action === "blacklist") {
       await setBlacklisted(env, email, true);
@@ -970,6 +998,18 @@ async function handleAdminAction(request, env, ctx) {
     if (action === "unblacklist") {
       await setBlacklisted(env, email, false);
       addActivity("admin", `${auth.email} removed ${email} from the blacklist`, email, { action });
+      return json({ ok: true, action, email });
+    }
+    if (action === "add-guest") {
+      await setGuestInvited(env, email, true);
+      await setBlacklisted(env, email, false);
+      addActivity("admin", `${auth.email} added ${email} in Guest Mode (no-code sign-in)`, email, { action });
+      return json({ ok: true, action, email });
+    }
+    if (action === "remove-guest") {
+      await setGuestInvited(env, email, false);
+      await removePresence(env, email);
+      addActivity("admin", `${auth.email} removed ${email}'s Guest Mode access`, email, { action });
       return json({ ok: true, action, email });
     }
     if (action === "whitelist") {
@@ -1069,10 +1109,41 @@ async function handleAdminGuestMode(request, env, ctx) {
   catch (err) { return errorJson(err.message || "Invalid request.", err.status || 400, err.code || "BAD_REQUEST"); }
   const email = normalizeEmail(body.email);
   if (!validEmail(email)) return errorJson("Enter a valid email address to preview in Guest Mode.", 400, "INVALID_EMAIL");
+  if (!isAdminEmail(env, email)) {
+    await setGuestInvited(env, email, true);
+    if (await isBlacklisted(env, email)) await setBlacklisted(env, email, false);
+  }
   const session = await issueSession(env, email, "guest", { guestMode: true });
   await touchPresence(env, email, "guest", "home", "online", request);
-  addActivity("login", `${auth.email} opened Guest Mode as ${email}`, email, { tier: "guest", preview: true });
+  addActivity("login", `${auth.email} opened Guest Mode as ${email} — email now gets no-code Guest sign-in`, email, { tier: "guest", preview: true });
   return json({ ok: true, ...session });
+}
+
+async function handleGuestCheck(request, env) {
+  let body;
+  try { body = await readJsonBody(request); }
+  catch (err) { return errorJson(err.message || "Invalid request.", err.status || 400, err.code || "BAD_REQUEST"); }
+  const email = normalizeEmail(body.email);
+  if (!validEmail(email)) return json({ ok: true, validEmail: false, dev: false, guest: false, override: null, blocked: "" });
+  const dev = isAdminEmail(env, email);
+  const [guestInvited, override, blacklisted, whitelisted, whitelistMode] = await Promise.all([
+    isGuestInvited(env, email),
+    getTierOverride(env, email),
+    isBlacklisted(env, email),
+    isWhitelisted(env, email),
+    getWhitelistMode(env)
+  ]);
+  let blocked = "";
+  if (!dev) {
+    if (blacklisted) blocked = "blacklisted";
+    else if (whitelistMode && !whitelisted && !guestInvited) blocked = "whitelist";
+  }
+  return json({
+    ok: true, validEmail: true, dev,
+    guest: !dev && guestInvited,
+    override: dev ? null : (override || null),
+    blocked
+  });
 }
 
 async function handleAdminRefresh(request, env, ctx) {
@@ -2321,7 +2392,7 @@ async function routeRequest(request, env, ctx) {
       frontend: "/",
       documentation: "The Nexus frontend is served from this Worker at /. Set its Worker API Base URL in Settings if you host the frontend elsewhere.",
       endpoints: [
-        "GET /api/health", "GET /api/daily-feed", "POST /api/auth/login", "GET /api/auth/me",
+        "GET /api/health", "GET /api/daily-feed", "POST /api/auth/guest-check", "POST /api/auth/login", "GET /api/auth/me",
         "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck",
         "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "POST /api/ai/chat",
         "GET|HEAD|POST /api/proxy?url=&pt=", "GET /api/admin/overview", "POST /api/admin/action",
@@ -2349,6 +2420,10 @@ async function routeRequest(request, env, ctx) {
     return handleDailyFeed(request, env, ctx);
   }
 
+  if (pathname === "/api/auth/guest-check") {
+    if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+    return handleGuestCheck(request, env);
+  }
   if (pathname === "/api/auth/login") {
     if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
     return handleLogin(request, env);
