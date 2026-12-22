@@ -141,6 +141,13 @@ Optional keys are entered in **Settings → Optional AI keys** and stay in this 
 
 **Image generation (fixed, free):** the Image Generator no longer does a rate-limit check before making an image. The Worker asks Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`, then `flux-2-klein-4b`) first and falls back to Pollinations Classic. Images come back as instant `data:` pictures with no key and no credits; if Pollinations is cooling down the error says how many seconds remain and **Try again** retries.
 
+**Answer cache and clear errors:** text answers to the same question (same model and messages, no image) are reused from a 12-hour, 200-entry answer cache in the Worker and marked `cached: true`. When every free provider is busy or rate-limited, the error says so clearly with `retryAfter: 15`, and lists which providers were tried (`attempts`, `attemptErrors`).
+
+### Home page
+
+- Home puts the **proxy box** and the **AI chat** first: paste a public web address to open it through the Nexus proxy, or ask the free AI (it opens Multi-AI with your question), with a few suggested prompts.
+- Every other Nexus tool is one tap away in the small **More tools** grid, and the trust page is linked below it.
+
 Screen tools:
 
 - **Share Screen**: `getDisplayMedia` live preview inside the AI panel, with **Capture & Send** (canvas frame capture)
@@ -184,6 +191,18 @@ Screen tools:
 - The Worker exposes `/api/music/search?q=`, `/api/music/tracks?id=`, and `/api/music/stream?src=…&pt=…` (signed proxy token), so search and playback work even when `audius.co` or `archive.org` is blocked. If the Worker is unreachable, the page searches the two public APIs directly.
 - Every tier including Guest can listen; the song keeps playing while you move around other Nexus pages.
 - **Pinned songs**: entries in `music.featured` in `catalog.json` show in a **Featured song** row at the top of the Music page and in Quick Search / the command palette. `I Will Survive` by Demi Lovato is pinned from Internet Archive — press Play, Queue, or the heart to save it.
+
+### Internet Cloak
+
+- **Always on:** web addresses you open in Nexus — the Home proxy box, movies, portals, recents, AI answers, YouTube, TikTok, Roblox, and the address bars — open in the **full-window Internet Cloak** (`/cloak`) instead of the in-app Proxy Browser frame. Switch it off any time in **Settings → Preferences → “Always use Internet Cloak”** to go back to the Proxy Browser frame (its Direct, Snap, Back/Forward, and Reload still work there).
+- Internet Cloak is in the **sidebar** under Main on every page, and its buttons are never disabled. Open `/cloak` directly (or with `#<web address>`) for the full-window browser inside Nexus: a small top bar with the address box, **Go**, **Back**, **Reload**, and **Open original**, and a large frame below that shows the proxied page.
+- Links, forms, redirects and images stay routed through the Nexus proxy. In cloak mode, rewritten links carry `cloak=1`, `target="_blank"` links stay in the frame, and the bar keeps its own saved pages (in this browser's `localStorage`) so **Back**, **Reload**, and reopening `/cloak` return to the page you were on. The page says: **“For public pages only. Do not enter passwords or payment details. This is not a VPN.”**
+- The proxy keeps the page's own `<base>`, rewrites `formaction`, `background`, `data`, `cite`, `manifest`, lazy-load and `srcset` attributes, meta refresh URLs, and HTML-escaped (`&amp;`) links; it rewrites against the final address after redirects and stops if a redirect lands on a private or unsafe address.
+- Private and unsafe addresses are blocked before fetching: `localhost`, `.local`, `.internal`, `.lan`, `.home.arpa`, single-word hostnames, `10.x`, `127.x`, `172.16–31.x`, `192.168.x`, link-local, multicast, documentation and NAT64 ranges, IPv4-mapped IPv6, 6to4, and `file://` links.
+
+### How Nexus Works (trust page)
+
+- Sidebar → **How It Works** (also linked from Home and the proxy page) explains plainly what Nexus does with a link — fetches the public page, keeps links/styles/images on the proxy, follows redirects safely, blocks private addresses, keeps history on this device — and what it does **not** do: not a VPN, does not log you in (do not enter passwords or payment details), does not keep browsing history on the server, adds no ads or tracking, and cannot fix every site.
 
 ### Roblox
 
