@@ -763,6 +763,8 @@ html.viewer-fs-open, html.viewer-fs-open body { overflow: hidden; }
 
 /* Dev tools */
 .devtools-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(300px, 0.8fr); gap: 14px; align-items: start; }
+.devtools-grid > *, .devtools-grid .stack > * { min-width: 0; }
+.devtools-grid .table-wrap { max-width: 100%; }
 .code-output { display: grid; gap: 7px; margin-top: 10px; }
 .code-output-row { display: flex; align-items: center; gap: 8px; padding: 8px 9px; border: 1px solid var(--border); border-radius: 9px; background: var(--sidebar); }
 .code-output-row .code-pill { flex: 1; background: #fff; }
