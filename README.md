@@ -81,7 +81,9 @@ The Dev emails are already configured in `wrangler.toml`:
 - `sj320624@princetonisd.net`
 - `t0uchgrass.4102@gmail.com`
 
-Enter any Dev email and **leave the access code blank**. Dev emails skip the code, unlock the Dev unlock animation, and are the only people who see Admin / Dev Tools. Gmail dots, `+suffix` addressing, and `googlemail.com` are treated as the same Dev email, so `t0uchgrass4102@gmail.com` and `t0uchgrass.4102+chromebook@gmail.com` both work. The gate shows **“Dev email detected — no access code needed”** when it recognizes one. Everyone else enters a valid access code for their tier.
+Enter any Dev email and **leave the access code blank**. Dev emails skip the code, unlock the Dev unlock animation, and are the only people who see Admin / Dev Tools. Gmail dots, `+suffix` addressing, and `googlemail.com` are treated as the same Dev email, so `t0uchgrass4102@gmail.com` and `t0uchgrass.4102+chromebook@gmail.com` both work. The gate shows **“Dev email detected — no access code needed”** when it recognizes one.
+
+**Guest access:** anyone else can just enter their email — the access code box now starts hidden behind **“Have a B, C, or F access code?”**, so guests only fill in their email and press **Continue as Guest**. Guests get everything unlimited with no time limit (stays active until an admin blacklists them), never get Dev Tools, and see a blue-cyan **Guest Access** welcome animation on sign-in. A Guest is its own access level — not a B, C, or F code. B, C, and F codes still go in the code box.
 
 If the Worker is unreachable (or you have not deployed it yet), click **Open local preview** on the gate: it opens an F-Tier demo using `catalog.json` with unlimited launches and proxy pages, and AI once a Worker is connected.
 
@@ -90,6 +92,7 @@ If the Worker is unreachable (or you have not deployed it yet), click **Open loc
 | Tier | Access |
 | --- | --- |
 | Dev emails | The four Dev (owner) emails only; they skip the access code, get the Dev unlock animation, Dev Tools, user management, broadcasts, code generation, and 30-second heartbeat presence. This is not an "A-Tier" code — no other tier gets Dev Tools. |
+| Guest | Email only — no access code. Everything unlimited, no time limit (stays active until blacklisted), and a Guest welcome animation on sign-in. Not a B, C, or F code. No Dev Tools. |
 | B-Tier | Everything unlimited, with no time limit: B codes never expire and the signed-in session stays active until an admin blacklists or stops that user. No Dev Tools. |
 | C-Tier | Everything unlimited, but only for today: C codes and sessions both end tonight at midnight (the admin's time zone). A new code is needed the next day. No Dev Tools. |
 | F-Tier Preview | Unlimited preview code with the expiry you choose in the generator. No Dev Tools. |
@@ -98,7 +101,7 @@ Every tier is unlimited for AI, proxy pages, and launches — no daily caps. Lim
 
 ### Generating access codes
 
-Sign in with a Dev email (leave the code blank) → **Dev Tools** → **Make a code**. Tap **B — Until I stop them**, **C — Today only**, or **F — Preview**, then tap **Make code**. The code is copied automatically and shown in a large tap-to-copy card; send it to the person, who enters their email and that code on the sign-in screen. Extra options (how many codes, single-use, preview length) are under **More options**. Codes are HMAC-SHA256 signed in `worker.js`; they do not need to be stored. Single-use enforcement is global with `PORTAL_KV` bound, and in-memory per isolate otherwise.
+Sign in with a Dev email (leave the code blank) → **Dev Tools** → **Make a code**. Tap **B — Until I stop them**, **C — Today only**, or **F — Preview**, then tap **Make code**. The code is copied automatically and shown in a large tap-to-copy card; send it to the person, who opens **Have a B, C, or F access code?** on the sign-in screen, enters the code, and continues. Extra options (how many codes, single-use, preview length) are under **More options**. Codes are HMAC-SHA256 signed in `worker.js`; they do not need to be stored. Single-use enforcement is global with `PORTAL_KV` bound, and in-memory per isolate otherwise.
 
 ## 4. Admin Dev Tools
 

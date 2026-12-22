@@ -23,6 +23,7 @@
 
   const FALLBACK_TIERS = {
     admin: { label: "Admin", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: true },
+    guest: { label: "Guest", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
     B: { label: "B-Tier", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
     C: { label: "C-Tier", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
     F: { label: "F-Tier Preview", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false }
@@ -185,6 +186,7 @@
   }
   function tierClass(tier) {
     if (tier === "admin") return "tier-admin";
+    if (tier === "guest") return "tier-guest";
     if (tier === "B") return "tier-b";
     if (tier === "C") return "tier-c";
     return "tier-f";
@@ -1025,7 +1027,7 @@
 
   function mergeUser(user) {
     if (!user || !user.email) return null;
-    const tier = ["admin", "B", "C", "F"].includes(user.tier) ? user.tier : "F";
+    const tier = ["admin", "B", "C", "F", "guest"].includes(user.tier) ? user.tier : "F";
     const def = tierDefinition(tier);
     return {
       ...user,
@@ -1077,6 +1079,7 @@
     state.broadcast = null;
     state.screen.stop?.();
     stopScreenShare(false);
+    try { sessionStorage.removeItem("nexus.guestUnlockSeen"); } catch {}
     state.browser.currentUrl = "";
     state.browser.proxyUrl = "";
     state.browser.stack = [];
@@ -1141,6 +1144,7 @@
       else { dom.loginError.textContent = ""; dom.loginError.hidden = true; }
     }
     if (dom.loginSubmit) { dom.loginSubmit.classList.remove("is-loading"); dom.loginSubmit.disabled = false; }
+    setGateCodeVisible(false);
     updateGateConnection();
   }
 
@@ -1173,9 +1177,34 @@
   function syncGateDevHint() {
     const hint = dom.loginDevHint || $("#loginDevHint");
     if (!hint) return;
-    const dev = isKnownDevEmail(dom.loginEmail ? dom.loginEmail.value : "");
-    hint.hidden = !dev;
+    const email = dom.loginEmail ? dom.loginEmail.value.trim() : "";
+    const codeVisible = Boolean(dom.loginCodeWrap && !dom.loginCodeWrap.hidden);
+    const code = codeVisible && dom.loginCode ? dom.loginCode.value.trim() : "";
+    const dev = isKnownDevEmail(email);
+    const guest = !dev && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !code;
+    hint.hidden = !(dev || guest);
+    hint.classList.toggle("is-guest", guest && !dev);
+    if (dev) hint.textContent = "Dev email detected — no access code needed. Press Continue to Nexus.";
+    else if (guest) hint.textContent = "No access code needed — press Continue as Guest. Only B, C, or F codes need a code.";
     if (dom.loginForm) dom.loginForm.classList.toggle("is-dev-email", dev);
+    const label = dom.loginSubmit ? dom.loginSubmit.querySelector(".btn-label") : null;
+    if (label) label.textContent = dev ? "Continue to Nexus" : (guest ? "Continue as Guest" : "Continue");
+  }
+
+  function setGateCodeVisible(visible, focus = false) {
+    const wrap = dom.loginCodeWrap;
+    if (!wrap) return;
+    wrap.hidden = !visible;
+    const toggle = dom.toggleCodeField;
+    if (toggle) {
+      toggle.setAttribute("aria-expanded", String(Boolean(visible)));
+      toggle.textContent = visible ? "Hide access code" : "Have a B, C, or F access code?";
+    }
+    if (!visible && dom.loginCode) dom.loginCode.value = "";
+    if (dom.loginCode) dom.loginCode.type = "password";
+    if (dom.toggleCodeVisibility) dom.toggleCodeVisibility.textContent = "Show";
+    if (visible && focus && dom.loginCode) setTimeout(() => { try { dom.loginCode.focus(); } catch {} }, 30);
+    syncGateDevHint();
   }
 
   async function handleLoginSubmit(event) {
@@ -1314,7 +1343,7 @@
 
   function applyRemoteTier(tier, tierLabel) {
     if (!state.user || state.user.localPreview) return;
-    if (!["admin", "B", "C", "F"].includes(tier) || state.user.tier === tier) return;
+    if (!["admin", "B", "C", "F", "guest"].includes(tier) || state.user.tier === tier) return;
     const wasAdmin = isAdminUser();
     state.user = mergeUser({ ...state.user, tier, tierLabel: tierLabel || tierDefinition(tier).label });
     rebuildActionIndex();
@@ -1380,6 +1409,7 @@
     state.broadcast = null;
     state.screen.stop?.();
     stopScreenShare(false);
+    try { sessionStorage.removeItem("nexus.guestUnlockSeen"); } catch {}
     state.browser.currentUrl = "";
     state.browser.proxyUrl = "";
     state.browser.stack = [];
@@ -1515,6 +1545,7 @@
     startHeartbeat();
     maybeDailyHealthCheck();
     playDevUnlockAnimation();
+    playGuestUnlockAnimation();
     handleAutoCloakOnBoot();
   }
 
@@ -1540,6 +1571,32 @@
     overlay.addEventListener("click", remove);
     overlay.addEventListener("animationend", event => { if (event.animationName === "devUnlockOut") remove(); });
     setTimeout(remove, 2900);
+  }
+
+  function playGuestUnlockAnimation() {
+    if (!state.user || state.user.tier !== "guest" || state.user.localPreview) return;
+    try {
+      if (sessionStorage.getItem("nexus.guestUnlockSeen") === "1") return;
+      sessionStorage.setItem("nexus.guestUnlockSeen", "1");
+    } catch {}
+    const overlay = document.createElement("div");
+    overlay.className = "guest-unlock";
+    overlay.setAttribute("role", "status");
+    overlay.setAttribute("aria-label", "Guest access granted");
+    overlay.innerHTML = `<div class="guest-unlock-bg" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="guest-unlock-card">
+        <div class="guest-unlock-mark">${icon("sparkles")}</div>
+        <div class="guest-unlock-kicker">Nexus • Guest Access</div>
+        <div class="guest-unlock-title">Welcome in.</div>
+        <div class="guest-unlock-email">${esc(state.user.email)}</div>
+        <div class="guest-unlock-tag">Email-only guest pass • tap to continue</div>
+        <div class="guest-unlock-bar"><span></span></div>
+      </div>`;
+    document.body.appendChild(overlay);
+    const remove = () => { if (overlay.isConnected) overlay.remove(); };
+    overlay.addEventListener("click", remove);
+    overlay.addEventListener("animationend", event => { if (event.animationName === "guestUnlockOut") remove(); });
+    setTimeout(remove, 3200);
   }
 
   /* ---------- Sidebar and navigation ---------- */
@@ -1622,7 +1679,7 @@
   function renderWorkspace() {
     const u = state.user;
     if (!u) return;
-    const statusLine = u.localPreview ? "Local preview • no Worker" : (u.tier === "admin" ? "Owner • Dev Tools enabled" : (u.tier === "B" ? "B-Tier • until blacklisted" : (u.tier === "C" ? "C-Tier • today only" : (u.tier === "F" ? "F-Tier • preview" : "Unlimited access"))));
+    const statusLine = u.localPreview ? "Local preview • no Worker" : (u.tier === "admin" ? "Owner • Dev Tools enabled" : (u.tier === "guest" ? "Guest • email-only access" : (u.tier === "B" ? "B-Tier • until blacklisted" : (u.tier === "C" ? "C-Tier • today only" : (u.tier === "F" ? "F-Tier • preview" : "Unlimited access")))));
     dom.workspaceEmail.textContent = u.email;
     dom.workspaceEmail.title = u.email;
     dom.workspaceTier.innerHTML = `${tierBadge(u.tier, u.tierLabel)}<span class="truncate">${esc(statusLine)}</span>`;
@@ -4403,7 +4460,7 @@
         usersHost.innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr><th>Email</th><th>Tier</th><th>Status</th><th>Section</th><th>Last seen</th><th>Flags</th></tr></thead><tbody>${data.users.map(user => `
           <tr>
             <td><div class="user-cell"><span class="avatar">${esc(String(user.email || "?").slice(0, 1).toUpperCase())}</span><button type="button" class="email-btn" data-dev-action="open-user" data-email="${attr(user.email)}" title="Open user actions">${esc(user.email)}</button></div></td>
-            <td>${user.tier && ["admin", "B", "C", "F"].includes(user.tier) ? tierBadge(user.tier, user.tierLabel) : `<span class="badge">${esc(user.tierLabel || user.tier || "—")}</span>`}</td>
+            <td>${user.tier && ["admin", "B", "C", "F", "guest"].includes(user.tier) ? tierBadge(user.tier, user.tierLabel) : `<span class="badge">${esc(user.tierLabel || user.tier || "—")}</span>`}</td>
             <td>${statusBadgeHtml(user.status)}</td>
             <td>${esc(user.section || "—")}</td>
             <td>${user.lastSeen ? `<span title="${attr(formatDateTime(user.lastSeen))}">${esc(formatRelative(user.lastSeen))}</span>` : "—"}</td>
@@ -4547,7 +4604,7 @@
     openModal(modalShell({
       title: clean, subtitle: "One-click user actions apply immediately. Existing sessions pick up changes on their next heartbeat.", iconName: "user", size: "",
       body: `
-        <div class="cluster" style="margin-bottom:12px">${statusBadgeHtml(user.status)}${user.tier && ["admin", "B", "C", "F"].includes(user.tier) ? tierBadge(user.tier, user.tierLabel) : `<span class="badge">${esc(user.tierLabel || user.tier || "No tier")}</span>`}${userFlagsHtml(user)}</div>
+        <div class="cluster" style="margin-bottom:12px">${statusBadgeHtml(user.status)}${user.tier && ["admin", "B", "C", "F", "guest"].includes(user.tier) ? tierBadge(user.tier, user.tierLabel) : `<span class="badge">${esc(user.tierLabel || user.tier || "No tier")}</span>`}${userFlagsHtml(user)}</div>
         <div class="diag-grid" style="margin-bottom:12px"><div class="diag-box"><span>Section</span><strong style="font-size:13px">${esc(user.section || "—")}</strong></div><div class="diag-box"><span>Last seen</span><strong style="font-size:13px">${user.lastSeen ? esc(formatRelative(user.lastSeen)) : "—"}</strong></div></div>
         <div class="field-label">Whitelist / blacklist</div>
         <div class="user-action-list">
@@ -5683,6 +5740,7 @@
     if (id === "ytSearchInput") { state.yt.query = target.value; return; }
     if (id === "ttInput") { state.tiktok.query = target.value; return; }
     if (id === "loginEmail") { syncGateDevHint(); return; }
+    if (id === "loginCode") { syncGateDevHint(); return; }
     if (id === "browserAddressInput") { state.browser.input = target.value; return; }
     if (id === "soundSearchInput") { state.soundboard.query = target.value; renderSoundGrid(); return; }
     if (target.matches("[data-ai-input]")) {
@@ -5840,7 +5898,7 @@
 
   function cacheDom() {
     const ids = [
-      "authGate", "app", "loginForm", "loginEmail", "loginDevHint", "loginCode", "loginError", "loginSubmit", "toggleCodeVisibility",
+      "authGate", "app", "loginForm", "loginEmail", "loginDevHint", "loginCode", "loginCodeWrap", "toggleCodeField", "loginError", "loginSubmit", "toggleCodeVisibility",
       "gateHint", "gatePreviewBtn", "gateSettingsBtn", "workspaceBtn", "workspaceMenu", "workspaceEmail", "workspaceTier",
       "workspaceAvatar", "workspaceMenuEmail", "workspaceMenuTier", "quickSearchBtn", "sidebarNav", "sidebarBottom",
       "sidebar", "sidebarScrim", "menuBtn", "topbar", "topbarTitle", "statusBadge", "statusText", "stopSoundsTop",
@@ -5859,6 +5917,12 @@
 
   function bindStaticEvents() {
     if (dom.loginForm) dom.loginForm.addEventListener("submit", handleLoginSubmit);
+    if (dom.toggleCodeField) {
+      dom.toggleCodeField.addEventListener("click", () => {
+        const showing = Boolean(dom.loginCodeWrap && !dom.loginCodeWrap.hidden);
+        setGateCodeVisible(!showing, !showing);
+      });
+    }
     if (dom.toggleCodeVisibility) {
       dom.toggleCodeVisibility.addEventListener("click", () => {
         if (!dom.loginCode) return;

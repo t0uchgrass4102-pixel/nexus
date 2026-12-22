@@ -1,5 +1,5 @@
 {
-  "version": "1.2.3",
+  "version": "1.2.4",
   "updated": "2026-12-21",
   "site": {
     "name": "Nexus",
@@ -9,6 +9,7 @@
   },
   "tiers": {
     "admin": { "label": "Admin", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": true },
+    "guest": { "label": "Guest", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
     "B": { "label": "B-Tier", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
     "C": { "label": "C-Tier", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
     "F": { "label": "F-Tier Preview", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false }
@@ -223,6 +224,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-21",
+      "title": "Guest access with email only and a welcome animation",
+      "items": [
+        "Anyone can now enter just their email on the sign-in screen and continue as a Guest — no access code needed.",
+        "Guest is its own access level, not a B, C, or F code: it gets everything unlimited, has no time limit, and stays active until an admin blacklists the email. Dev Tools remain for the four Dev emails only.",
+        "Guests get a full-screen blue-cyan welcome animation on sign-in, distinct from the Dev unlock animation.",
+        "The gate now shows “Continue as Guest” and a hint when no code is entered, and Dev Tools lists Guest accounts."
+      ]
+    },
     {
       "date": "2026-12-21",
       "title": "Easier codes, Dev email-only sign-in, and TikTok in-app",

@@ -147,6 +147,7 @@ kbd {
 .status-dot.is-idle { background: #9ca3af; animation: none; }
 .tier-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
 .tier-admin { background: #fef3c7; color: #92400e; }
+.tier-guest { background: #cffafe; color: #0e7490; }
 .tier-b { background: var(--green-soft); color: #047857; }
 .tier-c { background: var(--blue-soft); color: var(--blue); }
 .tier-f { background: var(--hover); color: var(--muted); }
@@ -176,6 +177,8 @@ kbd {
 .gate-sub { color: var(--muted); font-size: 13px; line-height: 1.6; margin-bottom: 20px; }
 .gate-dev-hint { margin: -4px 0 12px; padding: 8px 10px; border-radius: 9px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #047857; font-size: 11.5px; font-weight: 600; line-height: 1.45; }
 .gate-dev-hint[hidden] { display: none; }
+.gate-dev-hint.is-guest { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+.gate-code-toggle { display: inline-flex; margin: -4px 0 12px; font-size: 11.5px; }
 .gate-form label { display: block; font-size: 12px; font-weight: 600; color: var(--text-2); margin: 0 0 6px; }
 .field-wrap { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: #fff; margin-bottom: 14px; transition: border-color .15s ease, box-shadow .15s ease; }
 .field-wrap:focus-within { border-color: #9ca3af; box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.07); }
@@ -938,6 +941,30 @@ button.hero-card:hover { border-color: var(--border-strong); box-shadow: var(--s
 @keyframes devPulse { from { transform: scale(.96); opacity: .72; } to { transform: scale(1.04); opacity: 1; } }
 @keyframes devShine { to { background-position: -200% 0; } }
 @keyframes devLoad { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+/* Guest email-only welcome animation */
+.guest-unlock { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; overflow: hidden; padding: 24px; background: radial-gradient(circle at 50% 42%, rgba(8, 47, 73, 0.92), rgba(2, 6, 23, 0.98)); color: #fff; cursor: pointer; animation: guestUnlockOut 0.48s ease 2.16s forwards; }
+.guest-unlock::before { content: ""; position: absolute; inset: -40%; pointer-events: none; background: conic-gradient(from 0deg, transparent 0 68%, rgba(34, 211, 238, 0.16) 82%, transparent 100%); animation: guestSpin 4.5s linear infinite; }
+.guest-unlock-bg { position: absolute; inset: 0; pointer-events: none; }
+.guest-unlock-bg i { position: absolute; border-radius: 50%; filter: blur(2px); opacity: .7; animation: guestOrbit 3.6s ease-in-out infinite; }
+.guest-unlock-bg i:nth-child(1) { width: 220px; height: 220px; left: 8%; top: 16%; background: radial-gradient(circle, rgba(56, 189, 248, 0.45), transparent 70%); animation-duration: 4.2s; }
+.guest-unlock-bg i:nth-child(2) { width: 320px; height: 320px; right: 4%; top: 28%; background: radial-gradient(circle, rgba(45, 212, 191, 0.34), transparent 70%); animation-duration: 5.2s; animation-direction: reverse; }
+.guest-unlock-bg i:nth-child(3) { width: 160px; height: 160px; left: 24%; bottom: 8%; background: radial-gradient(circle, rgba(129, 140, 248, 0.4), transparent 70%); animation-duration: 3.6s; }
+.guest-unlock-bg i:nth-child(4) { width: 120px; height: 120px; right: 22%; bottom: 14%; background: radial-gradient(circle, rgba(34, 211, 238, 0.42), transparent 70%); animation-duration: 4.8s; animation-direction: reverse; }
+.guest-unlock-card { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; text-align: center; animation: guestUnlockIn 0.6s cubic-bezier(.2,.8,.2,1) both; }
+.guest-unlock-mark { display: grid; place-items: center; width: 70px; height: 70px; border-radius: 22px; color: #fff; background: linear-gradient(135deg, #22d3ee, #0ea5e9 55%, #6366f1); box-shadow: 0 0 0 1px rgba(255,255,255,.26), 0 0 54px rgba(34, 211, 238, 0.6); animation: guestMarkPop 0.95s cubic-bezier(.2,.8,.2,1) both; }
+.guest-unlock-mark svg { width: 36px; height: 36px; }
+.guest-unlock-kicker { margin-top: 18px; color: #67e8f9; font-size: 10px; font-weight: 750; letter-spacing: .3em; text-transform: uppercase; }
+.guest-unlock-title { margin-top: 6px; font-size: clamp(30px, 8vw, 46px); font-weight: 780; letter-spacing: -.045em; line-height: 1.04; background: linear-gradient(90deg, #fff, #67e8f9, #a5b4fc, #fff); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: guestShine 1.6s linear infinite; }
+.guest-unlock-email { margin-top: 10px; max-width: 82vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #cbd5e1; font-family: var(--mono); font-size: 11.5px; }
+.guest-unlock-tag { margin-top: 7px; color: #94a3b8; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+.guest-unlock-bar { width: 190px; height: 3px; margin-top: 19px; overflow: hidden; border-radius: 999px; background: rgba(255,255,255,.13); }
+.guest-unlock-bar span { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #22d3ee, #818cf8, #e879f9); transform-origin: left; animation: devLoad 1.88s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes guestUnlockIn { from { opacity: 0; transform: translateY(18px) scale(.9); filter: blur(10px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes guestUnlockOut { to { opacity: 0; visibility: hidden; transform: scale(1.04); } }
+@keyframes guestSpin { to { transform: rotate(360deg); } }
+@keyframes guestOrbit { 0%, 100% { transform: translate3d(0, 0, 0) scale(.92); opacity: .45; } 50% { transform: translate3d(18px, -22px, 0) scale(1.08); opacity: .9; } }
+@keyframes guestMarkPop { 0% { transform: scale(.6) rotate(-8deg); opacity: 0; } 60% { transform: scale(1.08) rotate(2deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+@keyframes guestShine { to { background-position: -220% 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .dev-unlock { display: none; }
+  .dev-unlock, .guest-unlock { display: none; }
 }

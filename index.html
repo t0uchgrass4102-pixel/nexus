@@ -145,31 +145,35 @@
       <div class="gate-card">
         <div class="gate-kicker"><span class="status-dot"></span> Free-tier Cloudflare portal</div>
         <h1 id="gateTitle">Sign in to get to work.</h1>
-        <p class="gate-sub">Enter your email and access code. Dev emails can leave the code blank and unlock Dev Tools. Everyone else needs an access code for their tier: B lasts until an admin stops it, and C is only for today.</p>
+        <p class="gate-sub">Just enter your email to come in as a Guest — no code needed. Dev emails skip the code and unlock Dev Tools. Only B, C, or F access codes need the code box: B lasts until an admin stops it, and C works today only.</p>
         <form id="loginForm" class="gate-form" novalidate>
           <label for="loginEmail">Email address</label>
           <div class="field-wrap">
             <span class="field-icon" data-icon="user"></span>
             <input id="loginEmail" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required>
           </div>
-          <label for="loginCode">Access code <span class="muted" style="font-weight:500">(optional for Dev emails)</span></label>
-          <div class="field-wrap">
-            <span class="field-icon" data-icon="lock"></span>
-            <input id="loginCode" name="code" type="password" autocomplete="off" placeholder="PH1… access code or leave blank for Dev">
-            <button type="button" class="field-action" id="toggleCodeVisibility" aria-label="Show access code">Show</button>
-          </div>
           <p class="gate-dev-hint" id="loginDevHint" hidden>Dev email detected — no access code needed. Press Continue to Nexus.</p>
+          <button type="button" class="text-btn gate-code-toggle" id="toggleCodeField" aria-expanded="false" aria-controls="loginCodeWrap">Have a B, C, or F access code?</button>
+          <div id="loginCodeWrap" hidden>
+            <label for="loginCode">Access code <span class="muted" style="font-weight:500">(B, C, or F only)</span></label>
+            <div class="field-wrap">
+              <span class="field-icon" data-icon="lock"></span>
+              <input id="loginCode" name="code" type="password" autocomplete="off" placeholder="PH1… access code">
+              <button type="button" class="field-action" id="toggleCodeVisibility" aria-label="Show access code">Show</button>
+            </div>
+          </div>
           <div class="gate-error" id="loginError" role="alert" hidden></div>
           <button class="btn btn-primary gate-submit" id="loginSubmit" type="submit">
-            <span class="btn-label">Continue to Nexus</span>
+            <span class="btn-label">Continue as Guest</span>
             <span class="btn-spinner" aria-hidden="true"></span>
           </button>
         </form>
         <div class="gate-hint" id="gateHint" hidden></div>
         <details class="gate-tiers">
-          <summary>What each tier unlocks</summary>
+          <summary>What each access level unlocks</summary>
           <div class="tier-legend">
             <div><span class="tier-badge tier-admin">Dev</span><p>Dev emails only. Everything unlimited, plus Dev Tools, code generation, broadcasts, whitelist/blacklist and live users. No other tier gets Dev Tools.</p></div>
+            <div><span class="tier-badge tier-guest">Guest</span><p>Email only — no code needed. Everything unlimited with no time limit, and it is not a B, C, or F code. No Dev Tools.</p></div>
             <div><span class="tier-badge tier-b">B-Tier</span><p>Everything unlimited, with no time limit — access stays active until an admin blacklists or stops it. No Dev Tools.</p></div>
             <div><span class="tier-badge tier-c">C-Tier</span><p>Everything unlimited, but only for the day — access ends tonight at midnight. No Dev Tools.</p></div>
             <div><span class="tier-badge tier-f">F-Tier</span><p>Unlimited preview code with the expiry you choose. No Dev Tools.</p></div>

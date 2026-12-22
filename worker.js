@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.2.5";
+const VERSION = "1.2.6";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -232,7 +232,7 @@ async function verifySignedToken(env, token, expectedScope) {
     const payload = safeJsonParse(decoder.decode(b64urlDecode(parts[1])), null);
     if (!payload || payload.v !== 1 || payload.scope !== expectedScope) return null;
     if (!payload.sub || !payload.exp || payload.exp <= Math.floor(Date.now() / 1000)) return null;
-    if (!["admin", "B", "C", "F"].includes(payload.tier)) return null;
+    if (!["admin", "B", "C", "F", "guest"].includes(payload.tier)) return null;
     return payload;
   } catch {
     return null;
@@ -676,7 +676,7 @@ function endOfDayEpochSeconds(env, nowMs = Date.now(), timeZone = "") {
 }
 
 function sessionExpiryForTier(env, tier, nowSec, codeExpSeconds = 0) {
-  if (tier === "B") return nowSec + B_SESSION_TTL_SECONDS;
+  if (tier === "B" || tier === "guest") return nowSec + B_SESSION_TTL_SECONDS;
   const codeExp = Number(codeExpSeconds) > 0 ? Math.floor(Number(codeExpSeconds)) : 0;
   if (tier === "C") {
     const end = codeExp > 0 ? codeExp : endOfDayEpochSeconds(env);
@@ -745,13 +745,20 @@ async function handleLogin(request, env) {
     addActivity("login", `Dev ${ownerEmail} signed in`, ownerEmail, { tier: "admin" });
     return json({ ok: true, ...session });
   }
-  if (!code) return errorJson("Enter your access code.", 400, "CODE_REQUIRED");
-
   if (await isBlacklisted(env, email)) {
     return errorJson("This email has been blacklisted. Ask an admin to restore access.", 403, "BLACKLISTED", { revoked: true });
   }
   if (await getWhitelistMode(env) && !(await isWhitelisted(env, email))) {
     return errorJson("Whitelist-only mode is enabled. Ask the admin to whitelist this email first.", 403, "WHITELIST_ONLY");
+  }
+
+  if (!code) {
+    const override = await getTierOverride(env, email);
+    const tier = override || "guest";
+    const session = await issueSession(env, email, tier);
+    await touchPresence(env, email, tier, "home", "online", request);
+    addActivity("login", `${email} signed in as ${tierDefinition(tier).label || tier} (email only)`, email, { tier });
+    return json({ ok: true, ...session });
   }
 
   const parsed = await verifyAccessCode(env, code);
