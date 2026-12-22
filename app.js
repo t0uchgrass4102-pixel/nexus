@@ -4059,11 +4059,15 @@
     if (currentRoute() !== "chromebook") return;
     const stage = $("#cbStage"), screen = $("#cbScreen");
     if (!stage || !screen) return;
-    const avail = Math.max(220, (stage.clientWidth || 320) - 8);
+    const fullscreen = stage.classList.contains("is-fullscreen");
+    const availW = Math.max(220, (stage.clientWidth || 320) - 8);
+    const availH = fullscreen ? Math.max(160, (stage.clientHeight || 320) - 16) : 0;
     const zoom = Math.max(50, Math.min(150, Number(state.chromebook.zoom) || 100)) / 100;
-    const scale = Math.max(0.18, Math.min(1, avail / state.chromebook.width) * zoom);
+    let scale = Math.min(1, availW / state.chromebook.width) * zoom;
+    if (availH) scale = Math.min(scale, availH / state.chromebook.height);
+    scale = Math.max(0.18, scale);
     screen.style.setProperty("--cb-scale", String(scale));
-    stage.style.height = `${Math.round(state.chromebook.height * scale + 16)}px`;
+    stage.style.height = fullscreen ? "" : `${Math.round(state.chromebook.height * scale + 16)}px`;
     const clock = $("#cbClock");
     if (clock) { try { clock.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); } catch {} }
   }
