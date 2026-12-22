@@ -3718,7 +3718,7 @@
     </form>`;
     const featured = featuredMusicSongs();
     const featuredHtml = featured.length
-      ? `<section class="card card-quiet music-featured" aria-label="Featured song"><div class="row-between"><strong>${icon("star", "icon icon-sm")} Featured song</strong><span class="badge badge-green">${icon("check", "icon icon-sm")} Always here</span></div><div class="music-results mt-2">${featured.map(s => songRowHtml(s)).join("")}</div></section>`
+      ? `<section class="card card-quiet music-featured" aria-label="Featured song"><div class="card-title">${icon("star", "icon icon-sm")} Featured song <span class="spacer"></span><span class="badge badge-green">${icon("check", "icon icon-sm")} Always here</span></div><div class="music-results mt-2">${featured.map(s => songRowHtml(s)).join("")}</div></section>`
       : "";
     let panel = "";
     if (tab === "search") {
