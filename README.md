@@ -74,7 +74,7 @@ The deployed Nexus Worker already has the free `AI` binding. It uses current Wor
 binding = "AI"
 ```
 
-No paid AI key is needed; the free Workers AI allocation is the first provider, and Pollinations/LLM7 remain free fallbacks when available.
+No paid AI key is needed; the free Providers (Pollinations, LLM7, Kilo Gateway) answer first and the free Workers AI allocation is used next, with an optional key adding more reliability.
 
 ## 2. First sign-in
 
@@ -126,27 +126,26 @@ Remove an email from Guest Mode and that person's Guest session ends on their ne
 
 ## 5. Multi-AI + screenshots
 
-No keys are needed to start. Requests go through `worker.js` with automatic failover:
+No keys are needed to start. Requests go through `worker.js` with automatic failover. Free no-key providers are tried first so users without keys get a fast answer:
 
-1. Bound Workers AI (if enabled)
-2. Optional user key: Google AI Studio / Gemini (best free vision)
-3. Optional user key: Hugging Face
-4. Optional user key: Pollinations
-5. Free Pollinations endpoint
-6. Free LLM7 endpoint
+1. Selected provider model (when the request names one, e.g. `wa:…`, `llm7:…`, `gemini:…`, `pgen:…`)
+2. Free Pollinations endpoint (no key)
+3. Free LLM7 endpoint (no key, optional token)
+4. Bound Workers AI (if enabled, no key)
+5. Optional user key: Google AI Studio / Gemini (best free vision)
+6. Optional user key: Hugging Face
+7. Optional user key: Pollinations
+8. Kilo Gateway free model `nvidia/nemotron-3.5-lightning:free` (no key, text only)
+
+Each provider has a short timeout (about 10–15 seconds), so a slow or rate-limited provider falls through to the next one sooner. If every provider fails, the Worker still returns `AI_UNAVAILABLE` with the list of attempts.
+
+**Short response cache:** identical text questions (same model and same messages) return the saved answer from `PORTAL_KV` for 15 minutes with `cached: true` in the JSON response. A cache hit is faster and does not count against the daily AI usage limit. Image generation and requests with attached images skip the cache. The cache only works when `PORTAL_KV` is bound.
 
 Optional keys are entered in **Settings → Optional AI keys** and stay in this browser's `localStorage`. They are sent to your Worker in `X-Portal-*` headers and then to the provider; they are not committed to the repo. For reliable **Vision & Screenshot Pro** use, add a free Google AI Studio key. Free no-login providers are rate-limited and can be busy; the app shows a clear error instead of hanging.
 
 **180+ free models, 0 credits:** the model picker is filled from `GET /api/ai/models`, which lists the built-in Nexus models, 27 Cloudflare Workers AI models (free with the `AI` binding — no key, no credits), 6 free LLM7 models (no key), 140+ free Pollinations models (free Pollinations key, `paid_only:false` models only — 0 pollen), and 5 Gemini free-tier models (free Google AI Studio key). Requests are routed to the chosen model first (`wa:…`, `llm7:…`, `pgen:…`, `gemini:…`), and if that model is busy or needs a key you have not added, the built-in free chain answers instead, so the Hub always works.
 
 **Image generation (fixed, free):** the Image Generator no longer does a rate-limit check before making an image. The Worker asks Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`, then `flux-2-klein-4b`) first and falls back to Pollinations Classic. Images come back as instant `data:` pictures with no key and no credits; if Pollinations is cooling down the error says how many seconds remain and **Try again** retries.
-
-**Answer cache and clear errors:** text answers to the same question (same model and messages, no image) are reused from a 12-hour, 200-entry answer cache in the Worker and marked `cached: true`. When every free provider is busy or rate-limited, the error says so clearly with `retryAfter: 15`, and lists which providers were tried (`attempts`, `attemptErrors`).
-
-### Home page
-
-- Home puts the **proxy box** and the **AI chat** first: paste a public web address to open it through the Nexus proxy, or ask the free AI (it opens Multi-AI with your question), with a few suggested prompts.
-- Every other Nexus tool is one tap away in the small **More tools** grid, and the trust page is linked below it.
 
 Screen tools:
 
@@ -191,18 +190,6 @@ Screen tools:
 - The Worker exposes `/api/music/search?q=`, `/api/music/tracks?id=`, and `/api/music/stream?src=…&pt=…` (signed proxy token), so search and playback work even when `audius.co` or `archive.org` is blocked. If the Worker is unreachable, the page searches the two public APIs directly.
 - Every tier including Guest can listen; the song keeps playing while you move around other Nexus pages.
 - **Pinned songs**: entries in `music.featured` in `catalog.json` show in a **Featured song** row at the top of the Music page and in Quick Search / the command palette. `I Will Survive` by Demi Lovato is pinned from Internet Archive — press Play, Queue, or the heart to save it.
-
-### Internet Cloak
-
-- **Always on:** web addresses you open in Nexus — the Home proxy box, movies, portals, recents, AI answers, YouTube, TikTok, Roblox, and the address bars — open in the **full-window Internet Cloak** (`/cloak`) instead of the in-app Proxy Browser frame. Switch it off any time in **Settings → Preferences → “Always use Internet Cloak”** to go back to the Proxy Browser frame (its Direct, Snap, Back/Forward, and Reload still work there).
-- Internet Cloak is in the **sidebar** under Main on every page, and its buttons are never disabled. Open `/cloak` directly (or with `#<web address>`) for the full-window browser inside Nexus: a small top bar with the address box, **Go**, **Back**, **Reload**, and **Open original**, and a large frame below that shows the proxied page.
-- Links, forms, redirects and images stay routed through the Nexus proxy. In cloak mode, rewritten links carry `cloak=1`, `target="_blank"` links stay in the frame, and the bar keeps its own saved pages (in this browser's `localStorage`) so **Back**, **Reload**, and reopening `/cloak` return to the page you were on. The page says: **“For public pages only. Do not enter passwords or payment details. This is not a VPN.”**
-- The proxy keeps the page's own `<base>`, rewrites `formaction`, `background`, `data`, `cite`, `manifest`, lazy-load and `srcset` attributes, meta refresh URLs, and HTML-escaped (`&amp;`) links; it rewrites against the final address after redirects and stops if a redirect lands on a private or unsafe address.
-- Private and unsafe addresses are blocked before fetching: `localhost`, `.local`, `.internal`, `.lan`, `.home.arpa`, single-word hostnames, `10.x`, `127.x`, `172.16–31.x`, `192.168.x`, link-local, multicast, documentation and NAT64 ranges, IPv4-mapped IPv6, 6to4, and `file://` links.
-
-### How Nexus Works (trust page)
-
-- Sidebar → **How It Works** (also linked from Home and the proxy page) explains plainly what Nexus does with a link — fetches the public page, keeps links/styles/images on the proxy, follows redirects safely, blocks private addresses, keeps history on this device — and what it does **not** do: not a VPN, does not log you in (do not enter passwords or payment details), does not keep browsing history on the server, adds no ads or tracking, and cannot fix every site.
 
 ### Roblox
 

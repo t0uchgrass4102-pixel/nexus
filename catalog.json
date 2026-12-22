@@ -1,5 +1,5 @@
 {
-  "version": "1.6.1",
+  "version": "1.5.1",
   "updated": "2026-12-22",
   "site": {
     "name": "Nexus",
@@ -28,10 +28,10 @@
     {
       "id": "backup",
       "name": "Backup Relay",
-      "subtitle": "Public CORS fallback",
+      "subtitle": "Public CORS fallback (cors.dev)",
       "type": "public",
-      "base": "https://api.allorigins.win/raw?url=",
-      "healthUrl": "https://api.allorigins.win/raw?url=https%3A%2F%2Fexample.com%2F",
+      "base": "https://proxy.cors.dev/?url=",
+      "healthUrl": "https://proxy.cors.dev/?url=https%3A%2F%2Fexample.com%2F",
       "builtin": false,
       "timeoutMs": 12000
     }
@@ -191,16 +191,14 @@
     "playerBase": "https://www.youtube-nocookie.com/embed/",
     "referrerPolicy": "strict-origin-when-cross-origin",
     "searchApis": {
-      "invidious": ["https://yt.chocolatemoo53.com"],
-      "piped": ["https://api.piped.private.coffee", "https://pipedapi.ducks.party"]
+      "invidious": ["https://invidious.materialio.us"],
+      "piped": ["https://pipedapi.ducks.party", "https://api.piped.private.coffee"]
     },
     "mirrors": [
-      { "id": "piped-coffee", "name": "Piped Private Coffee", "watchBase": "https://piped.private.coffee/watch?v=", "healthUrl": "https://piped.private.coffee/" },
+      { "id": "piped-video", "name": "Piped Video", "watchBase": "https://piped.video/watch?v=", "healthUrl": "https://piped.video/" },
       { "id": "piped-ducks", "name": "Piped Ducks Party", "watchBase": "https://piped.ducks.party/watch?v=", "healthUrl": "https://piped.ducks.party/" },
-      { "id": "invidious-choco", "name": "Invidious Choco", "watchBase": "https://yt.chocolatemoo53.com/watch?v=", "healthUrl": "https://yt.chocolatemoo53.com/" },
-      { "id": "invidious-nerd", "name": "Invidious NerdVPN", "watchBase": "https://invidious.nerdvpn.de/watch?v=", "healthUrl": "https://invidious.nerdvpn.de/" },
-      { "id": "invidious-nadeko", "name": "Invidious Nadeko", "watchBase": "https://inv.nadeko.net/watch?v=", "healthUrl": "https://inv.nadeko.net/" },
-      { "id": "piped-video", "name": "Piped Video", "watchBase": "https://piped.video/watch?v=", "healthUrl": "https://piped.video/" }
+      { "id": "invidious-darkness", "name": "Invidious Darkness", "watchBase": "https://invidious.darkness.services/watch?v=", "healthUrl": "https://invidious.darkness.services/" },
+      { "id": "piped-coffee", "name": "Piped Private Coffee", "watchBase": "https://piped.private.coffee/watch?v=", "healthUrl": "https://piped.private.coffee/" }
     ]
   },
   "tiktok": {
@@ -209,9 +207,9 @@
     "watchBase": "https://www.tiktok.com/video/",
     "apiBase": "https://www.tikwm.com/api/?url=",
     "mirrors": [
-      { "id": "tikwm", "name": "TikWM", "type": "api", "healthUrl": "https://www.tikwm.com/" },
-      { "id": "urlebird", "name": "Urlebird", "type": "viewer", "healthUrl": "https://urlebird.com/" },
-      { "id": "tikvideo", "name": "TikVideo", "type": "viewer", "healthUrl": "https://tikvideo.app/" }
+      { "id": "tikvideo", "name": "TikVideo", "type": "viewer", "healthUrl": "https://tikvideo.app/" },
+      { "id": "snapany", "name": "SnapAny", "type": "viewer", "healthUrl": "https://snapany.com/" },
+      { "id": "ssstik", "name": "SSSTik", "type": "viewer", "healthUrl": "https://ssstik.io/" }
     ]
   },
   "ai": {
@@ -240,28 +238,6 @@
     ]
   },
   "changelog": [
-    {
-      "date": "2026-12-22",
-      "title": "Internet Cloak is always on",
-      "items": [
-        "Internet Cloak is now always on: web addresses you open from Home, movies, portals, recents, AI answers, YouTube, TikTok, Roblox, or the address bar open in the full-window cloak instead of the in-app frame. Turn it off any time in Settings → Preferences → “Always use Internet Cloak”.",
-        "Internet Cloak is in the sidebar under Main on every page and its buttons are never disabled — with no page yet it opens the cloak start page.",
-        "The cloak remembers its own pages, Back/Reload position and last address in this browser (localStorage), so opening /cloak again comes back to the page you were on."
-      ]
-    },
-    {
-      "date": "2026-12-22",
-      "title": "Internet Cloak, a stronger proxy, a simpler home, cached AI, and How Nexus Works",
-      "items": [
-        "Internet Cloak: open /cloak (or the Internet Cloak button on Home and Web Proxies) for a full-window browser inside Nexus with a small top bar — address box, Go, Back, Reload, and Open original. Links, forms, redirects and images stay routed through the Nexus proxy, target=\"_blank\" links stay in the frame, and Back/Reload work with a small saved session.",
-        "The proxy now handles more pages: it keeps the page's own <base>, rewrites formaction, background, data, cite, manifest, lazy-load and srcset attributes, meta refresh URLs, and HTML-escaped (&amp;) links. It rewrites against the final address after redirects and refuses a redirect that lands on a private or unsafe address.",
-        "Private and unsafe addresses are blocked before fetching: localhost, .local, .internal, .lan, .home.arpa, single-word hostnames, 10.x, 127.x, 172.16–31.x, 192.168.x, link-local, multicast, documentation and NAT64 ranges, IPv4-mapped IPv6, 6to4, and file:// links.",
-        "The Web Proxies page now says plainly: “For public pages only. Do not enter passwords or payment details. This is not a VPN.”",
-        "A simpler home page: the proxy box and the AI chat are the first things a visitor sees, with every other Nexus tool one tap away in a small tool grid. Less clutter, same tools.",
-        "Better AI: answers to the same question are reused from a 12-hour answer cache, and when every free provider is busy the message says so clearly with a retry time. Free-provider failover is unchanged.",
-        "New How Nexus Works page (sidebar → How It Works, also linked from Home and the proxy page): explains what Nexus does with a link and what it does not do, with the public-pages and not-a-VPN notice."
-      ]
-    },
     {
       "date": "2026-12-22",
       "title": "Nexus Calling and TikTok that recovers when it glitches",

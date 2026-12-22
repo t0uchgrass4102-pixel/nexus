@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.6.0";
+const VERSION = "1.5.1";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -66,7 +66,6 @@ const mem = globalThis.__PORTAL_HUB_MEM || (globalThis.__PORTAL_HUB_MEM = {
   lastKvPresenceWrite: new Map(),
   tiktokCookies: null,
   calls: new Map(),
-  aiCache: new Map(),
   activity: [],
   broadcast: null,
   whitelistMode: false,
@@ -601,7 +600,7 @@ async function probeTarget(target) {
         "Accept-Language": "en-US,en;q=0.9",
         "Range": "bytes=0-4096"
       }
-    }, 6000);
+    }, 4000);
     const latencyMs = Date.now() - started;
     const ok = res.status < 500 && res.status !== 407 && res.status !== 451;
     try { await res.body?.cancel(); } catch {}
@@ -1883,7 +1882,7 @@ async function handleTikTokResolve(request, env) {
     }, 6000).then(res => res.ok ? res.json() : null).catch(() => null),
     fetchWithTimeout(`${apiBase}${encodeURIComponent(target)}`, {
       headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
-    }, 5500).then(res => res.ok ? res.json() : null).catch(() => null)
+    }, 3000).then(res => res.ok ? res.json() : null).catch(() => null)
   ]);
   if (oembed && !oembed.error) {
     meta.title = clampString(oembed.title || "", 300);
@@ -1943,70 +1942,21 @@ function isPrivateIpv4(host) {
     (a === 203 && b === 0 && c === 113);
 }
 
-function ipv6Groups(hostname) {
-  let host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
-  const zone = host.indexOf("%");
-  if (zone >= 0) host = host.slice(0, zone);
-  if (!host.includes(":")) return null;
-  const halves = host.split("::");
-  if (halves.length > 2) return null;
-  const parse = (part) => {
-    if (!part) return [];
-    const out = [];
-    for (const piece of part.split(":")) {
-      if (piece.includes(".")) {
-        const v4 = piece.split(".").map(Number);
-        if (v4.length !== 4 || v4.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return null;
-        out.push((v4[0] << 8) | v4[1], (v4[2] << 8) | v4[3]);
-        continue;
-      }
-      if (!/^[0-9a-f]{1,4}$/.test(piece)) return null;
-      out.push(parseInt(piece, 16));
-    }
-    return out;
-  };
-  const left = parse(halves[0]);
-  const right = halves.length === 2 ? parse(halves[1]) : null;
-  if (!left || (halves.length === 2 && !right)) return null;
-  if (halves.length === 1) return left.length === 8 ? left : null;
-  const zeros = 8 - left.length - right.length;
-  if (zeros < 1) return null;
-  return [...left, ...Array(zeros).fill(0), ...right];
-}
-
-function isPrivateIpv6(hostname) {
-  const groups = ipv6Groups(hostname);
-  if (!groups) return false;
-  const [a, b] = groups;
-  if (groups.every(n => n === 0)) return true;
-  if (groups.slice(0, 7).every(n => n === 0) && groups[7] === 1) return true;
-  const embedded = () => isPrivateIpv4(`${groups[6] >> 8}.${groups[6] & 255}.${groups[7] >> 8}.${groups[7] & 255}`);
-  if (groups[0] === 0 && groups[1] === 0 && groups[2] === 0 && groups[3] === 0 && groups[4] === 0 && groups[5] === 0xffff) return embedded();
-  if (a === 0x64 && b === 0xff9b && groups[2] === 0 && groups[3] === 0 && groups[4] === 0 && groups[5] === 0) return embedded();
-  if (a === 0x2002) return true;
-  if ((a & 0xfe00) === 0xfc00) return true;
-  if ((a & 0xffc0) === 0xfe80 || (a & 0xffc0) === 0xfec0) return true;
-  if ((a & 0xff00) === 0xff00) return true;
-  if (a === 0x2001 && (b === 0x0db8 || b === 0x0002 || b === 0x0000)) return true;
-  if (a === 0x0100 && groups[1] === 0 && groups[2] === 0 && groups[3] === 0) return true;
-  return false;
-}
-
 function isPrivateHostname(hostname) {
-  let host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+  let host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
   if (!host) return true;
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-      host.endsWith(".localdomain") || host.endsWith(".internal") || host.endsWith(".intranet") ||
-      host.endsWith(".home.arpa") || host.endsWith(".lan") || host.endsWith(".test") ||
-      host.endsWith(".invalid") || host.endsWith(".corp") || host.endsWith(".private") ||
+      host.endsWith(".internal") || host.endsWith(".home.arpa") || host.endsWith(".lan") ||
       host === "metadata.google.internal" || host === "metadata.goog" || host === "instance-data") return true;
-  if (host.includes(":")) return isPrivateIpv6(host);
+  if (host.includes(":")) {
+    if (host === "::1" || host === "::" || host.startsWith("fc") || host.startsWith("fd") ||
+        host.startsWith("fe8") || host.startsWith("fe9") || host.startsWith("fea") || host.startsWith("feb") ||
+        host.startsWith("ff")) return true;
+    const mapped = host.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped && isPrivateIpv4(mapped[1])) return true;
+    return false;
+  }
   if (/^\d+(\.\d+){3}$/.test(host)) return isPrivateIpv4(host);
-  const dashed = host.match(/^(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})\.(?:sslip|nip|xip)\.io$/);
-  if (dashed) return isPrivateIpv4(dashed.slice(1, 5).join("."));
-  const dotted = host.match(/^((?:\d{1,3}\.){3}\d{1,3})\.(?:nip|xip)\.io$/);
-  if (dotted) return isPrivateIpv4(dotted[1]);
-  if (!host.includes(".")) return true;
   return false;
 }
 
@@ -2014,21 +1964,16 @@ function validateProxyTarget(raw) {
   if (!raw) return { ok: false, error: "Missing url parameter." };
   let target;
   try { target = new URL(raw); } catch { return { ok: false, error: "That is not a valid URL." }; }
-  if (!/^https?:$/.test(target.protocol)) return { ok: false, error: "Only http and https pages are allowed (no file:// or other schemes)." };
+  if (!/^https?:$/.test(target.protocol)) return { ok: false, error: "Only http and https URLs can be proxied." };
   if (target.username || target.password) return { ok: false, error: "URLs with embedded credentials are not allowed." };
   if (target.port && !["80", "443", "8080", "8443"].includes(target.port)) return { ok: false, error: "Only standard web ports are allowed." };
-  if (isPrivateHostname(target.hostname)) return { ok: false, error: "Private, local, and internal network addresses are blocked." };
+  if (isPrivateHostname(target.hostname)) return { ok: false, error: "Private and local network addresses are blocked." };
   if (target.href.length > 3000) return { ok: false, error: "That URL is too long." };
   return { ok: true, target };
 }
 
-function isSafePublicUrl(raw) {
-  const check = validateProxyTarget(raw);
-  return check.ok ? check.target : null;
-}
-
 function proxyUrlFor(ctx, absoluteUrl) {
-  return `${ctx.origin}/api/proxy?url=${encodeURIComponent(absoluteUrl)}&pt=${encodeURIComponent(ctx.pt)}&ua=${ctx.ua}${ctx.cloak ? "&cloak=1" : ""}`;
+  return `${ctx.origin}/api/proxy?url=${encodeURIComponent(absoluteUrl)}&pt=${encodeURIComponent(ctx.pt)}&ua=${ctx.ua}`;
 }
 
 function rewriteUrlValue(value, baseUrl, ctx) {
@@ -2067,75 +2012,47 @@ function rewriteSrcset(value, baseUrl, ctx) {
 
 function proxyPatchScript(ctx) {
   const proxyPrefix = `${ctx.origin}/api/proxy?url=`;
-  const tail = `&pt=${encodeURIComponent(ctx.pt)}&ua=${ctx.ua}${ctx.cloak ? "&cloak=1" : ""}`;
+  const tail = `&pt=${encodeURIComponent(ctx.pt)}&ua=${ctx.ua}`;
   const upstream = ctx.targetUrl;
   const upstreamOrigin = ctx.targetOrigin;
   const script = `(function(){try{
-var PX=${JSON.stringify(proxyPrefix)},TAIL=${JSON.stringify(tail)},UP=${JSON.stringify(upstream)},UPO=${JSON.stringify(upstreamOrigin)},CLOAK=${ctx.cloak ? "true" : "false"};
-function tell(){try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:"nexus-cloak",url:UP},window.location.origin);}catch(e){}}
+var PX=${JSON.stringify(proxyPrefix)},TAIL=${JSON.stringify(tail)},UP=${JSON.stringify(upstream)},UPO=${JSON.stringify(upstreamOrigin)};
 var VU=null;try{VU=new URL(UP);}catch(e){}
 try{if(VU&&window.location.origin!==VU.origin&&window.location.pathname.indexOf("/api/proxy")===0){var want=(VU.pathname+VU.search+VU.hash)||"/";history.replaceState(history.state,"",want);}}catch(e){}
 function toProxy(u,base){try{var abs=new URL(String(u),base||document.baseURI).href;if(!/^https?:/i.test(abs))return u;if(abs.indexOf(PX)===0)return abs;var o=new URL(abs);if(o.origin===UPO)return PX+encodeURIComponent(abs)+TAIL;if(o.origin===window.location.origin&&o.pathname.indexOf("/api/")!==0){return PX+encodeURIComponent(UPO+o.pathname+o.search+o.hash)+TAIL;}return abs;}catch(e){return u;}}
 var of=window.fetch;if(of){window.fetch=function(input,init){try{if(typeof input==="string"||input instanceof URL){input=toProxy(String(input),document.baseURI);}else if(input&&input.url){var next=toProxy(input.url,document.baseURI);if(next!==input.url)input=new Request(next,input);}}catch(e){}return of.call(this,input,init);};}
 var ox=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(method,url){try{arguments[1]=toProxy(String(url),document.baseURI);}catch(e){}return ox.apply(this,arguments);};
-var ow=window.open;if(ow){window.open=function(url){try{if(url){var next=toProxy(String(url),document.baseURI);if(CLOAK)next=next.replace(/&cloak=1/,"");arguments[0]=next;}}catch(e){}return ow.apply(window,arguments);};}
+var ow=window.open;if(ow){window.open=function(url){try{if(url)arguments[0]=toProxy(String(url),document.baseURI);}catch(e){}return ow.apply(window,arguments);};}
 var oa=window.HTMLAnchorElement&&HTMLAnchorElement.prototype;if(oa){var oc=oa.click;oa.click=function(){try{var href=this.getAttribute("href");if(href&&!/^(javascript:|mailto:|tel:|#)/i.test(href))this.setAttribute("href",toProxy(href,document.baseURI));}catch(e){}return oc.apply(this,arguments);};}
-try{document.addEventListener("click",function(ev){try{var a=ev.target&&ev.target.closest?ev.target.closest("a[href]"):null;if(!a)return;var href=a.getAttribute("href");if(!href||/^(javascript:|mailto:|tel:|#)/i.test(href))return;if((a.getAttribute("target")||"").toLowerCase()==="_blank"){ev.preventDefault();window.location.href=toProxy(href,document.baseURI);}}catch(e){}},true);}catch(e){}
-tell();
 }catch(e){}})();`;
   return `<script>${script}</script>`;
 }
 
-function decodeAttrEntities(value) {
-  return String(value || "").replace(/&amp;/gi, "&").replace(/&#38;/g, "&").replace(/&#x26;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;/g, "'");
-}
-function rewriteAttrUrl(value, baseUrl, ctx) {
-  const decoded = decodeAttrEntities(value);
-  if (!decoded) return value;
-  const next = rewriteUrlValue(decoded, baseUrl, ctx);
-  return next === decoded ? value : next.replace(/&/g, "&amp;");
-}
 function rewriteHtmlDocument(html, targetUrl, ctx) {
   let out = String(html || "");
   out = out.replace(/<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi, "");
-  let base = targetUrl;
-  const baseMatch = out.match(/<base\b[^>]*\bhref\s*=\s*["']([^"']*)["'][^>]*>/i);
-  if (baseMatch && baseMatch[1]) {
-    try {
-      const resolved = new URL(decodeAttrEntities(baseMatch[1]), targetUrl);
-      if (/^https?:$/.test(resolved.protocol) && !isPrivateHostname(resolved.hostname)) base = resolved.href;
-    } catch {}
-  }
   out = out.replace(/<base\b[^>]*>/gi, "");
   out = out.replace(/\s+integrity\s*=\s*(?:"[^"]*"|'[^']*')/gi, "");
 
-  out = out.replace(/\b(srcset|data-srcset)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi, (match, attr, dq, sq) => {
+  out = out.replace(/\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)')/gi, (match, dq, sq) => {
     const quote = dq !== undefined ? '"' : "'";
-    const raw = dq !== undefined ? dq : sq;
-    const value = /^data-/i.test(attr) ? decodeAttrEntities(raw) : raw;
-    return `${attr}=${quote}${rewriteSrcset(value, base, ctx)}${quote}`;
+    return `srcset=${quote}${rewriteSrcset(dq !== undefined ? dq : sq, targetUrl, ctx)}${quote}`;
   });
-  const urlAttrs = "src|href|action|formaction|poster|background|data|cite|longdesc|manifest|data-src|data-href|data-url|data-original|data-lazy-src|data-original-src|data-image|data-bg|data-background|data-background-image";
-  out = out.replace(new RegExp(`\\b(${urlAttrs})\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "gi"), (match, attr, dq, sq) => {
+  out = out.replace(/\b(src|href|action|poster|data-src|data-href|data-url|data-original)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi, (match, attr, dq, sq) => {
     const quote = dq !== undefined ? '"' : "'";
     const value = dq !== undefined ? dq : sq;
-    return `${attr}=${quote}${rewriteAttrUrl(value, base, ctx)}${quote}`;
+    return `${attr}=${quote}${rewriteUrlValue(value, targetUrl, ctx)}${quote}`;
   });
-  out = out.replace(/<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*>/gi, tag => tag.replace(/\bcontent\s*=\s*(["'])([^"']*)\1/i, (whole, quote, value) => {
-    const match = value.match(/^(\s*[\d.]+\s*;\s*url\s*=\s*)(['"]?)([^'"]+)\2(.*)$/i);
-    if (!match) return whole;
-    return `content=${quote}${match[1]}${match[2]}${rewriteUrlValue(decodeAttrEntities(match[3]), base, ctx)}${match[4]}${quote}`;
-  }));
   out = out.replace(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi, (match, dq, sq) => {
     const quote = dq !== undefined ? '"' : "'";
     const value = dq !== undefined ? dq : sq;
-    return `style=${quote}${rewriteCssUrls(decodeAttrEntities(value), base, ctx)}${quote}`;
+    return `style=${quote}${rewriteCssUrls(value, targetUrl, ctx)}${quote}`;
   });
   out = out.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (match, open, css, close) => {
-    return `${open}${rewriteCssUrls(css, base, ctx)}${close}`;
+    return `${open}${rewriteCssUrls(css, targetUrl, ctx)}${close}`;
   });
 
-  const injection = `<base href="${String(base).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">${proxyPatchScript({ ...ctx, targetUrl: base, targetOrigin: (() => { try { return new URL(base).origin; } catch { return ctx.targetOrigin; } })() })}`;
+  const injection = `<base href="${String(targetUrl).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">${proxyPatchScript(ctx)}`;
   if (/<head[^>]*>/i.test(out)) out = out.replace(/<head[^>]*>/i, match => `${match}${injection}`);
   else if (/<html[^>]*>/i.test(out)) out = out.replace(/<html[^>]*>/i, match => `${match}<head>${injection}</head>`);
   else out = `${injection}${out}`;
@@ -2251,36 +2168,6 @@ async function saveTikTokCookieJar(env, jar) {
   await kvPut(env, "tiktok:cookies", JSON.stringify(jar), { expirationTtl: 7 * 24 * 3600 });
 }
 
-/* ---------- Internet Cloak: full-window proxied browser served by the Worker ---------- */
-
-function cloakShellPage() {
-  const css = "html,body{margin:0;height:100%;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;background:#fff;color:#111827}body{display:flex;flex-direction:column;min-height:100%}.cloak-bar{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#f9fafb;border-bottom:1px solid #e5e7eb;flex-wrap:wrap;position:sticky;top:0;z-index:10}.cloak-btn,.cloak-go{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:7px 10px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;color:#374151;font:inherit;font-size:12px;font-weight:600;cursor:pointer;flex:none}.cloak-btn:disabled{opacity:.45;cursor:default}.cloak-go{background:#111827;border-color:#111827;color:#fff}.cloak-form{display:flex;align-items:center;gap:6px;flex:1;min-width:180px}.cloak-input{flex:1;min-width:0;padding:7px 10px;border:1px solid #e5e7eb;border-radius:10px;font:inherit;font-size:12px;color:#111827;outline:0;background:#fff}.cloak-input:focus{border-color:#fb923c;box-shadow:0 0 0 3px rgba(251,146,60,.18)}.cloak-link{display:inline-flex;align-items:center;padding:6px 8px;border-radius:8px;color:#ea580c;font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap}.cloak-link:hover{background:#fff7ed}.cloak-notice{margin:0;padding:6px 10px;background:#fffbeb;border-bottom:1px solid #fde68a;color:#92400e;font-size:11.5px;line-height:1.45}.cloak-main{position:relative;flex:1;min-height:0;display:flex}.cloak-frame{flex:1;width:100%;height:100%;border:0;display:block;background:#fff}.cloak-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:26px;text-align:center;background:#fff}.cloak-empty[hidden],.cloak-frame[hidden]{display:none}.cloak-empty h1{font-size:22px;letter-spacing:-.03em;margin:0}.cloak-empty p{margin:0;font-size:13.5px;line-height:1.6;color:#6b7280;max-width:440px}.cloak-empty .small{font-size:12px;color:#9ca3af}.cloak-mark{width:44px;height:44px;border-radius:13px;background:linear-gradient(135deg,#fb923c,#ea580c);display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:20px}";
-  const script = "(function(){\"use strict\";var KEY=\"portal.cloak.v1\",SESSION=\"portal.session.v2\";var frame=document.getElementById(\"cloakFrame\"),empty=document.getElementById(\"cloakEmpty\"),input=document.getElementById(\"cloakInput\"),form=document.getElementById(\"cloakForm\"),back=document.getElementById(\"cloakBack\"),reloadBtn=document.getElementById(\"cloakReload\"),original=document.getElementById(\"cloakOriginal\");var state={stack:[],index:-1,pt:\"\",ptAt:0};try{var saved=JSON.parse(localStorage.getItem(KEY)||\"null\");if(saved&&Array.isArray(saved.stack)){state.stack=saved.stack.filter(function(u){return typeof u===\"string\"&&/^https?:/i.test(u);}).slice(-40);state.index=Math.min(state.stack.length-1,Math.max(-1,Number(saved.index)));state.pt=typeof saved.pt===\"string\"?saved.pt:\"\";state.ptAt=Number(saved.ptAt)||0;}}catch(e){}function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}function current(){return state.index>=0&&state.index<state.stack.length?state.stack[state.index]:\"\";}function normalize(raw){var text=String(raw||\"\").trim();if(!text)return\"\";if(/^https?:\\/\\//i.test(text))return text;if(/^[a-z0-9-]+(\\.[a-z]{2,})(\\/[^\\s]*)?$/i.test(text)&&!/\\s/.test(text))return\"https://\"+text;return\"https://www.google.com/search?q=\"+encodeURIComponent(text);}function proxyUrl(target){return\"/api/proxy?url=\"+encodeURIComponent(target)+\"&pt=\"+encodeURIComponent(state.pt)+\"&ua=desktop&cloak=1\";}function updateChrome(){var t=current();if(document.activeElement!==input)input.value=t;if(t){original.hidden=false;original.href=t;}else{original.hidden=true;original.removeAttribute(\"href\");}back.disabled=state.index<=0;empty.hidden=Boolean(t);frame.hidden=!t;}function showMessage(text){empty.hidden=false;frame.hidden=true;var p=empty.querySelector(\"p\");if(p){p.textContent=text;}}function load(target,options){if(!/^https?:\\/\\//i.test(target))return;options=options||{};if(options.push!==false&&current()!==target){state.stack=state.stack.slice(0,state.index+1);state.stack.push(target);if(state.stack.length>40)state.stack.shift();state.index=state.stack.length-1;}try{history.replaceState(null,\"\",\"#\"+encodeURIComponent(target));}catch(e){}save();updateChrome();frame.src=proxyUrl(target);}function getToken(done){if(state.pt&&Date.now()-state.ptAt<8*3600*1000){done(true);return;}var token=\"\";try{token=localStorage.getItem(SESSION)||\"\";}catch(e){}if(!token){done(false);return;}fetch(\"/api/auth/me\",{headers:{Authorization:\"Bearer \"+token}}).then(function(r){return r.json();}).then(function(d){if(d&&d.ok&&d.proxyToken){state.pt=d.proxyToken;state.ptAt=Date.now();save();done(true);}else done(false);}).catch(function(){done(false);});}function openTarget(raw){var target=normalize(raw);if(!target)return;getToken(function(ok){if(!ok){showMessage(\"Sign in to Nexus in this browser first, then reload this page.\");return;}load(target);});}var pending=\"\";try{if(location.hash.length>1){var rawHash=location.hash.slice(1);try{rawHash=decodeURIComponent(rawHash);}catch(e){}if(/^https?:\\/\\//i.test(rawHash))pending=rawHash;}}catch(e){}form.addEventListener(\"submit\",function(ev){ev.preventDefault();openTarget(input.value);});back.addEventListener(\"click\",function(){if(state.index<=0)return;state.index-=1;save();updateChrome();load(current(),{push:false});});reloadBtn.addEventListener(\"click\",function(){var t=current();if(!t)return;getToken(function(ok){if(ok)load(t,{push:false});});});window.addEventListener(\"message\",function(ev){try{if(ev.origin!==location.origin)return;if(ev.source!==frame.contentWindow)return;var d=ev.data;if(!d||d.type!==\"nexus-cloak\"||typeof d.url!==\"string\"||!/^https?:\\/\\//i.test(d.url))return;if(current()===d.url){updateChrome();return;}state.stack=state.stack.slice(0,state.index+1);state.stack.push(d.url);state.index=state.stack.length-1;save();updateChrome();}catch(e){}});function begin(){var start=pending||current();if(start){openTarget(start);}else{updateChrome();}}begin();})();";
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>Internet Cloak — Nexus</title><style>${css}</style></head><body>
-<header class="cloak-bar">
-  <button type="button" class="cloak-btn" id="cloakBack" aria-label="Back" title="Back" disabled>${"‹"} Back</button>
-  <button type="button" class="cloak-btn" id="cloakReload" aria-label="Reload" title="Reload">Reload</button>
-  <form class="cloak-form" id="cloakForm" autocomplete="off">
-    <input class="cloak-input" id="cloakInput" type="text" inputmode="url" enterkeyhint="go" spellcheck="false" autocapitalize="off" placeholder="Paste a public web address or search" aria-label="Website address or search">
-    <button type="submit" class="cloak-go">Go</button>
-  </form>
-  <a class="cloak-link" id="cloakOriginal" hidden>Open original</a>
-  <a class="cloak-link" href="/#/home" title="Back to Nexus">Nexus</a>
-</header>
-<p class="cloak-notice">For public pages only. Do not enter passwords or payment details. This is not a VPN.</p>
-<main class="cloak-main">
-  <iframe id="cloakFrame" class="cloak-frame" title="Internet Cloak page" referrerpolicy="no-referrer" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture"></iframe>
-  <div class="cloak-empty" id="cloakEmpty">
-    <div class="cloak-mark">N</div>
-    <h1>Internet Cloak</h1>
-    <p>Open a public web page in this full-window Nexus browser. Links, images, styles, scripts and redirects stay routed through the Nexus proxy.</p>
-    <p class="small">Type a web address above and press Go. Sign in to Nexus in this browser first.</p>
-  </div>
-</main>
-<script>${script}</script>
-</body></html>`;
-}
-
 async function handleProxy(request, env, ctx, url) {
   const pt = url.searchParams.get("pt") || "";
   const proxyAuth = await verifySignedToken(env, pt, "proxy");
@@ -2300,9 +2187,8 @@ async function handleProxy(request, env, ctx, url) {
   const targetHost = target.hostname.toLowerCase();
   const uaParam = url.searchParams.get("ua");
   const uaMode = uaParam === "mobile" ? "mobile" : (uaParam === "desktop" ? "desktop" : (targetHost.endsWith("tiktok.com") ? "mobile" : "desktop"));
-  const cloak = url.searchParams.get("cloak") === "1";
   const fetchContext = {
-    env, request, origin: url.origin, pt, ua: uaMode, cloak,
+    env, request, origin: url.origin, pt, ua: uaMode,
     targetUrl: target.href, targetOrigin: target.origin
   };
 
@@ -2358,17 +2244,6 @@ async function handleProxy(request, env, ctx, url) {
     return textResponse(proxyMessagePage(timedOut ? "The site took too long" : "The site did not respond", timedOut ? "The upstream server did not answer within 20 seconds. Try again or use the Backup Relay node." : "The proxy could not reach that address. Check the URL or switch proxy nodes.", timedOut ? "504 · gateway timeout" : "502 · bad gateway"), timedOut ? 504 : 502, "text/html; charset=utf-8");
   }
 
-  let finalTarget = target;
-  try {
-    const finalUrl = new URL(upstream.url || target.href);
-    if (!/^https?:$/.test(finalUrl.protocol) || isPrivateHostname(finalUrl.hostname)) {
-      return textResponse(proxyMessagePage("Redirected to a private address", "That page redirected to a local, private, or internal address, so Nexus stopped before loading it.", "403 · unsafe redirect"), 403, "text/html; charset=utf-8");
-    }
-    finalTarget = finalUrl;
-  } catch {}
-  fetchContext.targetUrl = finalTarget.href;
-  fetchContext.targetOrigin = finalTarget.origin;
-
   if (tiktokTarget) {
     try {
       const setCookies = typeof upstream.headers.getSetCookie === "function"
@@ -2393,7 +2268,7 @@ async function handleProxy(request, env, ctx, url) {
   if (canRewriteHtml) {
     try {
       const html = await upstream.text();
-      const next = html.length <= MAX_REWRITE_BYTES ? rewriteHtmlDocument(html, finalTarget.href, fetchContext) : html;
+      const next = html.length <= MAX_REWRITE_BYTES ? rewriteHtmlDocument(html, target.href, fetchContext) : html;
       const outHeaders = proxyPassthroughHeaders(upstream.headers, true);
       outHeaders.set("Content-Type", "text/html; charset=utf-8");
       return new Response(next, {
@@ -2408,7 +2283,7 @@ async function handleProxy(request, env, ctx, url) {
   if (canRewriteCss) {
     try {
       const css = await upstream.text();
-      const next = css.length <= MAX_CSS_BYTES ? rewriteCssUrls(css, finalTarget.href, fetchContext) : css;
+      const next = css.length <= MAX_CSS_BYTES ? rewriteCssUrls(css, target.href, fetchContext) : css;
       const outHeaders = proxyPassthroughHeaders(upstream.headers, true);
       outHeaders.set("Content-Type", "text/css; charset=utf-8");
       return new Response(next, { status: 200, headers: outHeaders });
@@ -2427,6 +2302,20 @@ async function handleProxy(request, env, ctx, url) {
 
 
 /* ---------- Multi-AI (free endpoints, optional user keys, automatic failover) ---------- */
+
+/* Short-lived cache for repeated identical text chat requests (KV-backed). */
+const AI_CACHE_PREFIX = "aicache:";
+const AI_CACHE_TTL_SECONDS = 15 * 60;
+
+async function aiCacheKey(modelId, messages) {
+  try {
+    const raw = JSON.stringify({ m: String(modelId || ""), msgs: Array.isArray(messages) ? messages : [] });
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(raw)));
+    return `${AI_CACHE_PREFIX}${b64url(digest)}`;
+  } catch {
+    return "";
+  }
+}
 
 const MODEL_SYSTEM_PROMPTS = {
   fast: "You are Nexus's Fast General AI. Give concise, accurate, friendly answers. Use Markdown when it helps.",
@@ -2589,7 +2478,7 @@ async function tryWorkersAi(env, model, messages, image) {
     let lastVisionError = null;
     for (const visionModel of ["@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/mistralai/mistral-small-3.1-24b-instruct"]) {
       try {
-        const out = await withTimeout(env.AI.run(visionModel, { messages: visionMessages, max_tokens: 640 }), 24000, "Workers AI");
+        const out = await withTimeout(env.AI.run(visionModel, { messages: visionMessages, max_tokens: 640 }), 15000, "Workers AI");
         const text = workersAiResponseText(out);
         if (!text) throw new Error("Workers AI returned an empty description");
         return { text, provider: "Cloudflare Workers AI", model: visionModel };
@@ -2608,7 +2497,7 @@ async function tryWorkersAi(env, model, messages, image) {
   let lastError = null;
   for (const aiModel of preferred) {
     try {
-      const out = await withTimeout(env.AI.run(aiModel, { messages: aiMessages, max_tokens: model.id === "reasoning" ? 900 : 640 }), 24000, "Workers AI");
+      const out = await withTimeout(env.AI.run(aiModel, { messages: aiMessages, max_tokens: model.id === "reasoning" ? 900 : 640 }), 15000, "Workers AI");
       const text = workersAiResponseText(out);
       if (!text) throw new Error("Workers AI returned an empty answer");
       return { text, provider: "Cloudflare Workers AI", model: aiModel };
@@ -2652,7 +2541,7 @@ async function tryGemini(env, key, model, messages, image, preferredModel = "") 
       headers: { "Content-Type": "application/json", "x-goog-api-key": key, "User-Agent": DESKTOP_UA },
       body: JSON.stringify(requestBody),
       redirect: "follow"
-    }, 18000);
+    }, 12000);
     if (!res.ok) {
       if (res.status === 404 && candidate !== candidates[candidates.length - 1]) { lastError = new Error(`Gemini model ${candidate} not found`); continue; }
       await providerHttpError(res, "Gemini");
@@ -2688,7 +2577,7 @@ async function tryHuggingFace(env, token, model, messages, image) {
   return callOpenAiCompatible("https://router.huggingface.co/v1/chat/completions", {
     headers: { "Authorization": `Bearer ${token}` },
     body, modelLabel: hfModel
-  }, "Hugging Face", 20000);
+  }, "Hugging Face", 12000);
 }
 
 async function tryPollinationsKey(env, token, model, messages, image) {
@@ -2702,7 +2591,7 @@ async function tryPollinationsKey(env, token, model, messages, image) {
   return callOpenAiCompatible("https://gen.pollinations.ai/v1/chat/completions", {
     headers: { "Authorization": `Bearer ${token}` },
     body, modelLabel: body.model
-  }, "Pollinations", 20000);
+  }, "Pollinations", 12000);
 }
 
 async function tryPollinationsFree(model, messages, image) {
@@ -2712,7 +2601,7 @@ async function tryPollinationsFree(model, messages, image) {
       messages: buildOpenAiMessages(messages, image),
       max_tokens: 900
     };
-    return callOpenAiCompatible("https://text.pollinations.ai/openai", { body, modelLabel: "openai-fast" }, "Pollinations Free", 14000);
+    return callOpenAiCompatible("https://text.pollinations.ai/openai", { body, modelLabel: "openai-fast" }, "Pollinations Free", 10000);
   }
   const body = { messages: buildOpenAiMessages(messages, "").map(m => ({ role: m.role, content: m.content })) };
   const res = await fetchWithTimeout("https://text.pollinations.ai/", {
@@ -2720,7 +2609,7 @@ async function tryPollinationsFree(model, messages, image) {
     headers: { "Content-Type": "application/json", "Accept": "text/plain", "User-Agent": DESKTOP_UA },
     body: JSON.stringify(body),
     redirect: "follow"
-  }, 14000);
+  }, 10000);
   if (!res.ok) await providerHttpError(res, "Pollinations Free");
   const text = (await res.text()).trim();
   if (!text) throw new Error("Pollinations Free returned an empty answer");
@@ -2738,7 +2627,22 @@ async function tryLlm7(token, model, messages, image) {
   return callOpenAiCompatible("https://api.llm7.io/v1/chat/completions", {
     headers: { "Authorization": `Bearer ${token || "unused"}` },
     body, modelLabel: "gemma4:31b"
-  }, "LLM7", 14000);
+  }, "LLM7", 10000);
+}
+
+async function tryKiloGateway(model, messages, image) {
+  if (image) throw new Error("Kilo Gateway has no vision model");
+  const body = {
+    model: "nvidia/nemotron-3.5-lightning:free",
+    messages: buildOpenAiMessages(messages, "").map(m => ({ role: m.role, content: m.content })),
+    max_tokens: 1000,
+    temperature: 0.6,
+    stream: false
+  };
+  // Free keyless model; anonymous requests are limited to 200 per hour per IP.
+  return callOpenAiCompatible("https://ai-gateway.kilo.ai/api/v1/chat/completions", {
+    body, modelLabel: body.model
+  }, "Kilo Gateway", 12000);
 }
 
 async function tryLlm7Model(token, modelId, messages) {
@@ -2752,7 +2656,7 @@ async function tryLlm7Model(token, modelId, messages) {
   return callOpenAiCompatible("https://api.llm7.io/v1/chat/completions", {
     headers: { "Authorization": `Bearer ${token || "unused"}` },
     body, modelLabel: modelId
-  }, "LLM7", 20000);
+  }, "LLM7", 12000);
 }
 
 async function tryPollinationsGen(token, modelId, messages, image) {
@@ -2765,7 +2669,7 @@ async function tryPollinationsGen(token, modelId, messages, image) {
   return callOpenAiCompatible("https://gen.pollinations.ai/v1/chat/completions", {
     headers: { "Authorization": `Bearer ${token}` },
     body, modelLabel: modelId
-  }, "Pollinations", 22000);
+  }, "Pollinations", 12000);
 }
 
 async function tryWorkersAiModel(env, aiModel, messages, image) {
@@ -2785,7 +2689,7 @@ async function tryWorkersAiModel(env, aiModel, messages, image) {
   } else {
     payload = { messages: messages.map(m => ({ role: m.role, content: m.content })), max_tokens: 800 };
   }
-  const out = await withTimeout(env.AI.run(aiModel, payload), 24000, "Workers AI");
+  const out = await withTimeout(env.AI.run(aiModel, payload), 15000, "Workers AI");
   const text = workersAiResponseText(out);
   if (!text) throw new Error("Workers AI returned an empty answer");
   return { text, provider: "Cloudflare Workers AI", model: aiModel };
@@ -2997,6 +2901,29 @@ async function handleAiChat(request, env, ctx) {
     llm7: cleanKeyHeader(request.headers.get("X-Portal-LLM7"))
   };
 
+  // Short cache for repeated identical text questions. Checked before the daily
+  // limit so a cache hit is served and never counted against the user's limit.
+  const textMessages = [{ role: "system", content: MODEL_SYSTEM_PROMPTS[modelPromptKey] || MODEL_SYSTEM_PROMPTS.fast }, ...rawMessages];
+  const cacheKey = image ? "" : await aiCacheKey(model.id, textMessages);
+  if (cacheKey) {
+    const hit = await kvGetJson(env, cacheKey);
+    if (hit && typeof hit.text === "string" && hit.text) {
+      return json({
+        ok: true,
+        type: "text",
+        text: hit.text,
+        model: model.id,
+        modelName: model.name || model.id,
+        provider: hit.provider || "Cache",
+        providerModel: hit.providerModel || null,
+        usage: await usageSnapshot(env, auth.email, tier, "ai"),
+        tier,
+        tierLabel: tierDefinition(tier).label,
+        cached: true
+      });
+    }
+  }
+
   const limits = tierDefinition(tier).aiDaily;
   if (limits != null) {
     const used = await getUsage(env, auth.email, "ai");
@@ -3051,25 +2978,7 @@ async function handleAiChat(request, env, ctx) {
   if (image && model.kind !== "vision" && !providerPrefix) {
     model = models.find(m => m.id === "vision") || model;
   }
-  const systemPrompt = MODEL_SYSTEM_PROMPTS[modelPromptKey] || MODEL_SYSTEM_PROMPTS.fast;
-  const modelMessages = [{ role: "system", content: systemPrompt }, ...rawMessages];
-
-  let cacheKey = "";
-  if (!image) {
-    try {
-      cacheKey = "ai:" + await hmacB64("nexus-ai-answer-cache", JSON.stringify([requestedModel, rawMessages.map(m => [m.role, m.content]).slice(-8)]));
-      const cached = mem.aiCache.get(cacheKey);
-      if (cached && Date.now() - cached.at < 12 * 60 * 60 * 1000) {
-        return json({
-          ok: true, type: "text", text: cached.text, cached: true,
-          model: cached.model, modelName: cached.modelName,
-          provider: cached.provider, providerModel: cached.providerModel,
-          usage: await usageSnapshot(env, auth.email, tier, "ai"),
-          tier, tierLabel: tierDefinition(tier).label
-        });
-      }
-    } catch {}
-  }
+  const modelMessages = textMessages;
 
   const attempts = [];
   if (providerPrefix === "wa" && env && env.AI && typeof env.AI.run === "function") {
@@ -3084,6 +2993,14 @@ async function handleAiChat(request, env, ctx) {
   if (providerPrefix === "pgen" && keys.pollinations) {
     attempts.push({ name: "Pollinations", run: () => tryPollinationsGen(keys.pollinations, providerModel, modelMessages, image) });
   }
+  // Free no-key providers go first so users without keys get a fast answer.
+  if (image) {
+    attempts.push({ name: "Pollinations Free", run: () => tryPollinationsFree(model, modelMessages, image) });
+    attempts.push({ name: "LLM7", run: () => tryLlm7(keys.llm7, model, modelMessages, image) });
+  } else {
+    attempts.push({ name: "Pollinations Free", run: () => tryPollinationsFree(model, modelMessages, "") });
+    attempts.push({ name: "LLM7", run: () => tryLlm7(keys.llm7, model, modelMessages, "") });
+  }
   if (env && env.AI && typeof env.AI.run === "function") {
     attempts.push({ name: "Cloudflare Workers AI", run: () => tryWorkersAi(env, model, modelMessages, image) });
   }
@@ -3096,12 +3013,8 @@ async function handleAiChat(request, env, ctx) {
   if (keys.pollinations) {
     attempts.push({ name: "Pollinations", run: () => tryPollinationsKey(env, keys.pollinations, model, modelMessages, image) });
   }
-  if (image) {
-    attempts.push({ name: "LLM7", run: () => tryLlm7(keys.llm7, model, modelMessages, image) });
-    attempts.push({ name: "Pollinations Free", run: () => tryPollinationsFree(model, modelMessages, image) });
-  } else {
-    attempts.push({ name: "Pollinations Free", run: () => tryPollinationsFree(model, modelMessages, "") });
-    attempts.push({ name: "LLM7", run: () => tryLlm7(keys.llm7, model, modelMessages, "") });
+  if (!image) {
+    attempts.push({ name: "Kilo Gateway", run: () => tryKiloGateway(model, modelMessages, "") });
   }
 
   let lastError = null;
@@ -3109,15 +3022,14 @@ async function handleAiChat(request, env, ctx) {
   for (const attempt of attempts) {
     try {
       const result = await attempt.run();
-      const usage = await finishUsage();
-      if (cacheKey) {
-        mem.aiCache.set(cacheKey, {
-          at: Date.now(), text: result.text,
-          model: model.id, modelName: model.name || model.id,
-          provider: result.provider, providerModel: result.model || null
-        });
-        if (mem.aiCache.size > 200) { const oldest = mem.aiCache.keys().next().value; mem.aiCache.delete(oldest); }
+      if (cacheKey && result && result.text) {
+        await kvPut(env, cacheKey, JSON.stringify({
+          text: result.text,
+          provider: result.provider || "",
+          providerModel: result.model || null
+        }), { expirationTtl: AI_CACHE_TTL_SECONDS });
       }
+      const usage = await finishUsage();
       addActivity("ai", `${auth.email} used ${model.name || model.id}`, auth.email, { model: model.id, tier, provider: result.provider });
       return json({
         ok: true,
@@ -3139,17 +3051,16 @@ async function handleAiChat(request, env, ctx) {
   }
 
   const hint = image
-    ? "Every free AI provider is busy or rate-limited right now. Try again in a moment, or add a free Google AI Studio key (best for screenshots) or a free Hugging Face token in Settings."
-    : "Every free AI provider is busy or rate-limited right now. Try again in a moment, or add a free Google AI Studio key or a free Hugging Face token in Settings for a second lane.";
+    ? "All AI providers are busy or rate-limited. Add a free Google AI Studio key (best for screenshots) or Hugging Face token in Settings, or try again shortly."
+    : "All AI providers are busy or rate-limited. Add a free Google AI Studio key or Hugging Face token in Settings, or try again shortly.";
   console.warn("AI providers exhausted", attempts.map(a => a.name).join(", "), lastError && lastError.message);
   return json({
     ok: false, code: "AI_UNAVAILABLE",
     error: hint,
-    retryAfter: 15,
     usage: await usageSnapshot(env, auth.email, tier, "ai"),
     attempts: attempts.map(a => a.name),
     attemptErrors
-  }, 503);
+  }, 502);
 }
 
 
@@ -3231,13 +3142,6 @@ async function routeRequest(request, env, ctx) {
     return serveNexusAsset(pathname, request.method === "HEAD");
   }
 
-  if (pathname === "/cloak") {
-    if (request.method !== "GET" && request.method !== "HEAD" && request.method !== "OPTIONS") return methodNotAllowed("GET, HEAD, OPTIONS");
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: baseHeaders() });
-    const headers = baseHeaders({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
-    return new Response(request.method === "HEAD" ? null : cloakShellPage(), { status: 200, headers });
-  }
-
   if (pathname === "/api") {
     if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
     return json({
@@ -3249,7 +3153,7 @@ async function routeRequest(request, env, ctx) {
       endpoints: [
         "GET /api/health", "GET /api/daily-feed", "POST /api/auth/guest-check", "POST /api/auth/login", "GET /api/auth/me",
         "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck", "POST /api/call",
-        "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "GET /api/music/search?q=", "GET /api/music/tracks?id=", "GET|HEAD /api/music/stream?src=&pt=", "POST /api/ai/chat", "GET /api/ai/models", "GET /cloak",
+        "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "GET /api/music/search?q=", "GET /api/music/tracks?id=", "GET|HEAD /api/music/stream?src=&pt=", "POST /api/ai/chat", "GET /api/ai/models",
         "GET|HEAD|POST /api/proxy?url=&pt=", "GET /api/admin/overview", "POST /api/admin/action",
         "POST /api/admin/codes", "POST /api/admin/guest-mode", "POST /api/admin/refresh"
       ]

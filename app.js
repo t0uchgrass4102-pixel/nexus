@@ -45,7 +45,7 @@
     games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox", movies: "Movies & Streaming",
     soundboard: "Meme Soundboard", social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
     music: "Music", chromebook: "Simulations",
-    quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Dev Tools", ps5: "PS5 Port", roblox: "Roblox", trust: "How Nexus Works"
+    quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Dev Tools", ps5: "PS5 Port", roblox: "Roblox"
   };
 
   const ROUTE_ICONS = {
@@ -53,7 +53,7 @@
     games: "gamepad", portals: "layout-grid", cloud: "cloud", movies: "film",
     soundboard: "volume-2", social: "share-2", youtube: "play", tiktok: "music",
     music: "headphones", chromebook: "laptop",
-    quiz: "book-open", proxies: "globe", ai: "bot", devtools: "terminal", ps5: "gamepad", roblox: "box", trust: "shield"
+    quiz: "book-open", proxies: "globe", ai: "bot", devtools: "terminal", ps5: "gamepad", roblox: "box"
   };
 
   const DISGUISES = {
@@ -82,7 +82,7 @@
       disguise: "docs", cloakPreset: "docs", cloakMethod: "off",
       cloakCustomTitle: "", cloakCustomFavicon: "", cloakSafeUrl: "https://www.google.com/",
       panicKey: "~", panicUrl: "https://www.google.com/",
-      autoBlank: false, autoHealth: true, musicMini: true, cloakAlways: true
+      autoBlank: false, autoHealth: true, musicMini: true
     },
     customProxies: [],
     activeProxyId: "primary",
@@ -279,8 +279,7 @@
       panicUrl: typeof savedSettings.panicUrl === "string" && /^https?:\/\//i.test(savedSettings.panicUrl) ? savedSettings.panicUrl : "https://www.google.com/",
       autoBlank: Boolean(savedSettings.autoBlank),
       autoHealth: savedSettings.autoHealth !== false,
-      musicMini: savedSettings.musicMini !== false,
-      cloakAlways: savedSettings.cloakAlways !== false
+      musicMini: savedSettings.musicMini !== false
     };
     const savedFav = lsGet(LS.favorites, []);
     state.favorites = new Set(Array.isArray(savedFav) ? savedFav.filter(x => typeof x === "string") : []);
@@ -1019,7 +1018,7 @@
     else url = customProxyTestUrl(node);
     if (!url) return { ok: false, status: 0, latencyMs: 0, checkedAt: Date.now(), source: "client", error: "no_url" };
     try {
-      const res = await fetchWithTimeout(url, { cache: "no-store", headers: { "Accept": "*/*" } }, 6500);
+      const res = await fetchWithTimeout(url, { cache: "no-store", headers: { "Accept": "*/*" } }, 5000);
       const latencyMs = Math.round(performance.now() - started);
       let ok = res.ok;
       if (node.builtin && res.ok) {
@@ -1795,8 +1794,6 @@
         { route: "home", label: "Home", icon: "home" },
         { route: "recents", label: "Recents", icon: "clock" },
         { route: "favorites", label: "Favorites", icon: "star" },
-        { cloak: true, label: "Internet Cloak", icon: "layers" },
-        { route: "trust", label: "How It Works", icon: "shield" },
         { route: "whats-new", label: "What's New", icon: "sparkles", badge: "New", badgeClass: "nav-badge" }
       ]},
       { label: "Entertainment", items: [
@@ -1828,11 +1825,6 @@
   }
 
   function navItemHtml(item) {
-    if (item.cloak) {
-      return `<button type="button" class="nav-item" data-browser-action="cloak" title="Open Internet Cloak — full-window browser">
-        ${icon(item.icon)}<span class="nav-text">${esc(item.label)}</span><span class="nav-chevron">${icon("chevron-right")}</span>
-      </button>`;
-    }
     const active = state.currentRoute === item.route || (item.route === "social" && ["youtube", "tiktok"].includes(state.currentRoute));
     const locked = item.lockedWhenPreview && !canUseAI();
     const end = item.badge
@@ -2110,7 +2102,6 @@
     else if (route === "music") dom.view.innerHTML = musicViewHtml();
     else if (route === "chromebook") dom.view.innerHTML = simViewHtml();
     else if (route === "roblox") dom.view.innerHTML = robloxViewHtml();
-    else if (route === "trust") dom.view.innerHTML = trustViewHtml();
     else if (route === "ai") dom.view.innerHTML = aiFullViewHtml();
     else if (route === "devtools") dom.view.innerHTML = isAdminUser() ? devToolsViewHtml() : unauthorizedViewHtml();
     else if (route === "ps5") dom.view.innerHTML = ps5PortViewHtml();
@@ -2264,139 +2255,137 @@
 
   /* ---------- Home ---------- */
 
-  function openCloak(url) {
-    const clean = normalizeUrl(url || "");
-    const suffix = clean ? `#${encodeURIComponent(clean)}` : "";
-    const href = apiUrl("/cloak") + suffix;
-    try {
-      const win = window.open(href, "_blank", "noopener");
-      if (win) return true;
-    } catch {}
-    try { window.location.href = href; } catch {}
-    return true;
-  }
-  function openHomeProxy(raw) {
-    const text = String(raw || "").trim();
-    if (!text) return;
-    if (/^https?:\/\//i.test(text)) { openInNexusBrowser(text); return; }
-    if (/^[a-z0-9-]+(\.[a-z]{2,})(\/[^\s]*)?$/i.test(text) && !/\s/.test(text)) { openInNexusBrowser(`https://${text}`); return; }
-    openInNexusBrowser(`https://www.google.com/search?q=${encodeURIComponent(text)}`);
-  }
-  function homeToolTilesHtml() {
-    const tools = [
-      { route: "games", label: "Games", icon: "gamepad" },
-      { route: "portals", label: "Portals", icon: "layout-grid" },
-      { route: "movies", label: "Movies", icon: "film" },
-      { route: "music", label: "Music", icon: "headphones" },
-      { route: "youtube", label: "YouTube", icon: "play" },
-      { route: "tiktok", label: "TikTok", icon: "music" },
-      { route: "roblox", label: "Roblox", icon: "box" },
-      { route: "chromebook", label: "Simulations", icon: "laptop" },
-      { route: "cloud", label: "Cloud", icon: "cloud" },
-      { route: "soundboard", label: "Soundboard", icon: "volume-2" },
-      { route: "quiz", label: "Quiz & Study", icon: "book-open" },
-      { route: "social", label: "Social", icon: "share-2" },
-      { route: "proxies", label: "Proxy Browser", icon: "globe" },
-      { route: "ai", label: "Multi-AI Hub", icon: "bot" },
-      { route: "recents", label: "Recents", icon: "clock" },
-      { route: "favorites", label: "Favorites", icon: "star" },
-      { route: "whats-new", label: "What's New", icon: "sparkles" },
-      { route: "ps5", label: "PS5 Port", icon: "gamepad" },
-      { route: "devtools", label: "Dev Tools", icon: "terminal", adminOnly: true }
-    ];
-    return tools
-      .filter(t => !t.adminOnly || isAdminUser())
-      .map(t => `<button type="button" class="home-tool" data-route="${attr(t.route)}">${icon(t.icon)}<span>${esc(t.label)}</span></button>`)
-      .join("");
-  }
-  function trustViewHtml() {
-    return `${pageHeadHtml("How Nexus Works", "A short, plain explanation of what Nexus does with a link, what it does not do, and where its limits are.", `<button type="button" class="btn btn-primary" data-route="home">${icon("home")} Try a link</button>`, "shield")}
-      <div class="trust-grid">
-        <section class="card" aria-label="What Nexus does with a link">
-          <div class="card-title">${icon("check-circle")} What Nexus does with a link</div>
-          <ul class="trust-list">
-            <li><strong>Fetches the public page for you.</strong> Your browser asks the Nexus Worker for the page, and the Worker fetches it from the site.</li>
-            <li><strong>Keeps links, styles and images working.</strong> Links, forms, stylesheets, scripts and images are rewritten so they stay routed through the Nexus proxy instead of opening on their own.</li>
-            <li><strong>Follows redirects safely.</strong> Redirects are followed, and the final address is checked for private or unsafe targets before the page is rewritten.</li>
-            <li><strong>Blocks private and unsafe addresses.</strong> Localhost, 10.x, 172.16–31.x, 192.168.x, 127.x, link-local, file:// and internal metadata addresses are refused before Nexus connects.</li>
-            <li><strong>Keeps browser history on this device.</strong> Recents, favorites, playlists, the queue, cloaks and proxy nodes stay in this browser's storage.</li>
-          </ul>
-        </section>
-        <section class="card" aria-label="What Nexus does not do">
-          <div class="card-title">${icon("x-circle")} What Nexus does not do</div>
-          <ul class="trust-list">
-            <li><strong>It is not a VPN.</strong> Your request still goes through the Nexus Worker, and your network can see that you use Nexus. Proxied sites see Cloudflare's connection, not your own address.</li>
-            <li><strong>It does not log you in for you.</strong> Most cookies and sessions are not kept, so do not enter passwords or payment details. TikTok keeps its own cookies; for accounts and payments use the original site.</li>
-            <li><strong>It does not keep your browsing history on the server.</strong> Recents, favorites and playlists live in this browser only; the Worker does not build a profile of what you read.</li>
-            <li><strong>It does not add ads or tracking.</strong> Nexus puts no ad slots or third-party tracking scripts on its own pages.</li>
-            <li><strong>It does not fix every site.</strong> Pages that need many background requests, video streaming, cross-site logins or bot checks can look broken. Use the original site if a page does not work.</li>
-            <li><strong>It does not run site code on the Worker.</strong> Scripts run in your browser as usual; the Worker only passes the page and its files through.</li>
-          </ul>
-        </section>
-        <section class="card card-quiet" aria-label="Honest limits">
-          <div class="card-title">${icon("info")} Honest limits</div>
-          <p class="trust-note">For public pages only. Do not enter passwords or payment details. This is not a VPN.</p>
-          <p class="field-help mt-2">Free proxy pages and free AI are best-effort and rate-limited. Some sites block proxies or need accounts. Proxy pages and AI are unlimited on every tier including Guest; daily health checks run from the Worker cron.</p>
-        </section>
-      </div>`;
-  }
   function homeViewHtml() {
+    const cat = state.catalog;
+    const nodes = visibleHomeProxyNodes();
+    const shownNodes = nodes.slice(0, 2);
+    const hiddenDead = getProxyNodes().filter(n => nodeStatus(n.id) === "dead").length;
+    const featuredGame = dailyFeaturedGame();
+    const featuredMovie = dailyFeaturedMovie();
+    const featuredGameAction = featuredGame ? state.actionsById.get(`trending-game:${featuredGame.id}`) : null;
+    const movieAction = featuredMovie ? state.actionsById.get(`trending-movie:${featuredMovie.id}`) : null;
     const activeNode = getActiveProxyNode();
     const activeLatency = activeNode ? nodeLatencyLabel(activeNode) : null;
-    const proxyNote = activeNode
-      ? `${icon("check-circle", "icon icon-sm")}<span><strong>${esc(activeNode.name)}</strong>${activeLatency && activeLatency.cls !== "is-checking" ? ` • ${esc(activeLatency.text)}` : ""}</span>`
-      : `<span>No proxy node yet — add one in Web Proxies.</span>`;
-    const canAI = canUseAI();
-    const aiHint = canAI
-      ? `Free AIs • 0 credits • ${esc(currentAIModel().name)}`
-      : "Multi-AI is locked on F-Tier Preview";
-    const aiSuggestions = [
-      { label: "Explain a tricky idea", prompt: "Explain a tricky idea to me like I'm learning it for the first time. Ask me what topic I want to start with.", icon: "zap" },
-      { label: "Help with homework", prompt: "Help me solve a homework problem step by step. Ask me to paste the problem first.", icon: "graduation-cap" },
-      { label: "Debug my code", prompt: "Review or debug my code. Ask me to paste the code and tell you what it should do.", icon: "code" }
-    ].map(s => `<button type="button" class="chip" data-ai-action="suggestion" data-prompt="${attr(s.prompt)}" data-model="fast">${icon(s.icon, "icon icon-sm")}${esc(s.label)}</button>`).join("");
+
+    const proxyRows = shownNodes.length
+      ? shownNodes.map(node => proxyNodeRow(node)).join("")
+      : `<div class="empty-state" style="padding:16px 8px"><p>No proxy nodes yet. Add your Worker URL in Settings or add a custom proxy.</p></div>`;
+
+    const gameRows = (cat.games?.items || []).map(item => quickRow(`game:${item.id}`)).join("");
+    const featuredGameRow = featuredGameAction ? quickRow(featuredGameAction.id, {
+      title: "Daily Featured",
+      sub: `Today: ${featuredGame.title}${featuredGame.subtitle ? ` • ${featuredGame.subtitle}` : ""}`,
+      icon: "trending-up"
+    }) : "";
+
+    const portalRows = (cat.portals?.items || []).map(item => quickRow(`portal:${item.id}`)).join("");
+    const movieRows = (cat.movies?.platforms || []).map(item => quickRow(`movie:${item.id}`)).join("");
+    const socialRows = (cat.social?.items || []).map(item => quickRow(`social:${item.id}`)).join("");
+    const sounds = (cat.soundboard?.sounds || []).slice(0, 8);
+    const soundPads = sounds.map(sound => `
+      <button type="button" class="sound-pad" data-sound-id="${attr(sound.id)}" title="Play ${attr(sound.name)}">
+        <span class="pad-name">${icon(sound.icon || "volume-2")}${esc(sound.name)}</span>
+        <span class="pad-tag">${esc(sound.category || "Sound")} • synth</span>
+      </button>`).join("");
+
+    const activeProxyChart = state.health.history.filter(h => h.nodeId === activeNode?.id).slice(-26).map(h => h.latencyMs);
+    const coverageItems = [
+      { label: "Games", value: (cat.games?.items?.length || 0) + (cat.games?.trendingPool?.length || 0) },
+      { label: "Portals", value: cat.portals?.items?.length || 0 },
+      { label: "Movies", value: (cat.movies?.platforms?.length || 0) + (cat.movies?.trendingPool?.length || 0) },
+      { label: "Social", value: cat.social?.items?.length || 0 },
+      { label: "Sounds", value: cat.soundboard?.sounds?.length || 0 },
+      { label: "AI", value: cat.ai?.models?.length || 0 }
+    ];
+    const coverageTotal = coverageItems.reduce((sum, item) => sum + item.value, 0);
+    const proxyValue = activeNode ? (activeLatency.cls === "is-down" ? "Offline" : activeLatency.cls === "is-checking" ? "Checking" : activeLatency.text) : "No node";
+    const proxyDelta = activeNode ? activeNode.name : "Add a proxy";
+
+    const recentCount = state.recents.length;
+    const favCount = state.favorites.size;
+    const tierLine = state.user ? `${state.user.tierLabel || tierDefinition(state.user.tier).label}` : "";
+
     return `
-      <section class="home-hero" aria-label="Open a page through the proxy">
+      <div class="home-hero">
         <div class="hero-pill"><span class="status-dot"></span><span>${esc(homeBadgeText())}</span></div>
-        <h1 class="hero-title">Open the web, or ask Nexus AI.</h1>
-        <p class="hero-sub">Paste a public web address to open it through the Nexus proxy, or ask the free AI. Everything opens inside Nexus.</p>
-        <form class="home-proxy-box" data-home-form="proxy" autocomplete="off">
-          <div class="home-proxy-row">
-            <span class="home-proxy-icon">${icon("globe")}</span>
-            <input id="homeProxyInput" class="home-proxy-input" type="text" inputmode="url" enterkeyhint="go" spellcheck="false" autocapitalize="off" placeholder="Paste a web address, like wikipedia.org" aria-label="Open a web address through the proxy">
-            <button type="submit" class="btn btn-primary">${icon("arrow-right")} Open</button>
+        <h1 class="hero-title">Let's get to work.</h1>
+        <div class="hero-search-wrap">
+          <div class="hero-search">
+            ${icon("search")}
+            <input id="heroSearchInput" type="search" autocomplete="off" spellcheck="false" placeholder="Search the web, movies, games, sounds, or enter a URL..." value="${attr(state.search.query)}" aria-label="Search the portal or enter a URL">
+            <kbd class="search-kbd" aria-hidden="true">⌘K</kbd>
+            <span class="search-divider" aria-hidden="true"></span>
+            ${nodeSelectorHtml()}
           </div>
-          <div class="home-proxy-foot">
-            <span class="home-proxy-node">${proxyNote}</span>
-            <span class="cluster">
-              <button type="button" class="text-btn" data-route="proxies">${icon("globe", "icon icon-sm")} Web Proxies</button>
-              <button type="button" class="text-btn" data-browser-action="cloak">${icon("layers", "icon icon-sm")} Internet Cloak</button>
-            </span>
+          <div id="heroSearchPanel" class="search-panel" hidden></div>
+        </div>
+      </div>
+
+      <div class="quick-grid">
+        <section class="quick-card" aria-label="Web proxies and server nodes">
+          ${quickCardHead("Web Proxies & Server Nodes", "wifi", "proxies")}
+          <div class="quick-list">${proxyRows}</div>
+          <button type="button" class="quick-add-btn" data-action="add-proxy">${icon("plus", "icon icon-sm")} Add custom proxy URL</button>
+          ${activeNode ? `<div class="proxy-active-note">${icon("check-circle")}<span><strong>Active:</strong> ${esc(activeNode.name)}${activeNode ? ` • ${esc(activeLatency.text)}` : ""}</span><button type="button" class="btn btn-xs" data-action="open-browser">Open Browser</button></div>` : ""}
+          ${hiddenDead ? `<p class="proxy-help">${hiddenDead} offline node${hiddenDead === 1 ? " is" : "s are"} hidden from this quick list.</p>` : ""}
+        </section>
+
+        <section class="quick-card" aria-label="Popular games">
+          ${quickCardHead("Popular Games", "gamepad", "games")}
+          <div class="quick-list">${gameRows}${featuredGameRow}</div>
+        </section>
+
+        <section class="quick-card" aria-label="Game portals and classroom">
+          ${quickCardHead("Game Portals & Classroom", "layout-grid", "portals")}
+          <div class="quick-list">${portalRows}</div>
+        </section>
+
+        <section class="quick-card" aria-label="Movies and streaming">
+          ${quickCardHead("Movies & Streaming", "film", "movies")}
+          <div class="quick-list">${movieRows}</div>
+          ${featuredMovie && movieAction ? `
+            <div class="media-pick">
+              <span class="pick-icon">${icon("trending-up")}</span>
+              <div class="pick-text"><div class="pick-kicker">Trending today</div><div class="pick-title">${esc(featuredMovie.title)}</div></div>
+              <button type="button" class="icon-btn" data-open-item="${attr(movieAction.id)}" aria-label="Open ${attr(featuredMovie.title)}" title="Open ${attr(featuredMovie.title)}">${icon("external-link", "icon icon-sm")}</button>
+            </div>` : ""}
+          <div class="quick-card-foot"><span>Free • legal • ad-supported</span><button type="button" class="text-btn" data-route="movies">All platforms</button></div>
+        </section>
+
+        <section class="quick-card" aria-label="Cloud and social apps">
+          ${quickCardHead("Cloud & Social Apps", "share-2", "social")}
+          <div class="quick-list is-compact">${socialRows}</div>
+        </section>
+
+        <section class="quick-card" aria-label="Popular meme soundboard">
+          ${quickCardHead("Popular Meme Soundboard", "volume-2", "soundboard")}
+          <div class="sound-pad-grid">${soundPads}</div>
+          <div class="quick-card-foot">
+            <span>Web Audio • instant</span>
+            <span class="cluster"><button type="button" class="text-btn" data-action="stop-sounds">Stop All</button><button type="button" class="btn btn-xs" data-route="soundboard">Open full board</button></span>
           </div>
-          <p class="field-help">For public pages only. Do not enter passwords or payment details. This is not a VPN.</p>
-        </form>
-      </section>
+        </section>
+      </div>
 
-      <section class="card home-ai-card" aria-label="Ask Nexus AI">
-        <div class="home-ai-head">
-          <div class="card-title">${icon("sparkles")} Ask Nexus AI</div>
-          <span class="badge badge-green">${esc(aiHint)}</span>
+      <section class="analytics-section" aria-label="Daily analytics">
+        <div class="analytics-head">
+          <div><h2>Analytics</h2><p>Live signals from this browser and the daily feed.</p></div>
+          <div class="chip-row"><span class="chip">${icon("clock")}Last 24 hours</span><span class="chip">${icon("shield")}${esc(tierLine)}</span></div>
         </div>
-        ${canAI ? `
-          <form class="home-ai-form" data-home-form="ai" autocomplete="off">
-            <textarea id="homeAiInput" class="textarea home-ai-input" rows="3" maxlength="4000" placeholder="Ask a question, or describe an image you want to make…" aria-label="Ask Nexus AI"></textarea>
-            <div class="home-ai-foot"><div class="chip-row">${aiSuggestions}</div><button type="submit" class="btn btn-primary">${icon("send")} Ask</button></div>
-          </form>` : `<p class="field-help">Open <button type="button" class="text-btn" data-route="ai">Multi-AI Hub</button> for details.</p>`}
+        <div class="analytics-grid">
+          <div class="analytics-card">
+            <div class="row-between"><div class="analytics-label">Active proxy latency</div><span class="badge ${state.health.checking ? "" : (activeNode && activeLatency.cls === "is-down" ? "badge-red" : "badge-green")}">${state.health.checking ? "Checking" : (activeNode && activeLatency.cls === "is-down" ? "Offline" : "Live")}</span></div>
+            <div class="analytics-value">${esc(proxyValue)} <span class="delta ${activeNode && activeLatency.cls === "is-down" ? "is-warn" : ""}">${esc(proxyDelta)}</span></div>
+            <div class="analytics-chart">${lineChartSvg(activeProxyChart)}</div>
+          </div>
+          <div class="analytics-card">
+            <div class="row-between"><div class="analytics-label">Daily catalog coverage</div><span class="badge badge-blue">v${esc(cat.version || "1.0.0")}</span></div>
+            <div class="analytics-value">${coverageTotal} <span class="delta">${favCount} favorite${favCount === 1 ? "" : "s"} • ${recentCount} recent</span></div>
+            <div class="analytics-chart">${barChartSvg(coverageItems)}</div>
+          </div>
+        </div>
       </section>
-
-      <section class="home-tools" aria-label="All Nexus tools">
-        <div class="row-between home-tools-head">
-          <div><h2>More tools</h2><p class="small muted">Every other page is one tap away.</p></div>
-          <button type="button" class="btn btn-sm" data-route="whats-new">${icon("sparkles", "icon icon-sm")} What's New</button>
-        </div>
-        <div class="home-tools-grid">${homeToolTilesHtml()}</div>
-        <div class="home-trust-row"><button type="button" class="btn" data-route="trust">${icon("shield")} How Nexus works — what it does and does not do</button></div>
-      </section>`;
+      <p class="home-foot">Auto-updated daily feed • Health checks stay on this device and in your Worker cron • Press ⌘K to jump anywhere</p>`;
   }
 
 
@@ -5086,8 +5075,7 @@
       ? (state.browser.proxyUrl === current ? { node: null, direct: true } : { node: getProxyNodes().find(n => n.id === state.browser.nodeId) || null, direct: false })
       : { node: null, direct: false };
     return `
-      ${pageHeadHtml("Web Proxies", "Manage Worker proxy nodes, watch live latency, and browse through the active proxy. Custom proxy URLs stay in this browser.", `<button type="button" class="btn" data-browser-action="cloak">${icon("layers")} Internet Cloak</button><button type="button" class="btn" data-action="refresh-health">${icon("refresh-cw")} Check health</button><button type="button" class="btn btn-primary" data-action="add-proxy">${icon("plus")} Add custom proxy</button>`, "globe")}
-      <p class="trust-note proxy-notice">${icon("shield", "icon icon-sm")} For public pages only. Do not enter passwords or payment details. This is not a VPN. <button type="button" class="text-btn" data-route="trust">How Nexus works</button></p>
+      ${pageHeadHtml("Web Proxies", "Manage Worker proxy nodes, watch live latency, and browse through the active proxy. Custom proxy URLs stay in this browser.", `<button type="button" class="btn" data-action="refresh-health">${icon("refresh-cw")} Check health</button><button type="button" class="btn btn-primary" data-action="add-proxy">${icon("plus")} Add custom proxy</button>`, "globe")}
       <div class="proxy-grid">
         <section class="card" aria-label="Sandbox browser">
           <div class="card-title">${icon("monitor")} Browser Sandbox <span class="spacer"></span><span id="browserHostBadge" class="badge ${current ? "badge-green" : ""}">${current ? esc(hostLabel(current)) : "Ready"}</span></div>
@@ -5145,7 +5133,6 @@
     try { target = new URL(clean); if (!/^https?:$/.test(target.protocol)) throw new Error("bad"); }
     catch { toast("That link is not a web address.", "warn"); return false; }
     if (!consumeLaunch("proxy")) return false;
-    if (state.settings.cloakAlways) return openCloak(target.href);
     if (currentRoute() === "proxies") return loadBrowserUrl(target.href);
     state.browser.pendingUrl = target.href;
     navigate("proxies");
@@ -5158,16 +5145,6 @@
     try { target = new URL(clean); if (!/^https?:$/.test(target.protocol)) throw new Error("bad protocol"); }
     catch { toast("Enter a valid http(s) URL.", "warn"); return false; }
     const href = target.href;
-    if (state.settings.cloakAlways && !options.keepFrame && !options.frameOnly) {
-      if (options.recordHistory !== false) {
-        const stack = state.browser.stack.slice(0, state.browser.index + 1);
-        stack.push(href);
-        if (stack.length > 40) stack.shift();
-        state.browser.stack = stack;
-        state.browser.index = stack.length - 1;
-      }
-      return openCloak(href);
-    }
     if (options.recordHistory !== false) {
       const stack = state.browser.stack.slice(0, state.browser.index + 1);
       stack.push(href);
@@ -5228,14 +5205,14 @@
     if (state.browser.index <= 0) return;
     state.browser.index -= 1;
     const url = state.browser.stack[state.browser.index];
-    loadBrowserUrl(url, { fromHistory: true, recordHistory: false, addRecent: false, frameOnly: true });
+    loadBrowserUrl(url, { fromHistory: true, recordHistory: false, addRecent: false });
     logClient("info", `Browser back to ${hostLabel(url)}`);
   }
   function browserForward() {
     if (state.browser.index >= state.browser.stack.length - 1) return;
     state.browser.index += 1;
     const url = state.browser.stack[state.browser.index];
-    loadBrowserUrl(url, { fromHistory: true, recordHistory: false, addRecent: false, frameOnly: true });
+    loadBrowserUrl(url, { fromHistory: true, recordHistory: false, addRecent: false });
     logClient("info", `Browser forward to ${hostLabel(url)}`);
   }
   function reloadBrowser(reloadWithActive = false) {
@@ -5282,7 +5259,7 @@
       title: "Add custom proxy URL", subtitle: "Saved in this browser's localStorage. Use {url} or {raw} as the encoded target placeholder.", iconName: "plus", size: "",
       body: `
         <div class="field-row"><label class="field-label" for="proxyNameInput">Node name</label><input class="field" id="proxyNameInput" type="text" maxlength="48" placeholder="My Backup Worker" autocomplete="off"></div>
-        <div class="field-row"><label class="field-label" for="proxyBaseInput">Proxy URL template</label><input class="field" id="proxyBaseInput" type="url" inputmode="url" placeholder="https://my-worker.workers.dev/api/proxy?url=" autocomplete="off"><p class="field-help">Must start with <span class="inline-code">https://</span>. If there is no placeholder, the app appends <span class="inline-code">url=…</span>. Examples: <span class="inline-code">https://api.allorigins.win/raw?url=</span> or <span class="inline-code">https://my-worker.workers.dev/api/proxy?url={url}</span>.</p></div>
+        <div class="field-row"><label class="field-label" for="proxyBaseInput">Proxy URL template</label><input class="field" id="proxyBaseInput" type="url" inputmode="url" placeholder="https://my-worker.workers.dev/api/proxy?url=" autocomplete="off"><p class="field-help">Must start with <span class="inline-code">https://</span>. If there is no placeholder, the app appends <span class="inline-code">url=…</span>. Examples: <span class="inline-code">https://proxy.cors.dev/?url=</span> or <span class="inline-code">https://my-worker.workers.dev/api/proxy?url={url}</span>.</p></div>
         <div class="notice is-info">${icon("shield")}<div>Custom proxies are probed from your browser. If a proxy does not send CORS headers, it can still work in an iframe but its health badge may say Offline.</div></div>`,
       footer: `<button type="button" class="btn" data-modal-close>Cancel</button><button type="button" class="btn btn-primary" data-action="save-custom-proxy">${icon("plus")} Add proxy</button>`
     }), { type: "addProxy" });
@@ -7066,12 +7043,6 @@
     }
     if (action.kind === "url") {
       if (!action.url) { toast("This item has no destination URL.", "warn"); return false; }
-      if (state.settings.cloakAlways) {
-        if (!consumeLaunch("proxy")) return false;
-        openCloak(normalizeUrl(action.url));
-        if (options.recordRecent !== false) addRecentAction(action);
-        return true;
-      }
       if (action.open === "direct") {
         if (!consumeLaunch("proxy")) return false;
         state.browser.pendingUrl = normalizeUrl(action.url);
@@ -7314,7 +7285,6 @@
           <h3>${icon("sliders")} Preferences &amp; data</h3>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingAutoHealth" ${s.autoHealth ? "checked" : ""}><span class="switch-track"></span><span>Auto-check proxy health on load and once a day</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingMusicMini" ${s.musicMini ? "checked" : ""}><span class="switch-track"></span><span>Show the mini music player on other pages</span></label></div>
-          <div class="field-row"><label class="switch"><input type="checkbox" id="settingCloakAlways" ${s.cloakAlways ? "checked" : ""}><span class="switch-track"></span><span>Always use Internet Cloak — open every web link in the full-window cloak</span></label></div>
           <p class="field-help" style="margin-bottom:10px">Favorites, recents, custom proxy URLs, custom sounds, custom study sets, and generated codes are all stored locally in this browser. Sign out clears the session, not these preferences.</p>
           <div class="cluster"><button type="button" class="btn btn-sm btn-danger" data-settings-action="clear-local-data">${icon("trash-2")} Clear local data</button></div>
         </section>
@@ -7369,8 +7339,6 @@
     state.settings.autoHealth = autoHealth ? Boolean(autoHealth.checked) : state.settings.autoHealth;
     const musicMini = $("#settingMusicMini");
     state.settings.musicMini = musicMini ? Boolean(musicMini.checked) : state.settings.musicMini;
-    const cloakAlways = $("#settingCloakAlways");
-    state.settings.cloakAlways = cloakAlways ? Boolean(cloakAlways.checked) : state.settings.cloakAlways;
     saveSettings();
     renderMiniPlayer();
     let cloakRead = null;
@@ -7652,7 +7620,6 @@
       state.ai.model = aiModels().some(m => m.id === model) ? model : state.ai.model;
       state.ai.draft = "";
       state.ai.pendingImage = ""; state.ai.pendingName = "";
-      if (currentRoute() !== "ai" && !state.ai.drawerOpen) openAIDrawer({ focus: false });
       sendAIMessage(prompt);
       return;
     }
@@ -7882,7 +7849,6 @@
     if (action === "forward") { browserForward(); return; }
     if (action === "reload") { reloadBrowser(false); return; }
     if (action === "direct") { browserDirectOpen(); return; }
-    if (action === "cloak") { openCloak(state.browser.currentUrl || state.browser.input || ""); return; }
     if (action === "snap") { browserSnap(); return; }
     if (action === "quick") { openBrowserWithUrl(el.dataset.url || "", {}); return; }
   }
@@ -8323,12 +8289,6 @@
       renderMiniPlayer();
       return;
     }
-    if (target.id === "settingCloakAlways") {
-      state.settings.cloakAlways = Boolean(target.checked);
-      saveSettings();
-      toast(state.settings.cloakAlways ? "Internet Cloak is always on — web links open in the cloak" : "Web links open in the Proxy Browser again", "info", 2400);
-      return;
-    }
     if (target.id === "showOfflineProxies") {
       state.showOfflineProxies = Boolean(target.checked);
       if (currentRoute() === "proxies") renderRoute({ preserveScroll: true });
@@ -8349,28 +8309,6 @@
     if (target.matches("[data-sim-form='omnibox']")) {
       event.preventDefault();
       submitSimOmnibox(target);
-      return;
-    }
-    if (target.matches("[data-home-form='proxy']")) {
-      event.preventDefault();
-      const input = $("#homeProxyInput");
-      const raw = String(input ? input.value : "").trim();
-      if (!raw) { toast("Enter a web address first.", "warn"); return; }
-      openHomeProxy(raw);
-      return;
-    }
-    if (target.matches("[data-home-form='ai']")) {
-      event.preventDefault();
-      const field = $("#homeAiInput");
-      const prompt = clamp(field ? field.value : "", 4000).trim();
-      if (!prompt) { toast("Write a question first.", "warn"); return; }
-      if (!canUseAI()) { toast("Multi-AI is locked on F-Tier Preview.", "info", 2400); return; }
-      state.ai.model = "fast";
-      state.ai.draft = "";
-      state.ai.pendingImage = "";
-      state.ai.pendingName = "";
-      navigate("ai");
-      setTimeout(() => sendAIMessage(prompt), 40);
       return;
     }
     if (target.id === "customSoundForm") {
