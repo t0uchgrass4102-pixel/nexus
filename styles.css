@@ -1107,6 +1107,7 @@ body.has-mini-player .view { padding-bottom: 92px; }
 .music-dock.is-fullscreen { position: fixed !important; inset: 0 !important; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; background: #fff; overflow-y: auto; }
 .music-dock.is-fullscreen .music-dock-inner { width: min(100%, 760px); border: 0; box-shadow: none; background: transparent; }
 .cb-stage.is-fullscreen { position: fixed !important; inset: 0 !important; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 6px; border-radius: 0; background: #0b1220; }
+.cb-screen { flex: none; }
 @media (prefers-reduced-motion: reduce) {
   .dev-unlock, .guest-unlock { display: none; }
   .music-play.is-loading .icon { animation: none; }
