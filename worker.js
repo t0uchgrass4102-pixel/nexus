@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.2.9";
+const VERSION = "1.3.0";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -62,6 +62,7 @@ const mem = globalThis.__PORTAL_HUB_MEM || (globalThis.__PORTAL_HUB_MEM = {
   usage: new Map(),
   presence: new Map(),
   lastKvPresenceWrite: new Map(),
+  tiktokCookies: null,
   activity: [],
   broadcast: null,
   whitelistMode: false,
@@ -249,8 +250,40 @@ async function signAccessCode(env, tier, expSeconds, nonce, singleUse) {
   return `PH1.${tier}.${expPart}.${nonce}.${flagPart}.${sig}`;
 }
 
+const EASY_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function normalizeEasyCode(value) {
+  return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+function newEasyCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  let out = "";
+  for (let i = 0; i < 8; i++) out += EASY_CODE_ALPHABET[bytes[i] % EASY_CODE_ALPHABET.length];
+  return `${out.slice(0, 4)}-${out.slice(4)}`;
+}
+function easyCodeExpiry(expSeconds) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (!expSeconds || expSeconds <= nowSec) return null;
+  return { expirationTtl: Math.max(60, Math.min(3650 * 24 * 3600, expSeconds - nowSec + 300)) };
+}
 async function verifyAccessCode(env, code) {
-  const parts = String(code || "").trim().split(".");
+  const raw = String(code || "").trim();
+  if (!raw) return { ok: false, error: "Enter an access code first." };
+  const compact = normalizeEasyCode(raw);
+  if (!raw.includes(".") && compact.length >= 6 && compact.length <= 12 && /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]+$/.test(compact)) {
+    const stored = await kvGetJson(env, `code:${compact}`);
+    if (stored) {
+      const tier = ["B", "C", "F"].includes(stored.tier) ? stored.tier : "";
+      if (!tier) return { ok: false, error: "That access code is not valid." };
+      const expSeconds = Number(stored.expSeconds) > 0 ? Math.floor(Number(stored.expSeconds)) : 0;
+      if (expSeconds && expSeconds * 1000 <= Date.now()) return { ok: false, error: "That access code has expired." };
+      return { ok: true, tier, expSeconds, nonce: stored.nonce || compact, singleUse: Boolean(stored.singleUse), easyKey: `code:${compact}` };
+    }
+    if (await kvGetText(env, `codeused:${compact}`) != null) {
+      return { ok: false, error: "This single-use access code has already been redeemed." };
+    }
+  }
+  const parts = raw.split(".");
   if (parts.length !== 6 || parts[0] !== "PH1") return { ok: false, error: "That access code is not valid." };
   const [, tier, expPart, nonce, flagPart, sig] = parts;
   if (!["B", "C", "F"].includes(tier) || !/^[0-9A-Za-z]{6,24}$/.test(nonce) || !["0", "1"].includes(flagPart)) {
@@ -798,6 +831,7 @@ async function handleLogin(request, env) {
     }
     const remaining = parsed.expSeconds ? parsed.expSeconds - Math.floor(Date.now() / 1000) : 3650 * 24 * 3600;
     await markCodeUsed(env, parsed.nonce, email, remaining);
+    if (parsed.easyKey) await kvDelete(env, parsed.easyKey);
   }
 
   const override = await getTierOverride(env, email);
@@ -1094,7 +1128,20 @@ async function handleAdminCodes(request, env) {
   else if (tier === "C") expSeconds = endOfDayEpochSeconds(env, Date.now(), requestedTimeZone);
   else expSeconds = hours > 0 ? nowSec + Math.round(hours * 3600) : 0;
   const codes = [];
-  for (let i = 0; i < count; i++) {
+  if (kv(env)) {
+    for (let i = 0; i < count; i++) {
+      const code = newEasyCode();
+      const compact = normalizeEasyCode(code);
+      const entry = { tier, expSeconds: expSeconds || 0, singleUse, nonce: compact, createdAt: Date.now() };
+      await kvPut(env, `code:${compact}`, JSON.stringify(entry), easyCodeExpiry(expSeconds) || undefined);
+      codes.push({
+        code, tier,
+        tierLabel: tierDefinition(tier).label || tier,
+        expiresAt: expSeconds ? expSeconds * 1000 : null,
+        singleUse
+      });
+    }
+  } else for (let i = 0; i < count; i++) {
     const nonce = randomBase62(8);
     const code = await signAccessCode(env, tier, expSeconds, nonce, singleUse);
     codes.push({
@@ -1106,6 +1153,228 @@ async function handleAdminCodes(request, env) {
   }
   addActivity("codes", `${auth.email} generated ${codes.length} ${tierDefinition(tier).label} code${codes.length === 1 ? "" : "s"}`, auth.email, { tier });
   return json({ ok: true, codes, createdAt: Date.now(), kvStoredSingleUse: Boolean(kv(env)) });
+}
+
+/* ---------- Music: free full songs (Audius + Internet Archive, no keys) ---------- */
+
+function musicTrackFromAudius(t) {
+  if (!t || !t.id) return null;
+  const artwork = t.artwork && typeof t.artwork === "object" ? (t.artwork["480x480"] || t.artwork["150x150"] || t.artwork["1000x1000"] || "") : "";
+  const permalink = String(t.permalink || "");
+  return {
+    source: "audius",
+    id: String(t.id),
+    title: clampString(t.title || "Untitled", 220),
+    artist: clampString(t.user?.name || t.user?.handle || "", 140),
+    album: clampString(t.genre || "", 100),
+    duration: Math.max(0, Math.round(Number(t.duration) || 0)),
+    artwork: /^https:\/\//i.test(artwork) ? artwork : "",
+    year: String(t.release_date || "").slice(0, 4),
+    license: String(t.license || ""),
+    pageUrl: permalink ? `https://audius.co${permalink.startsWith("/") ? "" : "/"}${permalink}` : "",
+    direct: `https://api.audius.co/v1/tracks/${encodeURIComponent(t.id)}/stream?app_name=Nexus`
+  };
+}
+function parseArchiveDuration(value) {
+  const s = String(value == null ? "" : value).trim();
+  if (!s) return 0;
+  if (s.includes(":")) {
+    const parts = s.split(":").map(Number);
+    if (parts.some(n => !Number.isFinite(n))) return 0;
+    return Math.max(0, Math.round(parts.reduce((sum, n) => sum * 60 + n, 0)));
+  }
+  const n = Number(s);
+  return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+}
+function archiveArtist(meta) {
+  const c = meta && meta.creator;
+  if (Array.isArray(c)) return clampString(c.filter(Boolean).join(", "), 140);
+  return clampString(c || "", 140);
+}
+function archiveTrackFromFile(item, file) {
+  const identifier = String(item && item.identifier || "");
+  const name = String(file && file.name || "");
+  if (!identifier || !name) return null;
+  const fallbackTitle = name.replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_]+/g, " ").trim();
+  return {
+    source: "archive",
+    id: `${identifier}/${name}`,
+    title: clampString(file.title || fallbackTitle || "Untitled", 220),
+    artist: archiveArtist(item.metadata),
+    album: clampString(item.metadata?.title || identifier, 140),
+    duration: parseArchiveDuration(file.length),
+    artwork: `https://archive.org/services/img/${encodeURIComponent(identifier)}`,
+    year: clampString(String(item.metadata?.year || item.metadata?.date || "").slice(0, 4), 8),
+    license: clampString(String(item.metadata?.licenseurl || ""), 400),
+    pageUrl: `https://archive.org/details/${encodeURIComponent(identifier)}`,
+    direct: `https://archive.org/download/${encodeURIComponent(identifier)}/${name.split("/").map(encodeURIComponent).join("/")}`
+  };
+}
+function publicMusicTrack(track) {
+  return {
+    source: track.source, id: track.id, title: track.title, artist: track.artist,
+    album: track.album, duration: track.duration, artwork: track.artwork,
+    year: track.year || "", pageUrl: track.pageUrl || "", direct: track.direct || ""
+  };
+}
+function privateMusicDetails(track) {
+  return { track: publicMusicTrack(track), license: track.license || "", year: track.year || "" };
+}
+async function searchAudiusTracks(query, limit = 8) {
+  try {
+    const res = await fetchWithTimeout(`https://api.audius.co/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=Nexus&limit=${limit}`, {
+      headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+    }, 9000);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return ((data && data.data) || []).map(musicTrackFromAudius).filter(Boolean);
+  } catch { return []; }
+}
+async function searchArchiveTracks(query, limit = 6) {
+  try {
+    const safeQuery = String(query || "").replace(/["\\]/g, " ").trim();
+    if (!safeQuery) return [];
+    const q = `collection:netlabels AND mediatype:audio AND (${safeQuery})`;
+    const res = await fetchWithTimeout(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(q)}&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=year&fl%5B%5D=licenseurl&rows=${Math.max(1, limit)}&page=1&output=json&sort%5B%5D=downloads+desc`, {
+      headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+    }, 9000);
+    if (!res.ok) return [];
+    const data = await res.json();
+    const docs = ((data && data.response && data.response.docs) || []).slice(0, 4);
+    const items = await Promise.all(docs.map(async doc => {
+      if (!doc || !doc.identifier) return null;
+      try {
+        const mres = await fetchWithTimeout(`https://archive.org/metadata/${encodeURIComponent(doc.identifier)}`, {
+          headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+        }, 8000);
+        if (!mres.ok) return null;
+        const m = await mres.json();
+        return {
+          identifier: doc.identifier,
+          metadata: {
+            ...(m.metadata || {}),
+            ...(doc.title ? { title: doc.title } : {}),
+            ...(doc.creator ? { creator: doc.creator } : {}),
+            ...(doc.year ? { year: doc.year } : {}),
+            ...(doc.licenseurl ? { licenseurl: doc.licenseurl } : {})
+          },
+          files: m.files || []
+        };
+      } catch { return null; }
+    }));
+    const out = [];
+    for (const item of items) {
+      if (!item) continue;
+      const files = (item.files || []).filter(f => f && /\.mp3$/i.test(f.name || "")).slice(0, 2);
+      for (const f of files) {
+        const track = archiveTrackFromFile(item, f);
+        if (track) out.push(track);
+        if (out.length >= limit) break;
+      }
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch { return []; }
+}
+async function handleMusicSearch(request, env) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const url = new URL(request.url);
+  const query = clampString(url.searchParams.get("q") || "", 120).trim();
+  if (!query) return errorJson("Type a song, artist, or album to search for.", 400, "QUERY_REQUIRED");
+  const [audius, archive] = await Promise.all([searchAudiusTracks(query, 8), searchArchiveTracks(query, 6)]);
+  const results = [...audius, ...archive].slice(0, 14);
+  return json({ ok: true, query, results: results.map(publicMusicTrack), counts: { audius: audius.length, archive: archive.length } });
+}
+async function handleMusicTracks(request, env) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const url = new URL(request.url);
+  const rawId = clampString(url.searchParams.get("id") || "", 400).trim();
+  if (!rawId) return errorJson("Choose a song first.", 400, "ID_REQUIRED");
+  const splitAt = rawId.indexOf(":");
+  const source = splitAt > 0 ? rawId.slice(0, splitAt) : "";
+  const id = splitAt > 0 ? rawId.slice(splitAt + 1) : rawId;
+  if (source === "audius" && /^[A-Za-z0-9]{4,40}$/.test(id)) {
+    let track = null;
+    try {
+      const res = await fetchWithTimeout(`https://api.audius.co/v1/tracks/${encodeURIComponent(id)}?app_name=Nexus`, {
+        headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+      }, 9000);
+      if (res.ok) { const data = await res.json(); track = musicTrackFromAudius(data && data.data); }
+    } catch {}
+    if (!track) return errorJson("That Audius song could not be loaded.", 404, "TRACK_NOT_FOUND");
+    let similar = [];
+    try {
+      const rel = await fetchWithTimeout(`https://api.audius.co/v1/tracks/${encodeURIComponent(id)}/related?app_name=Nexus&limit=6`, {
+        headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+      }, 8000);
+      if (rel.ok) { const data = await rel.json(); similar = ((data && data.data) || []).map(musicTrackFromAudius).filter(Boolean).slice(0, 6); }
+    } catch {}
+    return json({ ok: true, ...privateMusicDetails(track), lyrics: "", similar: similar.map(publicMusicTrack) });
+  }
+  if (source === "archive") {
+    const slash = id.indexOf("/");
+    const identifier = slash > 0 ? id.slice(0, slash) : id;
+    const fileName = slash > 0 ? id.slice(slash + 1) : "";
+    if (!/^[A-Za-z0-9._-]{1,120}$/.test(identifier)) return errorJson("That Archive song could not be loaded.", 400, "BAD_ID");
+    try {
+      const res = await fetchWithTimeout(`https://archive.org/metadata/${encodeURIComponent(identifier)}`, {
+        headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+      }, 9000);
+      if (!res.ok) return errorJson("That Archive song could not be loaded.", 404, "TRACK_NOT_FOUND");
+      const data = await res.json();
+      const item = { identifier, metadata: data.metadata || {}, files: data.files || [] };
+      const file = (item.files || []).find(f => f && f.name === fileName) || (item.files || []).find(f => f && /\.mp3$/i.test(f.name || ""));
+      const track = archiveTrackFromFile(item, file);
+      if (!track) return errorJson("That Archive song has no MP3 file.", 404, "TRACK_NOT_FOUND");
+      return json({ ok: true, ...privateMusicDetails(track), lyrics: "", similar: [] });
+    } catch { return errorJson("That Archive song could not be loaded.", 502, "TRACK_ERROR"); }
+  }
+  return errorJson("Unknown song source.", 400, "BAD_SOURCE");
+}
+async function handleMusicStream(request, env, url) {
+  const pt = url.searchParams.get("pt") || "";
+  const proxyAuth = await verifySignedToken(env, pt, "proxy");
+  if (!proxyAuth) return errorJson("Proxy session expired. Reload Nexus and try again.", 401, "PROXY_TOKEN");
+  const src = url.searchParams.get("src") === "archive" ? "archive" : "audius";
+  let target = "";
+  if (src === "audius") {
+    const id = clampString(url.searchParams.get("id") || "", 40).trim();
+    if (!/^[A-Za-z0-9]{4,40}$/.test(id)) return errorJson("Bad track id.", 400, "BAD_TRACK");
+    target = `https://api.audius.co/v1/tracks/${encodeURIComponent(id)}/stream?app_name=Nexus`;
+  } else {
+    const item = clampString(url.searchParams.get("item") || "", 120).trim();
+    const file = clampString(url.searchParams.get("file") || "", 300).trim();
+    if (!/^[A-Za-z0-9._-]{1,120}$/.test(item) || !file || /^https?:/i.test(file) || file.includes("..")) return errorJson("Bad archive track.", 400, "BAD_TRACK");
+    target = `https://archive.org/download/${encodeURIComponent(item)}/${file.split("/").map(encodeURIComponent).join("/")}`;
+  }
+  const headers = new Headers({
+    "User-Agent": DESKTOP_UA, "Accept": "audio/*,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9", "Referer": target
+  });
+  const range = request.headers.get("Range");
+  if (range) headers.set("Range", range);
+  let upstream;
+  try {
+    upstream = await fetchWithTimeout(target, { method: request.method === "HEAD" ? "HEAD" : "GET", headers, redirect: "follow" }, 25000);
+  } catch {
+    return textResponse("The music source did not respond. Try again in a moment.", 502, "text/plain; charset=utf-8");
+  }
+  if (!upstream.ok && upstream.status !== 206) {
+    return textResponse("The music source could not play that song.", upstream.status === 404 ? 404 : 502, "text/plain; charset=utf-8");
+  }
+  const out = new Headers();
+  out.set("Content-Type", upstream.headers.get("content-type") || "audio/mpeg");
+  const length = upstream.headers.get("content-length");
+  if (length) out.set("Content-Length", length);
+  const contentRange = upstream.headers.get("content-range");
+  if (contentRange) out.set("Content-Range", contentRange);
+  out.set("Accept-Ranges", "bytes");
+  out.set("Cache-Control", "no-store");
+  out.set("Access-Control-Allow-Origin", "*");
+  out.set("X-Content-Type-Options", "nosniff");
+  return new Response(request.method === "HEAD" ? null : upstream.body, { status: upstream.status === 206 ? 206 : 200, headers: out });
 }
 
 async function handleAdminGuestMode(request, env, ctx) {
@@ -1463,47 +1732,35 @@ async function handleTikTokResolve(request, env) {
   const embedBase = catalog.tiktok?.embedBase || "https://www.tiktok.com/embed/v2/";
   const apiBase = catalog.tiktok?.apiBase || "https://www.tikwm.com/api/?url=";
   let meta = { title: "", author: "", cover: "", playUrl: "", hdUrl: "", provider: "TikTok" };
-
-  try {
-    const res = await fetchWithTimeout(`${apiBase}${encodeURIComponent(target)}`, {
+  const normalizeMediaUrl = (value) => {
+    const s = String(value || "").trim();
+    if (!s) return "";
+    if (s.startsWith("//")) return `https:${s}`;
+    if (s.startsWith("/")) return `https://www.tikwm.com${s}`;
+    return /^https:\/\//i.test(s) ? s : "";
+  };
+  const [oembed, tikwm] = await Promise.all([
+    fetchWithTimeout(`https://www.tiktok.com/oembed?url=${encodeURIComponent(target)}`, {
+      headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA, "Referer": "https://www.tiktok.com/" }
+    }, 6000).then(res => res.ok ? res.json() : null).catch(() => null),
+    fetchWithTimeout(`${apiBase}${encodeURIComponent(target)}`, {
       headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
-    }, 10000);
-    if (res.ok) {
-      const payload = await res.json();
-      const d = payload && payload.code === 0 ? payload.data : null;
-      if (d) {
-        const normalizeMediaUrl = (value) => {
-          const s = String(value || "").trim();
-          if (!s) return "";
-          if (s.startsWith("//")) return `https:${s}`;
-          if (s.startsWith("/")) return `https://www.tikwm.com${s}`;
-          return /^https:\/\//i.test(s) ? s : "";
-        };
-        meta = {
-          title: clampString(d.title || "", 300),
-          author: clampString(d.author?.unique_id ? `@${d.author.unique_id}` : (d.author?.nickname || ""), 80),
-          cover: normalizeMediaUrl(d.cover || d.origin_cover || ""),
-          playUrl: normalizeMediaUrl(d.play || d.wmplay || ""),
-          hdUrl: normalizeMediaUrl(d.hdplay || ""),
-          provider: "TikWM mirror"
-        };
-      }
-    }
-  } catch {}
-
-  if (!meta.title || !meta.author || !meta.cover) {
-    try {
-      const res = await fetchWithTimeout(`https://www.tiktok.com/oembed?url=${encodeURIComponent(target)}`, {
-        headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
-      }, 6500);
-      if (res.ok) {
-        const o = await res.json();
-        meta.title = meta.title || clampString(o.title || "", 300);
-        meta.author = meta.author || clampString(o.author_name ? `@${String(o.author_name).replace(/^@/, "")}` : "", 80);
-        meta.cover = meta.cover || clampString(o.thumbnail_url || "", 1000);
-        if (!meta.provider) meta.provider = "TikTok oEmbed";
-      }
-    } catch {}
+    }, 5500).then(res => res.ok ? res.json() : null).catch(() => null)
+  ]);
+  if (oembed && !oembed.error) {
+    meta.title = clampString(oembed.title || "", 300);
+    meta.author = oembed.author_name ? clampString(`@${String(oembed.author_name).replace(/^@/, "")}`, 80) : "";
+    meta.cover = clampString(typeof oembed.thumbnail_url === "string" ? oembed.thumbnail_url : "", 1000);
+    if (meta.title || meta.author || meta.cover) meta.provider = "TikTok oEmbed";
+  }
+  const d = tikwm && tikwm.code === 0 ? tikwm.data : null;
+  if (d) {
+    meta.playUrl = normalizeMediaUrl(d.play || d.wmplay || "");
+    meta.hdUrl = normalizeMediaUrl(d.hdplay || "");
+    if (!meta.title) meta.title = clampString(d.title || "", 300);
+    if (!meta.author) meta.author = clampString(d.author?.unique_id ? `@${d.author.unique_id}` : (d.author?.nickname || ""), 80);
+    if (!meta.cover) meta.cover = normalizeMediaUrl(d.cover || d.origin_cover || "");
+    if (meta.playUrl || meta.hdUrl) meta.provider = meta.provider === "TikTok oEmbed" ? "TikTok oEmbed + TikWM" : "TikWM mirror";
   }
 
   return json({
@@ -1716,6 +1973,48 @@ function proxyMessagePage(title, message, statusWord = "") {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>html,body{margin:0;height:100%;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#fff;color:#111827}.wrap{min-height:100%;display:flex;align-items:center;justify-content:center;padding:28px;box-sizing:border-box;text-align:center}.card{max-width:460px}.mark{width:44px;height:44px;border-radius:13px;background:linear-gradient(135deg,#fb923c,#ea580c);display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:20px;margin-bottom:16px}h1{font-size:22px;letter-spacing:-.03em;margin:0 0 8px}p{font-size:14px;line-height:1.65;color:#6b7280;margin:0}small{display:block;margin-top:14px;color:#9ca3af;font-size:12px}</style></head><body><div class="wrap"><div class="card"><div class="mark">P</div><h1>${esc(title)}</h1><p>${esc(message)}</p>${statusWord ? `<small>${esc(statusWord)}</small>` : ""}</div></div></body></html>`;
 }
 
+function isTikTokHost(hostname) {
+  const host = String(hostname || "").toLowerCase();
+  return host === "tiktok.com" || host.endsWith(".tiktok.com");
+}
+function mergeCookieHeader(...sources) {
+  const jar = new Map();
+  for (const source of sources) {
+    for (const part of String(source || "").split(";")) {
+      const item = part.trim();
+      const idx = item.indexOf("=");
+      if (idx < 1) continue;
+      const name = item.slice(0, idx).trim();
+      const value = item.slice(idx + 1).trim();
+      if (!name || name.length > 64 || value.length > 4096) continue;
+      jar.set(name, value);
+    }
+  }
+  return [...jar.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+}
+function cookiesFromSetCookie(list) {
+  const out = {};
+  for (const line of Array.isArray(list) ? list : [list]) {
+    const first = String(line || "").split(";")[0];
+    const idx = first.indexOf("=");
+    if (idx < 1) continue;
+    const name = first.slice(0, idx).trim();
+    const value = first.slice(idx + 1).trim();
+    if (name && name.length <= 64 && value.length <= 4096) out[name] = value;
+  }
+  return out;
+}
+async function getTikTokCookieJar(env) {
+  if (mem.tiktokCookies && typeof mem.tiktokCookies === "object") return mem.tiktokCookies;
+  const cached = await kvGetJson(env, "tiktok:cookies");
+  mem.tiktokCookies = cached && typeof cached === "object" ? cached : {};
+  return mem.tiktokCookies;
+}
+async function saveTikTokCookieJar(env, jar) {
+  mem.tiktokCookies = jar;
+  await kvPut(env, "tiktok:cookies", JSON.stringify(jar), { expirationTtl: 7 * 24 * 3600 });
+}
+
 async function handleProxy(request, env, ctx, url) {
   const pt = url.searchParams.get("pt") || "";
   const proxyAuth = await verifySignedToken(env, pt, "proxy");
@@ -1762,6 +2061,13 @@ async function handleProxy(request, env, ctx, url) {
 
   let body;
   let headers = upstreamHeadersFor(request, target, fetchContext);
+  const tiktokTarget = isTikTokHost(targetHost);
+  if (tiktokTarget) {
+    const jar = await getTikTokCookieJar(env);
+    const jarHeader = Object.entries(jar).map(([k, v]) => `${k}=${v}`).join("; ");
+    const mergedCookie = mergeCookieHeader(jarHeader, request.headers.get("Cookie"));
+    if (mergedCookie) headers.set("Cookie", mergedCookie);
+  }
   if (method === "POST") {
     const incomingLength = Number(request.headers.get("content-length") || 0);
     if (incomingLength > 512 * 1024) {
@@ -1783,6 +2089,20 @@ async function handleProxy(request, env, ctx, url) {
   } catch (err) {
     const timedOut = err && (err.name === "AbortError" || /abort/i.test(String(err.message || "")));
     return textResponse(proxyMessagePage(timedOut ? "The site took too long" : "The site did not respond", timedOut ? "The upstream server did not answer within 20 seconds. Try again or use the Backup Relay node." : "The proxy could not reach that address. Check the URL or switch proxy nodes.", timedOut ? "504 · gateway timeout" : "502 · bad gateway"), timedOut ? 504 : 502, "text/html; charset=utf-8");
+  }
+
+  if (tiktokTarget) {
+    try {
+      const setCookies = typeof upstream.headers.getSetCookie === "function"
+        ? upstream.headers.getSetCookie()
+        : (upstream.headers.get("set-cookie") ? [upstream.headers.get("set-cookie")] : []);
+      const fresh = cookiesFromSetCookie(setCookies);
+      if (Object.keys(fresh).length) {
+        const jar = await getTikTokCookieJar(env);
+        const next = { ...jar, ...fresh };
+        await saveTikTokCookieJar(env, next);
+      }
+    } catch {}
   }
 
   const contentType = (upstream.headers.get("content-type") || "").toLowerCase();
@@ -2401,7 +2721,7 @@ async function routeRequest(request, env, ctx) {
       endpoints: [
         "GET /api/health", "GET /api/daily-feed", "POST /api/auth/guest-check", "POST /api/auth/login", "GET /api/auth/me",
         "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck",
-        "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "POST /api/ai/chat",
+        "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "GET /api/music/search?q=", "GET /api/music/tracks?id=", "GET|HEAD /api/music/stream?src=&pt=", "POST /api/ai/chat",
         "GET|HEAD|POST /api/proxy?url=&pt=", "GET /api/admin/overview", "POST /api/admin/action",
         "POST /api/admin/codes", "POST /api/admin/guest-mode", "POST /api/admin/refresh"
       ]
@@ -2450,6 +2770,18 @@ async function routeRequest(request, env, ctx) {
   if (pathname === "/api/healthcheck") {
     if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
     return handleHealthcheck(request, env);
+  }
+  if (pathname === "/api/music/search") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleMusicSearch(request, env);
+  }
+  if (pathname === "/api/music/tracks") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleMusicTracks(request, env);
+  }
+  if (pathname === "/api/music/stream") {
+    if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD, OPTIONS");
+    return handleMusicStream(request, env, url);
   }
   if (pathname === "/api/youtube/search") {
     if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");

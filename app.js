@@ -19,7 +19,15 @@
     usage: "portal.usage.v2",
     generatedCodes: "portal.generatedCodes.v2",
     broadcastSeen: "portal.broadcastSeen.v2",
-    guestPreview: "portal.guestPreview.v2"
+    guestPreview: "portal.guestPreview.v2",
+    musicQueue: "portal.music.queue.v2",
+    musicPlaylists: "portal.music.playlists.v2",
+    musicFavorites: "portal.music.favorites.v2",
+    musicCache: "portal.music.cache.v2"
+  };
+
+  const MUSIC_STORE = {
+    bookmarks: "portal.music.favorites.v2"
   };
 
   const FALLBACK_TIERS = {
@@ -34,6 +42,7 @@
     home: "Home", recents: "Recents", favorites: "Favorites", "whats-new": "What's New",
     games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox", movies: "Movies & Streaming",
     soundboard: "Meme Soundboard", social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
+    music: "Music", chromebook: "Chromebook Simulation",
     quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Dev Tools", ps5: "PS5 Port"
   };
 
@@ -41,6 +50,7 @@
     home: "home", recents: "clock", favorites: "star", "whats-new": "sparkles",
     games: "gamepad", portals: "layout-grid", cloud: "cloud", movies: "film",
     soundboard: "volume-2", social: "share-2", youtube: "play", tiktok: "music",
+    music: "headphones", chromebook: "laptop",
     quiz: "book-open", proxies: "globe", ai: "bot", devtools: "terminal", ps5: "gamepad"
   };
 
@@ -70,7 +80,7 @@
       disguise: "docs", cloakPreset: "docs", cloakMethod: "off",
       cloakCustomTitle: "", cloakCustomFavicon: "", cloakSafeUrl: "https://www.google.com/",
       panicKey: "~", panicUrl: "https://www.google.com/",
-      autoBlank: false, autoHealth: true
+      autoBlank: false, autoHealth: true, musicMini: true
     },
     customProxies: [],
     activeProxyId: "primary",
@@ -117,10 +127,27 @@
     gateCheck: null,
     gateCheckPending: false,
     gateCheckTimer: null,
-    gateCheckSeq: 0
+    gateCheckSeq: 0,
+    music: {
+      tab: "search", query: "", results: [], loading: false, error: "", searched: false,
+      counts: { audius: 0, archive: 0 },
+      detailsFor: "", details: null, detailsLoading: false, detailsError: "", lyricsOpen: false, similar: [],
+      newPlaylistName: ""
+    },
+    player: {
+      current: null, queue: [], index: -1, playing: false, loading: false, error: "",
+      currentTime: 0, duration: 0, volume: 0.9, muted: false, shuffle: false, repeat: "off",
+      queueOpen: false, restoredTime: 0
+    },
+    musicPlaylists: [],
+    musicFavorites: [],
+    musicCache: {},
+    chromebook: { tab: "screen", width: 1366, height: 768, scale: "fit", os: "chromeos", zoom: 100, talk: false }
   };
 
   const dom = {};
+  const musicAudio = (typeof Audio !== "undefined") ? new Audio() : null;
+  if (musicAudio) musicAudio.preload = "metadata";
 
   /* ---------- Basic utilities ---------- */
 
@@ -239,7 +266,8 @@
       panicKey: typeof savedSettings.panicKey === "string" && savedSettings.panicKey.trim() ? clamp(savedSettings.panicKey.trim(), 40) : "~",
       panicUrl: typeof savedSettings.panicUrl === "string" && /^https?:\/\//i.test(savedSettings.panicUrl) ? savedSettings.panicUrl : "https://www.google.com/",
       autoBlank: Boolean(savedSettings.autoBlank),
-      autoHealth: savedSettings.autoHealth !== false
+      autoHealth: savedSettings.autoHealth !== false,
+      musicMini: savedSettings.musicMini !== false
     };
     const savedFav = lsGet(LS.favorites, []);
     state.favorites = new Set(Array.isArray(savedFav) ? savedFav.filter(x => typeof x === "string") : []);
@@ -288,6 +316,7 @@
           at: Number(savedPreview.at || 0)
         }
       : null;
+    loadMusicState();
   }
 
   function saveSettings() { lsSet(LS.settings, state.settings); }
@@ -634,6 +663,8 @@
     addNavAction("social", "Social apps and media launchers", "Apps & Tools", "share-2");
     addNavAction("youtube", "Search and embed YouTube without Error 153", "Apps & Tools", "play");
     addNavAction("tiktok", "TikTok embeds, proxy, and mirror modes", "Apps & Tools", "music");
+    addNavAction("music", "Full-song music player, queue, playlists, and favorites", "Apps & Tools", "headphones");
+    addNavAction("chromebook", "Simulate a school Chromebook screen", "Apps & Tools", "laptop");
     addNavAction("quiz", "Solo trivia and flashcard trainer", "Apps & Tools", "book-open");
     addNavAction("proxies", "Proxy manager and sandbox browser", "Apps & Tools", "globe");
     addNavAction("ai", "Multi-AI assistant with screenshots", "Apps & Tools", "bot");
@@ -1100,6 +1131,9 @@
 
   function handleSessionLost(message) {
     if (!state.token && !state.user) return;
+    if (musicAudio) { try { musicAudio.pause(); } catch {} }
+    state.player.playing = false;
+    state.player.loading = false;
     if (guestPreviewActive()) {
       exitDevGuestMode({ message: message || "The Guest session ended." });
       return;
@@ -1193,9 +1227,10 @@
     }
     if (dom.loginSubmit) { dom.loginSubmit.classList.remove("is-loading"); dom.loginSubmit.disabled = false; }
     resetGateCheck();
-    setGateCodeVisible(false);
+    resetGateCodeField();
     scheduleGateCheck();
     updateGateConnection();
+    renderMiniPlayer();
   }
 
   function hideGate() {
@@ -1272,8 +1307,7 @@
     const guest = !dev && Boolean(check && check.guest);
     const override = !dev && !guest && check ? check.override || "" : "";
     const blocked = !dev && !guest && !override && check ? check.blocked || "" : "";
-    const codeVisible = Boolean(dom.loginCodeWrap && !dom.loginCodeWrap.hidden);
-    const code = codeVisible && dom.loginCode ? dom.loginCode.value.trim() : "";
+    const code = dom.loginCode ? dom.loginCode.value.trim() : "";
     let message = "";
     let tone = "";
     let label = "Continue";
@@ -1303,19 +1337,9 @@
     if (labelEl) labelEl.textContent = label;
   }
 
-  function setGateCodeVisible(visible, focus = false) {
-    const wrap = dom.loginCodeWrap;
-    if (!wrap) return;
-    wrap.hidden = !visible;
-    const toggle = dom.toggleCodeField;
-    if (toggle) {
-      toggle.setAttribute("aria-expanded", String(Boolean(visible)));
-      toggle.textContent = visible ? "Hide access code" : "Have a B, C, or F access code?";
-    }
-    if (!visible && dom.loginCode) dom.loginCode.value = "";
-    if (dom.loginCode) dom.loginCode.type = "password";
+  function resetGateCodeField() {
+    if (dom.loginCode) { dom.loginCode.value = ""; dom.loginCode.type = "password"; }
     if (dom.toggleCodeVisibility) dom.toggleCodeVisibility.textContent = "Show";
-    if (visible && focus && dom.loginCode) setTimeout(() => { try { dom.loginCode.focus(); } catch {} }, 30);
     syncGateDevHint();
   }
 
@@ -1336,7 +1360,7 @@
     if (!res.ok || !res.data || !res.data.ok) {
       const message = res.data && res.data.error ? res.data.error : (res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Sign-in failed.");
       showLoginError(message);
-      if (res.data && res.data.code === "CODE_REQUIRED") setGateCodeVisible(true, true);
+      if (res.data && res.data.code === "CODE_REQUIRED" && dom.loginCode) setTimeout(() => { try { dom.loginCode.focus(); } catch {} }, 30);
       logClient("warn", `Sign-in failed: ${message}`);
       return;
     }
@@ -1501,6 +1525,10 @@
     if (!options.skipRemote && state.token) {
       apiFetch("/api/auth/logout", { method: "POST", timeoutMs: 6000, skipAuthHandling: true, quiet: true });
     }
+    if (musicAudio) { try { musicAudio.pause(); } catch {} }
+    state.player.playing = false;
+    state.player.loading = false;
+    saveMusicQueue();
     stopHeartbeat();
     stopDevToolsPolling();
     stopAllSounds(true);
@@ -1533,7 +1561,6 @@
     logClient("info", "Signed out");
     showGate(reason || "");
   }
-
   /* ---------- Disguise and about:blank wrapper ---------- */
 
   function disguiseFavicon(key) {
@@ -1659,6 +1686,7 @@
     handleRouteChange();
     startHeartbeat();
     maybeDailyHealthCheck();
+    syncMusicRestore();
     playDevUnlockAnimation();
     playGuestUnlockAnimation();
     handleAutoCloakOnBoot();
@@ -1737,6 +1765,8 @@
           { route: "tiktok", label: "TikTok", icon: "music" }
         ]},
         { route: "quiz", label: "Quiz & Study Tools", icon: "book-open" },
+        { route: "music", label: "Music", icon: "headphones" },
+        { route: "chromebook", label: "Chromebook Simulation", icon: "laptop" },
         { route: "proxies", label: "Web Proxies", icon: "globe" },
         { route: "ai", label: "Multi-AI Hub", icon: "bot", lockedWhenPreview: true }
       ]}
@@ -2024,6 +2054,8 @@
     else if (route === "proxies") dom.view.innerHTML = proxiesViewHtml();
     else if (route === "youtube") dom.view.innerHTML = youtubeViewHtml();
     else if (route === "tiktok") dom.view.innerHTML = tiktokViewHtml();
+    else if (route === "music") dom.view.innerHTML = musicViewHtml();
+    else if (route === "chromebook") dom.view.innerHTML = chromebookViewHtml();
     else if (route === "ai") dom.view.innerHTML = aiFullViewHtml();
     else if (route === "devtools") dom.view.innerHTML = isAdminUser() ? devToolsViewHtml() : unauthorizedViewHtml();
     else if (route === "ps5") dom.view.innerHTML = ps5PortViewHtml();
@@ -2048,6 +2080,8 @@
       startDevToolsPolling();
       refreshDevToolsDynamic();
     }
+    if (route === "chromebook") setTimeout(fitChromebookSim, 0);
+    renderMiniPlayer();
     if (previousScroll != null) window.scrollTo(0, previousScroll);
   }
 
@@ -2685,7 +2719,7 @@
 
   function openYouTubeExternal() {
     if (!state.yt.currentUrl) return;
-    window.open(state.yt.currentUrl, "_blank", "noopener,noreferrer");
+    openInNexusBrowser(state.yt.currentUrl);
   }
 
 
@@ -3006,9 +3040,1021 @@
   function openTikTokExternal() {
     const target = state.tiktok.info?.watchUrl || state.tiktok.currentUrl;
     if (!target) return;
-    window.open(target, "_blank", "noopener,noreferrer");
+    openInNexusBrowser(target);
   }
 
+
+  /* ---------- Music: full songs (Audius + Internet Archive, no keys) ---------- */
+
+  function musicKey(song) { return song ? `${song.source}:${song.id}` : ""; }
+  function normalizeMusicSong(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const source = raw.source === "archive" ? "archive" : (raw.source === "audius" ? "audius" : "");
+    if (!source || !raw.id) return null;
+    const artwork = String(raw.artwork || "");
+    const pageUrl = String(raw.pageUrl || "");
+    const direct = String(raw.direct || "");
+    return {
+      source,
+      id: clamp(raw.id, 320),
+      title: clamp(raw.title || "Untitled", 220),
+      artist: clamp(raw.artist || "", 140),
+      album: clamp(raw.album || "", 140),
+      duration: Math.max(0, Math.round(Number(raw.duration) || 0)),
+      artwork: /^https:\/\//i.test(artwork) ? artwork.slice(0, 500) : "",
+      year: clamp(String(raw.year || ""), 8),
+      pageUrl: /^https:\/\//i.test(pageUrl) ? pageUrl.slice(0, 500) : "",
+      direct: /^https:\/\//i.test(direct) ? direct.slice(0, 600) : ""
+    };
+  }
+  function musicSourceLabel(source) { return source === "archive" ? "Internet Archive" : (source === "audius" ? "Audius" : "Music"); }
+  function formatMusicTime(seconds) {
+    const n = Math.max(0, Math.floor(Number(seconds) || 0));
+    const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = n % 60;
+    return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+  }
+  function musicStreamUrl(song) {
+    const s = normalizeMusicSong(song);
+    if (!s) return "";
+    if (state.proxyToken) {
+      if (s.source === "audius") return apiUrl(`/api/music/stream?src=audius&id=${encodeURIComponent(s.id)}&pt=${encodeURIComponent(state.proxyToken)}`);
+      const slash = s.id.indexOf("/");
+      const item = slash > 0 ? s.id.slice(0, slash) : s.id;
+      const file = slash > 0 ? s.id.slice(slash + 1) : "";
+      return apiUrl(`/api/music/stream?src=archive&item=${encodeURIComponent(item)}&file=${encodeURIComponent(file)}&pt=${encodeURIComponent(state.proxyToken)}`);
+    }
+    return s.direct || "";
+  }
+  function musicArtHtml(song, cls = "song-art") {
+    const url = song && /^https:\/\//i.test(song.artwork || "") ? song.artwork : "";
+    const fallback = `<span class="song-art song-art-fallback" aria-hidden="true">${icon("music")}</span>`;
+    if (!url) return fallback;
+    return `<span class="song-art-box"><img class="${attr(cls)}" src="${attr(url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.classList.add('is-broken')">${fallback}</span>`;
+  }
+  function musicAudioDuration() {
+    const d = musicAudio ? Number(musicAudio.duration) : 0;
+    return Number.isFinite(d) && d > 0 ? d : 0;
+  }
+  function musicDurationSeconds() { return musicAudioDuration() || Math.max(0, Number(state.player.duration) || 0); }
+  function musicProgressPct() {
+    const d = musicDurationSeconds();
+    if (!d) return 0;
+    return Math.max(0, Math.min(100, ((Number(state.player.currentTime) || 0) / d) * 100));
+  }
+  function repairPlayerState() {
+    if (!Array.isArray(state.player.queue)) state.player.queue = [];
+    state.player.queue = state.player.queue.map(normalizeMusicSong).filter(Boolean).slice(0, 80);
+    if (state.player.current) state.player.current = normalizeMusicSong(state.player.current);
+    if (state.player.index < -1 || state.player.index >= state.player.queue.length) state.player.index = -1;
+    if (!["off", "all", "one"].includes(state.player.repeat)) state.player.repeat = "off";
+    const vol = Number(state.player.volume);
+    state.player.volume = Number.isFinite(vol) ? Math.min(1, Math.max(0, vol)) : 0.9;
+  }
+  function loadMusicState() {
+    const savedQueue = lsGet(LS.musicQueue, null);
+    if (savedQueue && typeof savedQueue === "object") {
+      state.player.queue = Array.isArray(savedQueue.queue) ? savedQueue.queue.map(normalizeMusicSong).filter(Boolean).slice(0, 80) : [];
+      state.player.index = Math.max(-1, Math.min(state.player.queue.length - 1, Math.floor(Number(savedQueue.index) || -1)));
+      state.player.shuffle = Boolean(savedQueue.shuffle);
+      state.player.repeat = ["off", "all", "one"].includes(savedQueue.repeat) ? savedQueue.repeat : "off";
+      const vol = Number(savedQueue.volume);
+      state.player.volume = Number.isFinite(vol) ? Math.min(1, Math.max(0, vol)) : 0.9;
+      state.player.muted = Boolean(savedQueue.muted);
+      state.player.restoredTime = Math.max(0, Number(savedQueue.position) || 0);
+      state.player.currentTime = state.player.restoredTime;
+      const currentKey = String(savedQueue.currentKey || "");
+      state.player.current = state.player.queue.find(s => musicKey(s) === currentKey) || state.player.queue[state.player.index] || null;
+      if (state.player.current && state.player.index < 0) state.player.index = Math.max(0, state.player.queue.findIndex(s => musicKey(s) === musicKey(state.player.current)));
+      state.player.duration = state.player.current ? state.player.current.duration || 0 : 0;
+    }
+    const savedPlaylists = lsGet(LS.musicPlaylists, []);
+    state.musicPlaylists = Array.isArray(savedPlaylists) ? savedPlaylists.filter(p => p && p.id && p.name).slice(0, 40).map(p => ({
+      id: String(p.id), name: clamp(p.name, 80),
+      songs: Array.isArray(p.songs) ? p.songs.map(normalizeMusicSong).filter(Boolean).slice(0, 200) : [],
+      createdAt: Number(p.createdAt || Date.now())
+    })) : [];
+    const savedFavs = lsGet(LS.musicFavorites, []);
+    state.musicFavorites = Array.isArray(savedFavs) ? savedFavs.map(normalizeMusicSong).filter(Boolean).slice(0, 200) : [];
+    const savedCache = lsGet(LS.musicCache, {});
+    state.musicCache = savedCache && typeof savedCache === "object" ? savedCache : {};
+    repairPlayerState();
+  }
+  function saveMusicQueue() {
+    lsSet(LS.musicQueue, {
+      queue: state.player.queue.slice(0, 80), index: state.player.index,
+      position: Math.round((state.player.currentTime || 0) * 10) / 10,
+      shuffle: state.player.shuffle, repeat: state.player.repeat,
+      volume: state.player.volume, muted: state.player.muted,
+      currentKey: musicKey(state.player.current)
+    });
+  }
+  function saveMusicPlaylists() { lsSet(LS.musicPlaylists, state.musicPlaylists.slice(0, 40)); }
+  function saveMusicFavorites() { lsSet(LS.musicFavorites, state.musicFavorites.slice(0, 200)); }
+  function saveMusicCache() {
+    const keys = Object.keys(state.musicCache).sort((a, b) => Number(state.musicCache[b]?.at || 0) - Number(state.musicCache[a]?.at || 0)).slice(0, 40);
+    const next = {};
+    for (const k of keys) next[k] = state.musicCache[k];
+    state.musicCache = next;
+    lsSet(LS.musicCache, next);
+  }
+  let musicSaveTimer = null;
+  function scheduleMusicSave() {
+    if (musicSaveTimer) return;
+    musicSaveTimer = setTimeout(() => { musicSaveTimer = null; saveMusicQueue(); }, 3000);
+  }
+  function findMusicSong(key) {
+    const k = String(key || "");
+    if (!k) return null;
+    const pools = [state.player.current, state.music.infoSong, ...state.music.results, ...state.music.similar, ...state.musicFavorites, ...state.musicPlaylists.flatMap(p => p.songs || []), ...state.player.queue];
+    return pools.find(s => s && musicKey(s) === k) || null;
+  }
+  function isMusicFavorite(song) { const key = musicKey(song); return Boolean(key && state.musicFavorites.some(s => musicKey(s) === key)); }
+  function toggleMusicFavorite(rawSong) {
+    const song = normalizeMusicSong(rawSong);
+    if (!song) return;
+    const key = musicKey(song);
+    if (isMusicFavorite(song)) {
+      state.musicFavorites = state.musicFavorites.filter(x => musicKey(x) !== key);
+      toast("Removed from favorite songs", "info", 1800);
+    } else {
+      state.musicFavorites = [song, ...state.musicFavorites.filter(x => musicKey(x) !== key)].slice(0, 200);
+      toast("Saved to favorite songs", "success", 1800);
+    }
+    saveMusicFavorites();
+    updateMusicPlayerUI();
+    if (currentRoute() === "music") renderRoute({ preserveScroll: true });
+  }
+  function setupMediaSession(song) {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !song) return;
+    try {
+      const ms = navigator.mediaSession;
+      if (typeof MediaMetadata !== "undefined") {
+        ms.metadata = new MediaMetadata({
+          title: song.title || "Song",
+          artist: song.artist || musicSourceLabel(song.source),
+          album: song.album || "Nexus Music",
+          artwork: song.artwork ? [{ src: song.artwork, sizes: "480x480", type: "image/jpeg" }] : []
+        });
+      }
+      const handlers = {
+        play: () => playMusic(),
+        pause: () => pauseMusic(),
+        previoustrack: () => playPreviousMusic(),
+        nexttrack: () => playNextMusic(),
+        seekto: details => { if (musicAudio && details && Number.isFinite(details.seekTime)) { try { musicAudio.currentTime = details.seekTime; } catch {} } },
+        seekforward: () => { if (musicAudio) { try { musicAudio.currentTime = Math.min(musicAudioDuration() || musicAudio.currentTime + 10, musicAudio.currentTime + 10); } catch {} } },
+        seekbackward: () => { if (musicAudio) { try { musicAudio.currentTime = Math.max(0, musicAudio.currentTime - 10); } catch {} } }
+      };
+      for (const [name, fn] of Object.entries(handlers)) { try { ms.setActionHandler(name, fn); } catch {} }
+    } catch {}
+  }
+  function setMediaSessionPlayback(isPlaying) {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    try { navigator.mediaSession.playbackState = isPlaying ? "playing" : "paused"; } catch {}
+  }
+  function updateMediaSessionPosition() {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !musicAudio) return;
+    try {
+      const d = musicAudioDuration();
+      if (d > 0 && Number.isFinite(musicAudio.currentTime)) {
+        navigator.mediaSession.setPositionState({ duration: d, position: Math.min(d, musicAudio.currentTime), playbackRate: 1 });
+      }
+    } catch {}
+  }
+  function musicDockHtml() {
+    const p = state.player;
+    const song = p.current;
+    if (!song) {
+      return `<div class="music-dock-inner is-empty">
+        <div class="music-dock-idle">${icon("headphones")}<div><strong>Nothing playing yet</strong><span>Search for a song and press Play — full songs stream here and keep playing while you browse Nexus.</span></div></div>
+      </div>`;
+    }
+    const fav = isMusicFavorite(song);
+    const dur = Math.max(0, Math.round(Number(p.duration) || musicDurationSeconds() || 0));
+    const cur = Math.min(dur || Number(p.currentTime) || 0, Number(p.currentTime) || 0);
+    return `<div class="music-dock-inner">
+      <div class="music-dock-top">
+        ${musicArtHtml(song, "song-art dock-art")}
+        <div class="music-dock-meta">
+          <strong>${esc(song.title)}</strong>
+          <span>${esc(song.artist || musicSourceLabel(song.source))}${song.album ? ` • ${esc(song.album)}` : ""}</span>
+        </div>
+        <div class="cluster music-dock-tools">
+          <button type="button" class="icon-btn ${fav ? "is-on" : ""}" data-music-action="favorite" aria-label="${fav ? "Remove from favorites" : "Save to favorites"}" title="${fav ? "Remove from favorites" : "Save to favorites"}">${icon("heart")}</button>
+          <button type="button" class="icon-btn" data-music-action="add-to-playlist" aria-label="Add to playlist" title="Add to playlist">${icon("folder")}</button>
+          <button type="button" class="icon-btn" data-music-action="info" aria-label="Song info and lyrics" title="Song info and lyrics">${icon("info")}</button>
+          <button type="button" class="icon-btn ${p.queueOpen ? "is-on" : ""}" data-music-action="toggle-queue" aria-label="Queue" title="Queue (${p.queue.length})">${icon("list")}</button>
+        </div>
+      </div>
+      <div class="music-dock-main">
+        <button type="button" class="icon-btn" data-music-action="prev" aria-label="Previous song">${icon("skip-back")}</button>
+        <button type="button" class="icon-btn music-play ${p.loading ? "is-loading" : ""}" data-music-action="toggle" aria-label="${p.playing ? "Pause" : "Play"}">${icon(p.loading ? "loader" : (p.playing ? "pause" : "play"), p.loading ? "icon spinner" : "icon")}</button>
+        <button type="button" class="icon-btn" data-music-action="next" aria-label="Next song">${icon("skip-forward")}</button>
+        <div class="music-seek-wrap">
+          <span id="musicCurrentTime">${formatMusicTime(cur)}</span>
+          <div class="music-seek-line"><span id="musicDockFill" style="width:${musicProgressPct().toFixed(2)}%"></span><input id="musicSeek" class="music-seek" type="range" min="0" max="${dur}" step="1" value="${dur ? Math.min(dur, Math.round(cur)) : 0}" aria-label="Seek"></div>
+          <span id="musicDuration">${dur ? formatMusicTime(dur) : "--:--"}</span>
+        </div>
+      </div>
+      ${p.loading ? `<div class="music-dock-state">${icon("loader", "icon spinner")} Loading the full song…</div>` : ""}
+      ${p.error ? `<div class="music-dock-error">${icon("alert-triangle")}<span>${esc(p.error)}</span><button type="button" class="btn btn-xs" data-music-action="retry">${icon("refresh-cw")} Try again</button></div>` : ""}
+      <div class="music-dock-modes">
+        <button type="button" class="chip ${p.shuffle ? "is-on" : ""}" data-music-action="shuffle" aria-pressed="${p.shuffle}">${icon("shuffle")} Shuffle</button>
+        <button type="button" class="chip ${p.repeat !== "off" ? "is-on" : ""}" data-music-action="repeat" aria-pressed="${p.repeat !== "off"}">${icon("repeat")} ${p.repeat === "off" ? "Repeat" : (p.repeat === "all" ? "Repeat all" : "Repeat one")}</button>
+        <span class="spacer"></span>
+        <button type="button" class="icon-btn" data-music-action="mute" aria-label="${p.muted ? "Unmute" : "Mute"}">${icon(p.muted ? "volume-x" : "volume-2")}</button>
+        <input class="music-volume" id="musicVolume" type="range" min="0" max="1" step="0.05" value="${p.muted ? 0 : p.volume}" aria-label="Volume">
+      </div>
+      ${p.queueOpen ? musicQueueHtml() : ""}
+    </div>`;
+  }
+  function musicQueueHtml() {
+    const p = state.player;
+    const rows = p.queue.map((s, i) => `<div class="queue-row ${i === p.index ? "is-current" : ""}">
+      <span class="queue-num">${i === p.index ? icon("volume-2", "icon icon-sm") : i + 1}</span>
+      <button type="button" class="queue-title" data-music-action="play-queue-index" data-index="${i}">${esc(s.title)}<span>${esc(s.artist || musicSourceLabel(s.source))}${s.duration ? ` • ${formatMusicTime(s.duration)}` : ""}</span></button>
+      <button type="button" class="icon-btn" data-music-action="queue-up" data-index="${i}" aria-label="Move up" ${i === 0 ? "disabled" : ""}>${icon("chevron-up")}</button>
+      <button type="button" class="icon-btn" data-music-action="queue-down" data-index="${i}" aria-label="Move down" ${i === p.queue.length - 1 ? "disabled" : ""}>${icon("chevron-down")}</button>
+      <button type="button" class="icon-btn" data-music-action="queue-remove" data-index="${i}" aria-label="Remove from queue">${icon("x")}</button>
+    </div>`).join("");
+    return `<div class="music-queue" aria-label="Play queue">
+      <div class="row-between"><strong>${icon("list", "icon icon-sm")} Queue • ${p.queue.length} song${p.queue.length === 1 ? "" : "s"}</strong><button type="button" class="btn btn-xs" data-music-action="clear-queue" ${p.queue.length ? "" : "disabled"}>${icon("trash-2")} Clear queue</button></div>
+      ${rows || `<p class="small muted">Queue is empty. Use Play next or Queue on any song.</p>`}
+    </div>`;
+  }
+  function miniPlayerVisible() {
+    const p = state.player;
+    return Boolean(state.settings.musicMini && p.current && currentRoute() !== "music" && state.user && dom.app && !dom.app.hidden);
+  }
+  function miniPlayerHtml() {
+    if (!miniPlayerVisible()) return "";
+    const p = state.player;
+    const song = p.current;
+    return `<div class="mini-player" role="region" aria-label="Mini music player">
+      <div class="mini-progress" aria-hidden="true"><span id="miniProgressFill" style="width:${musicProgressPct().toFixed(2)}%"></span></div>
+      <div class="mini-inner">
+        <button type="button" class="mini-open" data-music-action="open-page" aria-label="Open Music">
+          ${musicArtHtml(song, "song-art mini-art")}
+          <span class="mini-text"><strong>${esc(song.title)}</strong><span>${esc(song.artist || musicSourceLabel(song.source))}</span></span>
+        </button>
+        <button type="button" class="icon-btn" data-music-action="prev" aria-label="Previous song">${icon("skip-back")}</button>
+        <button type="button" class="icon-btn mini-play ${p.loading ? "is-loading" : ""}" data-music-action="toggle" aria-label="${p.playing ? "Pause" : "Play"}">${icon(p.loading ? "loader" : (p.playing ? "pause" : "play"), p.loading ? "icon spinner" : "icon")}</button>
+        <button type="button" class="icon-btn" data-music-action="next" aria-label="Next song">${icon("skip-forward")}</button>
+        <button type="button" class="icon-btn" data-music-action="mini-close" aria-label="Close mini player" title="Stop and close">${icon("x")}</button>
+      </div>
+    </div>`;
+  }
+  function renderMusicDock() {
+    const host = $("#musicDock");
+    if (!host) return;
+    host.innerHTML = musicDockHtml();
+    updateMusicProgress();
+  }
+  function renderMiniPlayer() {
+    const host = dom.miniPlayerSlot || $("#miniPlayerSlot");
+    if (!host) return;
+    const visible = miniPlayerVisible();
+    host.innerHTML = visible ? miniPlayerHtml() : "";
+    document.body.classList.toggle("has-mini-player", visible);
+    if (visible) updateMusicProgress();
+  }
+  function updateMusicPlayerUI() {
+    renderMusicDock();
+    renderMiniPlayer();
+  }
+  function updateMusicProgress() {
+    const p = state.player;
+    const d = musicDurationSeconds();
+    const dur = d > 0 ? Math.round(d) : 0;
+    const cur = Math.max(0, Math.min(dur || Number(p.currentTime) || 0, Math.round(Number(p.currentTime) || 0)));
+    const seek = $("#musicSeek");
+    if (seek) {
+      if (document.activeElement !== seek) seek.value = String(dur ? Math.min(dur, cur) : 0);
+      seek.max = String(dur);
+    }
+    const curEl = $("#musicCurrentTime"), durEl = $("#musicDuration");
+    if (curEl) curEl.textContent = formatMusicTime(cur);
+    if (durEl) durEl.textContent = dur ? formatMusicTime(dur) : "--:--";
+    const pct = `${musicProgressPct().toFixed(2)}%`;
+    const fill = $("#miniProgressFill");
+    if (fill) fill.style.width = pct;
+    const dockFill = $("#musicDockFill");
+    if (dockFill) dockFill.style.width = pct;
+  }
+  function loadMusicSong(rawSong, options = {}) {
+    const song = normalizeMusicSong(rawSong);
+    if (!song || !musicAudio) return;
+    state.player.current = song;
+    state.player.error = "";
+    state.player.loading = true;
+    state.player.playing = false;
+    const startAt = Math.max(0, Number(options.position) || 0);
+    state.player.currentTime = startAt;
+    state.player.restoredTime = startAt;
+    state.player.duration = song.duration || 0;
+    const url = musicStreamUrl(song);
+    if (!url) {
+      state.player.loading = false;
+      state.player.error = "This song has no playable stream.";
+      updateMusicPlayerUI();
+      return;
+    }
+    try { musicAudio.pause(); musicAudio.src = url; musicAudio.muted = state.player.muted; musicAudio.volume = state.player.muted ? 0 : state.player.volume; musicAudio.load(); } catch {}
+    setupMediaSession(song);
+    saveMusicQueue();
+    updateMusicPlayerUI();
+    if (options.autoplay !== false) playMusic();
+  }
+  function playMusic() {
+    if (!musicAudio || !state.player.current) return;
+    if (!musicAudio.src) { const url = musicStreamUrl(state.player.current); if (url) musicAudio.src = url; }
+    state.player.error = "";
+    try {
+      const promise = musicAudio.play();
+      if (promise && typeof promise.catch === "function") {
+        promise.catch(err => {
+          state.player.playing = false;
+          state.player.loading = false;
+          const name = err && err.name || "";
+          if (name !== "AbortError") {
+            state.player.error = name === "NotAllowedError" ? "Tap Play to start the song." : "This song could not play. Try another result or press Play again.";
+          }
+          updateMusicPlayerUI();
+        });
+      }
+    } catch {
+      state.player.error = "This song could not play. Try again.";
+      updateMusicPlayerUI();
+    }
+  }
+  function pauseMusic() { if (musicAudio) { try { musicAudio.pause(); } catch {} } }
+  function toggleMusicPlay() { if (!state.player.current) return; if (state.player.playing) pauseMusic(); else playMusic(); }
+  function stopMusic() {
+    if (musicAudio) { try { musicAudio.pause(); musicAudio.removeAttribute("src"); musicAudio.load(); } catch {} }
+    state.player.current = null;
+    state.player.playing = false;
+    state.player.loading = false;
+    state.player.currentTime = 0;
+    state.player.duration = 0;
+    state.player.error = "";
+    state.player.restoredTime = 0;
+    setMediaSessionPlayback(false);
+    saveMusicQueue();
+    updateMusicPlayerUI();
+  }
+  function playNextMusic(options = {}) {
+    const p = state.player;
+    if (!p.queue.length) { if (!options.auto) toast("Queue is empty", "info", 1800); return; }
+    let nextIndex = -1;
+    if (p.shuffle && p.queue.length > 1) {
+      const choices = p.queue.map((_, i) => i).filter(i => i !== p.index);
+      nextIndex = choices[Math.floor(Math.random() * choices.length)];
+    } else if (p.index + 1 < p.queue.length) {
+      nextIndex = p.index + 1;
+    } else if (p.repeat === "all") {
+      nextIndex = 0;
+    }
+    if (nextIndex < 0) { state.player.playing = false; setMediaSessionPlayback(false); updateMusicPlayerUI(); return; }
+    state.player.index = nextIndex;
+    loadMusicSong(p.queue[nextIndex]);
+  }
+  function playPreviousMusic() {
+    const p = state.player;
+    if (!p.queue.length) return;
+    if ((Number(p.currentTime) || 0) > 3 && musicAudio) { try { musicAudio.currentTime = 0; } catch {} return; }
+    let prev = p.index > 0 ? p.index - 1 : (p.repeat === "all" ? p.queue.length - 1 : -1);
+    if (prev < 0) { try { if (musicAudio) musicAudio.currentTime = 0; } catch {} updateMusicProgress(); return; }
+    state.player.index = prev;
+    loadMusicSong(p.queue[prev]);
+  }
+  function handleMusicEnded() {
+    if (state.player.repeat === "one") { try { if (musicAudio) musicAudio.currentTime = 0; } catch {} playMusic(); return; }
+    playNextMusic({ auto: true });
+  }
+  function playSongNow(rawSong) {
+    const song = normalizeMusicSong(rawSong);
+    if (!song) return;
+    const key = musicKey(song);
+    const queue = [...state.player.queue];
+    let idx = queue.findIndex(s => musicKey(s) === key);
+    if (idx < 0) {
+      const at = state.player.index >= 0 ? Math.min(state.player.index + 1, queue.length) : queue.length;
+      queue.splice(at, 0, song);
+      idx = at;
+    }
+    state.player.queue = queue.slice(0, 80);
+    state.player.index = idx;
+    loadMusicSong(state.player.queue[idx]);
+  }
+  function queueMusicSong(rawSong, mode = "queue") {
+    const song = normalizeMusicSong(rawSong);
+    if (!song) return;
+    const key = musicKey(song);
+    if (state.player.current && musicKey(state.player.current) === key) { toast("Already playing", "info", 1800); return; }
+    const queue = state.player.queue.filter(s => musicKey(s) !== key);
+    const insertAt = mode === "next" ? (state.player.index >= 0 ? Math.min(state.player.index + 1, queue.length) : 0) : queue.length;
+    queue.splice(insertAt, 0, song);
+    const currentKey = musicKey(state.player.current);
+    state.player.queue = queue.slice(0, 80);
+    state.player.index = currentKey ? queue.findIndex(s => musicKey(s) === currentKey) : state.player.index;
+    saveMusicQueue();
+    updateMusicPlayerUI();
+    if (currentRoute() === "music") renderRoute({ preserveScroll: true });
+    toast(mode === "next" ? `Playing next: ${song.title}` : `Added to queue: ${song.title}`, "success", 2000);
+  }
+  function moveQueueSong(fromIndex, dir) {
+    const queue = state.player.queue;
+    const from = Math.max(0, Math.min(queue.length - 1, Number(fromIndex) || 0));
+    const to = from + (dir < 0 ? -1 : 1);
+    if (to < 0 || to >= queue.length) return;
+    const currentKey = musicKey(state.player.current);
+    const next = [...queue];
+    [next[from], next[to]] = [next[to], next[from]];
+    state.player.queue = next;
+    if (currentKey) state.player.index = next.findIndex(s => musicKey(s) === currentKey);
+    saveMusicQueue();
+    updateMusicPlayerUI();
+    if (currentRoute() === "music") renderRoute({ preserveScroll: true });
+  }
+  function removeQueueSong(index) {
+    const queue = state.player.queue;
+    const at = Math.max(0, Math.min(queue.length - 1, Number(index) || 0));
+    const removed = queue[at];
+    if (!removed) return;
+    const currentKey = musicKey(state.player.current);
+    const next = queue.filter((_, i) => i !== at);
+    if (currentKey && musicKey(removed) === currentKey) {
+      state.player.queue = next;
+      state.player.index = Math.max(0, Math.min(at, next.length - 1));
+      if (next.length) loadMusicSong(next[state.player.index]); else stopMusic();
+      return;
+    }
+    state.player.queue = next;
+    if (currentKey) state.player.index = next.findIndex(s => musicKey(s) === currentKey);
+    else state.player.index = Math.max(-1, Math.min(at - 1, next.length - 1));
+    saveMusicQueue();
+    updateMusicPlayerUI();
+    if (currentRoute() === "music") renderRoute({ preserveScroll: true });
+  }
+  function clearMusicQueue() {
+    const current = state.player.current;
+    state.player.queue = current ? [current] : [];
+    state.player.index = current ? 0 : -1;
+    saveMusicQueue();
+    updateMusicPlayerUI();
+    if (currentRoute() === "music") renderRoute({ preserveScroll: true });
+    toast("Queue cleared", "info", 1800);
+  }
+  function playMusicList(songs, startIndex = 0, label = "") {
+    const list = (songs || []).map(normalizeMusicSong).filter(Boolean).slice(0, 80);
+    if (!list.length) { toast("No songs to play yet.", "warn"); return; }
+    state.player.queue = list;
+    state.player.index = Math.max(0, Math.min(list.length - 1, Number(startIndex) || 0));
+    if (label) toast(`Playing ${label}`, "info", 2000);
+    loadMusicSong(list[state.player.index]);
+  }
+  function musicDurationFromArchive(value) {
+    const s = String(value == null ? "" : value).trim();
+    if (!s) return 0;
+    if (s.includes(":")) {
+      const parts = s.split(":").map(Number);
+      if (parts.some(n => !Number.isFinite(n))) return 0;
+      return Math.max(0, Math.round(parts.reduce((sum, n) => sum * 60 + n, 0)));
+    }
+    const n = Number(s);
+    return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+  }
+  function audiusSongFromApi(t) {
+    if (!t || !t.id) return null;
+    const art = t.artwork && (t.artwork["480x480"] || t.artwork["150x150"] || t.artwork["1000x1000"]);
+    const permalink = String(t.permalink || "");
+    return normalizeMusicSong({
+      source: "audius", id: t.id, title: t.title || "Untitled",
+      artist: t.user && (t.user.name || t.user.handle), album: t.genre, duration: t.duration,
+      artwork: art, pageUrl: permalink ? `https://audius.co${permalink.startsWith("/") ? "" : "/"}${permalink}` : "",
+      direct: `https://api.audius.co/v1/tracks/${encodeURIComponent(t.id)}/stream?app_name=Nexus`
+    });
+  }
+  async function searchMusicDirect(query) {
+    const q = String(query || "").trim();
+    const results = [];
+    let audiusCount = 0, archiveCount = 0;
+    if (!q) return { results, counts: { audius: 0, archive: 0 } };
+    try {
+      const res = await fetchWithTimeout(`https://api.audius.co/v1/tracks/search?query=${encodeURIComponent(q)}&app_name=Nexus&limit=8`, { headers: { Accept: "application/json" } }, 9000);
+      if (res.ok) {
+        const data = await res.json();
+        const list = ((data && data.data) || []).map(audiusSongFromApi).filter(Boolean);
+        audiusCount = list.length;
+        results.push(...list);
+      }
+    } catch {}
+    try {
+      const safe = q.replace(/["\\]/g, " ");
+      const aq = `collection:netlabels AND mediatype:audio AND (${safe})`;
+      const res = await fetchWithTimeout(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(aq)}&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=year&fl%5B%5D=licenseurl&rows=4&page=1&output=json&sort%5B%5D=downloads+desc`, { headers: { Accept: "application/json" } }, 9000);
+      if (res.ok) {
+        const data = await res.json();
+        const docs = ((data && data.response && data.response.docs) || []).slice(0, 3);
+        for (const doc of docs) {
+          try {
+            const mres = await fetchWithTimeout(`https://archive.org/metadata/${encodeURIComponent(doc.identifier)}`, { headers: { Accept: "application/json" } }, 8000);
+            if (!mres.ok) continue;
+            const m = await mres.json();
+            const files = (m.files || []).filter(f => f && /\.mp3$/i.test(f.name || "")).slice(0, 2);
+            for (const f of files) {
+              const song = normalizeMusicSong({
+                source: "archive", id: `${doc.identifier}/${f.name}`,
+                title: f.title || String(f.name).replace(/\.[a-z0-9]{2,5}$/i, ""),
+                artist: Array.isArray(doc.creator) ? doc.creator.join(", ") : (doc.creator || (m.metadata && m.metadata.creator)),
+                album: m.metadata?.title || doc.identifier, duration: musicDurationFromArchive(f.length),
+                artwork: `https://archive.org/services/img/${encodeURIComponent(doc.identifier)}`,
+                year: doc.year || m.metadata?.year,
+                pageUrl: `https://archive.org/details/${encodeURIComponent(doc.identifier)}`,
+                direct: `https://archive.org/download/${encodeURIComponent(doc.identifier)}/${String(f.name).split("/").map(encodeURIComponent).join("/")}`
+              });
+              if (song) { results.push(song); archiveCount += 1; }
+            }
+          } catch {}
+        }
+      }
+    } catch {}
+    return { results: results.slice(0, 14), counts: { audius: audiusCount, archive: archiveCount } };
+  }
+  async function runMusicSearch(query) {
+    const q = clamp(String(query || "").trim(), 120);
+    if (!q) { toast("Type a song, artist, or album first.", "warn"); return; }
+    state.music.query = q;
+    state.music.tab = "search";
+    state.music.loading = true;
+    state.music.error = "";
+    state.music.searched = true;
+    state.music.results = [];
+    state.music.counts = { audius: 0, archive: 0 };
+    if (currentRoute() === "music") renderRoute({ preserveScroll: true });
+    const res = await apiFetch(`/api/music/search?q=${encodeURIComponent(q)}`, { timeoutMs: 26000 });
+    let data = null;
+    if (res.ok && res.data && res.data.ok) {
+      data = { results: res.data.results || [], counts: res.data.counts || { audius: 0, archive: 0 }, via: "worker" };
+    } else if (res.networkError) {
+      const direct = await searchMusicDirect(q);
+      data = { ...direct, via: "direct" };
+    }
+    state.music.loading = false;
+    if (data) {
+      state.music.results = (Array.isArray(data.results) ? data.results : []).map(normalizeMusicSong).filter(Boolean);
+      state.music.counts = { audius: Number(data.counts?.audius) || 0, archive: Number(data.counts?.archive) || 0 };
+      logClient("ok", `Music search “${q}”: ${state.music.results.length} songs (${data.via})`);
+    } else {
+      state.music.error = res.data && res.data.error ? res.data.error : "Could not search for songs.";
+      logClient("warn", `Music search failed: ${state.music.error}`);
+    }
+    if (currentRoute() === "music") renderRoute({ preserveScroll: true });
+  }
+  function songRowHtml(raw, options = {}) {
+    const song = normalizeMusicSong(raw);
+    if (!song) return "";
+    const key = musicKey(song);
+    const fav = isMusicFavorite(song);
+    const current = state.player.current && musicKey(state.player.current) === key;
+    const playingThis = current && state.player.playing;
+    return `<div class="song-row ${current ? "is-current" : ""}" data-song="${attr(key)}">
+      ${musicArtHtml(song, "song-art")}
+      <div class="song-meta">
+        <strong>${esc(song.title)}${current ? ` <span class="badge badge-green">${playingThis ? "Playing" : "Current"}</span>` : ""}</strong>
+        <span>${esc(song.artist || musicSourceLabel(song.source))}${song.album ? ` • ${esc(song.album)}` : ""}${song.duration ? ` • ${formatMusicTime(song.duration)}` : ""}</span>
+      </div>
+      <div class="song-actions">
+        <button type="button" class="btn btn-sm btn-primary" data-music-action="play" data-key="${attr(key)}">${icon(playingThis ? "pause" : "play")} ${playingThis ? "Pause" : "Play"}</button>
+        <button type="button" class="btn btn-sm" data-music-action="queue" data-key="${attr(key)}" title="Add to queue">${icon("plus")} Queue</button>
+        <button type="button" class="btn btn-sm" data-music-action="next-up" data-key="${attr(key)}" title="Play next">${icon("list")} Play next</button>
+        <button type="button" class="icon-btn ${fav ? "is-on" : ""}" data-music-action="favorite" data-key="${attr(key)}" aria-label="${fav ? "Remove from favorites" : "Save to favorites"}" aria-pressed="${fav}">${icon("heart")}</button>
+        ${options.playlistId ? `<button type="button" class="icon-btn" data-music-action="playlist-remove" data-key="${attr(key)}" data-playlist="${attr(options.playlistId)}" aria-label="Remove from playlist" title="Remove from playlist">${icon("x")}</button>` : ""}
+      </div>
+    </div>`;
+  }
+  function musicFavoritesHtml() {
+    if (!state.musicFavorites.length) return `<div class="empty-state">${icon("heart")}<h3>No favorite songs yet</h3><p>Tap the heart on any song, search result, or the player dock to save it. Favorite songs stay on this device.</p></div>`;
+    return `<div class="row-between" style="margin-bottom:10px"><button type="button" class="btn btn-primary" data-music-action="play-favorites">${icon("play")} Play all favorites into the queue</button><span class="badge">${state.musicFavorites.length} saved</span></div>
+      <div class="music-results">${state.musicFavorites.map(s => songRowHtml(s)).join("")}</div>`;
+  }
+  function musicPlaylistsHtml() {
+    const form = `<form class="music-playlist-form" id="musicPlaylistForm" autocomplete="off">
+      <input class="field" id="musicPlaylistName" type="text" maxlength="60" placeholder="New playlist name" value="${attr(state.music.newPlaylistName || "")}" aria-label="New playlist name">
+      <button type="submit" class="btn btn-primary">${icon("plus")} Create playlist</button>
+    </form>`;
+    if (!state.musicPlaylists.length) return `${form}<div class="empty-state">${icon("list")}<h3>No playlists yet</h3><p>Make a playlist, then add songs from search results, the queue, or the player dock. Playlists stay on this device.</p></div>`;
+    const cards = state.musicPlaylists.map(p => `<section class="card playlist-card">
+      <div class="row-between">
+        <div class="playlist-head"><strong>${esc(p.name)}</strong><span>${p.songs.length} song${p.songs.length === 1 ? "" : "s"}</span></div>
+        <div class="cluster">
+          <button type="button" class="btn btn-sm btn-primary" data-music-action="play-playlist" data-playlist="${attr(p.id)}" ${p.songs.length ? "" : "disabled"}>${icon("play")} Play</button>
+          <button type="button" class="btn btn-sm" data-music-action="rename-playlist" data-playlist="${attr(p.id)}">${icon("sliders")} Rename</button>
+          <button type="button" class="btn btn-sm btn-danger" data-music-action="delete-playlist" data-playlist="${attr(p.id)}">${icon("trash-2")} Delete</button>
+        </div>
+      </div>
+      ${p.songs.length ? `<div class="music-results mt-3">${p.songs.map(s => songRowHtml(s, { playlistId: p.id })).join("")}</div>` : `<p class="field-help mt-2">No songs in this playlist yet. Use “Add to playlist” on any song.</p>`}
+    </section>`).join("");
+    return `${form}<div class="stack mt-3">${cards}</div>`;
+  }
+  function musicViewHtml() {
+    const m = state.music;
+    const tab = ["search", "favorites", "playlists"].includes(m.tab) ? m.tab : "search";
+    const tabs = [
+      { id: "search", label: "Search", icon: "search" },
+      { id: "favorites", label: `Favorites (${state.musicFavorites.length})`, icon: "heart" },
+      { id: "playlists", label: `Playlists (${state.musicPlaylists.length})`, icon: "list" }
+    ].map(t => `<button type="button" class="mode-btn ${tab === t.id ? "is-active" : ""}" data-music-action="tab" data-tab="${t.id}" role="tab" aria-selected="${tab === t.id}">${icon(t.icon)}<span>${esc(t.label)}</span></button>`).join("");
+    const searchBar = `<form class="music-search" id="musicSearchForm" autocomplete="off">
+      <input class="field" id="musicSearchInput" type="search" placeholder="Search full songs, artists, or albums" value="${attr(m.query)}" aria-label="Search for songs" spellcheck="false" enterkeyhint="search">
+      <button type="submit" class="btn btn-primary">${icon("search")} Search</button>
+    </form>`;
+    let panel = "";
+    if (tab === "search") {
+      if (m.loading) panel = `<div class="viewer-placeholder">${icon("loader", "icon spinner")}<h3>Searching full songs…</h3><p>Looking through Audius and Internet Archive netlabels.</p></div>`;
+      else if (m.error) panel = `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Search failed:</strong> ${esc(m.error)} <button type="button" class="text-btn" data-music-action="retry-search">Retry</button></div></div>`;
+      else if (!m.searched) panel = `<div class="empty-state">${icon("headphones")}<h3>Play full songs, free</h3><p>Search any song, artist, or album. Results come from Audius and Internet Archive netlabels and stream the whole song — no API keys, no previews, every tier including Guest.</p></div>`;
+      else if (!m.results.length) panel = `<div class="empty-state">${icon("music")}<h3>No songs found</h3><p>Try another spelling or a different artist, album, or song name.</p></div>`;
+      else panel = `<div class="music-results">${m.results.map(s => songRowHtml(s)).join("")}</div><p class="field-help">${m.counts.audius} from Audius • ${m.counts.archive} from Internet Archive netlabels. Full songs stream in the player below.</p>`;
+    } else if (tab === "favorites") panel = musicFavoritesHtml();
+    else panel = musicPlaylistsHtml();
+    return `
+      ${pageHeadHtml("Music", "Full-length songs for free in one player — Audius and Internet Archive netlabels stream the whole track, with a queue, playlists, favorites, and lock-screen controls. Every tier including Guest can listen.", "", "headphones")}
+      <div class="music-shell">
+        ${searchBar}
+        <div class="mode-switch music-tabs" role="tablist" aria-label="Music sections">${tabs}</div>
+        ${panel}
+        <section class="music-dock" id="musicDock" aria-label="Music player">${musicDockHtml()}</section>
+      </div>`;
+  }
+  function renderMusicView() {
+    if (currentRoute() !== "music") return;
+    cleanupFullscreenIn(dom.view);
+    dom.view.innerHTML = musicViewHtml();
+    renderMiniPlayer();
+  }
+  function openRenamePlaylistModal(playlistId) {
+    const pl = state.musicPlaylists.find(p => p.id === playlistId);
+    if (!pl) return;
+    openModal(modalShell({
+      title: "Rename playlist", subtitle: pl.name, iconName: "list", size: "",
+      body: `<form id="musicRenameForm" autocomplete="off"><label class="field-label" for="musicRenameInput">Playlist name</label><input class="field" id="musicRenameInput" type="text" maxlength="60" value="${attr(pl.name)}" data-playlist="${attr(pl.id)}" required><p class="field-help mt-2">Songs stay in the playlist when you rename it.</p></form>`,
+      footer: `<button type="button" class="btn" data-modal-close>Cancel</button><button type="button" class="btn btn-primary" data-music-action="save-rename-playlist" data-playlist="${attr(pl.id)}">Save name</button>`
+    }), { type: "musicRename" });
+    setTimeout(() => { const el = $("#musicRenameInput"); if (el) { try { el.focus(); el.select(); } catch {} } }, 40);
+  }
+  function openAddToPlaylistModal(rawSong) {
+    const song = normalizeMusicSong(rawSong);
+    if (!song) return;
+    state.music.playlistSong = song;
+    const key = musicKey(song);
+    const rows = state.musicPlaylists.map(p => {
+      const has = p.songs.some(x => musicKey(x) === key);
+      return `<button type="button" class="btn btn-sm ${has ? "" : "btn-primary"}" data-music-action="playlist-add" data-playlist="${attr(p.id)}" data-key="${attr(key)}" ${has ? "disabled" : ""}>${icon(has ? "check" : "plus")} ${esc(p.name)}${has ? " (already in)" : ""}</button>`;
+    }).join("");
+    openModal(modalShell({
+      title: "Add to playlist", subtitle: song.title, iconName: "folder", size: "",
+      body: `<form id="musicNewPlaylistForm" class="input-group" autocomplete="off" style="margin-bottom:10px"><input class="field" id="musicNewPlaylistName" type="text" maxlength="60" placeholder="New playlist name" aria-label="New playlist name"><button type="submit" class="btn btn-primary">${icon("plus")} Create &amp; add</button></form>
+        <div class="stack">${rows || `<p class="small muted">No playlists yet — make one above.</p>`}</div>`,
+      footer: `<button type="button" class="btn btn-primary" data-modal-close>Done</button>`
+    }), { type: "musicPlaylist" });
+  }
+  function createMusicPlaylist(name, addSong) {
+    const clean = clamp(String(name || "").trim(), 60);
+    if (!clean) { toast("Give the playlist a name first.", "warn"); return null; }
+    if (state.musicPlaylists.length >= 40) { toast("You can store up to 40 playlists on this device.", "warn"); return null; }
+    const playlist = { id: `pl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, name: clean, songs: [], createdAt: Date.now() };
+    const song = normalizeMusicSong(addSong);
+    if (song) playlist.songs.push(song);
+    state.musicPlaylists = [playlist, ...state.musicPlaylists];
+    saveMusicPlaylists();
+    toast(song ? `Added to “${playlist.name}”` : `Playlist “${playlist.name}” created`, "success", 2000);
+    return playlist;
+  }
+  function addSongToPlaylist(playlistId, rawSong) {
+    const pl = state.musicPlaylists.find(p => p.id === playlistId);
+    const song = normalizeMusicSong(rawSong);
+    if (!pl || !song) return false;
+    if (pl.songs.some(x => musicKey(x) === musicKey(song))) { toast("Already in that playlist", "info", 1800); return false; }
+    if (pl.songs.length >= 200) { toast("That playlist is full (200 songs).", "warn"); return false; }
+    pl.songs = [...pl.songs, song];
+    saveMusicPlaylists();
+    toast(`Added to ${pl.name}`, "success", 2000);
+    return true;
+  }
+  function renderMusicInfoModal() {
+    if (state.modal && state.modal.type !== "musicInfo") return;
+    const s = state.music.infoSong || findMusicSong(state.music.detailsFor);
+    if (!s) return;
+    const info = state.music.details || {};
+    const lyricsOpen = state.music.lyricsOpen;
+    const lyrics = info && typeof info.lyrics === "string" ? info.lyrics : "";
+    const license = info && info.license ? String(info.license) : "";
+    const year = (info && info.year) || s.year || "";
+    const similar = state.music.similar || [];
+    const similarHtml = similar.length
+      ? `<div class="music-results mt-2">${similar.map(x => songRowHtml(x)).join("")}</div>`
+      : `<p class="small muted">No similar songs are available for this track yet.</p>`;
+    openModal(modalShell({
+      title: s.title, subtitle: `${s.artist || musicSourceLabel(s.source)}${s.album ? ` • ${s.album}` : ""}`, iconName: "headphones", size: "wide",
+      body: `
+        <div class="music-info-head">
+          ${musicArtHtml(s, "music-info-art")}
+          <div class="music-info-meta">
+            <div class="diag-grid">
+              <div class="diag-box"><span>Duration</span><strong>${s.duration ? esc(formatMusicTime(s.duration)) : "—"}</strong></div>
+              <div class="diag-box"><span>Year</span><strong>${esc(year || "—")}</strong></div>
+              <div class="diag-box"><span>Source</span><strong>${esc(musicSourceLabel(s.source))}</strong></div>
+              <div class="diag-box"><span>Album / creator</span><strong style="font-size:12px">${esc(s.album || "—")}</strong></div>
+            </div>
+            <div class="cluster mt-2">
+              <button type="button" class="btn btn-sm btn-primary" data-music-action="play" data-key="${attr(musicKey(s))}">${icon("play")} Play</button>
+              <button type="button" class="btn btn-sm" data-music-action="queue" data-key="${attr(musicKey(s))}">${icon("plus")} Queue</button>
+              <button type="button" class="btn btn-sm" data-music-action="add-to-playlist" data-key="${attr(musicKey(s))}">${icon("folder")} Add to playlist</button>
+              ${s.pageUrl ? `<button type="button" class="btn btn-sm" data-music-action="open-original" data-url="${attr(s.pageUrl)}" title="Opens inside the in-app web proxy">${icon("globe")} Open original</button>` : ""}
+              <button type="button" class="btn btn-sm" data-music-action="toggle-lyrics">${icon("book-open")} ${lyricsOpen ? "Hide lyrics" : "Show lyrics"}</button>
+            </div>
+          </div>
+        </div>
+        ${state.music.detailsLoading ? `<div class="notice mt-3">${icon("loader", "icon spinner")}<div>Loading song details and lyrics…</div></div>` : ""}
+        ${state.music.detailsError ? `<div class="notice is-warn mt-3">${icon("alert-triangle")}<div>${esc(state.music.detailsError)}</div></div>` : ""}
+        ${lyricsOpen ? `<div class="music-lyrics mt-3"><div class="field-label">Lyrics</div>${lyrics ? `<p>${esc(lyrics).replace(/\n/g, "<br>")}</p>` : `<p class="small muted">No lyrics for this song.</p>`}</div>` : ""}
+        <div class="mt-3"><div class="field-label">Source &amp; license</div>
+          <p class="small muted">${esc(musicSourceLabel(s.source))}${year ? ` • ${esc(year)}` : ""} • ${license ? `<button type="button" class="text-btn" data-music-action="open-original" data-url="${attr(license)}">License</button>` : "No license listed"}</p>
+        </div>
+        <div class="mt-4"><div class="field-label">Similar songs</div>${similarHtml}</div>`,
+      footer: `<button type="button" class="btn btn-primary" data-modal-close>Done</button>`
+    }), { type: "musicInfo" });
+  }
+  async function loadMusicDetails(song) {
+    const key = musicKey(song);
+    state.music.detailsLoading = true;
+    state.music.detailsError = "";
+    renderMusicInfoModal();
+    const res = await apiFetch(`/api/music/tracks?id=${encodeURIComponent(key)}`, { timeoutMs: 20000 });
+    state.music.detailsLoading = false;
+    if (res.ok && res.data && res.data.ok && res.data.track) {
+      const track = normalizeMusicSong(res.data.track) || song;
+      const details = {
+        track, lyrics: typeof res.data.lyrics === "string" ? res.data.lyrics : "",
+        license: typeof res.data.license === "string" ? res.data.license : "",
+        year: String(res.data.year || res.data.track.year || ""),
+        similar: Array.isArray(res.data.similar) ? res.data.similar.map(normalizeMusicSong).filter(Boolean) : []
+      };
+      state.music.details = details;
+      state.music.similar = details.similar;
+      state.musicCache[key] = { at: Date.now(), track: details.track, lyrics: details.lyrics, license: details.license, year: details.year, similar: details.similar };
+      saveMusicCache();
+    } else {
+      state.music.detailsError = res.data && res.data.error ? res.data.error : "Could not load this song's details.";
+    }
+    renderMusicInfoModal();
+  }
+  function openMusicInfo(rawSong) {
+    const song = normalizeMusicSong(rawSong);
+    if (!song) return;
+    const key = musicKey(song);
+    state.music.infoSong = song;
+    state.music.detailsFor = key;
+    state.music.lyricsOpen = false;
+    const cached = state.musicCache[key];
+    if (cached && cached.track) {
+      state.music.details = { track: normalizeMusicSong(cached.track) || song, lyrics: cached.lyrics || "", license: cached.license || "", year: cached.year || "", similar: Array.isArray(cached.similar) ? cached.similar.map(normalizeMusicSong).filter(Boolean) : [] };
+      state.music.similar = state.music.details.similar;
+      state.music.detailsLoading = false;
+      state.music.detailsError = "";
+      renderMusicInfoModal();
+    } else {
+      state.music.details = null;
+      state.music.similar = [];
+      renderMusicInfoModal();
+      loadMusicDetails(song);
+    }
+  }
+  function handleMusicAction(action, el) {
+    const key = el.dataset.key || "";
+    const song = key ? findMusicSong(key) : (state.music.infoSong || state.player.current);
+    if (action === "tab") {
+      const tab = el.dataset.tab;
+      if (["search", "favorites", "playlists"].includes(tab)) { state.music.tab = tab; renderRoute({ preserveScroll: true }); }
+      return;
+    }
+    if (action === "retry-search") { runMusicSearch(state.music.query); return; }
+    if (action === "retry") { if (state.player.current) loadMusicSong(state.player.current, { position: state.player.currentTime }); return; }
+    if (action === "play") {
+      if (!song) return;
+      const current = state.player.current && musicKey(state.player.current) === musicKey(song);
+      if (current) toggleMusicPlay(); else playSongNow(song);
+      if (state.modal && state.modal.type === "musicInfo") closeModal();
+      return;
+    }
+    if (action === "queue") { if (song) queueMusicSong(song, "queue"); return; }
+    if (action === "next-up") { if (song) queueMusicSong(song, "next"); return; }
+    if (action === "favorite") { if (song) toggleMusicFavorite(song); return; }
+    if (action === "toggle") { toggleMusicPlay(); return; }
+    if (action === "prev") { playPreviousMusic(); return; }
+    if (action === "next") { playNextMusic(); return; }
+    if (action === "shuffle") { state.player.shuffle = !state.player.shuffle; saveMusicQueue(); updateMusicPlayerUI(); toast(`Shuffle ${state.player.shuffle ? "on" : "off"}`, "info", 1600); return; }
+    if (action === "repeat") {
+      state.player.repeat = state.player.repeat === "off" ? "all" : (state.player.repeat === "all" ? "one" : "off");
+      saveMusicQueue(); updateMusicPlayerUI();
+      toast(`Repeat: ${state.player.repeat === "off" ? "off" : (state.player.repeat === "all" ? "all songs" : "one song")}`, "info", 1800);
+      return;
+    }
+    if (action === "mute") {
+      state.player.muted = !state.player.muted;
+      if (musicAudio) { musicAudio.muted = state.player.muted; musicAudio.volume = state.player.muted ? 0 : state.player.volume; }
+      saveMusicQueue(); updateMusicPlayerUI();
+      return;
+    }
+    if (action === "toggle-queue") { state.player.queueOpen = !state.player.queueOpen; updateMusicPlayerUI(); return; }
+    if (action === "clear-queue") { clearMusicQueue(); return; }
+    if (action === "queue-up" || action === "queue-down") { moveQueueSong(Number(el.dataset.index) || 0, action === "queue-up" ? -1 : 1); return; }
+    if (action === "queue-remove") { removeQueueSong(Number(el.dataset.index) || 0); return; }
+    if (action === "play-queue-index") {
+      const i = Math.max(0, Number(el.dataset.index) || 0);
+      if (state.player.queue[i]) { state.player.index = i; loadMusicSong(state.player.queue[i]); }
+      return;
+    }
+    if (action === "play-favorites") { playMusicList(state.musicFavorites, 0, "your favorite songs"); return; }
+    if (action === "play-playlist") { const pl = state.musicPlaylists.find(p => p.id === el.dataset.playlist); if (pl) playMusicList(pl.songs, 0, pl.name); return; }
+    if (action === "rename-playlist") { openRenamePlaylistModal(el.dataset.playlist || ""); return; }
+    if (action === "save-rename-playlist") {
+      const input = $("#musicRenameInput");
+      const name = clamp(input ? input.value.trim() : "", 60);
+      if (!name) { toast("Enter a playlist name first.", "warn"); return; }
+      const pl = state.musicPlaylists.find(p => p.id === el.dataset.playlist);
+      if (!pl) return;
+      pl.name = name;
+      saveMusicPlaylists();
+      closeModal();
+      toast("Playlist renamed", "success", 1800);
+      if (currentRoute() === "music") renderRoute({ preserveScroll: true });
+      return;
+    }
+    if (action === "delete-playlist") {
+      const pl = state.musicPlaylists.find(p => p.id === el.dataset.playlist);
+      if (!pl) return;
+      state.musicPlaylists = state.musicPlaylists.filter(p => p.id !== pl.id);
+      saveMusicPlaylists();
+      toast(`Deleted playlist “${pl.name}”`, "info", 2000);
+      if (currentRoute() === "music") renderRoute({ preserveScroll: true });
+      return;
+    }
+    if (action === "add-to-playlist") { if (song) openAddToPlaylistModal(song); return; }
+    if (action === "playlist-add") {
+      const pl = state.musicPlaylists.find(p => p.id === el.dataset.playlist);
+      if (pl && song) { const added = addSongToPlaylist(pl.id, song); if (added && state.modal && state.modal.type === "musicPlaylist") closeModal(); }
+      return;
+    }
+    if (action === "playlist-remove") {
+      const pl = state.musicPlaylists.find(p => p.id === el.dataset.playlist);
+      if (pl && song) {
+        pl.songs = pl.songs.filter(x => musicKey(x) !== musicKey(song));
+        saveMusicPlaylists();
+        toast("Removed from playlist", "info", 1800);
+        if (currentRoute() === "music") renderRoute({ preserveScroll: true });
+      }
+      return;
+    }
+    if (action === "info") { if (song) openMusicInfo(song); return; }
+    if (action === "toggle-lyrics") { state.music.lyricsOpen = !state.music.lyricsOpen; renderMusicInfoModal(); return; }
+    if (action === "open-original") { const url = el.dataset.url || (song && song.pageUrl) || ""; if (url) openInNexusBrowser(url); return; }
+    if (action === "open-page") { navigate("music"); return; }
+    if (action === "mini-close") { stopMusic(); return; }
+  }
+  function syncMusicRestore() {
+    if (!musicAudio || !state.player.current) { renderMiniPlayer(); return; }
+    const url = musicStreamUrl(state.player.current);
+    if (url && musicAudio.src !== url) {
+      try { musicAudio.src = url; musicAudio.muted = state.player.muted; musicAudio.volume = state.player.muted ? 0 : state.player.volume; musicAudio.load(); } catch {}
+      setupMediaSession(state.player.current);
+    }
+    updateMusicPlayerUI();
+  }
+  function bindMusicAudio() {
+    if (!musicAudio) return;
+    musicAudio.addEventListener("playing", () => {
+      state.player.playing = true; state.player.loading = false; state.player.error = "";
+      setMediaSessionPlayback(true); updateMusicPlayerUI();
+    });
+    musicAudio.addEventListener("pause", () => {
+      if (!state.player.current) return;
+      state.player.playing = false; setMediaSessionPlayback(false);
+      updateMusicPlayerUI(); saveMusicQueue();
+    });
+    musicAudio.addEventListener("waiting", () => { if (state.player.current) { state.player.loading = true; updateMusicPlayerUI(); } });
+    musicAudio.addEventListener("canplay", () => { if (state.player.loading) { state.player.loading = false; updateMusicPlayerUI(); } });
+    musicAudio.addEventListener("loadedmetadata", () => {
+      const d = musicAudioDuration();
+      if (d > 0) state.player.duration = d;
+      if (state.player.restoredTime > 0 && d > 0 && state.player.restoredTime < d - 1) {
+        try { musicAudio.currentTime = state.player.restoredTime; } catch {}
+        state.player.currentTime = state.player.restoredTime;
+      }
+      state.player.restoredTime = 0;
+      updateMediaSessionPosition();
+      updateMusicProgress();
+      updateMusicPlayerUI();
+    });
+    musicAudio.addEventListener("timeupdate", () => {
+      state.player.currentTime = Number(musicAudio.currentTime) || 0;
+      const d = musicAudioDuration();
+      if (d > 0) state.player.duration = d;
+      if (!state.player.loading) updateMusicProgress();
+      scheduleMusicSave();
+      if (Math.floor(state.player.currentTime) % 5 === 0) updateMediaSessionPosition();
+    });
+    musicAudio.addEventListener("ended", () => { handleMusicEnded(); });
+    musicAudio.addEventListener("error", () => {
+      if (!state.player.current) return;
+      state.player.loading = false; state.player.playing = false;
+      state.player.error = "This song could not load from the music source. Try it again.";
+      updateMusicPlayerUI();
+    });
+  }
+
+  /* ---------- Chromebook simulation ---------- */
+
+  function chromebookFrameUrl() {
+    try {
+      const u = new URL(window.location.href);
+      u.hash = "#/home";
+      u.searchParams.set("sim", "1");
+      return u.href;
+    } catch { return "#/home"; }
+  }
+  function chromebookDisplayUrl() {
+    try { const u = new URL(window.location.href); return `${u.host}/#/home`; } catch { return "nexus"; }
+  }
+  function chromebookViewHtml() {
+    const cb = state.chromebook;
+    const currentSize = `${cb.width}x${cb.height}`;
+    const sizes = [
+      { id: "1366x768", label: "1366 × 768 — school Chromebook" },
+      { id: "1280x800", label: "1280 × 800 — small Chromebook" },
+      { id: "1920x1080", label: "1920 × 1080 — full HD" },
+      { id: "1024x768", label: "1024 × 768 — older screen" }
+    ].map(s => `<option value="${s.id}" ${currentSize === s.id ? "selected" : ""}>${esc(s.label)}</option>`).join("");
+    return `${pageHeadHtml("Chromebook Simulation", "Preview Nexus on a school Chromebook screen. This simulated ChromeOS window loads Nexus inside a real Chromebook-size frame, so you can check the layout, the gate, tabs, games, AI, and music at 1366 × 768 before class.", `<button type="button" class="btn" data-chromebook-action="reload">${icon("refresh-cw")} Reload Nexus</button>`, "laptop")}
+      <div class="card cb-controls">
+        <div class="field-row"><label class="field-label" for="cbSizeSelect">Screen size</label><select class="select" id="cbSizeSelect">${sizes}</select></div>
+        <div class="cluster">
+          <button type="button" class="btn btn-sm" data-chromebook-action="zoom" data-dir="-1">${icon("minus")} Zoom out</button>
+          <span class="badge" id="cbZoomBadge">${cb.zoom}%</span>
+          <button type="button" class="btn btn-sm" data-chromebook-action="zoom" data-dir="1">${icon("plus")} Zoom in</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-sm" data-chromebook-action="fit">${icon("maximize")} Fit to the screen</button>
+        </div>
+        <p class="field-help mt-2">Chromebook keys: <kbd>Ctrl</kbd>+<kbd>K</kbd> opens Nexus Quick Search, <kbd>Esc</kbd> closes panels and full screen, and the sign-in gate works with <kbd>Tab</kbd> and <kbd>Enter</kbd>. Everything inside the frame is Nexus — nothing opens outside it.</p>
+      </div>
+      <div class="cb-stage" id="cbStage">
+        <div class="cb-screen" id="cbScreen" style="width:${cb.width}px;height:${cb.height}px;transform:scale(var(--cb-scale,0.5))">
+          <div class="cb-window">
+            <div class="cb-tabs"><span class="cb-tab is-active">${icon("laptop", "icon icon-sm")} Nexus</span><span class="cb-tab-add">${icon("plus", "icon icon-sm")}</span><span class="spacer"></span><span class="cb-window-dots"><i></i><i></i><i></i></span></div>
+            <div class="cb-omnibox">${icon("lock", "icon icon-sm")}<span class="cb-url">${esc(chromebookDisplayUrl())}</span><span class="spacer"></span>${icon("refresh-cw", "icon icon-sm")}</div>
+            <div class="cb-viewport"><iframe id="cbFrame" class="cb-frame" src="${attr(chromebookFrameUrl())}" title="Nexus in a simulated Chromebook screen"></iframe></div>
+          </div>
+          <div class="cb-shelf"><span class="cb-launcher">${icon("circle")}</span><span class="cb-shelf-app is-active">${icon("laptop")}</span><span class="cb-shelf-app">${icon("globe")}</span><span class="cb-shelf-app">${icon("play")}</span><span class="spacer"></span><span class="cb-status">${icon("wifi", "icon icon-sm")}${icon("volume-2", "icon icon-sm")}${icon("circle-dot", "icon icon-sm")} <span id="cbClock">—</span></span></div>
+        </div>
+      </div>`;
+  }
+  function fitChromebookSim() {
+    if (currentRoute() !== "chromebook") return;
+    const stage = $("#cbStage"), screen = $("#cbScreen");
+    if (!stage || !screen) return;
+    const avail = Math.max(220, (stage.clientWidth || 320) - 8);
+    const zoom = Math.max(50, Math.min(150, Number(state.chromebook.zoom) || 100)) / 100;
+    const scale = Math.max(0.18, Math.min(1, avail / state.chromebook.width) * zoom);
+    screen.style.setProperty("--cb-scale", String(scale));
+    stage.style.height = `${Math.round(state.chromebook.height * scale + 16)}px`;
+    const clock = $("#cbClock");
+    if (clock) { try { clock.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); } catch {} }
+  }
+  function handleChromebookAction(action, el) {
+    if (action === "reload") {
+      const frame = $("#cbFrame");
+      if (frame) {
+        try { const u = new URL(chromebookFrameUrl()); u.searchParams.set("t", String(Date.now())); frame.src = u.href; toast("Reloaded Nexus in the Chromebook screen", "info", 1800); } catch {}
+      }
+      return;
+    }
+    if (action === "zoom") {
+      const dir = el.dataset.dir === "-1" ? -1 : 1;
+      state.chromebook.zoom = Math.max(50, Math.min(150, (Number(state.chromebook.zoom) || 100) + dir * 10));
+      const badge = $("#cbZoomBadge");
+      if (badge) badge.textContent = `${state.chromebook.zoom}%`;
+      fitChromebookSim();
+      return;
+    }
+    if (action === "fit") {
+      state.chromebook.zoom = 100;
+      const badge = $("#cbZoomBadge");
+      if (badge) badge.textContent = "100%";
+      fitChromebookSim();
+      return;
+    }
+  }
 
   /* ---------- Web proxies + sandbox browser ---------- */
 
@@ -3090,6 +4136,18 @@
     if (forward) forward.disabled = state.browser.index >= state.browser.stack.length - 1;
     const input = $("#browserAddressInput");
     if (input && document.activeElement !== input) input.value = state.browser.input || state.browser.currentUrl || "";
+  }
+
+  function openInNexusBrowser(input) {
+    const clean = normalizeUrl(input);
+    let target;
+    try { target = new URL(clean); if (!/^https?:$/.test(target.protocol)) throw new Error("bad"); }
+    catch { toast("That link is not a web address.", "warn"); return false; }
+    if (!consumeLaunch("proxy")) return false;
+    if (currentRoute() === "proxies") return loadBrowserUrl(target.href);
+    state.browser.pendingUrl = target.href;
+    navigate("proxies");
+    return true;
   }
 
   function loadBrowserUrl(url, options = {}) {
@@ -3191,7 +4249,16 @@
   }
   function browserDirectOpen() {
     if (!state.browser.currentUrl) return;
-    window.open(state.browser.currentUrl, "_blank", "noopener,noreferrer");
+    const frame = $("#browserFrame");
+    state.browser.proxyUrl = state.browser.currentUrl;
+    state.browser.nodeId = "";
+    if (frame) {
+      frame.src = state.browser.currentUrl;
+      toast("Opened directly inside Nexus (no proxy rewrite)", "info", 2400);
+    } else {
+      renderRoute({ preserveScroll: true });
+    }
+    updateBrowserToolbar();
   }
   function browserSnap() {
     if (!canUseAI()) { openAIDrawer(); return; }
@@ -3305,7 +4372,7 @@
     out = out.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
     out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
-    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" data-ai-link="1">$1</a>');
     return out;
   }
 
@@ -4478,7 +5545,7 @@
           </section>
           <section class="card" aria-label="Make an access code">
             <div class="card-title">${icon("key")} Make a code <span class="spacer"></span><span class="badge">Dev emails only</span></div>
-            <p class="field-help" style="margin-bottom:10px">Tap how long it should work, then <strong>Make code</strong>. Send the code to the person — they enter their email and the code on the sign-in screen.</p>
+            <p class="field-help" style="margin-bottom:10px">Tap how long it should work, then <strong>Make code</strong>. The code is 8 easy characters like <span class="inline-code">ABCD-EFGH</span> — send it to the person; they enter their email and the code on the sign-in screen (spaces, dashes, and lowercase are fine).</p>
             <div class="code-tier-grid" role="radiogroup" aria-label="How long the code works">
               <button type="button" class="code-tier-option is-active" data-dev-action="pick-code-tier" data-code-tier="B" role="radio" aria-checked="true"><span class="code-tier-letter">B</span><span class="code-tier-text"><strong>Until I stop them</strong><span>Never expires — blacklist to end it</span></span></button>
               <button type="button" class="code-tier-option" data-dev-action="pick-code-tier" data-code-tier="C" role="radio" aria-checked="false"><span class="code-tier-letter">C</span><span class="code-tier-text"><strong>Today only</strong><span>Ends tonight at midnight</span></span></button>
@@ -4495,7 +5562,7 @@
                 <div><label class="field-label" for="codeHours">Preview code lasts</label><select class="select" id="codeHours"><option value="0">Never</option><option value="1">1 hour</option><option value="24" selected>24 hours</option><option value="168">7 days</option><option value="720">30 days</option></select></div>
               </div>
               <label class="switch mt-2"><input type="checkbox" id="codeSingleUse"><span class="switch-track"></span><span>Single-use (only works once)</span></label>
-              <p class="field-help mt-2">Codes are signed in the Worker. Single-use enforcement is global when <span class="inline-code">PORTAL_KV</span> is bound, otherwise in-memory per isolate.</p>
+              <p class="field-help mt-2">New codes are stored in <span class="inline-code">PORTAL_KV</span> so any request in any region accepts them; old PH1 signed codes still work. Single-use codes can be redeemed once.</p>
             </details>
           </section>
           <section class="card" aria-label="Recent generated codes">
@@ -4920,8 +5987,7 @@
         state.browser.pendingUrl = normalizeUrl(action.url);
         navigate("proxies");
       } else {
-        if (!consumeLaunch("launch")) return false;
-        window.open(action.url, "_blank", "noopener,noreferrer");
+        if (!openInNexusBrowser(action.url)) return false;
       }
       if (options.recordRecent !== false) addRecentAction(action);
       return true;
@@ -5151,6 +6217,7 @@
         <section class="settings-section">
           <h3>${icon("sliders")} Preferences &amp; data</h3>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingAutoHealth" ${s.autoHealth ? "checked" : ""}><span class="switch-track"></span><span>Auto-check proxy health on load and once a day</span></label></div>
+          <div class="field-row"><label class="switch"><input type="checkbox" id="settingMusicMini" ${s.musicMini ? "checked" : ""}><span class="switch-track"></span><span>Show the mini music player on other pages</span></label></div>
           <p class="field-help" style="margin-bottom:10px">Favorites, recents, custom proxy URLs, custom sounds, custom study sets, and generated codes are all stored locally in this browser. Sign out clears the session, not these preferences.</p>
           <div class="cluster"><button type="button" class="btn btn-sm btn-danger" data-settings-action="clear-local-data">${icon("trash-2")} Clear local data</button></div>
         </section>
@@ -5203,7 +6270,10 @@
     saveKeys();
     const autoHealth = $("#settingAutoHealth");
     state.settings.autoHealth = autoHealth ? Boolean(autoHealth.checked) : state.settings.autoHealth;
+    const musicMini = $("#settingMusicMini");
+    state.settings.musicMini = musicMini ? Boolean(musicMini.checked) : state.settings.musicMini;
     saveSettings();
+    renderMiniPlayer();
     let cloakRead = null;
     if ($("#cloakMethodSelect")) {
       cloakRead = readCloakFieldsFromDom();
@@ -5934,6 +7004,15 @@
 
     const devEl = target.closest("[data-dev-action]");
     if (devEl) { handleDevAction(devEl.dataset.devAction || "", devEl); return; }
+    const musicEl = target.closest("[data-music-action]");
+    if (musicEl) { handleMusicAction(musicEl.dataset.musicAction || "", musicEl); return; }
+    const chromebookEl = target.closest("[data-chromebook-action]");
+    if (chromebookEl) { handleChromebookAction(chromebookEl.dataset.chromebookAction || "", chromebookEl); return; }
+    const aiLink = target.closest("[data-ai-link]");
+    if (aiLink) {
+      const href = aiLink.getAttribute("href") || "";
+      if (/^https?:\/\//i.test(href)) { event.preventDefault(); openInNexusBrowser(href); return; }
+    }
     const quizEl = target.closest("[data-quiz-action]");
     if (quizEl) { handleQuizAction(quizEl.dataset.quizAction || "", quizEl); return; }
     const ytEl = target.closest("[data-yt-action]");
@@ -5981,6 +7060,23 @@
     if (id === "loginEmail") { scheduleGateCheck(); return; }
     if (id === "loginCode") { syncGateDevHint(); return; }
     if (id === "browserAddressInput") { state.browser.input = target.value; return; }
+    if (id === "musicSearchInput") { state.music.query = target.value; return; }
+    if (id === "musicPlaylistName") { state.music.newPlaylistName = target.value; return; }
+    if (id === "musicSeek") {
+      const value = Math.max(0, Number(target.value) || 0);
+      state.player.currentTime = value;
+      const curEl = $("#musicCurrentTime");
+      if (curEl) curEl.textContent = formatMusicTime(value);
+      return;
+    }
+    if (id === "musicVolume") {
+      const value = Math.max(0, Math.min(1, Number(target.value) || 0));
+      state.player.volume = value;
+      state.player.muted = value === 0;
+      if (musicAudio) { musicAudio.volume = value; musicAudio.muted = state.player.muted; }
+      scheduleMusicSave();
+      return;
+    }
     if (id === "soundSearchInput") { state.soundboard.query = target.value; renderSoundGrid(); return; }
     if (target.matches("[data-ai-input]")) {
       state.ai.draft = target.value;
@@ -5995,6 +7091,39 @@
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
     if (target.matches("[data-ai-model-select]")) { setAIModel(target.value); return; }
+    if (target.id === "musicSeek") {
+      const value = Math.max(0, Number(target.value) || 0);
+      state.player.currentTime = value;
+      if (musicAudio) { try { musicAudio.currentTime = value; } catch {} }
+      updateMusicProgress();
+      scheduleMusicSave();
+      return;
+    }
+    if (target.id === "musicVolume") {
+      const value = Math.max(0, Math.min(1, Number(target.value) || 0));
+      state.player.volume = value;
+      state.player.muted = value === 0;
+      if (musicAudio) { musicAudio.volume = value; musicAudio.muted = state.player.muted; }
+      saveMusicQueue();
+      return;
+    }
+    if (target.id === "cbSizeSelect") {
+      const parts = String(target.value || "").split("x").map(Number);
+      if (parts.length === 2 && parts.every(n => Number.isFinite(n) && n >= 800 && n <= 2560)) {
+        state.chromebook.width = Math.round(parts[0]);
+        state.chromebook.height = Math.round(parts[1]);
+        state.chromebook.zoom = 100;
+        renderRoute({ preserveScroll: true });
+        setTimeout(fitChromebookSim, 0);
+      }
+      return;
+    }
+    if (target.id === "settingMusicMini") {
+      state.settings.musicMini = Boolean(target.checked);
+      saveSettings();
+      renderMiniPlayer();
+      return;
+    }
     if (target.id === "showOfflineProxies") {
       state.showOfflineProxies = Boolean(target.checked);
       if (currentRoute() === "proxies") renderRoute({ preserveScroll: true });
@@ -6015,6 +7144,39 @@
     if (target.id === "customSoundForm") {
       event.preventDefault();
       addCustomSoundFromForm();
+      return;
+    }
+    if (target.id === "musicSearchForm") {
+      event.preventDefault();
+      const input = $("#musicSearchInput");
+      runMusicSearch(input ? input.value : state.music.query);
+      return;
+    }
+    if (target.id === "musicPlaylistForm") {
+      event.preventDefault();
+      const input = $("#musicPlaylistName");
+      const name = input ? input.value.trim() : "";
+      state.music.newPlaylistName = "";
+      if (createMusicPlaylist(name)) {
+        if (currentRoute() === "music") renderRoute({ preserveScroll: true });
+      }
+      return;
+    }
+    if (target.id === "musicNewPlaylistForm") {
+      event.preventDefault();
+      const input = $("#musicNewPlaylistName");
+      const created = createMusicPlaylist(input ? input.value.trim() : "", state.music.playlistSong || null);
+      if (created) {
+        state.music.playlistSong = null;
+        if (state.modal && state.modal.type === "musicPlaylist") closeModal();
+        if (currentRoute() === "music") renderRoute({ preserveScroll: true });
+      }
+      return;
+    }
+    if (target.id === "musicRenameForm") {
+      event.preventDefault();
+      const btn = document.querySelector('[data-music-action="save-rename-playlist"]');
+      if (btn) btn.click();
       return;
     }
     if (target.id === "devGuestForm") {
@@ -6143,11 +7305,11 @@
 
   function cacheDom() {
     const ids = [
-      "authGate", "app", "loginForm", "loginEmail", "loginDevHint", "loginCode", "loginCodeWrap", "toggleCodeField", "loginError", "loginSubmit", "toggleCodeVisibility",
+      "authGate", "app", "loginForm", "loginEmail", "loginDevHint", "loginCode", "loginCodeWrap", "loginError", "loginSubmit", "toggleCodeVisibility",
       "gateHint", "gatePreviewBtn", "gateSettingsBtn", "workspaceBtn", "workspaceMenu", "workspaceEmail", "workspaceTier",
       "workspaceAvatar", "workspaceMenuEmail", "workspaceMenuTier", "quickSearchBtn", "sidebarNav", "sidebarBottom",
       "sidebar", "sidebarScrim", "menuBtn", "topbar", "topbarTitle", "statusBadge", "statusText", "stopSoundsTop",
-      "openBlankTop", "openAiBtn", "broadcastSlot", "guestPreviewSlot", "main", "view", "aiDrawer", "aiBackdrop", "paletteRoot", "modalRoot",
+      "openBlankTop", "openAiBtn", "broadcastSlot", "guestPreviewSlot", "miniPlayerSlot", "main", "view", "aiDrawer", "aiBackdrop", "paletteRoot", "modalRoot",
       "toastRegion", "appFavicon"
     ];
     ids.forEach(id => { dom[id] = document.getElementById(id); });
@@ -6162,12 +7324,7 @@
 
   function bindStaticEvents() {
     if (dom.loginForm) dom.loginForm.addEventListener("submit", handleLoginSubmit);
-    if (dom.toggleCodeField) {
-      dom.toggleCodeField.addEventListener("click", () => {
-        const showing = Boolean(dom.loginCodeWrap && !dom.loginCodeWrap.hidden);
-        setGateCodeVisible(!showing, !showing);
-      });
-    }
+    bindMusicAudio();
     if (dom.toggleCodeVisibility) {
       dom.toggleCodeVisibility.addEventListener("click", () => {
         if (!dom.loginCode) return;
@@ -6209,7 +7366,10 @@
     document.addEventListener("drop", handleGlobalDrop);
     window.addEventListener("hashchange", handleRouteChange);
     window.addEventListener("scroll", updateTopbarScroll, { passive: true });
-    window.addEventListener("resize", () => { if (window.innerWidth > 980 && dom.sidebar && dom.sidebar.classList.contains("is-open")) closeSidebar(); });
+    window.addEventListener("resize", () => {
+      if (window.innerWidth > 980 && dom.sidebar && dom.sidebar.classList.contains("is-open")) closeSidebar();
+      if (currentRoute() === "chromebook") fitChromebookSim();
+    });
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && state.user && state.token && !state.user.localPreview) startHeartbeat();
     });

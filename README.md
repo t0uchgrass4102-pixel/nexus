@@ -1,6 +1,6 @@
 # Nexus
 
-Nexus is a free-tier Cloudflare portal: a static frontend (served by the Worker itself, or optionally from Cloudflare Pages) plus one lightweight Cloudflare Worker backend. It includes tiered email + access-code sign-in, Admin Dev Tools, daily health checks, web proxies, YouTube/TikTok viewers, Multi-AI with screenshots, a soundboard, a local quiz/flashcard trainer, PS5 Port, and a customizable Website Cloak + panic key.
+Nexus is a free-tier Cloudflare portal: a static frontend (served by the Worker itself, or optionally from Cloudflare Pages) plus one lightweight Cloudflare Worker backend. It includes tiered email + access-code sign-in, Admin Dev Tools, daily health checks, web proxies, YouTube/TikTok viewers, a full-song Music player, a Chromebook Simulation, Multi-AI with screenshots, a soundboard, a local quiz/flashcard trainer, PS5 Port, and a customizable Website Cloak + panic key.
 
 ## Files
 
@@ -85,7 +85,7 @@ The Dev emails are already configured in `wrangler.toml`:
 
 Enter any Dev email and **leave the access code blank**. Dev emails skip the code, unlock the Dev unlock animation, and are the only people who see Admin / Dev Tools. Gmail dots, `+suffix` addressing, and `googlemail.com` are treated as the same Dev email, so `t0uchgrass4102@gmail.com` and `t0uchgrass.4102+chromebook@gmail.com` both work. The gate shows **“Dev email detected — no access code needed”** when it recognizes one.
 
-**Guest access:** a Dev adds a friend's email in **Dev Tools → Guest Mode** (or **Live Users → click the email → Add to Guest Mode**). From then on that person can just enter their email on the sign-in screen — the access code box starts hidden behind **“Have a B, C, or F access code?”** — and come in as a Guest with no code. Guests get everything except Dev Tools — unlimited AI, proxy pages, and launches, with no time limit (stays active until a Dev removes Guest Mode or blacklists them) — and see a blue-cyan **Guest Access** welcome animation on sign-in. A Guest is its own access level, not a B, C, or F code. **Any other email needs a B, C, or F code.**
+**Guest access:** a Dev adds a friend's email in **Dev Tools → Guest Mode** (or **Live Users → click the email → Add to Guest Mode**). From then on that person can just enter their email on the sign-in screen and leave the access code blank to come in as a Guest with no code. Guests get everything except Dev Tools — unlimited AI, proxy pages, and launches, with no time limit (stays active until a Dev removes Guest Mode or blacklists them) — and see a blue-cyan **Guest Access** welcome animation on sign-in. A Guest is its own access level, not a B, C, or F code. **Any other email needs a B, C, or F code.**
 
 If the Worker is unreachable (or you have not deployed it yet), click **Open local preview** on the gate: it opens an F-Tier demo using `catalog.json` with unlimited launches and proxy pages, and AI once a Worker is connected.
 
@@ -103,7 +103,7 @@ Every tier is unlimited for AI, proxy pages, and launches — no daily caps. Lim
 
 ### Generating access codes
 
-Sign in with a Dev email (leave the code blank) → **Dev Tools** → **Make a code**. Tap **B — Until I stop them**, **C — Today only**, or **F — Preview**, then tap **Make code**. The code is copied automatically and shown in a large tap-to-copy card; send it to the person, who opens **Have a B, C, or F access code?** on the sign-in screen, enters the code, and continues. Extra options (how many codes, single-use, preview length) are under **More options**. Codes are HMAC-SHA256 signed in `worker.js`; they do not need to be stored. Single-use enforcement is global with `PORTAL_KV` bound, and in-memory per isolate otherwise.
+Sign in with a Dev email (leave the code blank) → **Dev Tools** → **Make a code**. Tap **B — Until I stop them**, **C — Today only**, or **F — Preview**, then tap **Make code**. The code is copied automatically and shown in a large tap-to-copy card. New codes are 8 easy characters like `ABCD-EFGH` (no `PH1…` string); send the code to the person, who enters their email and the code in the access code box on the sign-in screen and continues — spaces, dashes, and lowercase are fine. Extra options (how many codes, single-use, preview length) are under **More options**. Codes are stored in `PORTAL_KV` so every request accepts them; old HMAC `PH1…` codes still work, and single-use codes can be redeemed once. Without `PORTAL_KV`, generated codes fall back to HMAC-signed strings and single-use tracking is per isolate.
 
 ## 4. Admin Dev Tools
 
@@ -159,10 +159,23 @@ Screen tools:
 - TikTok's own search page may ask you to log in when you search by display name; typing the username avoids that and opens the public profile.
 - Wide screens such as a Chromebook use TikTok's desktop layout; phones use the mobile layout.
 - **Embed**: official TikTok player iframe for direct video links.
-- **Proxy**: Worker strips `X-Frame-Options`, `Frame-Options`, CSP and related headers, rewrites relative HTML/CSS paths, forwards realistic mobile/desktop User-Agent and Referer headers, and injects a same-origin fetch/XHR/open hook.
-- **Mirror**: Worker resolves public mirror metadata (TikWM + TikTok oEmbed fallback) and plays the direct video URL in a native `<video>` when available.
+- **Proxy**: Worker strips `X-Frame-Options`, `Frame-Options`, CSP and related headers, rewrites relative HTML/CSS paths, forwards realistic mobile/desktop User-Agent and Referer headers, and injects a same-origin fetch/XHR/open hook. TikTok cookies (`ttwid`, `msToken`, and the rest) are kept in `PORTAL_KV` and sent back to TikTok, so TikTok.com loads inside Nexus instead of “Page not available”.
+- **Mirror**: Worker resolves public mirror metadata (TikTok oEmbed first for the real title, author, and cover, then TikWM for direct playback links) and plays the direct video URL in a native `<video>` when available.
 - **about:blank**: opens the TikTok viewer in the cloaked wrapper tab.
 - Public mirror instances are listed in `catalog.json` and health-checked daily; offline ones sink to the bottom.
+
+### Music (full songs)
+
+- **Apps & Tools → Music** searches free, legal full-length songs with no API keys: Audius (`api.audius.co/v1/tracks/search`, full songs from `/v1/tracks/{id}/stream?app_name=Nexus`) and Internet Archive netlabels (`archive.org` `collection:netlabels AND mediatype:audio`, MP3 files from `archive.org/download/{id}/{name}`).
+- The built-in player dock plays, pauses, seeks (archive.org Range seeking and the Worker stream both support it), skips back/forward, mutes, and sets volume; queue, shuffle, repeat (off / all / one), playlists, and favorites stay on this device. The mini player follows you across other Nexus pages, and the phone lock screen gets play/pause/seek/next controls through the Media Session API.
+- The Worker exposes `/api/music/search?q=`, `/api/music/tracks?id=`, and `/api/music/stream?src=…&pt=…` (signed proxy token), so search and playback work even when `audius.co` or `archive.org` is blocked. If the Worker is unreachable, the page searches the two public APIs directly.
+- Every tier including Guest can listen; the song keeps playing while you move around other Nexus pages.
+
+### Chromebook Simulation
+
+Apps & Tools → **Chromebook Simulation** loads Nexus inside a simulated ChromeOS window (tabs, omnibox, shelf, status area) at a real Chromebook screen size — 1366 × 768 by default, with 1280 × 800, 1920 × 1080, and 1024 × 768 options, zoom in/out, and fit-to-screen. It stays inside Nexus and is meant for checking the layout, gate, tabs, games, AI, and music on a school Chromebook.
+
+Nothing in Nexus sends you out to another tab or site: **Open on YouTube**, **Open on TikTok**, **Open original**, **Direct**, video files, catalog links, and links in AI answers open inside the in-app proxy browser (the panic key and cloak still use their own safe URL by design).
 
 ## 7. Website Cloak + panic key
 
@@ -206,7 +219,7 @@ Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome wi
 ## 11. Free-tier notes and limitations
 
 - No-login AI, proxy, and YouTube/TikTok services are best-effort and rate-limited. Optional keys (Gemini, Hugging Face, Pollinations, LLM7) and binding Workers AI / `PORTAL_KV` make them much more reliable.
-- The worker-side proxy is a stateless renderer: it strips cookies and frame headers, so authenticated sites that require login inside the iframe may not work. Most games, portals, movies, social apps, and search results open inside the built-in proxy browser, with a **Full screen** button for YouTube, TikTok, the proxy browser, PS5 Port, and generated images.
+- The worker-side proxy is a stateless renderer: it strips frame headers, and most cookies, so authenticated sites that require login inside the iframe may not work (TikTok cookies are kept in `PORTAL_KV` so TikTok.com works). Most games, portals, movies, social apps, and search results open inside the built-in proxy browser, with a **Full screen** button for YouTube, TikTok, the proxy browser, PS5 Port, and generated images.
 - In-memory fallbacks reset when the Worker isolate recycles. Bind `PORTAL_KV` if you need global persistence.
 - Keep the Dev email list limited to people you trust; set `TOKEN_SECRET` before sharing the site.
 

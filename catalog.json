@@ -1,6 +1,6 @@
 {
-  "version": "1.2.7",
-  "updated": "2026-12-21",
+  "version": "1.3.0",
+  "updated": "2026-12-22",
   "site": {
     "name": "Nexus",
     "badge": "Auto-Updated Daily • Free • All-in-One Media, Proxy & Multi-AI Hub",
@@ -225,6 +225,17 @@
   },
   "changelog": [
     {
+      "date": "2026-12-22",
+      "title": "Music, Chromebook Simulation, easier codes, and TikTok fixed",
+      "items": [
+        "Music is live in Apps & Tools: search full songs from Audius and Internet Archive netlabels — no API keys, no previews — and play them in a built-in player with a queue (autoplay, shuffle, repeat), playlists and favorite songs saved on this device, a mini player that follows you across Nexus, and a song info sheet with details, lyrics, and similar songs. Every tier including Guest can listen, and the song keeps playing while you browse other pages.",
+        "Access codes are now 8 easy characters like ABCD-EFGH — no PH1 strings. Spaces, dashes, and lowercase are fine, old PH1 codes still work, and single-use codes are redeemed once in PORTAL_KV.",
+        "Chromebook Simulation in Apps & Tools: preview Nexus inside a 1366 × 768 ChromeOS window with tabs, an omnibox, and a shelf, plus other screen sizes and zoom.",
+        "Nothing in Nexus sends you out any more: Open on YouTube, Open on TikTok, Open original, Direct, video files, catalog links, and AI links now open inside the in-app proxy browser.",
+        "TikTok is fixed: video links load the real title, author, and cover from TikTok oEmbed, and the proxy now carries TikTok cookies so TikTok.com pages load inside Nexus instead of “Page not available”."
+      ]
+    },
+    {
       "date": "2026-12-21",
       "title": "Devs add friends in Guest Mode — no codes",
       "items": [
@@ -232,7 +243,8 @@
         "Entering an email in Dev Tools → Guest Mode adds them to Guest Mode everywhere: they sign in on their own device with just that email — no code — and get everything except Dev Tools (unlimited AI, proxies, and launches, no time limit).",
         "Dev Tools → Live Users shows a Guest Mode badge, and the user actions have Add to Guest Mode / Remove Guest Mode access. Removing it ends their Guest session on the next heartbeat.",
         "The sign-in screen now checks the email as you type and tells you whether you can go in with no code — Dev, Guest Mode, or a tier override — or that a code is needed.",
-        "Guest Mode invites, blacklist, whitelist, overrides, and broadcasts now live in Cloudflare KV (the free PORTAL_KV namespace), so every request agrees on who is in Guest Mode and who can sign in with no code."
+        "Guest Mode invites, blacklist, whitelist, overrides, and broadcasts now live in Cloudflare KV (the free PORTAL_KV namespace), so every request agrees on who is in Guest Mode and who can sign in with no code.",
+        "The access code box is back on the sign-in screen by default — type your email, then add a B, C, or F code if you have one. Dev emails and emails a Dev added in Guest Mode leave it blank."
       ]
     },
     {
