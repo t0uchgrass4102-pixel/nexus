@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.2.4";
+const VERSION = "1.2.5";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -1522,7 +1522,7 @@ function proxyPatchScript(ctx) {
   const upstreamOrigin = ctx.targetOrigin;
   const script = `(function(){try{
 var PX=${JSON.stringify(proxyPrefix)},TAIL=${JSON.stringify(tail)},UP=${JSON.stringify(upstream)},UPO=${JSON.stringify(upstreamOrigin)};
-try{if(new URL(UP).hostname.toLowerCase().endsWith("tiktok.com")&&window.location.pathname.indexOf("/api/proxy")===0){var VU=new URL(UP);history.replaceState(history.state,"",(VU.pathname+VU.search+VU.hash)||"/");}}catch(e){}
+try{if(new URL(UP).hostname.toLowerCase().endsWith("tiktok.com")&&window.location.pathname.indexOf("/api/proxy")===0){var VU=new URL(UP);var VP=window.location.origin+((VU.pathname+VU.search+VU.hash)||"/");history.replaceState(history.state,"",VP);}}catch(e){}
 function toProxy(u,base){try{var abs=new URL(String(u),base||UP).href;if(!/^https?:/i.test(abs))return u;if(abs.indexOf(PX)===0)return abs;if(new URL(abs).origin!==UPO)return abs;return PX+encodeURIComponent(abs)+TAIL;}catch(e){return u;}}
 var of=window.fetch;if(of){window.fetch=function(input,init){try{if(typeof input==="string"||input instanceof URL){input=toProxy(String(input),document.baseURI);}else if(input&&input.url){var next=toProxy(input.url,document.baseURI);if(next!==input.url)input=new Request(next,input);}}catch(e){}return of.call(this,input,init);};}
 var ox=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(method,url){try{arguments[1]=toProxy(String(url),document.baseURI);}catch(e){}return ox.apply(this,arguments);};
