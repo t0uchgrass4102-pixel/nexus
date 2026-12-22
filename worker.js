@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.2.8";
+const VERSION = "1.2.9";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -299,6 +299,7 @@ async function kvListKeys(env, prefix, limit = 100) {
 async function isBlacklisted(env, email) {
   const e = normalizeEmail(email);
   const cached = await kvGetText(env, `blacklist:${e}`);
+  if (kv(env)) return cached === "1";
   if (cached != null) return cached === "1";
   return mem.blacklist.has(e);
 }
@@ -310,6 +311,7 @@ async function setBlacklisted(env, email, enabled) {
 async function isWhitelisted(env, email) {
   const e = normalizeEmail(email);
   const cached = await kvGetText(env, `whitelist:${e}`);
+  if (kv(env)) return cached === "1";
   if (cached != null) return cached === "1";
   return mem.whitelist.has(e);
 }
@@ -321,6 +323,7 @@ async function setWhitelisted(env, email, enabled) {
 async function isGuestInvited(env, email) {
   const e = normalizeEmail(email);
   const cached = await kvGetText(env, `guestAccess:${e}`);
+  if (kv(env)) return cached === "1";
   if (cached != null) return cached === "1";
   return mem.guests.has(e);
 }
@@ -333,6 +336,7 @@ async function getTierOverride(env, email) {
   const e = normalizeEmail(email);
   const cached = await kvGetText(env, `tier:${e}`);
   const tier = normalizeTier(cached);
+  if (kv(env)) return tier || null;
   if (tier) return tier;
   return mem.overrides.get(e) || null;
 }
@@ -344,6 +348,7 @@ async function setTierOverride(env, email, tier) {
 }
 async function getWhitelistMode(env) {
   const cached = await kvGetText(env, "config:whitelistMode");
+  if (kv(env)) return cached === "1";
   if (cached != null) return cached === "1";
   return Boolean(mem.whitelistMode);
 }
@@ -353,6 +358,7 @@ async function setWhitelistMode(env, enabled) {
 }
 async function getBroadcast(env) {
   const cached = await kvGetJson(env, "broadcast:current");
+  if (kv(env)) return cached && cached.message ? cached : null;
   if (cached && cached.message) return cached;
   return mem.broadcast;
 }
@@ -857,10 +863,11 @@ async function collectAdminLists(env) {
     kvListKeys(env, "guestAccess:", 200),
     kvListKeys(env, "tier:", 200)
   ]);
-  const blacklist = new Set([...mem.blacklist, ...blacklistKeys.map(k => k.slice("blacklist:".length))]);
-  const whitelist = new Set([...mem.whitelist, ...whitelistKeys.map(k => k.slice("whitelist:".length))]);
-  const guests = new Set([...mem.guests, ...guestKeys.map(k => k.slice("guestAccess:".length))]);
-  const overrides = new Map(mem.overrides);
+  const useKv = Boolean(kv(env));
+  const blacklist = new Set(useKv ? blacklistKeys.map(k => k.slice("blacklist:".length)) : mem.blacklist);
+  const whitelist = new Set(useKv ? whitelistKeys.map(k => k.slice("whitelist:".length)) : mem.whitelist);
+  const guests = new Set(useKv ? guestKeys.map(k => k.slice("guestAccess:".length)) : mem.guests);
+  const overrides = new Map(useKv ? [] : mem.overrides);
   for (const key of overrideKeys) {
     const email = key.slice("tier:".length);
     const tier = normalizeTier(await kvGetText(env, key));

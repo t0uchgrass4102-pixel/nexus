@@ -48,7 +48,7 @@ No paid servers, no D1, no R2, and no npm packages are required.
 
 ### Strongly recommended: bind the free `PORTAL_KV` namespace
 
-Without KV, blacklist/whitelist, tier overrides, broadcasts, single-use code tracking, usage counters, and presence fall back to the current Worker isolate's memory (works, but is not global or permanent).
+Without KV, Guest Mode invites, blacklist/whitelist, tier overrides, broadcasts, single-use code tracking, usage counters, and presence fall back to the current Worker isolate's memory (works, but is not global or permanent — the same email can sign in on one request and be asked for a code on the next).
 
 1. Cloudflare Dashboard → **Storage & Databases → KV → Create namespace**, name it `nexus-portal-kv`.
 2. Uncomment and fill the binding in `wrangler.toml`:
@@ -60,6 +60,8 @@ Without KV, blacklist/whitelist, tier overrides, broadcasts, single-use code tra
 3. Redeploy: `npx wrangler deploy`.
 
 KV free tier is enough for this app. Presence heartbeat writes are throttled to at most once per user every 5 minutes, and health snapshots are written once per health check, so ordinary use stays well inside the free daily write allowance.
+
+The deployed Nexus Worker has `PORTAL_KV` bound to the free `nexus-portal-kv` namespace, so Guest Mode invites, blacklist/whitelist, overrides, broadcasts, and single-use codes are shared and persistent. When `PORTAL_KV` is bound, KV is the source of truth for those lists — in-memory values are only used when no KV is bound.
 
 ### Optional: free Workers AI
 
