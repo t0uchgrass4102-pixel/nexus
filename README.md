@@ -208,7 +208,7 @@ Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome wi
 
 Open [https://nexus-api.t0uchgrass-4102.workers.dev/](https://nexus-api.t0uchgrass-4102.workers.dev/) — the Cloudflare Worker serves the Nexus frontend and the API from one origin, so it works even when a school filter blocks `raw.githack.com`. The Worker serves `/index.html`, `/styles.css`, `/app.js`, and `/catalog.json` from the public `main` branch, so frontend fixes go live as soon as they are pushed.
 
-A static copy is also available at [https://raw.githack.com/t0uchgrass4102-pixel/nexus/14719dd/index.html](https://raw.githack.com/t0uchgrass4102-pixel/nexus/14719dd/index.html) where that host is allowed.
+A static copy is also available at [https://raw.githack.com/t0uchgrass4102-pixel/nexus/7900717/index.html](https://raw.githack.com/t0uchgrass4102-pixel/nexus/7900717/index.html) where that host is allowed.
 
 Enter one of the four Dev emails and leave the code blank to sign in and see the Dev Access animation. No KV or API-key binding is required for sign-in, Dev Tools, proxies, or AI failover. Bind `PORTAL_KV` only for persistent blacklist/whitelist/broadcast data.
 
