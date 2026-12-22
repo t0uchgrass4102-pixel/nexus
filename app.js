@@ -4742,8 +4742,8 @@
           </div>
           ${frameHtml}
           <div class="row-between mt-2" style="align-items:flex-start;flex-wrap:wrap;gap:8px">
-            <p class="proxy-help" id="browserRouteInfo">${current ? (currentProxy.node ? `Loaded through <strong>${esc(currentProxy.node.name)}</strong> (${esc(nodeLatencyLabel(currentProxy.node).text)}).` : "No proxy token available — opened as a direct URL fallback. Frame headers may block this page.") : "Unlimited proxy pages on every tier."}</p>
-            <span class="badge ${state.browser.proxyUrl === current && current ? "badge-yellow" : (current ? "badge-green" : "")}">${current ? (currentProxy.node ? esc(currentProxy.node.name) : "Direct URL") : "No page"}</span>
+            <p class="proxy-help" id="browserRouteInfo">${current ? (currentProxy.node ? `Loaded through <strong>${esc(currentProxy.node.name)}</strong> (${esc(nodeLatencyLabel(currentProxy.node).text)}).` : (currentProxy.direct ? "Opened <strong>directly</strong> in the frame — no proxy, so the site runs its real app." : "Opened as a direct URL fallback. Frame headers may block this page.")) : "Unlimited proxy pages on every tier."}</p>
+            <span class="badge ${state.browser.proxyUrl === current && current ? "badge-yellow" : (current ? "badge-green" : "")}">${current ? (currentProxy.node ? esc(currentProxy.node.name) : "Direct") : "No page"}</span>
           </div>
           <p class="proxy-help">${esc(proxyLimitText())}</p>
         </section>
