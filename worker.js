@@ -1936,6 +1936,21 @@ function upstreamHeadersFor(request, target, ctx) {
   if (ifNoneMatch) headers.set("If-None-Match", ifNoneMatch);
   const ifModifiedSince = request.headers.get("If-Modified-Since");
   if (ifModifiedSince) headers.set("If-Modified-Since", ifModifiedSince);
+  const skipIncoming = new Set([
+    "host", "cookie", "content-length", "connection", "accept-encoding", "origin", "referer",
+    "user-agent", "accept-language", "accept", "range", "cache-control", "if-none-match", "if-modified-since",
+    "priority", "pragma", "dnt", "upgrade-insecure-requests", "cdn-loop", "cdntime"
+  ]);
+  try {
+    for (const [key, value] of request.headers.entries()) {
+      const lower = key.toLowerCase();
+      if (skipIncoming.has(lower) || lower.startsWith("cf-")) continue;
+      if (lower.startsWith("x-portal-")) continue;
+      if (value.length > 4096) continue;
+      headers.set(key, value);
+    }
+  } catch {}
+  headers.set("Upgrade-Insecure-Requests", "1");
 
   let referer = `${target.origin}/`;
   const incomingReferer = request.headers.get("Referer");

@@ -2606,7 +2606,7 @@
         <div class="viewer-toolbar">
           <div class="mode-switch" role="group" aria-label="Playback mode">${modeButtons}</div>
           <span class="spacer"></span>
-          <button type="button" class="btn btn-sm" data-yt-action="open-external" ${yt.currentUrl ? "" : "disabled"}>${icon("external-link")} Open on YouTube</button>
+          <button type="button" class="btn btn-sm" data-yt-action="open-external" ${yt.currentUrl ? "" : "disabled"} title="Opens inside the in-app proxy browser">${icon("globe")} Open in Browser</button>
           <button type="button" class="btn btn-sm" data-yt-action="snap" title="Capture the screen or this tab and send it to Multi-AI">${icon("camera")} Snap Active Tab</button>
           <button type="button" class="btn btn-sm" data-yt-action="fullscreen" ${canFullscreen ? "" : "disabled"}>${icon("maximize")} Full screen</button>
         </div>
@@ -2767,8 +2767,8 @@
         <h3>${esc(info.title || "TikTok video")}</h3>
         <p>${esc(info.author || "TikTok")}${info.provider ? ` • ${esc(info.provider)}` : ""}</p>
         <div class="cluster mt-2">
-          <button type="button" class="btn btn-xs" data-tt-action="open-external">${icon("external-link")} Open original</button>
-          ${info.playUrl || info.hdUrl ? `<a class="btn btn-xs" href="${attr(info.hdUrl || info.playUrl)}" target="_blank" rel="noopener noreferrer">${icon("download")} Open video file</a>` : ""}
+          <button type="button" class="btn btn-xs" data-tt-action="open-external">${icon("globe")} Open in Browser</button>
+          ${info.playUrl || info.hdUrl ? `<button type="button" class="btn btn-xs" data-tt-action="open-media" data-url="${attr(info.hdUrl || info.playUrl)}">${icon("video")} Open video file</button>` : ""}
         </div>
       </div>
     </div>`;
@@ -2831,7 +2831,7 @@
         <div class="viewer-toolbar">
           <div class="mode-switch" role="group" aria-label="Playback mode">${modeButtons}</div>
           <span class="spacer"></span>
-          <button type="button" class="btn btn-sm" data-tt-action="open-external" ${tt.currentUrl ? "" : "disabled"}>${icon("external-link")} Open on TikTok</button>
+          <button type="button" class="btn btn-sm" data-tt-action="open-external" ${tt.currentUrl ? "" : "disabled"}>${icon("globe")} Open in Browser</button>
           <button type="button" class="btn btn-sm" data-tt-action="snap" ${canUseAI() && tt.currentUrl ? "" : "disabled"} title="${canUseAI() ? "Capture the screen or this tab and send it to Multi-AI" : "Snap Active Tab is available on C-Tier and above"}">${icon("camera")} Snap Active Tab</button>
           <button type="button" class="btn btn-sm" data-tt-action="fullscreen" ${canFullscreen ? "" : "disabled"}>${icon("maximize")} Full screen</button>
         </div>
@@ -2932,6 +2932,20 @@
     processTikTokEntry();
   }
 
+  async function fillTikTokOembed(info) {
+    if (!info || !info.id) return info;
+    try {
+      const o = await fetchWithTimeout(`https://www.tiktok.com/oembed?url=${encodeURIComponent(ttWatchUrl(info.id))}`, { headers: { Accept: "application/json" } }, 7000)
+        .then(r => r.ok ? r.json() : null).catch(() => null);
+      if (o && !o.error) {
+        if (o.title) info.title = clamp(o.title, 300);
+        if (o.author_name) info.author = clamp(`@${String(o.author_name).replace(/^@/, "")}`, 80);
+        if (typeof o.thumbnail_url === "string") info.cover = o.thumbnail_url.slice(0, 1000);
+        if (info.title || info.author || info.cover) info.provider = "TikTok oEmbed";
+      }
+    } catch {}
+    return info;
+  }
   async function resolveTikTokInfo(id, currentUrl, options = {}) {
     if (state.tiktok.loading) return;
     state.tiktok.loading = true;
@@ -2942,6 +2956,7 @@
     state.tiktok.loading = false;
     if (res.ok && res.data && res.data.ok) {
       const info = res.data;
+      if (info.id && (!info.author || !info.cover || !info.title || info.title === "TikTok video")) await fillTikTokOembed(info);
       state.tiktok.id = info.id;
       state.tiktok.info = info;
       state.tiktok.currentUrl = info.watchUrl || currentUrl;
@@ -2956,6 +2971,7 @@
           id, watchUrl: ttWatchUrl(id), playerUrl: ttPlayerUrl(id), embedUrl: ttEmbedUrl(id),
           title: "TikTok video", author: "", cover: "", playUrl: "", hdUrl: "", provider: "Direct embed"
         };
+        await fillTikTokOembed(state.tiktok.info);
         state.tiktok.currentUrl = state.tiktok.info.watchUrl;
         state.tiktok.mode = "embed";
         state.tiktok.error = "";
@@ -3369,10 +3385,18 @@
     if (!musicAudio || !state.player.current) return;
     if (!musicAudio.src) { const url = musicStreamUrl(state.player.current); if (url) musicAudio.src = url; }
     state.player.error = "";
+    const startedFor = musicKey(state.player.current);
     try {
       const promise = musicAudio.play();
-      if (promise && typeof promise.catch === "function") {
-        promise.catch(err => {
+      if (promise && typeof promise.then === "function") {
+        promise.then(() => {
+          if (!state.player.current || musicKey(state.player.current) !== startedFor) return;
+          state.player.loading = false;
+          state.player.playing = true;
+          setMediaSessionPlayback(true);
+          updateMusicPlayerUI();
+        }).catch(err => {
+          if (!state.player.current || musicKey(state.player.current) !== startedFor) return;
           state.player.playing = false;
           state.player.loading = false;
           const name = err && err.name || "";
@@ -6671,6 +6695,11 @@
     }
     if (action === "mode") { switchTikTokMode(el.dataset.mode); return; }
     if (action === "open-external") { openTikTokExternal(); return; }
+    if (action === "open-media") {
+      const url = el.dataset.url || "";
+      if (url) openInNexusBrowser(url);
+      return;
+    }
     if (action === "snap") {
       if (!canUseAI()) { toast("Snap Active Tab is available on C-Tier and above.", "info", 2400); return; }
       snapActiveTabToAI();

@@ -159,8 +159,8 @@ Screen tools:
 - TikTok's own search page may ask you to log in when you search by display name; typing the username avoids that and opens the public profile.
 - Wide screens such as a Chromebook use TikTok's desktop layout; phones use the mobile layout.
 - **Embed**: official TikTok player iframe for direct video links.
-- **Proxy**: Worker strips `X-Frame-Options`, `Frame-Options`, CSP and related headers, rewrites relative HTML/CSS paths, forwards realistic mobile/desktop User-Agent and Referer headers, and injects a same-origin fetch/XHR/open hook. TikTok cookies (`ttwid`, `msToken`, and the rest) are kept in `PORTAL_KV` and sent back to TikTok, so TikTok.com loads inside Nexus instead of “Page not available”.
-- **Mirror**: Worker resolves public mirror metadata (TikTok oEmbed first for the real title, author, and cover, then TikWM for direct playback links) and plays the direct video URL in a native `<video>` when available.
+- **Proxy**: Worker strips `X-Frame-Options`, `Frame-Options`, CSP and related headers, rewrites relative HTML/CSS paths, forwards realistic mobile/desktop User-Agent and Referer headers plus the page's own request headers, and injects a same-origin fetch/XHR/open hook. TikTok cookies (`ttwid`, `msToken`, and the rest) are kept in `PORTAL_KV` and sent back to TikTok so TikTok pages get farther inside Nexus (TikTok may still show “Page not available” for its logged-out home feed from some networks).
+- **Mirror**: Worker resolves public mirror metadata (TikTok oEmbed first for the real title, author, and cover, then TikWM for direct playback links; if TikTok blocks the Worker, the page fetches oEmbed directly from the browser) and plays the direct video URL in a native `<video>` when available.
 - **about:blank**: opens the TikTok viewer in the cloaked wrapper tab.
 - Public mirror instances are listed in `catalog.json` and health-checked daily; offline ones sink to the bottom.
 
