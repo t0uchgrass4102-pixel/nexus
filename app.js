@@ -2612,11 +2612,11 @@
 
     const canFullscreen = /viewer-frame-wrap/.test(stage);
     return `
-      ${pageHeadHtml("TikTok", "Normal TikTok.com opens automatically in the built-in web proxy. Scroll the feed, search any account or video above, or paste a direct link for the official player.", "", "music")}
+      ${pageHeadHtml("TikTok", "Normal TikTok.com opens automatically in the built-in web proxy and scrolls like the real site. Type a username (like mrbeast) and press Search accounts to open that profile, or paste a direct link for the official player.", "", "music")}
       <div class="viewer-shell">
         <div class="viewer-top">
           <div class="viewer-search">
-            <input class="field" id="ttInput" type="search" placeholder="Search any TikTok account or paste a link (optional)..." value="${attr(tt.query)}" autocomplete="off" spellcheck="false" aria-label="Search TikTok accounts, videos, or paste a link">
+            <input class="field" id="ttInput" type="search" placeholder="Type a username or paste a link (optional)..." value="${attr(tt.query)}" autocomplete="off" spellcheck="false" aria-label="Search TikTok accounts, videos, or paste a link">
             <button type="button" class="btn btn-primary" data-tt-action="search" data-tt-search="accounts">${icon("search")} Search accounts</button>
             <button type="button" class="btn" data-tt-action="search" data-tt-search="videos">${icon("play")} Videos</button>
           </div>
@@ -2713,9 +2713,14 @@
     if (kind === "videos") { handleTikTokSubmit(q); return; }
     const accountQuery = q.replace(/^@+/, "").replace(/\s+/g, " ").trim();
     if (!accountQuery) { toast("Type an account name first.", "warn"); return; }
-    state.tiktok.query = accountQuery;
     state.tiktok.id = null;
-    state.tiktok.currentUrl = `https://www.tiktok.com/search/user?q=${encodeURIComponent(accountQuery)}`;
+    if (kind === "accounts" && /^[A-Za-z0-9_.]{2,24}$/.test(accountQuery)) {
+      state.tiktok.query = `@${accountQuery}`;
+      state.tiktok.currentUrl = `https://www.tiktok.com/@${accountQuery}`;
+    } else {
+      state.tiktok.query = accountQuery;
+      state.tiktok.currentUrl = `https://www.tiktok.com/search/user?q=${encodeURIComponent(accountQuery)}`;
+    }
     state.tiktok.mode = "proxy";
     processTikTokEntry();
   }

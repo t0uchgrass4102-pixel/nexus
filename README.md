@@ -149,7 +149,8 @@ Screen tools:
 ### TikTok
 
 - Tapping **TikTok** in Social & Media opens normal `https://www.tiktok.com/` automatically inside the in-built web proxy — no link to type.
-- The proxied page is a full-height scrollable frame: scroll the feed, or use **Search accounts** for any username, **Videos** for keyword video search, or paste a direct link / `@profile` if you want.
+- The proxied page is a full-height scrollable frame: scroll the feed, type a username (for example `mrbeast`) and press **Search accounts** to open that profile directly, use **Videos** for keyword video search, or paste a direct link / `@profile` if you want.
+- TikTok's own search page may ask you to log in when you search by display name; typing the username avoids that and opens the public profile.
 - Wide screens such as a Chromebook use TikTok's desktop layout; phones use the mobile layout.
 - **Embed**: official TikTok player iframe for direct video links.
 - **Proxy**: Worker strips `X-Frame-Options`, `Frame-Options`, CSP and related headers, rewrites relative HTML/CSS paths, forwards realistic mobile/desktop User-Agent and Referer headers, and injects a same-origin fetch/XHR/open hook.
