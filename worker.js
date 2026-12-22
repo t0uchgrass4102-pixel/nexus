@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.2.2";
+const VERSION = "1.2.3";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -112,6 +112,16 @@ function clampString(value, max = 400) {
   return String(value == null ? "" : value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").slice(0, max);
 }
 function normalizeEmail(value) { return String(value || "").trim().toLowerCase().slice(0, 254); }
+function canonicalEmail(value) {
+  const e = normalizeEmail(value);
+  const at = e.indexOf("@");
+  if (at < 1) return e;
+  let local = e.slice(0, at);
+  let domain = e.slice(at + 1);
+  if (domain === "googlemail.com") domain = "gmail.com";
+  if (domain === "gmail.com") local = local.split("+")[0].replace(/\./g, "");
+  return `${local}@${domain}`;
+}
 function validEmail(email) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254; }
 function safeJsonParse(value, fallback = null) { try { return JSON.parse(value); } catch { return fallback; } }
 function hostOf(url) { try { return new URL(url).hostname.toLowerCase(); } catch { return ""; } }
@@ -130,7 +140,15 @@ function adminEmailSet(env) {
 function adminDevCode(env) {
   return String(env && env.ADMIN_DEV_CODE || DEFAULT_ADMIN_CODE).trim();
 }
-function isAdminEmail(env, email) { return adminEmailSet(env).has(normalizeEmail(email)); }
+function resolveAdminEmail(env, email) {
+  const wanted = canonicalEmail(email);
+  if (!wanted) return null;
+  for (const owner of adminEmailSet(env)) {
+    if (canonicalEmail(owner) === wanted) return owner;
+  }
+  return null;
+}
+function isAdminEmail(env, email) { return Boolean(resolveAdminEmail(env, email)); }
 function isSetupMode(env) {
   const list = [...adminEmailSet(env)];
   return list.length === 1 && list[0] === DEFAULT_ADMIN_EMAIL;
@@ -720,11 +738,11 @@ async function handleLogin(request, env) {
   const code = clampString(body.code, 256).trim();
   if (!validEmail(email)) return errorJson("Enter a valid email address.", 400, "INVALID_EMAIL");
 
-  const owner = isAdminEmail(env, email);
-  if (owner) {
-    const session = await issueSession(env, email, "admin");
-    await touchPresence(env, email, "admin", "home", "online", request);
-    addActivity("login", `Dev ${email} signed in`, email, { tier: "admin" });
+  const ownerEmail = resolveAdminEmail(env, email);
+  if (ownerEmail) {
+    const session = await issueSession(env, ownerEmail, "admin");
+    await touchPresence(env, ownerEmail, "admin", "home", "online", request);
+    addActivity("login", `Dev ${ownerEmail} signed in`, ownerEmail, { tier: "admin" });
     return json({ ok: true, ...session });
   }
   if (!code) return errorJson("Enter your access code.", 400, "CODE_REQUIRED");

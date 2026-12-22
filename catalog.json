@@ -1,5 +1,5 @@
 {
-  "version": "1.2.1",
+  "version": "1.2.2",
   "updated": "2026-12-21",
   "site": {
     "name": "Nexus",
@@ -223,6 +223,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-21",
+      "title": "Easier codes, Dev email-only sign-in, and TikTok in-app",
+      "items": [
+        "The code maker is now three plain choices — B until I stop them, C today only, or F preview — with one Make code button that copies the code automatically.",
+        "Generated codes show in a large tap-to-copy card, and the generator's extra options (how many, single-use, preview length) are tucked under More options.",
+        "All four Dev emails sign in with just the email: Gmail dots, plus-addressing, and googlemail.com variations are accepted, and the gate shows “Dev email detected — no access code needed.”",
+        "Tapping TikTok now opens normal TikTok.com automatically in the web proxy — no link to type — with a scrollable full-height feed and Search accounts / Videos buttons for finding any account or video."
+      ]
+    },
     {
       "date": "2026-12-21",
       "title": "B lasts until stopped, C is today only",

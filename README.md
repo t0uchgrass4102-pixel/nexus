@@ -81,7 +81,7 @@ The Dev emails are already configured in `wrangler.toml`:
 - `sj320624@princetonisd.net`
 - `t0uchgrass.4102@gmail.com`
 
-Enter any Dev email and **leave the access code blank**. Dev emails skip the code, unlock the Dev unlock animation, and are the only people who see Admin / Dev Tools. Everyone else enters a valid access code for their tier.
+Enter any Dev email and **leave the access code blank**. Dev emails skip the code, unlock the Dev unlock animation, and are the only people who see Admin / Dev Tools. Gmail dots, `+suffix` addressing, and `googlemail.com` are treated as the same Dev email, so `t0uchgrass4102@gmail.com` and `t0uchgrass.4102+chromebook@gmail.com` both work. The gate shows **“Dev email detected — no access code needed”** when it recognizes one. Everyone else enters a valid access code for their tier.
 
 If the Worker is unreachable (or you have not deployed it yet), click **Open local preview** on the gate: it opens an F-Tier demo using `catalog.json` with unlimited launches and proxy pages, and AI once a Worker is connected.
 
@@ -98,7 +98,7 @@ Every tier is unlimited for AI, proxy pages, and launches — no daily caps. Lim
 
 ### Generating access codes
 
-Sign in with a Dev email (leave the code blank) → **Dev Tools** → **Instant Code Generator**. Choose **B-Tier (until blacklisted)**, **C-Tier (today only)**, or **F-Tier (preview)**, quantity, and optional single-use, then generate and copy. The Expires selector only applies to F-Tier codes. Codes are HMAC-SHA256 signed in `worker.js`; they do not need to be stored. Single-use enforcement is global with `PORTAL_KV` bound, and in-memory per isolate otherwise.
+Sign in with a Dev email (leave the code blank) → **Dev Tools** → **Make a code**. Tap **B — Until I stop them**, **C — Today only**, or **F — Preview**, then tap **Make code**. The code is copied automatically and shown in a large tap-to-copy card; send it to the person, who enters their email and that code on the sign-in screen. Extra options (how many codes, single-use, preview length) are under **More options**. Codes are HMAC-SHA256 signed in `worker.js`; they do not need to be stored. Single-use enforcement is global with `PORTAL_KV` bound, and in-memory per isolate otherwise.
 
 ## 4. Admin Dev Tools
 
@@ -148,8 +148,10 @@ Screen tools:
 
 ### TikTok
 
-- Paste a video link, `@profile`, or keywords.
-- **Embed**: official TikTok player iframe.
+- Tapping **TikTok** in Social & Media opens normal `https://www.tiktok.com/` automatically inside the in-built web proxy — no link to type.
+- The proxied page is a full-height scrollable frame: scroll the feed, or use **Search accounts** for any username, **Videos** for keyword video search, or paste a direct link / `@profile` if you want.
+- Wide screens such as a Chromebook use TikTok's desktop layout; phones use the mobile layout.
+- **Embed**: official TikTok player iframe for direct video links.
 - **Proxy**: Worker strips `X-Frame-Options`, `Frame-Options`, CSP and related headers, rewrites relative HTML/CSS paths, forwards realistic mobile/desktop User-Agent and Referer headers, and injects a same-origin fetch/XHR/open hook.
 - **Mirror**: Worker resolves public mirror metadata (TikWM + TikTok oEmbed fallback) and plays the direct video URL in a native `<video>` when available.
 - **about:blank**: opens the TikTok viewer in the cloaked wrapper tab.
@@ -179,9 +181,11 @@ Everything here is saved in `localStorage` and reapplied on reload. Tab Disguise
 
 Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome with no install or developer mode:
 
-- open the Pages URL in Chrome
+- open `https://nexus-api.t0uchgrass-4102.workers.dev/` in Chrome — the Worker serves the frontend itself, so school filters that block `raw.githack.com` no longer stop it
 - `Ctrl+K` opens Quick Search (the app handles both `Ctrl+K` and `⌘K`)
-- keep the Pages tab pinned for one-click access
+- keyboard: `Tab` moves through buttons and fields, `Enter`/`Space` activates them, `Esc` exits full screen and closes panels
+- full screen works in Chrome for YouTube, TikTok, the Web Proxies browser, PS5 Port, and generated images
+- keep the tab pinned for one-click access
 - optional: Chrome menu → Cast, save and share → Install page as app (if offered by Chrome)
 - screen share / Snap Tab use Chrome's standard picker; choose **This tab** to capture the current page
 

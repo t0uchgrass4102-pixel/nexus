@@ -52,6 +52,7 @@
 
   const SEARCH_SUGGESTIONS = ["lofi hip hop radio", "MrBeast latest", "FNAF gameplay", "learn JavaScript"];
   const CLIENT_KEYS = ["gemini", "hf", "pollinations", "llm7"];
+  const DEV_EMAILS = ["mymythosss@gmail.com", "rb386401@princetonisd.net", "sj320624@princetonisd.net", "t0uchgrass.4102@gmail.com"];
 
   const state = {
     catalog: null,
@@ -101,7 +102,7 @@
     search: { query: "", results: [], open: false, activeIndex: -1 },
     palette: { open: false, query: "", results: [], activeIndex: 0 },
     proxyModal: null,
-    devtools: { data: null, loading: false, busy: false, lastCodes: [], inspector: "none", lastLoadedAt: 0 },
+    devtools: { data: null, loading: false, busy: false, lastCodes: [], inspector: "none", lastLoadedAt: 0, codeTier: "B" },
     generatedCodes: [],
     broadcast: null,
     seenBroadcast: "",
@@ -880,13 +881,14 @@
     return `${base}${separator}url=${encodeURIComponent(target)}`;
   }
 
-  function buildProxyUrlFor(target, node) {
+  function buildProxyUrlFor(target, node, options = {}) {
     if (!node) return "";
     const cleanTarget = normalizeUrl(target);
     if (!cleanTarget) return "";
     if (node.builtin) {
       if (!state.proxyToken) return "";
-      const ua = isTikTokTarget(cleanTarget) ? "mobile" : "desktop";
+      const wantedUa = options && (options.ua === "desktop" || options.ua === "mobile") ? options.ua : "";
+      const ua = wantedUa || (isTikTokTarget(cleanTarget) ? "mobile" : "desktop");
       return `${apiUrl("/api/proxy")}?url=${encodeURIComponent(cleanTarget)}&pt=${encodeURIComponent(state.proxyToken)}&ua=${ua}`;
     }
     const base = String(node.base || "").trim();
@@ -902,13 +904,13 @@
     const nodes = sortProxyNodes(getProxyNodes());
     const preferred = options.nodeId ? nodes.find(n => n.id === options.nodeId) : null;
     const active = preferred || nodes.find(n => n.id === state.activeProxyId) || nodes[0] || null;
-    let built = active ? buildProxyUrlFor(target, active) : "";
+    let built = active ? buildProxyUrlFor(target, active, options) : "";
     let usedNode = built ? active : null;
     if (!built) {
       for (const fallbackNode of nodes) {
         if (active && fallbackNode.id === active.id) continue;
         if (!options.includeDead && nodeStatus(fallbackNode.id) === "dead") continue;
-        built = buildProxyUrlFor(target, fallbackNode);
+        built = buildProxyUrlFor(target, fallbackNode, options);
         if (built) { usedNode = fallbackNode; break; }
       }
     }
@@ -1151,6 +1153,29 @@
     if (!dom.loginError) return;
     dom.loginError.textContent = message || "Sign-in failed.";
     dom.loginError.hidden = false;
+  }
+
+  function canonicalEmailKey(value) {
+    const e = String(value || "").trim().toLowerCase();
+    const at = e.indexOf("@");
+    if (at < 1) return e;
+    let local = e.slice(0, at);
+    let domain = e.slice(at + 1);
+    if (domain === "googlemail.com") domain = "gmail.com";
+    if (domain === "gmail.com") local = local.split("+")[0].replace(/\./g, "");
+    return `${local}@${domain}`;
+  }
+  function isKnownDevEmail(value) {
+    const key = canonicalEmailKey(value);
+    if (!key || key.indexOf("@") < 1) return false;
+    return DEV_EMAILS.some(email => canonicalEmailKey(email) === key);
+  }
+  function syncGateDevHint() {
+    const hint = dom.loginDevHint || $("#loginDevHint");
+    if (!hint) return;
+    const dev = isKnownDevEmail(dom.loginEmail ? dom.loginEmail.value : "");
+    hint.hidden = !dev;
+    if (dom.loginForm) dom.loginForm.classList.toggle("is-dev-email", dev);
   }
 
   async function handleLoginSubmit(event) {
@@ -1742,6 +1767,22 @@
       const idParam = params.get("id") || "";
       const q = params.get("q") || "";
       const mode = params.get("mode") || "";
+      if (!urlParam && !idParam && !q && !mode) {
+        if (state.tiktok.paramKey !== "auto-home") {
+          state.tiktok.paramKey = "auto-home";
+          state.tiktok.error = "";
+          state.tiktok.info = null;
+          state.tiktok.loading = false;
+          state.tiktok.id = null;
+          state.tiktok.query = "";
+          state.tiktok.currentUrl = "https://www.tiktok.com/";
+          state.tiktok.mode = "proxy";
+          state.tiktok.consumedLaunch = "";
+          state.tiktok.consumedProxy = "";
+          state.tiktok.pendingAuto = false;
+        }
+        return;
+      }
       const key = JSON.stringify([urlParam, idParam, q, mode]);
       if ((urlParam || idParam || q) && state.tiktok.paramKey !== key) {
         state.tiktok.paramKey = key;
@@ -2552,9 +2593,10 @@
         stage = `<div class="viewer-placeholder">${icon("play-circle")}<h3>Embed mode needs a video link</h3><p>Paste a <span class="inline-code">tiktok.com/@user/video/…</span> link for the official player. Profiles and keyword searches work through Proxy mode.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="proxy">${icon("globe")} Use Proxy mode</button></div></div>`;
       }
     } else if (tt.mode === "proxy") {
-      const proxied = getProxyUrl(tt.currentUrl || (id ? ttWatchUrl(id) : ""));
-      const portrait = !/\/search/i.test(tt.currentUrl || "");
-      stage = `<div class="viewer-frame-wrap ${portrait ? "is-portrait" : ""}"><iframe class="viewer-frame ${portrait ? "is-portrait-frame" : ""}" src="${attr(proxied.url)}" title="TikTok through the header-stripping proxy" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
+      const target = tt.currentUrl || (id ? ttWatchUrl(id) : "https://www.tiktok.com/");
+      const wide = typeof window !== "undefined" && window.innerWidth >= 900;
+      const proxied = getProxyUrl(target, { ua: wide ? "desktop" : "mobile" });
+      stage = `<div class="viewer-frame-wrap tiktok-proxy-wrap"><iframe class="viewer-frame tiktok-proxy-frame" src="${attr(proxied.url)}" title="TikTok through the header-stripping proxy" scrolling="yes" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
     } else if (tt.mode === "mirror") {
       const media = info?.hdUrl || info?.playUrl || "";
       if (id && media) {
@@ -2570,12 +2612,13 @@
 
     const canFullscreen = /viewer-frame-wrap/.test(stage);
     return `
-      ${pageHeadHtml("TikTok Viewer", "Paste a TikTok video link, a profile, or keywords. Embed uses the official player; Proxy strips X-Frame-Options/CSP and rewrites paths inside the Worker; Mirror plays direct video via public mirror APIs when available.", "", "music")}
+      ${pageHeadHtml("TikTok", "Normal TikTok.com opens automatically in the built-in web proxy. Scroll the feed, search any account or video above, or paste a direct link for the official player.", "", "music")}
       <div class="viewer-shell">
         <div class="viewer-top">
           <div class="viewer-search">
-            <input class="field" id="ttInput" type="search" placeholder="Paste a TikTok video link, @profile, or keywords..." value="${attr(tt.query)}" autocomplete="off" spellcheck="false" aria-label="TikTok link, profile, or search keywords">
-            <button type="button" class="btn btn-primary" data-tt-action="search">${icon("search")} Open</button>
+            <input class="field" id="ttInput" type="search" placeholder="Search any TikTok account or paste a link (optional)..." value="${attr(tt.query)}" autocomplete="off" spellcheck="false" aria-label="Search TikTok accounts, videos, or paste a link">
+            <button type="button" class="btn btn-primary" data-tt-action="search" data-tt-search="accounts">${icon("search")} Search accounts</button>
+            <button type="button" class="btn" data-tt-action="search" data-tt-search="videos">${icon("play")} Videos</button>
           </div>
         </div>
         <div class="viewer-toolbar">
@@ -2587,9 +2630,9 @@
         </div>
         <div class="${tt.mode === "embed" && id ? "" : ""}">${stage}</div>
         <div class="viewer-meta">
-          <p>${tt.mode === "embed" ? "Playback: official TikTok player iframe. If TikTok blocks the embed or shows a login wall, switch to Proxy or Mirror." : (tt.mode === "proxy" ? `Playback: proxied through <strong>${esc(getActiveProxyNode()?.name || "your active node")}</strong>. The Worker strips X-Frame-Options/Frame-Options/CSP, rewrites relative paths, and forwards a mobile User-Agent and Referer.` : (tt.mode === "mirror" ? "Playback: direct mirror video from the public mirror API. Mirror sources are health-checked daily; if one fails, the next mode is a one-click switch." : "Playback: full-screen portal iframe inside a cloaked about:blank tab."))}</p>
+          <p>${tt.mode === "embed" ? "Playback: official TikTok player iframe. If TikTok blocks the embed or shows a login wall, switch to Proxy or Mirror." : (tt.mode === "proxy" ? `Playback: normal TikTok.com through <strong>${esc(getActiveProxyNode()?.name || "your active node")}</strong>. Scroll inside the frame; use Search accounts for any username.` : (tt.mode === "mirror" ? "Playback: direct mirror video from the public mirror API. Mirror sources are health-checked daily; if one fails, the next mode is a one-click switch." : "Playback: full-screen portal iframe inside a cloaked about:blank tab."))}</p>
           <div class="cluster">
-            ${tt.currentUrl ? `<span class="badge ${tt.info?.playUrl ? "badge-green" : "badge-blue"}">${tt.info?.playUrl ? "Mirror ready" : (id ? "Direct video detected" : "Proxy mode")}</span>` : ""}
+            ${tt.currentUrl ? `<span class="badge ${tt.info?.playUrl ? "badge-green" : "badge-blue"}">${tt.info?.playUrl ? "Mirror ready" : (id ? "Direct video detected" : (tt.currentUrl === "https://www.tiktok.com/" ? "TikTok.com" : "Proxy mode"))}</span>` : ""}
             ${tt.query ? `<button type="button" class="btn btn-sm btn-soft" data-ai-action="explain-tiktok">${icon("sparkles")} Ask AI about this link</button>` : ""}
           </div>
         </div>
@@ -2619,6 +2662,7 @@
     const q = clamp(String(query || "").trim(), 500);
     if (!q) { toast("Paste a TikTok link, @profile, or keywords first.", "warn"); return; }
     state.tiktok.query = q;
+    state.tiktok.paramKey = "";
     state.tiktok.error = "";
     state.tiktok.info = null;
     state.tiktok.loading = false;
@@ -2644,6 +2688,35 @@
       state.tiktok.currentUrl = `https://www.tiktok.com/search?q=${encodeURIComponent(q)}`;
       state.tiktok.mode = "proxy";
     }
+    processTikTokEntry();
+  }
+
+  function runTikTokSearch(query, kind = "accounts") {
+    const q = clamp(String(query || "").trim(), 200);
+    if (!q) { toast("Type an account name first.", "warn"); return; }
+    state.tiktok.error = "";
+    state.tiktok.info = null;
+    state.tiktok.loading = false;
+    state.tiktok.consumedLaunch = "";
+    state.tiktok.consumedProxy = "";
+    state.tiktok.paramKey = "";
+    const handle = q.match(/^@([\w.]+)$/);
+    if (handle) {
+      state.tiktok.query = q;
+      state.tiktok.id = null;
+      state.tiktok.currentUrl = `https://www.tiktok.com/@${handle[1]}`;
+      state.tiktok.mode = "proxy";
+      processTikTokEntry();
+      return;
+    }
+    if (looksLikeUrl(q)) { handleTikTokSubmit(q); return; }
+    if (kind === "videos") { handleTikTokSubmit(q); return; }
+    const accountQuery = q.replace(/^@+/, "").replace(/\s+/g, " ").trim();
+    if (!accountQuery) { toast("Type an account name first.", "warn"); return; }
+    state.tiktok.query = accountQuery;
+    state.tiktok.id = null;
+    state.tiktok.currentUrl = `https://www.tiktok.com/search/user?q=${encodeURIComponent(accountQuery)}`;
+    state.tiktok.mode = "proxy";
     processTikTokEntry();
   }
 
@@ -4216,23 +4289,30 @@
             <div class="cluster"><button type="button" class="btn btn-primary" data-dev-action="send-broadcast">${icon("send")} Send broadcast</button></div>
             <div id="devBroadcastPreview" class="mt-3"><p class="small muted">No broadcast is live.</p></div>
           </section>
-          <section class="card" aria-label="Instant code generator">
-            <div class="card-title">${icon("key")} Instant Code Generator</div>
-            <div class="field-row" style="grid-template-columns:1fr 1fr;display:grid;gap:8px">
-              <div><label class="field-label" for="codeTier">Tier</label><select class="select" id="codeTier"><option value="B">B-Tier • until blacklisted</option><option value="C">C-Tier • today only</option><option value="F">F-Tier • preview</option></select></div>
-              <div><label class="field-label" for="codeHours">Expires (F-Tier only)</label><select class="select" id="codeHours"><option value="0">Never</option><option value="1">1 hour</option><option value="24" selected>24 hours</option><option value="168">7 days</option><option value="720">30 days</option></select></div>
+          <section class="card" aria-label="Make an access code">
+            <div class="card-title">${icon("key")} Make a code <span class="spacer"></span><span class="badge">Dev emails only</span></div>
+            <p class="field-help" style="margin-bottom:10px">Tap how long it should work, then <strong>Make code</strong>. Send the code to the person — they enter their email and the code on the sign-in screen.</p>
+            <div class="code-tier-grid" role="radiogroup" aria-label="How long the code works">
+              <button type="button" class="code-tier-option is-active" data-dev-action="pick-code-tier" data-code-tier="B" role="radio" aria-checked="true"><span class="code-tier-letter">B</span><span class="code-tier-text"><strong>Until I stop them</strong><span>Never expires — blacklist to end it</span></span></button>
+              <button type="button" class="code-tier-option" data-dev-action="pick-code-tier" data-code-tier="C" role="radio" aria-checked="false"><span class="code-tier-letter">C</span><span class="code-tier-text"><strong>Today only</strong><span>Ends tonight at midnight</span></span></button>
+              <button type="button" class="code-tier-option" data-dev-action="pick-code-tier" data-code-tier="F" role="radio" aria-checked="false"><span class="code-tier-letter">F</span><span class="code-tier-text"><strong>Preview</strong><span>Short test code</span></span></button>
             </div>
-            <div class="field-row" style="grid-template-columns:1fr 1fr;display:grid;gap:8px">
-              <div><label class="field-label" for="codeCount">How many</label><input class="field" id="codeCount" type="number" min="1" max="10" value="1"></div>
-              <div style="display:flex;align-items:flex-end;padding-bottom:7px"><label class="switch"><input type="checkbox" id="codeSingleUse"><span class="switch-track"></span><span>Single-use code</span></label></div>
-            </div>
-            <p class="field-help" id="codeTierHint">B-Tier codes never expire and the user stays signed in until you blacklist them. C-Tier codes and sessions end tonight at midnight your time. F-Tier uses the Expires setting. All tiers are unlimited.</p>
-            <div class="cluster"><button type="button" class="btn btn-primary" data-dev-action="generate-codes">${icon("wand-2")} Generate codes</button><button type="button" class="btn" data-dev-action="copy-last-codes" id="copyLastCodesBtn" disabled>${icon("copy")} Copy last batch</button></div>
-            <p class="field-help mt-2">Codes are HMAC-SHA256 signed in the Worker. Single-use enforcement is global when <span class="inline-code">PORTAL_KV</span> is bound; otherwise it is in-memory per isolate.</p>
+            <select class="select" id="codeTier" hidden aria-hidden="true" tabindex="-1"><option value="B">B — until I stop them</option><option value="C">C — today only</option><option value="F">F — preview</option></select>
+            <div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-dev-action="generate-codes">${icon("wand-2")} Make code</button><button type="button" class="btn" data-dev-action="copy-last-codes" id="copyLastCodesBtn" disabled>${icon("copy")} Copy last code</button></div>
+            <p class="field-help mt-2" id="codeTierHint">B codes never expire and stay active until you blacklist the person.</p>
             <div class="code-output" id="devCodeOutput"></div>
+            <details class="code-advanced">
+              <summary>More options</summary>
+              <div class="field-row" style="grid-template-columns:1fr 1fr;display:grid;gap:8px;margin-top:8px">
+                <div><label class="field-label" for="codeCount">How many codes</label><input class="field" id="codeCount" type="number" min="1" max="10" value="1"></div>
+                <div><label class="field-label" for="codeHours">Preview code lasts</label><select class="select" id="codeHours"><option value="0">Never</option><option value="1">1 hour</option><option value="24" selected>24 hours</option><option value="168">7 days</option><option value="720">30 days</option></select></div>
+              </div>
+              <label class="switch mt-2"><input type="checkbox" id="codeSingleUse"><span class="switch-track"></span><span>Single-use (only works once)</span></label>
+              <p class="field-help mt-2">Codes are signed in the Worker. Single-use enforcement is global when <span class="inline-code">PORTAL_KV</span> is bound, otherwise in-memory per isolate.</p>
+            </details>
           </section>
           <section class="card" aria-label="Recent generated codes">
-            <div class="card-title">${icon("clipboard")} Recent Codes <span class="spacer"></span><button type="button" class="btn btn-xs" data-dev-action="clear-recent-codes">Clear</button></div>
+            <div class="card-title">${icon("clipboard")} Codes made on this device <span class="spacer"></span><button type="button" class="btn btn-xs" data-dev-action="clear-recent-codes">Clear</button></div>
             <div id="devRecentCodes"><p class="small muted">No codes generated on this device yet.</p></div>
           </section>
           <section class="card" aria-label="Diagnostics">
@@ -4383,15 +4463,21 @@
   function syncCodeTierFields() {
     const tierEl = $("#codeTier"), hoursEl = $("#codeHours"), hint = $("#codeTierHint");
     if (!tierEl) return;
-    const tier = tierEl.value;
-    const auto = tier === "B" || tier === "C";
-    if (hoursEl) { hoursEl.disabled = auto; hoursEl.setAttribute("aria-disabled", String(auto)); }
+    const tier = ["B", "C", "F"].includes(state.devtools.codeTier) ? state.devtools.codeTier : "B";
+    state.devtools.codeTier = tier;
+    tierEl.value = tier;
+    $$("[data-code-tier]").forEach(btn => {
+      const on = btn.dataset.codeTier === tier;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-checked", String(on));
+    });
+    if (hoursEl) hoursEl.disabled = tier !== "F";
     if (hint) {
       hint.textContent = tier === "B"
-        ? "B-Tier has no time limit: the code never expires and the user stays signed in until you blacklist or stop them."
+        ? "B codes never expire. The person stays signed in until you blacklist or stop them."
         : (tier === "C"
-          ? "C-Tier is only for today: the code and the signed-in session both end tonight at midnight your time."
-          : "F-Tier preview codes use the Expires setting. All tiers get unlimited AI, proxy pages, and launches.");
+          ? "C codes are only for today. The code and the person's session both end tonight at midnight."
+          : "F preview codes use the “Preview code lasts” setting under More options. All tiers are unlimited.");
     }
   }
 
@@ -4400,7 +4486,12 @@
     if (!host) return;
     const codes = state.devtools.lastCodes || [];
     if (!codes.length) { host.innerHTML = ""; return; }
-    host.innerHTML = codes.map(item => `<div class="code-output-row"><span class="code-pill">${esc(item.code)}</span><span class="meta">${esc(codeMetaText(item))}</span><button type="button" class="btn btn-xs" data-copy="${attr(item.code)}">${icon("copy")} Copy</button></div>`).join("");
+    host.innerHTML = codes.map((item, index) => `<div class="code-ready">
+        <div class="code-ready-label">${icon("check-circle")} ${codes.length > 1 ? `Code ${index + 1} of ${codes.length} — ready to send` : "Code ready — send this to the person"}</div>
+        <button type="button" class="code-ready-value" data-copy="${attr(item.code)}" data-copy-label="Code copied" title="Tap to copy">${esc(item.code)}</button>
+        <div class="code-ready-meta">${esc(codeMetaText(item))}</div>
+        <button type="button" class="btn btn-sm" data-copy="${attr(item.code)}" data-copy-label="Code copied">${icon("copy")} Copy code</button>
+      </div>`).join("");
   }
 
   function renderRecentGeneratedCodesUI() {
@@ -4492,7 +4583,7 @@
   async function generateAdminCodes() {
     if (state.devtools.busy) return;
     const tierEl = $("#codeTier"), hoursEl = $("#codeHours"), countEl = $("#codeCount"), singleEl = $("#codeSingleUse");
-    const tier = tierEl ? tierEl.value : "B";
+    const tier = ["B", "C", "F"].includes(state.devtools.codeTier) ? state.devtools.codeTier : (tierEl ? tierEl.value : "B");
     const expiresInHours = Number(hoursEl ? hoursEl.value : 24);
     const count = Math.max(1, Math.min(10, Math.floor(Number(countEl ? countEl.value : 1) || 1)));
     const singleUse = Boolean(singleEl && singleEl.checked);
@@ -4511,7 +4602,10 @@
       renderRecentGeneratedCodesUI();
       const copyLast = $("#copyLastCodesBtn");
       if (copyLast) copyLast.disabled = !codes.length;
-      toast(`Generated ${codes.length} ${tierDefinition(tier).label} code${codes.length === 1 ? "" : "s"}`, "success", 2400);
+      const text = codes.map(item => item.code).join("\n");
+      let copied = false;
+      try { if (navigator.clipboard && navigator.clipboard.writeText && text) { await navigator.clipboard.writeText(text); copied = true; } } catch {}
+      toast(`${copied ? "Code copied to clipboard — " : ""}${codes.length} ${tierDefinition(tier).label} code${codes.length === 1 ? "" : "s"} ready`, "success", 2600);
       logClient("ok", `Generated ${codes.length} access code${codes.length === 1 ? "" : "s"}`);
       loadAdminOverview({ silent: true });
     } else {
@@ -5296,11 +5390,17 @@
     if (action === "fullscreen") { toggleFullscreenElement(viewerFrameFor(el)); return; }
     if (action === "search") {
       const input = $("#ttInput");
-      state.tiktok.query = input ? input.value : state.tiktok.query;
-      handleTikTokSubmit(state.tiktok.query);
+      const q = input ? input.value : state.tiktok.query;
+      if (el.dataset.ttSearch === "videos") handleTikTokSubmit(q);
+      else runTikTokSearch(q, "accounts");
       return;
     }
-    if (action === "suggest") { handleTikTokSubmit(el.dataset.q || ""); return; }
+    if (action === "suggest") {
+      const q = el.dataset.q || "";
+      if (/^@/.test(q)) runTikTokSearch(q, "accounts");
+      else handleTikTokSubmit(q);
+      return;
+    }
     if (action === "mode") { switchTikTokMode(el.dataset.mode); return; }
     if (action === "open-external") { openTikTokExternal(); return; }
     if (action === "snap") {
@@ -5391,6 +5491,12 @@
       performAdminAction({ action: "clear-broadcast" }, { successMessage: "Broadcast cleared" });
       state.broadcast = null;
       renderBroadcast();
+      return;
+    }
+    if (action === "pick-code-tier") {
+      const tier = ["B", "C", "F"].includes(el.dataset.codeTier) ? el.dataset.codeTier : "B";
+      state.devtools.codeTier = tier;
+      syncCodeTierFields();
       return;
     }
     if (action === "generate-codes") { generateAdminCodes(); return; }
@@ -5486,7 +5592,7 @@
       return;
     }
     const copyEl = target.closest("[data-copy]");
-    if (copyEl) { copyText(copyEl.dataset.copy || ""); return; }
+    if (copyEl) { copyText(copyEl.dataset.copy || "", copyEl.dataset.copyLabel || "Copied to clipboard"); return; }
 
     if (target.closest("[data-broadcast-dismiss]")) { dismissBroadcast(); return; }
 
@@ -5571,6 +5677,7 @@
     }
     if (id === "ytSearchInput") { state.yt.query = target.value; return; }
     if (id === "ttInput") { state.tiktok.query = target.value; return; }
+    if (id === "loginEmail") { syncGateDevHint(); return; }
     if (id === "browserAddressInput") { state.browser.input = target.value; return; }
     if (id === "soundSearchInput") { state.soundboard.query = target.value; renderSoundGrid(); return; }
     if (target.matches("[data-ai-input]")) {
@@ -5669,7 +5776,7 @@
       if (targetEl.id === "ttInput" && event.key === "Enter") {
         event.preventDefault();
         state.tiktok.query = targetEl.value;
-        handleTikTokSubmit(targetEl.value);
+        runTikTokSearch(targetEl.value, "accounts");
         return;
       }
       if (targetEl.id === "browserAddressInput" && event.key === "Enter") {
@@ -5728,7 +5835,7 @@
 
   function cacheDom() {
     const ids = [
-      "authGate", "app", "loginForm", "loginEmail", "loginCode", "loginError", "loginSubmit", "toggleCodeVisibility",
+      "authGate", "app", "loginForm", "loginEmail", "loginDevHint", "loginCode", "loginError", "loginSubmit", "toggleCodeVisibility",
       "gateHint", "gatePreviewBtn", "gateSettingsBtn", "workspaceBtn", "workspaceMenu", "workspaceEmail", "workspaceTier",
       "workspaceAvatar", "workspaceMenuEmail", "workspaceMenuTier", "quickSearchBtn", "sidebarNav", "sidebarBottom",
       "sidebar", "sidebarScrim", "menuBtn", "topbar", "topbarTitle", "statusBadge", "statusText", "stopSoundsTop",
