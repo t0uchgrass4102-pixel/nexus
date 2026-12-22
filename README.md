@@ -204,7 +204,7 @@ Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome wi
 - open `https://nexus-api.t0uchgrass-4102.workers.dev/` in Chrome — the Worker serves the frontend itself, so school filters that block `raw.githack.com` no longer stop it
 - `Ctrl+K` opens Quick Search (the app handles both `Ctrl+K` and `⌘K`)
 - keyboard: `Tab` moves through buttons and fields, `Enter`/`Space` activates them, `Esc` exits full screen and closes panels
-- full screen works in Chrome for YouTube, TikTok, the Web Proxies browser, PS5 Port, and generated images
+- full screen works everywhere — use **Full screen** in the top bar or on any page, the full-screen button on every card, or the viewer Full screen buttons for YouTube, TikTok, the Web Proxies browser, PS5 Port, and generated images; the Multi-AI panel, dialogs, the Music player, and the Chromebook Simulation also have their own full-screen buttons. Native Fullscreen API when available, with a full-viewport fallback on phones; `Esc` exits
 - keep the tab pinned for one-click access
 - optional: Chrome menu → Cast, save and share → Install page as app (if offered by Chrome)
 - screen share / Snap Tab use Chrome's standard picker; choose **This tab** to capture the current page

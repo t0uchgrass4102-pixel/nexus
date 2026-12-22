@@ -1,5 +1,5 @@
 {
-  "version": "1.3.0",
+  "version": "1.3.1",
   "updated": "2026-12-22",
   "site": {
     "name": "Nexus",
@@ -232,7 +232,8 @@
         "Access codes are now 8 easy characters like ABCD-EFGH — no PH1 strings. Spaces, dashes, and lowercase are fine, old PH1 codes still work, and single-use codes are redeemed once in PORTAL_KV.",
         "Chromebook Simulation in Apps & Tools: preview Nexus inside a 1366 × 768 ChromeOS window with tabs, an omnibox, and a shelf, plus other screen sizes and zoom.",
         "Nothing in Nexus sends you out any more: Open on YouTube, Open on TikTok, Open original, Direct, video files, catalog links, and AI links now open inside the in-app proxy browser.",
-        "TikTok is fixed: video links load the real title, author, and cover from TikTok oEmbed (fetched in the browser when TikTok blocks the Worker), and the in-app proxy keeps TikTok cookies and request headers so TikTok.com pages work better inside Nexus."
+        "TikTok is fixed: video links load the real title, author, and cover from TikTok oEmbed (fetched in the browser when TikTok blocks the Worker), and the in-app proxy keeps TikTok cookies and request headers so TikTok.com pages work better inside Nexus.",
+        "Full screen works everywhere: a Full screen button in the top bar and on every page, plus full-screen buttons on every card, tool grid, Dev Tools, dialog, the Multi-AI panel, the Music player, and the Chromebook Simulation."
       ]
     },
     {

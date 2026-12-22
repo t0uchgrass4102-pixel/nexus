@@ -397,6 +397,7 @@
           <h2>${iconName ? `${icon(iconName)} ` : ""}${esc(title)}</h2>
           ${subtitle ? `<p>${esc(subtitle)}</p>` : ""}
         </div>
+        <button type="button" class="icon-btn" data-fs-action="modal" aria-label="Full screen dialog" title="Full screen">${icon("maximize")}</button>
         <button type="button" class="icon-btn" data-modal-close aria-label="Close dialog">${icon("x")}</button>
       </div>
       <div class="modal-body">${body}</div>
@@ -2060,6 +2061,7 @@
     else if (route === "devtools") dom.view.innerHTML = isAdminUser() ? devToolsViewHtml() : unauthorizedViewHtml();
     else if (route === "ps5") dom.view.innerHTML = ps5PortViewHtml();
     else dom.view.innerHTML = homeViewHtml();
+    decorateFullscreenTargets(dom.view);
 
     if (route === "youtube" && state.yt.autoSearch != null) {
       const q = state.yt.autoSearch;
@@ -2342,9 +2344,10 @@
   /* ---------- Simple shared views ---------- */
 
   function pageHeadHtml(title, subtitle, actions = "", iconName = "") {
+    const fullBtn = `<button type="button" class="btn" data-fs-action="page" title="Full screen this page">${icon("maximize")} Full screen</button>`;
     return `<div class="page-head">
       <div><div class="eyebrow">${iconName ? `${icon(iconName)} ` : ""}Nexus</div><h1>${esc(title)}</h1>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</div>
-      ${actions ? `<div class="page-head-actions">${actions}</div>` : ""}
+      <div class="page-head-actions">${actions}${fullBtn}</div>
     </div>`;
   }
 
@@ -3280,6 +3283,7 @@
         <span class="spacer"></span>
         <button type="button" class="icon-btn" data-music-action="mute" aria-label="${p.muted ? "Unmute" : "Mute"}">${icon(p.muted ? "volume-x" : "volume-2")}</button>
         <input class="music-volume" id="musicVolume" type="range" min="0" max="1" step="0.05" value="${p.muted ? 0 : p.volume}" aria-label="Volume">
+        <button type="button" class="icon-btn" data-music-action="fullscreen" aria-label="Full screen player" title="Full screen player">${icon("maximize")}</button>
       </div>
       ${p.queueOpen ? musicQueueHtml() : ""}
     </div>`;
@@ -3945,6 +3949,11 @@
     if (action === "toggle-lyrics") { state.music.lyricsOpen = !state.music.lyricsOpen; renderMusicInfoModal(); return; }
     if (action === "open-original") { const url = el.dataset.url || (song && song.pageUrl) || ""; if (url) openInNexusBrowser(url); return; }
     if (action === "open-page") { navigate("music"); return; }
+    if (action === "fullscreen") {
+      const dock = $("#musicDock");
+      if (dock) toggleFullscreenElement(dock);
+      return;
+    }
     if (action === "mini-close") { stopMusic(); return; }
   }
   function syncMusicRestore() {
@@ -4028,6 +4037,7 @@
           <span class="badge" id="cbZoomBadge">${cb.zoom}%</span>
           <button type="button" class="btn btn-sm" data-chromebook-action="zoom" data-dir="1">${icon("plus")} Zoom in</button>
           <span class="spacer"></span>
+          <button type="button" class="btn btn-sm" data-chromebook-action="fullscreen">${icon("maximize")} Full screen</button>
           <button type="button" class="btn btn-sm" data-chromebook-action="fit">${icon("maximize")} Fit to the screen</button>
         </div>
         <p class="field-help mt-2">Chromebook keys: <kbd>Ctrl</kbd>+<kbd>K</kbd> opens Nexus Quick Search, <kbd>Esc</kbd> closes panels and full screen, and the sign-in gate works with <kbd>Tab</kbd> and <kbd>Enter</kbd>. Everything inside the frame is Nexus — nothing opens outside it.</p>
@@ -4076,6 +4086,13 @@
       const badge = $("#cbZoomBadge");
       if (badge) badge.textContent = "100%";
       fitChromebookSim();
+      return;
+    }
+    if (action === "fullscreen") {
+      const stage = $("#cbStage");
+      if (!stage) return;
+      toggleFullscreenElement(stage);
+      setTimeout(fitChromebookSim, 90);
       return;
     }
   }
@@ -4567,6 +4584,7 @@
     const model = currentAIModel();
     return `<div class="ai-panel-head">
       <div class="ai-panel-title"><span class="ai-mark">${icon("sparkles")}</span><div><h2>Multi-AI Hub</h2><p>${esc(model.name)} • ${esc(state.user?.tierLabel || tierDefinition(getUserTier()).label || "Preview")}</p></div></div>
+      <button type="button" class="icon-btn" data-ai-action="fullscreen" aria-label="Full screen AI" title="Full screen">${icon("maximize")}</button>
       <button type="button" class="icon-btn" data-ai-action="new-chat" aria-label="New AI chat" title="New chat">${icon("plus")}</button>
       ${isDrawer ? `<button type="button" class="icon-btn" data-ai-action="open-full" aria-label="Open full AI view" title="Open full view">${icon("maximize")}</button><button type="button" class="icon-btn" data-ai-action="close-drawer" aria-label="Close AI panel" title="Close">${icon("x")}</button>` : ""}
     </div>`;
@@ -6526,6 +6544,12 @@
   }
 
   function handleAiAction(action, el) {
+    if (action === "fullscreen") {
+      const panel = el.closest(".ai-panel");
+      const target = panel ? (panel.closest(".ai-drawer") || panel) : null;
+      if (target) toggleFullscreenElement(target);
+      return;
+    }
     if (action === "send") {
       const scope = el.closest("[data-ai-surface]");
       const input = scope ? scope.querySelector("[data-ai-input]") : null;
@@ -6639,6 +6663,65 @@
       try { const p = el.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch {}
     }
     try { exit.focus({ preventScroll: true }); } catch {}
+  }
+
+  function handleFullscreenAction(action, el) {
+    if (action === "page") { toggleFullscreenElement(dom.view); return; }
+    if (action === "modal") {
+      const modal = el.closest(".modal");
+      if (modal) toggleFullscreenElement(modal);
+      return;
+    }
+    if (action === "ai") {
+      const panel = el.closest(".ai-panel");
+      if (!panel) return;
+      toggleFullscreenElement(panel.closest(".ai-drawer") || panel);
+      return;
+    }
+    if (action === "element") {
+      const card = el.closest(".card, .quick-card, .tool-grid, .devtools-grid, .music-dock");
+      if (card) toggleFullscreenElement(card);
+      return;
+    }
+  }
+
+  function fullscreenButtonHtml(extraClass = "") {
+    return `<button type="button" class="icon-btn card-fs-btn ${extraClass}" data-fs-action="element" aria-label="Full screen" title="Full screen">${icon("maximize")}</button>`;
+  }
+
+  function decorateFullscreenTargets(root) {
+    if (!root) return;
+    $$(".card", root).forEach(card => {
+      if (card.dataset.fsSkip === "1" || card.querySelector(":scope > [data-fs-action='element']")) return;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "icon-btn card-fs-btn";
+      btn.dataset.fsAction = "element";
+      btn.setAttribute("aria-label", "Full screen");
+      btn.title = "Full screen";
+      btn.innerHTML = icon("maximize");
+      const title = card.querySelector(":scope > .card-title");
+      if (title) title.appendChild(btn);
+      else btn.classList.add("is-floating"), card.appendChild(btn);
+    });
+    $$(".quick-card", root).forEach(card => {
+      if (card.querySelector(":scope > [data-fs-action='element'], .quick-card-head [data-fs-action='element']")) return;
+      const head = card.querySelector(":scope > .quick-card-head");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "icon-btn card-fs-btn";
+      btn.dataset.fsAction = "element";
+      btn.setAttribute("aria-label", "Full screen");
+      btn.title = "Full screen";
+      btn.innerHTML = icon("maximize");
+      if (head) {
+        const aside = head.querySelector(".quick-card-more");
+        if (aside) head.insertBefore(btn, aside); else head.appendChild(btn);
+      } else {
+        btn.classList.add("is-floating");
+        card.appendChild(btn);
+      }
+    });
   }
 
   function viewerFrameFor(el) {
@@ -7033,6 +7116,8 @@
 
     const devEl = target.closest("[data-dev-action]");
     if (devEl) { handleDevAction(devEl.dataset.devAction || "", devEl); return; }
+    const fsEl = target.closest("[data-fs-action]");
+    if (fsEl) { handleFullscreenAction(fsEl.dataset.fsAction || "", fsEl); return; }
     const musicEl = target.closest("[data-music-action]");
     if (musicEl) { handleMusicAction(musicEl.dataset.musicAction || "", musicEl); return; }
     const chromebookEl = target.closest("[data-chromebook-action]");
@@ -7338,7 +7423,7 @@
       "gateHint", "gatePreviewBtn", "gateSettingsBtn", "workspaceBtn", "workspaceMenu", "workspaceEmail", "workspaceTier",
       "workspaceAvatar", "workspaceMenuEmail", "workspaceMenuTier", "quickSearchBtn", "sidebarNav", "sidebarBottom",
       "sidebar", "sidebarScrim", "menuBtn", "topbar", "topbarTitle", "statusBadge", "statusText", "stopSoundsTop",
-      "openBlankTop", "openAiBtn", "broadcastSlot", "guestPreviewSlot", "miniPlayerSlot", "main", "view", "aiDrawer", "aiBackdrop", "paletteRoot", "modalRoot",
+      "openBlankTop", "openAiBtn", "fullscreenTop", "broadcastSlot", "guestPreviewSlot", "miniPlayerSlot", "main", "view", "aiDrawer", "aiBackdrop", "paletteRoot", "modalRoot",
       "toastRegion", "appFavicon"
     ];
     ids.forEach(id => { dom[id] = document.getElementById(id); });
@@ -7377,6 +7462,7 @@
       });
     }
     if (dom.openBlankTop) dom.openBlankTop.addEventListener("click", () => openPortalInAboutBlank({ redirectOriginal: true }));
+    if (dom.fullscreenTop) dom.fullscreenTop.addEventListener("click", () => { if (dom.view) toggleFullscreenElement(dom.view); });
     if (dom.openAiBtn) dom.openAiBtn.addEventListener("click", toggleAIDrawerFromHeader);
     if (dom.stopSoundsTop) dom.stopSoundsTop.addEventListener("click", () => stopAllSounds());
     if (dom.statusBadge) dom.statusBadge.addEventListener("click", () => { if (currentRoute() === "whats-new") renderRoute({ preserveScroll: true }); else navigate("whats-new"); });
@@ -7389,6 +7475,7 @@
     document.addEventListener("keydown", handleGlobalKeydown);
     document.addEventListener("fullscreenchange", () => {
       if (!document.fullscreenElement) $$("[data-fs-active]").forEach(exitFullscreenElement);
+      if (currentRoute() === "chromebook") setTimeout(fitChromebookSim, 60);
     });
     document.addEventListener("paste", handleGlobalPaste);
     document.addEventListener("dragover", handleGlobalDragOver);
