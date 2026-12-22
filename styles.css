@@ -1096,6 +1096,9 @@ body.has-mini-player .view { padding-bottom: 92px; }
 .card-title .card-fs-btn { flex: none; }
 .view.is-fullscreen { position: fixed !important; inset: 0 !important; z-index: 2000; width: auto !important; height: auto !important; max-width: none !important; min-height: 0 !important; margin: 0 !important; overflow-y: auto; background: var(--bg); padding: 14px 18px max(30px, env(safe-area-inset-bottom)); animation: none; }
 .card.is-fullscreen, .quick-card.is-fullscreen, .devtools-grid.is-fullscreen, .tool-grid.is-fullscreen { position: fixed !important; inset: 0 !important; z-index: 2000; width: auto !important; height: auto !important; max-width: none !important; min-height: 0 !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; overflow-y: auto; background: #fff; padding: 14px 16px max(30px, env(safe-area-inset-bottom)); box-shadow: none !important; }
+.modal-root.is-fullscreen { padding: 0; align-items: stretch; background: #fff; backdrop-filter: none; }
+.modal-root.is-fullscreen .modal { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border: 0; border-radius: 0; animation: none; }
+.modal-root.is-fullscreen .modal-body { flex: 1; }
 .modal.is-fullscreen { position: fixed !important; inset: 0 !important; z-index: 2200; width: auto !important; max-width: none !important; height: auto !important; max-height: none !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; }
 .modal.is-fullscreen .modal-body { flex: 1; }
 .ai-panel.is-fullscreen { position: fixed !important; inset: 0 !important; z-index: 2000; width: auto !important; max-width: none !important; height: auto !important; max-height: none !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; display: flex; flex-direction: column; background: #fff; }

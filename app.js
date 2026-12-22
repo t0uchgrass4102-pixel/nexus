@@ -376,6 +376,7 @@
     state.modalFromGate = Boolean(options.fromGate);
     dom.modalRoot.innerHTML = `<div class="modal ${options.size === "wide" ? "modal-wide" : ""} ${options.size === "xl" ? "modal-xl" : ""}" role="dialog" aria-modal="true" aria-label="${attr(options.label || "Dialog")}">${innerHtml}</div>`;
     dom.modalRoot.hidden = false;
+    if (dom.modalRoot.dataset.fsActive === "1") ensureFullscreenExit(dom.modalRoot);
     document.body.classList.add("no-scroll");
     const focusTarget = dom.modalRoot.querySelector("[autofocus], input:not([type=hidden]), textarea, select, button");
     if (focusTarget) setTimeout(() => { try { focusTarget.focus(); } catch {} }, 30);
@@ -383,6 +384,7 @@
 
   function closeModal() {
     if (!dom.modalRoot) return;
+    if (dom.modalRoot.dataset.fsActive === "1") exitFullscreenElement(dom.modalRoot);
     dom.modalRoot.hidden = true;
     dom.modalRoot.innerHTML = "";
     if (!state.palette.open) document.body.classList.remove("no-scroll");
@@ -6640,15 +6642,8 @@
     $$("[data-fs-active]").forEach(exitFullscreenElement);
   }
 
-  function toggleFullscreenElement(el) {
-    if (!el) return;
-    if (el.dataset.fsActive === "1" || document.fullscreenElement === el) { exitFullscreenElement(el); return; }
-    $$("[data-fs-active]").forEach(other => { if (other !== el) exitFullscreenElement(other); });
-    el.classList.add("is-fullscreen");
-    el.dataset.fsActive = "1";
-    document.documentElement.classList.add("viewer-fs-open");
-    const host = el.closest(".ai-drawer");
-    if (host) host.classList.add("fs-host");
+  function ensureFullscreenExit(el) {
+    if (!el) return null;
     let exit = el.querySelector(".viewer-fs-exit");
     if (!exit) {
       exit = document.createElement("button");
@@ -6659,17 +6654,30 @@
       exit.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); exitFullscreenElement(el); });
       el.appendChild(exit);
     }
+    return exit;
+  }
+
+  function toggleFullscreenElement(el) {
+    if (!el) return;
+    if (el.dataset.fsActive === "1" || document.fullscreenElement === el) { exitFullscreenElement(el); return; }
+    $$("[data-fs-active]").forEach(other => { if (other !== el) exitFullscreenElement(other); });
+    el.classList.add("is-fullscreen");
+    el.dataset.fsActive = "1";
+    document.documentElement.classList.add("viewer-fs-open");
+    const host = el.closest(".ai-drawer");
+    if (host) host.classList.add("fs-host");
+    const exit = ensureFullscreenExit(el);
     if (el.requestFullscreen && !document.fullscreenElement) {
       try { const p = el.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch {}
     }
-    try { exit.focus({ preventScroll: true }); } catch {}
+    try { if (exit) exit.focus({ preventScroll: true }); } catch {}
   }
 
   function handleFullscreenAction(action, el) {
     if (action === "page") { toggleFullscreenElement(dom.view); return; }
     if (action === "modal") {
-      const modal = el.closest(".modal");
-      if (modal) toggleFullscreenElement(modal);
+      const root = document.getElementById("modalRoot");
+      if (root) toggleFullscreenElement(root);
       return;
     }
     if (action === "ai") {
