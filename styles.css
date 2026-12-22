@@ -1212,6 +1212,21 @@ body.has-mini-player .view { padding-bottom: 92px; }
 .music-dock.is-fullscreen .music-dock-inner { width: min(100%, 760px); border: 0; box-shadow: none; background: transparent; }
 .sim-stage.is-fullscreen { position: fixed !important; inset: 0 !important; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 6px; border-radius: 0; background: #0b1220; overflow: hidden; }
 .sim-screen { flex: none; }
+/* Nexus calling */
+.call-dock { position: fixed; left: 12px; right: 12px; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 2300; display: flex; justify-content: center; pointer-events: none; }
+.call-dock[hidden] { display: none; }
+body.has-mini-player .call-dock { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 76px); }
+.call-dock .call-card { pointer-events: auto; width: min(100%, 460px); display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 18px; background: rgba(17,24,39,.96); color: #f9fafb; box-shadow: 0 18px 50px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08); }
+.call-avatar { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: 50%; background: linear-gradient(135deg,#fb923c,#ea580c); color: #fff; font-weight: 700; flex: none; }
+.call-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.call-text strong { font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.call-text span { font-size: 11px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.call-btn { display: inline-flex; align-items: center; gap: 5px; padding: 8px 10px; border: 0; border-radius: 10px; background: rgba(255,255,255,.12); color: #f9fafb; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; flex: none; }
+.call-btn.is-answer { background: #16a34a; }
+.call-btn.is-decline { background: #dc2626; }
+.call-btn.is-on { background: #f59e0b; color: #111827; }
+.call-card.is-ringing .call-avatar, .call-card.is-incoming .call-avatar { animation: callPulse 1.2s ease-in-out infinite; }
+@keyframes callPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(251,146,60,.55); } 50% { box-shadow: 0 0 0 8px rgba(251,146,60,0); } }
 @media (prefers-reduced-motion: reduce) {
   .dev-unlock, .guest-unlock { display: none; }
   .music-play.is-loading .icon { animation: none; }

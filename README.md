@@ -167,6 +167,13 @@ Screen tools:
 - **Mirror**: Worker resolves public mirror metadata (TikTok oEmbed first for the real title, author, and cover, then TikWM for direct playback links; if TikTok blocks the Worker, the page fetches oEmbed directly from the browser) and plays the direct video URL in a native `<video>` when available.
 - **about:blank**: opens the TikTok viewer in the cloaked wrapper tab.
 - Public mirror instances are listed in `catalog.json` and health-checked daily; offline ones sink to the bottom.
+- **Glitch recovery**: if the proxied TikTok page shows “Page not available” or another error, Nexus reloads it once automatically, then shows **Reload TikTok / Embedded player / Mirror player** buttons instead of a blank screen.
+
+### Calling (Nexus-to-Nexus)
+
+- Open an email in **Dev Tools → Live Users** (or any user's actions dialog) and press **Call <email>**. Nexus asks for microphone access, then the other person sees a ringing bar with **Answer** and **Decline** and hears a ring tone.
+- When they answer, a live voice call runs browser-to-browser with WebRTC and the Worker as the relay: `POST /api/call` with `{ action: "start" | "status" | "incoming" | "answer" | "end" }`. Calls are stored in `PORTAL_KV` (`call:<id>`, `call:in:<email>`), and the incoming call is also returned with every heartbeat so the bar shows on any Nexus page.
+- The call bar has **Mute / Unmute** and **End**; calls go missed after about 55 seconds, or when the caller hangs up. It works on every tier, including Guest — nothing needs a paid key.
 
 ### Music (full songs)
 

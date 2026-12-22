@@ -126,6 +126,7 @@
     modalFromGate: false,
     userAction: null,
     guestPreview: null,
+    call: { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null },
     gateCheck: null,
     gateCheckPending: false,
     gateCheckTimer: null,
@@ -1549,6 +1550,7 @@
         if (res.data.proxyToken) state.proxyToken = res.data.proxyToken;
         if (res.data.tier) applyRemoteTier(res.data.tier, res.data.tierLabel);
         receiveBroadcast(res.data.broadcast || null);
+        receiveIncomingCall(res.data.incomingCall || null);
       }
     };
     tick();
@@ -1568,6 +1570,8 @@
     state.player.loading = false;
     saveMusicQueue();
     stopHeartbeat();
+    stopCallWatch();
+    if (state.call.phase !== "idle" || state.call.incoming) nexusCallEnd(true);
     stopDevToolsPolling();
     stopAllSounds(true);
     closeAIDrawer();
@@ -1724,6 +1728,7 @@
     }
     handleRouteChange();
     startHeartbeat();
+    startCallWatch();
     maybeDailyHealthCheck();
     syncMusicRestore();
     playDevUnlockAnimation();
@@ -2112,6 +2117,7 @@
       state.tiktok.pendingAuto = false;
       processTikTokEntry();
     }
+    if (route === "tiktok") setTimeout(tiktokWatchdog, 0);
     if (route === "proxies" && state.browser.pendingUrl) {
       const pending = state.browser.pendingUrl;
       const pendingDirect = Boolean(state.browser.pendingDirect);
@@ -2819,6 +2825,42 @@
     </div>`;
   }
 
+  function reloadTikTokFrame() {
+    if (currentRoute() !== "tiktok") return;
+    const frame = document.querySelector(".tiktok-proxy-frame");
+    if (!frame) return;
+    try { frame.src = "about:blank"; } catch {}
+    setTimeout(() => { if (currentRoute() === "tiktok") renderRoute({ preserveScroll: true }); }, 40);
+  }
+  function tiktokWatchdog() {
+    if (currentRoute() !== "tiktok") return;
+    const tt = state.tiktok;
+    if (tt.mode !== "proxy") return;
+    const frame = document.querySelector(".tiktok-proxy-frame");
+    const notice = $("#ttGlitchNotice");
+    if (!frame) return;
+    const glitchPattern = /page not available|something went wrong|something is wrong|video currently unavailable|this page (?:isn|is not)|couldn.t find this page|network error|failed to load|try reloading/i;
+    const check = () => {
+      let text = "";
+      try {
+        const doc = frame.contentDocument;
+        if (!doc || !doc.body) return;
+        text = String(doc.body.innerText || "").trim();
+      } catch { return; }
+      const glitchy = text.length < 40 || glitchPattern.test(text);
+      if (!glitchy) { if (notice) notice.hidden = true; return; }
+      if (notice) notice.hidden = false;
+      if (!tt.autoRetried) {
+        tt.autoRetried = true;
+        setTimeout(() => {
+          if (currentRoute() === "tiktok" && state.tiktok.mode === "proxy") reloadTikTokFrame();
+        }, 1200);
+      }
+    };
+    try { frame.addEventListener("load", () => { setTimeout(check, 3800); }); } catch {}
+    setTimeout(check, 9000);
+  }
+
   function tiktokViewHtml() {
     const tt = state.tiktok;
     const info = tt.info;
@@ -2848,7 +2890,7 @@
       const target = tt.currentUrl || (id ? ttWatchUrl(id) : "https://www.tiktok.com/");
       const wide = typeof window !== "undefined" && window.innerWidth >= 900;
       const proxied = getProxyUrl(target, { ua: wide ? "desktop" : "mobile" });
-      stage = `<div class="viewer-frame-wrap tiktok-proxy-wrap"><iframe class="viewer-frame tiktok-proxy-frame" src="${attr(proxied.url)}" title="TikTok through the header-stripping proxy" scrolling="yes" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
+      stage = `<div class="notice is-warn tiktok-glitch-notice" id="ttGlitchNotice" hidden>${icon("alert-triangle")}<div>TikTok is being glitchy right now, so Nexus is retrying it for you. If it still will not load, the players below keep going. <div class="cluster mt-1"><button type="button" class="btn btn-sm" data-tt-action="retry-proxy">${icon("refresh-cw")} Reload TikTok</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="embed">${icon("play")} Embedded player</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="mirror">${icon("play-circle")} Mirror player</button></div></div></div><div class="viewer-frame-wrap tiktok-proxy-wrap"><iframe class="viewer-frame tiktok-proxy-frame" src="${attr(proxied.url)}" title="TikTok through the header-stripping proxy" scrolling="yes" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
     } else if (tt.mode === "mirror") {
       const media = info?.hdUrl || info?.playUrl || "";
       if (id && media) {
@@ -4697,6 +4739,312 @@
     if (action === "copy") { copyText(url); toast("Copied the Roblox link", "info", 1800); return; }
   }
 
+  /* ---------- Nexus calling (ring + voice calls between accounts) ---------- */
+
+  let callDockEl = null;
+  let callRingCtx = null;
+
+  function callInitialState() {
+    return { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null };
+  }
+  function callSupported() { return Boolean(window.RTCPeerConnection && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
+  function formatCallTime(ms) {
+    const total = Math.max(0, Math.floor(Number(ms || 0) / 1000));
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  }
+  function ensureCallDock() {
+    if (callDockEl && callDockEl.isConnected) return callDockEl;
+    callDockEl = document.createElement("div");
+    callDockEl.id = "callDock";
+    callDockEl.className = "call-dock";
+    callDockEl.hidden = true;
+    callDockEl.setAttribute("role", "region");
+    callDockEl.setAttribute("aria-label", "Nexus call");
+    document.body.appendChild(callDockEl);
+    return callDockEl;
+  }
+  function renderCallDock() {
+    const dock = ensureCallDock();
+    const c = state.call;
+    const active = ["starting", "ringing", "connecting", "active"].includes(c.phase);
+    const visible = Boolean(c.incoming) || active;
+    dock.hidden = !visible;
+    if (!visible) { dock.innerHTML = ""; return; }
+    if (c.incoming) {
+      const from = String(c.incoming.from || "");
+      dock.innerHTML = `<div class="call-card is-incoming"><span class="call-avatar">${esc(from.slice(0, 1).toUpperCase())}</span><div class="call-text"><strong>Incoming call</strong><span>${esc(from)}</span></div><button type="button" class="call-btn is-answer" data-call-action="answer">${icon("mic", "icon icon-sm")} Answer</button><button type="button" class="call-btn is-decline" data-call-action="decline">${icon("x", "icon icon-sm")} Decline</button></div>`;
+      return;
+    }
+    const label = c.phase === "starting" ? "Starting call…" : (c.phase === "ringing" ? "Calling…" : (c.phase === "connecting" ? "Connecting…" : "In call"));
+    const elapsed = c.phase === "active" && c.startedAt ? formatCallTime(Date.now() - c.startedAt) : "";
+    const email = String(c.email || "");
+    dock.innerHTML = `<div class="call-card is-${esc(c.phase)}"><span class="call-avatar">${esc(email.slice(0, 1).toUpperCase())}</span><div class="call-text"><strong>${esc(label)}${elapsed ? ` • ${esc(elapsed)}` : ""}</strong><span>${esc(email)}</span></div>${c.phase === "active" ? `<button type="button" class="call-btn ${c.muted ? "is-on" : ""}" data-call-action="mute">${icon(c.muted ? "volume-x" : "mic", "icon icon-sm")} ${c.muted ? "Unmute" : "Mute"}</button>` : ""}<button type="button" class="call-btn is-decline" data-call-action="end">${icon("x", "icon icon-sm")} End</button></div>`;
+  }
+  function playCallRingTone() {
+    stopCallRingTone();
+    const beep = () => {
+      try {
+        if (!callRingCtx) callRingCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (callRingCtx.state === "suspended") callRingCtx.resume();
+        const now = callRingCtx.currentTime;
+        [0, 0.38].forEach(offset => {
+          const osc = callRingCtx.createOscillator();
+          const gain = callRingCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.value = 660;
+          gain.gain.setValueAtTime(0.0001, now + offset);
+          gain.gain.exponentialRampToValueAtTime(0.12, now + offset + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.3);
+          osc.connect(gain);
+          gain.connect(callRingCtx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.32);
+        });
+      } catch {}
+    };
+    beep();
+    state.call.ringTimer = setInterval(beep, 2600);
+  }
+  function stopCallRingTone() {
+    if (state.call.ringTimer) { clearInterval(state.call.ringTimer); state.call.ringTimer = null; }
+  }
+  function stopCallPolling() {
+    if (state.call.pollTimer) { clearInterval(state.call.pollTimer); state.call.pollTimer = null; }
+  }
+  function startCallPolling() {
+    stopCallPolling();
+    state.call.pollTimer = setInterval(callStatusTick, 1500);
+  }
+  function startCallWatch() {
+    if (state.call.watchTimer) return;
+    state.call.watchTimer = setInterval(callIncomingTick, 4000);
+  }
+  function stopCallWatch() {
+    if (state.call.watchTimer) { clearInterval(state.call.watchTimer); state.call.watchTimer = null; }
+  }
+  function waitForCallIce(pc) {
+    return new Promise(resolve => {
+      if (!pc || pc.iceGatheringState === "complete") { resolve(); return; }
+      let done = false;
+      const finish = () => { if (done) return; done = true; try { pc.removeEventListener("icegatheringstatechange", onChange); } catch {} resolve(); };
+      const onChange = () => { if (pc.iceGatheringState === "complete") finish(); };
+      try { pc.addEventListener("icegatheringstatechange", onChange); } catch {}
+      setTimeout(finish, 2500);
+    });
+  }
+  function callRtcConfig() {
+    return { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
+  }
+  function attachCallRemoteAudio(pc) {
+    pc.ontrack = (event) => {
+      try {
+        const stream = event.streams && event.streams[0] ? event.streams[0] : new MediaStream([event.track]);
+        let audio = state.call.remoteAudio;
+        if (!audio) { audio = new Audio(); audio.autoplay = true; state.call.remoteAudio = audio; }
+        audio.srcObject = stream;
+        const played = audio.play();
+        if (played && played.catch) played.catch(() => {});
+      } catch {}
+    };
+    pc.onconnectionstatechange = () => {
+      const pcState = pc.connectionState;
+      if (pcState === "connected") {
+        if (state.call.phase !== "active") {
+          state.call.phase = "active";
+          state.call.startedAt = state.call.startedAt || Date.now();
+          stopCallRingTone();
+          renderCallDock();
+          toast(`In call with ${state.call.email}`, "success", 2200);
+        }
+      } else if (pcState === "failed" || pcState === "disconnected") {
+        if (pcState === "failed" && state.call.phase !== "idle") { toast("The call lost connection.", "warn", 2400); nexusCallEnd(true); }
+      }
+    };
+  }
+  function prepareCallMedia() {
+    return navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+  }
+  async function nexusCallStart(email) {
+    const to = String(email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { toast("Enter a valid email to call.", "warn"); return; }
+    if (state.call.phase !== "idle" || state.call.incoming) { toast("You are already in a call.", "info", 2200); return; }
+    if (!callSupported()) { toast("Calling needs a browser with microphone support.", "warn", 3200); return; }
+    state.call.phase = "starting";
+    state.call.email = to;
+    state.call.error = "";
+    state.call.muted = false;
+    renderCallDock();
+    try {
+      const stream = await prepareCallMedia();
+      const pc = new RTCPeerConnection(callRtcConfig());
+      state.call.localStream = stream;
+      state.call.pc = pc;
+      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      attachCallRemoteAudio(pc);
+      const offer = await pc.createOffer({ offerToReceiveAudio: true });
+      await pc.setLocalDescription(offer);
+      await waitForCallIce(pc);
+      const res = await apiFetch("/api/call", { method: "POST", body: { action: "start", to, sdp: pc.localDescription.sdp }, timeoutMs: 15000, quiet: true });
+      if (!res.ok || !res.data || !res.data.ok || !res.data.call) {
+        throw new Error(res.data && res.data.error ? res.data.error : "Could not start the call.");
+      }
+      state.call.id = res.data.call.id;
+      state.call.phase = "ringing";
+      state.call.startedAt = Date.now();
+      playCallRingTone();
+      renderCallDock();
+      startCallPolling();
+    } catch (err) {
+      const message = err && err.name === "NotAllowedError" ? "Microphone access is blocked. Allow the microphone and try again." : (err && err.message ? err.message : "Could not start the call.");
+      toast(message, "error", 3600);
+      await nexusCallEnd(false);
+    }
+  }
+  async function callStatusTick() {
+    const c = state.call;
+    if (!c.id || !["ringing", "connecting", "active"].includes(c.phase)) return;
+    const res = await apiFetch("/api/call", { method: "POST", body: { action: "status", id: c.id }, timeoutMs: 9000, quiet: true, skipAuthHandling: true });
+    const call = res.ok && res.data && res.data.ok ? res.data.call : null;
+    if (!call) return;
+    if (call.state === "accepted") {
+      if (c.phase === "ringing") {
+        stopCallRingTone();
+        c.phase = "connecting";
+        renderCallDock();
+        try {
+          if (c.pc) await c.pc.setRemoteDescription({ type: "answer", sdp: call.answer });
+        } catch (err) {
+          toast("The call could not connect.", "error", 3200);
+          await nexusCallEnd(true);
+        }
+      }
+      return;
+    }
+    if (call.state === "declined") {
+      stopCallPolling();
+      toast(`${c.email} declined the call.`, "info", 2600);
+      await nexusCallEnd(false);
+      return;
+    }
+    if (call.state === "missed") {
+      stopCallPolling();
+      toast(`${c.email} did not answer.`, "info", 2600);
+      await nexusCallEnd(false);
+      return;
+    }
+    if (call.state === "ended") {
+      stopCallPolling();
+      toast("Call ended.", "info", 2000);
+      await nexusCallEnd(false);
+    }
+  }
+  async function nexusCallAccept() {
+    const incoming = state.call.incoming;
+    if (!incoming) return;
+    stopCallRingTone();
+    state.call.incoming = null;
+    if (!callSupported()) { toast("Calling needs a browser with microphone support.", "warn", 3200); await nexusCallDecline(); return; }
+    state.call.phase = "connecting";
+    state.call.id = incoming.id;
+    state.call.email = incoming.from;
+    state.call.startedAt = 0;
+    state.call.muted = false;
+    renderCallDock();
+    try {
+      const stream = await prepareCallMedia();
+      const pc = new RTCPeerConnection(callRtcConfig());
+      state.call.localStream = stream;
+      state.call.pc = pc;
+      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      attachCallRemoteAudio(pc);
+      await pc.setRemoteDescription({ type: "offer", sdp: incoming.offer });
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await waitForCallIce(pc);
+      const res = await apiFetch("/api/call", { method: "POST", body: { action: "answer", id: incoming.id, accept: true, sdp: pc.localDescription.sdp }, timeoutMs: 15000, quiet: true });
+      if (!res.ok || !res.data || !res.data.ok) throw new Error(res.data && res.data.error ? res.data.error : "Could not answer the call.");
+      state.call.phase = "active";
+      state.call.startedAt = Date.now();
+      renderCallDock();
+      startCallPolling();
+    } catch (err) {
+      const message = err && err.name === "NotAllowedError" ? "Microphone access is blocked. Allow the microphone and try again." : (err && err.message ? err.message : "Could not answer the call.");
+      toast(message, "error", 3600);
+      await nexusCallEnd(true);
+    }
+  }
+  async function nexusCallDecline() {
+    const incoming = state.call.incoming;
+    stopCallRingTone();
+    state.call.incoming = null;
+    renderCallDock();
+    if (!incoming) return;
+    await apiFetch("/api/call", { method: "POST", body: { action: "answer", id: incoming.id, accept: false }, timeoutMs: 9000, quiet: true, skipAuthHandling: true });
+    toast(`Declined the call from ${incoming.from}.`, "info", 2200);
+  }
+  async function nexusCallEnd(notify) {
+    const id = state.call.id;
+    const wasBusy = Boolean(id);
+    stopCallPolling();
+    stopCallRingTone();
+    if (state.call.pc) { try { state.call.pc.close(); } catch {} }
+    if (state.call.localStream) { try { state.call.localStream.getTracks().forEach(track => track.stop()); } catch {} }
+    if (state.call.remoteAudio) { try { state.call.remoteAudio.pause(); state.call.remoteAudio.srcObject = null; } catch {} }
+    if (callDockEl && callDockEl.isConnected) { callDockEl.hidden = true; callDockEl.innerHTML = ""; }
+    const watchTimer = state.call.watchTimer;
+    const { watchTimer: _keep, ...rest } = callInitialState();
+    state.call = { ...rest, watchTimer };
+    renderCallDock();
+    if (notify && wasBusy && id) {
+      apiFetch("/api/call", { method: "POST", body: { action: "end", id }, timeoutMs: 9000, quiet: true, skipAuthHandling: true });
+    }
+  }
+  function receiveIncomingCall(call) {
+    if (!call || call.state !== "ringing" || !call.from || !call.offer) return;
+    if (!state.user || state.user.localPreview || !state.token) return;
+    if (state.call.incoming) return;
+    if (["starting", "ringing", "connecting", "active"].includes(state.call.phase)) return;
+    state.call.incoming = call;
+    playCallRingTone();
+    renderCallDock();
+    try { if (navigator.vibrate) navigator.vibrate([180, 120, 180]); } catch {}
+  }
+  async function callIncomingTick() {
+    if (!state.user || state.user.localPreview || !state.token) return;
+    if (state.call.incoming) {
+      const res = await apiFetch("/api/call", { method: "POST", body: { action: "status", id: state.call.incoming.id }, timeoutMs: 8000, quiet: true, skipAuthHandling: true });
+      const call = res.ok && res.data && res.data.ok ? res.data.call : null;
+      if (!call || call.state !== "ringing") {
+        const from = state.call.incoming.from;
+        stopCallRingTone();
+        state.call.incoming = null;
+        renderCallDock();
+        if (call && call.state === "missed") toast(`Missed call from ${from}`, "info", 2600);
+        else if (call && call.state === "ended") toast(`Missed call from ${from}`, "info", 2600);
+      }
+      return;
+    }
+    if (["starting", "ringing", "connecting", "active"].includes(state.call.phase)) return;
+    const res = await apiFetch("/api/call", { method: "POST", body: { action: "incoming" }, timeoutMs: 8000, quiet: true, skipAuthHandling: true });
+    if (res.ok && res.data && res.data.ok && res.data.call) receiveIncomingCall(res.data.call);
+  }
+  function handleCallAction(action, el) {
+    if (action === "call") {
+      const email = el.dataset.email || "";
+      if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
+      nexusCallStart(email);
+      return;
+    }
+    if (action === "answer") { nexusCallAccept(); return; }
+    if (action === "decline") { nexusCallDecline(); return; }
+    if (action === "end") { nexusCallEnd(true); return; }
+    if (action === "mute") {
+      state.call.muted = !state.call.muted;
+      try { if (state.call.localStream) state.call.localStream.getAudioTracks().forEach(track => { track.enabled = !state.call.muted; }); } catch {}
+      renderCallDock();
+    }
+  }
+
   /* ---------- Web proxies + sandbox browser ---------- */
 
   function proxyLimitText() {
@@ -6531,7 +6879,7 @@
           <button type="button" class="btn btn-sm btn-soft" data-dev-action="clear-tier" data-email="${attr(clean)}" ${user.override ? "" : "disabled"}>${icon("rotate-ccw")} Clear override</button>
         </div>
         <p class="field-help mt-2">Overrides win over the tier in the access code used at sign-in. Owner emails always stay Admin.</p>`,
-      footer: `<button type="button" class="btn" data-copy="${attr(clean)}">${icon("copy")} Copy email</button><span class="spacer"></span><button type="button" class="btn btn-primary" data-modal-close>Done</button>`
+      footer: `<button type="button" class="btn" data-copy="${attr(clean)}">${icon("copy")} Copy email</button><button type="button" class="btn btn-primary" data-call-action="call" data-email="${attr(clean)}">${icon("mic")} Call ${esc(clean)}</button><span class="spacer"></span><button type="button" class="btn" data-modal-close>Done</button>`
     }), { type: "userAction" });
   }
 
@@ -7447,6 +7795,13 @@
 
   function handleTtAction(action, el) {
     if (action === "fullscreen") { toggleFullscreenElement(viewerFrameFor(el)); return; }
+    if (action === "retry-proxy") {
+      state.tiktok.autoRetried = false;
+      const notice = $("#ttGlitchNotice");
+      if (notice) notice.hidden = true;
+      reloadTikTokFrame();
+      return;
+    }
     if (action === "search") {
       const input = $("#ttInput");
       const q = input ? input.value : state.tiktok.query;
@@ -7808,6 +8163,8 @@
     if (simEl) { handleSimAction(simEl.dataset.simAction || "", simEl); return; }
     const robloxEl = target.closest("[data-roblox-action]");
     if (robloxEl) { handleRobloxAction(robloxEl.dataset.robloxAction || "", robloxEl); return; }
+    const callEl = target.closest("[data-call-action]");
+    if (callEl) { handleCallAction(callEl.dataset.callAction || "", callEl); return; }
     const aiLink = target.closest("[data-ai-link]");
     if (aiLink) {
       const href = aiLink.getAttribute("href") || "";

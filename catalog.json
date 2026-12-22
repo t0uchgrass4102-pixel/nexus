@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "updated": "2026-12-22",
   "site": {
     "name": "Nexus",
@@ -242,7 +242,17 @@
   "changelog": [
     {
       "date": "2026-12-22",
-      "title": "Simulations for every device, 100+ free AIs, working movies, better Roblox, and Guest Mode as good as B-Tier",
+      "title": "Nexus Calling and TikTok that recovers when it glitches",
+      "items": [
+        "Calling is here: open an email in Dev Tools → Live Users (or any user's actions dialog) and press Call. The other person gets a ringing bar with Answer and Decline plus a ring sound — then a live voice call runs browser-to-browser over WebRTC with the Worker as the relay, with Mute and End. Works on every tier including Guest; your browser asks for microphone access the first time.",
+        "Calls ring everywhere: the Worker hands the incoming call to the heartbeat, so the Answer / Decline bar shows up on any Nexus page, and it goes missed after about 55 seconds or when the caller hangs up.",
+        "TikTok recovers itself when it glitches: if the proxied TikTok page shows “Page not available” or another error, Nexus reloads it once automatically and then shows Reload TikTok, Embedded player, and Mirror player buttons instead of a blank screen.",
+        "The Browser Sandbox now says “Opened directly in the frame” when a site like Tubi or Pluto TV is opened on purpose without the proxy, instead of calling it a fallback."
+      ]
+    },
+    {
+      "date": "2026-12-22",
+      "title": "Simulations for every device, 180+ free AIs, working movies, better Roblox, and Guest Mode as good as B-Tier",
       "items": [
         "Simulations now covers five devices: a school Chromebook (ChromeOS), a Windows 11 laptop, a MacBook, an iPad, and an Android tablet. Each one draws that device's own window, tabs, address bar, and shelf, taskbar, Dock, or Home indicator around a live Nexus screen — and every control works: new tabs, switching and closing tabs, an address bar that opens Nexus pages or any web address in the in-app browser, an app launcher, quick settings with a volume slider, and a lock screen.",
         "The simulation remembers your device, screen size, zoom, open tabs, and the tab you were on — even after a reload — and the status clocks follow the real time.",

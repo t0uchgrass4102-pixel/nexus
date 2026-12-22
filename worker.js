@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -63,6 +63,7 @@ const mem = globalThis.__PORTAL_HUB_MEM || (globalThis.__PORTAL_HUB_MEM = {
   presence: new Map(),
   lastKvPresenceWrite: new Map(),
   tiktokCookies: null,
+  calls: new Map(),
   activity: [],
   broadcast: null,
   whitelistMode: false,
@@ -881,6 +882,8 @@ async function handleHeartbeat(request, env) {
   }
   const broadcast = activeBroadcast(await getBroadcast(env));
   const proxyToken = await signProxyToken(env, auth.email, auth.tier);
+  let incomingCall = null;
+  try { incomingCall = await incomingCallFor(env, auth.email); } catch {}
   return json({
     ok: true,
     now: Date.now(),
@@ -888,8 +891,136 @@ async function handleHeartbeat(request, env) {
     tierLabel: tierDefinition(auth.tier).label || auth.tier,
     proxyToken,
     broadcast,
+    incomingCall,
     presence: { status: presenceStatus(entry), section: entry.section }
   });
+}
+
+/* ---------- Nexus-to-Nexus calls (ring + WebRTC signaling through the Worker) ---------- */
+
+const CALL_TTL_MS = 5 * 60 * 1000;
+const CALL_RING_MS = 55 * 1000;
+
+function callPublic(record) {
+  if (!record) return null;
+  return {
+    id: record.id, from: record.from, fromTier: record.fromTier, to: record.to,
+    state: record.state, offer: record.offer || "", answer: record.answer || "",
+    createdAt: record.createdAt, updatedAt: record.updatedAt
+  };
+}
+function callExpired(record) {
+  if (!record) return true;
+  const age = Date.now() - Number(record.createdAt || 0);
+  if (age > CALL_TTL_MS) return true;
+  if (record.state === "ringing" && age > CALL_RING_MS) return true;
+  return false;
+}
+async function getCallRecord(env, id) {
+  const key = clampString(String(id || ""), 80).trim();
+  if (!key) return null;
+  let record = mem.calls.get(key) || null;
+  if (!record) {
+    const cached = await kvGetJson(env, `call:${key}`);
+    if (cached && typeof cached === "object" && cached.id) { record = cached; mem.calls.set(key, record); }
+  }
+  if (!record) return null;
+  if (callExpired(record) && record.state !== "missed" && record.state !== "ended" && record.state !== "declined") {
+    record = { ...record, state: "missed" };
+    await saveCallRecord(env, record);
+  }
+  return record;
+}
+async function saveCallRecord(env, record) {
+  record.updatedAt = Date.now();
+  mem.calls.set(record.id, record);
+  await kvPut(env, `call:${record.id}`, JSON.stringify(record), { expirationTtl: 600 });
+  if (record.state === "ringing") {
+    await kvPut(env, `call:in:${record.to}`, record.id, { expirationTtl: 300 });
+  } else {
+    try {
+      const current = await kvGetText(env, `call:in:${record.to}`);
+      if (current === record.id) await kvDelete(env, `call:in:${record.to}`);
+    } catch {}
+  }
+}
+async function incomingCallFor(env, email) {
+  try {
+    const id = await kvGetText(env, `call:in:${email}`);
+    if (!id) return null;
+    const record = await getCallRecord(env, id);
+    if (!record || record.state !== "ringing" || record.to !== email) {
+      if (record && record.to === email) await saveCallRecord(env, record);
+      else await kvDelete(env, `call:in:${email}`);
+      return null;
+    }
+    return callPublic(record);
+  } catch { return null; }
+}
+async function handleCall(request, env) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  let body;
+  try { body = await readJsonBody(request, 128_000); }
+  catch (err) { return errorJson(err.message || "Invalid request.", err.status || 400, err.code || "BAD_REQUEST"); }
+  const action = String(body.action || "").trim();
+  const email = auth.email;
+  const id = clampString(String(body.id || ""), 80).trim();
+
+  if (action === "start") {
+    const to = normalizeEmail(body.to);
+    if (!validEmail(to)) return errorJson("Enter a valid email address to call.", 400, "INVALID_EMAIL");
+    if (to === email) return errorJson("You cannot call yourself.", 400, "CALL_SELF");
+    if (await isBlacklisted(env, to)) return errorJson("That email has been blacklisted.", 403, "CALL_BLOCKED");
+    const offer = typeof body.sdp === "string" ? clampString(body.sdp, 60000) : "";
+    if (!offer) return errorJson("The call could not start.", 400, "CALL_NO_OFFER");
+    const callId = randomId("call_");
+    const record = {
+      id: callId, from: email, fromTier: auth.tier, to,
+      state: "ringing", offer, answer: "", createdAt: Date.now(), updatedAt: Date.now()
+    };
+    mem.calls.set(callId, record);
+    await saveCallRecord(env, record);
+    addActivity("call", `${email} is calling ${to}`, email, { to });
+    return json({ ok: true, call: callPublic(record) });
+  }
+  if (action === "status") {
+    if (!id) return errorJson("Missing call id.", 400, "CALL_NO_ID");
+    const record = await getCallRecord(env, id);
+    if (!record || (record.from !== email && record.to !== email)) return errorJson("That call has ended.", 404, "CALL_NOT_FOUND");
+    return json({ ok: true, call: callPublic(record) });
+  }
+  if (action === "incoming") {
+    const call = await incomingCallFor(env, email);
+    return json({ ok: true, call });
+  }
+  if (action === "answer") {
+    if (!id) return errorJson("Missing call id.", 400, "CALL_NO_ID");
+    const record = await getCallRecord(env, id);
+    if (!record || record.to !== email) return errorJson("That call has ended.", 404, "CALL_NOT_FOUND");
+    if (record.state !== "ringing") return json({ ok: true, call: callPublic(record) });
+    if (body.accept === false) {
+      const next = { ...record, state: "declined" };
+      await saveCallRecord(env, next);
+      addActivity("call", `${email} declined a call from ${record.from}`, email, { from: record.from });
+      return json({ ok: true, call: callPublic(next) });
+    }
+    const answer = typeof body.sdp === "string" ? clampString(body.sdp, 60000) : "";
+    if (!answer) return errorJson("The call could not be answered.", 400, "CALL_NO_ANSWER");
+    const next = { ...record, state: "accepted", answer };
+    await saveCallRecord(env, next);
+    addActivity("call", `${email} answered a call from ${record.from}`, email, { from: record.from });
+    return json({ ok: true, call: callPublic(next) });
+  }
+  if (action === "end") {
+    if (!id) return errorJson("Missing call id.", 400, "CALL_NO_ID");
+    const record = await getCallRecord(env, id);
+    if (!record || (record.from !== email && record.to !== email)) return json({ ok: true, call: null });
+    const next = { ...record, state: record.state === "ringing" ? "missed" : "ended" };
+    await saveCallRecord(env, next);
+    return json({ ok: true, call: callPublic(next) });
+  }
+  return errorJson("Unknown call action.", 400, "CALL_BAD_ACTION");
 }
 
 /* ---------- Admin Dev Tools endpoints ---------- */
@@ -2957,7 +3088,7 @@ async function routeRequest(request, env, ctx) {
       documentation: "The Nexus frontend is served from this Worker at /. Set its Worker API Base URL in Settings if you host the frontend elsewhere.",
       endpoints: [
         "GET /api/health", "GET /api/daily-feed", "POST /api/auth/guest-check", "POST /api/auth/login", "GET /api/auth/me",
-        "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck",
+        "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck", "POST /api/call",
         "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "GET /api/music/search?q=", "GET /api/music/tracks?id=", "GET|HEAD /api/music/stream?src=&pt=", "POST /api/ai/chat", "GET /api/ai/models",
         "GET|HEAD|POST /api/proxy?url=&pt=", "GET /api/admin/overview", "POST /api/admin/action",
         "POST /api/admin/codes", "POST /api/admin/guest-mode", "POST /api/admin/refresh"
@@ -3003,6 +3134,10 @@ async function routeRequest(request, env, ctx) {
   if (pathname === "/api/heartbeat") {
     if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
     return handleHeartbeat(request, env);
+  }
+  if (pathname === "/api/call") {
+    if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+    return handleCall(request, env);
   }
   if (pathname === "/api/healthcheck") {
     if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
