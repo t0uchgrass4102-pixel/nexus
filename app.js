@@ -4382,6 +4382,7 @@
     scale = Math.max(0.18, scale);
     screen.style.setProperty("--sim-scale", String(scale));
     stage.style.height = fullscreen ? "" : `${Math.round(size.h * scale + 16)}px`;
+    if (stage.scrollTop) stage.scrollTop = 0;
     updateSimClocks();
   }
   function updateSimClocks() {
@@ -4446,6 +4447,11 @@
     } catch {}
   }
   function bindSimFrameEvents() {
+    const stage = $("#simStage");
+    if (stage && stage.dataset.simScrollBound !== "1") {
+      stage.dataset.simScrollBound = "1";
+      stage.addEventListener("scroll", () => { if (stage.scrollTop) stage.scrollTop = 0; }, { passive: true });
+    }
     const frame = $("#simFrame");
     if (!frame || frame.dataset.simBound === "1") return;
     frame.dataset.simBound = "1";
