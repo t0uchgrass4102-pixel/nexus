@@ -1,5 +1,5 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "updated": "2026-12-22",
   "site": {
     "name": "Nexus",
@@ -247,7 +247,8 @@
         "Calling is here: open an email in Dev Tools → Live Users (or any user's actions dialog) and press Call. The other person gets a ringing bar with Answer and Decline plus a ring sound — then a live voice call runs browser-to-browser over WebRTC with the Worker as the relay, with Mute and End. Works on every tier including Guest; your browser asks for microphone access the first time.",
         "Calls ring everywhere: the Worker hands the incoming call to the heartbeat, so the Answer / Decline bar shows up on any Nexus page, and it goes missed after about 55 seconds or when the caller hangs up.",
         "TikTok recovers itself when it glitches: if the proxied TikTok page shows “Page not available” or another error, Nexus reloads it once automatically and then shows Reload TikTok, Embedded player, and Mirror player buttons instead of a blank screen.",
-        "The Browser Sandbox now says “Opened directly in the frame” when a site like Tubi or Pluto TV is opened on purpose without the proxy, instead of calling it a fallback."
+        "The Browser Sandbox now says “Opened directly in the frame” when a site like Tubi or Pluto TV is opened on purpose without the proxy, instead of calling it a fallback.",
+        "The code is now readable from the live site too: open /worker.js or /README.md on the Worker address (alongside /app.js, /styles.css, /index.html, and /catalog.json), or use the GitHub repo at github.com/t0uchgrass4102-pixel/nexus."
       ]
     },
     {

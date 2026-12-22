@@ -12,6 +12,8 @@ Nexus is a free-tier Cloudflare portal: a static frontend (served by the Worker 
 - `wrangler.toml` — Worker deploy config and cron
 - `_headers` — Cloudflare Pages headers
 
+The code is also readable straight from the live Worker: `https://nexus-api.t0uchgrass-4102.workers.dev/worker.js`, `/README.md`, `/app.js`, `/styles.css`, `/index.html`, and `/catalog.json`. The GitHub repository is `https://github.com/t0uchgrass4102-pixel/nexus` (branch `main`).
+
 ## 1. Free Cloudflare servers (about 2 minutes)
 
 Everything runs on Cloudflare's free tiers: Pages (static hosting), Workers (100k requests/day), Workers KV (optional free namespace), Workers AI (optional free daily allocation), and Cron Triggers (free).

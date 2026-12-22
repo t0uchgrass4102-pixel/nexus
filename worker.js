@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.5.0";
+const VERSION = "1.5.1";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -32,7 +32,9 @@ const STATIC_FILES = {
   "/index.html": { file: "index.html", type: "text/html; charset=utf-8" },
   "/styles.css": { file: "styles.css", type: "text/css; charset=utf-8" },
   "/app.js": { file: "app.js", type: "application/javascript; charset=utf-8" },
-  "/catalog.json": { file: "catalog.json", type: "application/json; charset=utf-8" }
+  "/catalog.json": { file: "catalog.json", type: "application/json; charset=utf-8" },
+  "/worker.js": { file: "worker.js", type: "text/plain; charset=utf-8" },
+  "/README.md": { file: "README.md", type: "text/plain; charset=utf-8" }
 };
 const DEFAULT_ADMIN_EMAIL = "t0uchgrass.4102@gmail.com";
 const DEFAULT_ADMIN_CODE = "nexus-admin";
