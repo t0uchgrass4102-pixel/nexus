@@ -526,6 +526,7 @@
           { id: "image", name: "Image Generator", kind: "image", icon: "image", description: "Creates an image from a prompt." }
         ]
       },
+      music: { featured: [] },
       changelog: []
     };
   }
@@ -554,6 +555,7 @@
       youtube: { ...base.youtube, ...(data.youtube || {}), searchApis: { invidious: Array.isArray(data.youtube?.searchApis?.invidious) ? data.youtube.searchApis.invidious : [], piped: Array.isArray(data.youtube?.searchApis?.piped) ? data.youtube.searchApis.piped : [] }, mirrors: Array.isArray(data.youtube?.mirrors) ? data.youtube.mirrors : [] },
       tiktok: { ...base.tiktok, ...(data.tiktok || {}), mirrors: Array.isArray(data.tiktok?.mirrors) ? data.tiktok.mirrors : [] },
       ai: { models: Array.isArray(data.ai?.models) && data.ai.models.length ? data.ai.models : base.ai.models },
+      music: { featured: Array.isArray(data.music?.featured) ? data.music.featured : [] },
       changelog: Array.isArray(data.changelog) ? data.changelog : []
     };
     return merged;
@@ -636,7 +638,8 @@
       open: action.open || "proxy",
       keywords: String(action.keywords || "").toLowerCase(),
       soundId: action.soundId || "",
-      aiModel: action.aiModel || ""
+      aiModel: action.aiModel || "",
+      songKey: action.songKey || ""
     };
     state.actionList.push(normalized);
     state.actionsById.set(normalized.id, normalized);
@@ -717,8 +720,18 @@
       id: `ai:${item.id}`, title: item.name, subtitle: item.description || item.short || "Multi-AI model", icon: item.icon || "sparkles",
       group: "Multi-AI Hub", kind: "ai", aiModel: item.id, keywords: `${item.id} ai assistant model ${item.name} ${item.description || ""}`
     }));
+    (cat.music?.featured || []).forEach(item => {
+      const song = normalizeMusicSong(item);
+      if (!song) return;
+      addAction({
+        id: `music:${musicKey(song)}`, title: `${song.title} — ${song.artist || musicSourceLabel(song.source)}`,
+        subtitle: `Featured full song • ${musicSourceLabel(song.source)}`, icon: "headphones", group: "Music",
+        kind: "music", songKey: musicKey(song),
+        keywords: `${song.title} ${song.artist || ""} ${song.album || ""} music song full song featured ${musicSourceLabel(song.source)}`
+      });
+    });
     state.actionList.sort((a, b) => {
-      const order = ["Main", "Entertainment", "Arcade Games", "Daily Featured Games", "Game Portals & Classroom", "Movies & Streaming", "Trending Movies", "Cloud & Social Apps", "Cloud & Sandbox", "Meme Soundboard", "Apps & Tools", "Multi-AI Hub", "Dev Tools"];
+      const order = ["Main", "Entertainment", "Arcade Games", "Daily Featured Games", "Game Portals & Classroom", "Movies & Streaming", "Trending Movies", "Cloud & Social Apps", "Cloud & Sandbox", "Meme Soundboard", "Apps & Tools", "Music", "Multi-AI Hub", "Dev Tools"];
       const diff = order.indexOf(a.group) - order.indexOf(b.group);
       return diff || a.title.localeCompare(b.title);
     });
@@ -3183,10 +3196,14 @@
     if (musicSaveTimer) return;
     musicSaveTimer = setTimeout(() => { musicSaveTimer = null; saveMusicQueue(); }, 3000);
   }
+  function featuredMusicSongs() {
+    const list = Array.isArray(state.catalog?.music?.featured) ? state.catalog.music.featured : [];
+    return list.map(normalizeMusicSong).filter(Boolean);
+  }
   function findMusicSong(key) {
     const k = String(key || "");
     if (!k) return null;
-    const pools = [state.player.current, state.music.infoSong, ...state.music.results, ...state.music.similar, ...state.musicFavorites, ...state.musicPlaylists.flatMap(p => p.songs || []), ...state.player.queue];
+    const pools = [state.player.current, state.music.infoSong, ...state.music.results, ...state.music.similar, ...featuredMusicSongs(), ...state.musicFavorites, ...state.musicPlaylists.flatMap(p => p.songs || []), ...state.player.queue];
     return pools.find(s => s && musicKey(s) === k) || null;
   }
   function isMusicFavorite(song) { const key = musicKey(song); return Boolean(key && state.musicFavorites.some(s => musicKey(s) === key)); }
@@ -3699,6 +3716,10 @@
       <input class="field" id="musicSearchInput" type="search" placeholder="Search full songs, artists, or albums" value="${attr(m.query)}" aria-label="Search for songs" spellcheck="false" enterkeyhint="search">
       <button type="submit" class="btn btn-primary">${icon("search")} Search</button>
     </form>`;
+    const featured = featuredMusicSongs();
+    const featuredHtml = featured.length
+      ? `<section class="card card-quiet music-featured" aria-label="Featured song"><div class="row-between"><strong>${icon("star", "icon icon-sm")} Featured song</strong><span class="badge badge-green">${icon("check", "icon icon-sm")} Always here</span></div><div class="music-results mt-2">${featured.map(s => songRowHtml(s)).join("")}</div></section>`
+      : "";
     let panel = "";
     if (tab === "search") {
       if (m.loading) panel = `<div class="viewer-placeholder">${icon("loader", "icon spinner")}<h3>Searching full songs…</h3><p>Looking through Audius and Internet Archive netlabels.</p></div>`;
@@ -3712,6 +3733,7 @@
       ${pageHeadHtml("Music", "Full-length songs for free in one player — Audius and Internet Archive netlabels stream the whole track, with a queue, playlists, favorites, and lock-screen controls. Every tier including Guest can listen.", "", "headphones")}
       <div class="music-shell">
         ${searchBar}
+        ${featuredHtml}
         <div class="mode-switch music-tabs" role="tablist" aria-label="Music sections">${tabs}</div>
         ${panel}
         <section class="music-dock" id="musicDock" aria-label="Music player">${musicDockHtml()}</section>
@@ -6003,6 +6025,14 @@
     if (!action) { toast("That item is no longer available in the catalog.", "warn"); return false; }
     if (action.kind === "sound") {
       playSound(action.soundId);
+      if (options.recordRecent !== false) addRecentAction(action);
+      return true;
+    }
+    if (action.kind === "music") {
+      const song = findMusicSong(action.songKey || "") || normalizeMusicSong(action.song);
+      if (!song) { toast("That song is no longer available.", "warn"); return false; }
+      playSongNow(song);
+      toast(`Playing ${song.title} — ${song.artist || musicSourceLabel(song.source)}`, "info", 2400);
       if (options.recordRecent !== false) addRecentAction(action);
       return true;
     }

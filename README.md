@@ -170,6 +170,7 @@ Screen tools:
 - The built-in player dock plays, pauses, seeks (archive.org Range seeking and the Worker stream both support it), skips back/forward, mutes, and sets volume; queue, shuffle, repeat (off / all / one), playlists, and favorites stay on this device. The mini player follows you across other Nexus pages, and the phone lock screen gets play/pause/seek/next controls through the Media Session API.
 - The Worker exposes `/api/music/search?q=`, `/api/music/tracks?id=`, and `/api/music/stream?src=…&pt=…` (signed proxy token), so search and playback work even when `audius.co` or `archive.org` is blocked. If the Worker is unreachable, the page searches the two public APIs directly.
 - Every tier including Guest can listen; the song keeps playing while you move around other Nexus pages.
+- **Pinned songs**: entries in `music.featured` in `catalog.json` show in a **Featured song** row at the top of the Music page and in Quick Search / the command palette. `I Will Survive` by Demi Lovato is pinned from Internet Archive — press Play, Queue, or the heart to save it.
 
 ### Chromebook Simulation
 

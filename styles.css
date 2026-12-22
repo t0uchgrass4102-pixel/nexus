@@ -1053,6 +1053,8 @@ button.hero-card:hover { border-color: var(--border-strong); box-shadow: var(--s
 .music-info-meta { flex: 1; min-width: 0; }
 .icon-btn.is-on, .btn.is-on { color: #e11d48; border-color: #fecdd3; background: var(--red-soft); }
 .icon-btn.is-on .icon { fill: currentColor; }
+.music-featured { padding: 12px; }
+.music-featured .music-results { gap: 8px; }
 /* Mini player */
 .mini-player { position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; background: rgba(255,255,255,.97); border-top: 1px solid var(--border); box-shadow: 0 -8px 26px rgba(17,24,39,.12); backdrop-filter: saturate(180%) blur(12px); padding-bottom: env(safe-area-inset-bottom, 0); }
 .mini-progress { height: 3px; background: var(--border); overflow: hidden; }
