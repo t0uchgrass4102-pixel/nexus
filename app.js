@@ -8308,7 +8308,7 @@
         </section>
       </div>`;
     openModal(modalShell({
-      title: fromGate ? "Connection settings" : "Settings", subtitle: fromGate ? "Point the login gate at your free Cloudflare Worker, or use the local preview below." : "Connection, optional AI keys, Website Cloak, and local data.", iconName: "settings", size: "xl",
+      title: fromGate ? "Connection settings" : "Settings", subtitle: fromGate ? "Point the login gate at your free Cloudflare Worker, or use the local preview below." : "Search engine, optional AI keys, Website Cloak, and local data.", iconName: "settings", size: "xl",
       body,
       footer: `<button type="button" class="btn" data-modal-close>Cancel</button><button type="button" class="btn btn-primary" data-settings-action="save">${icon("check")} Save settings</button>`
     }), { type: "settings", fromGate });
