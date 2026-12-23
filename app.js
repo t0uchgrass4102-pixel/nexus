@@ -2835,8 +2835,10 @@
       const cards = (row.items || []).map(item => {
         const watchUrl = String(item.watchUrl || item.appleUrl || item.apple || "");
         const justWatchUrl = String(item.justWatchUrl || movieJustWatchUrl(item.title || "", item.year || ""));
+        const isArchive = Boolean(item.archiveId);
+        const cardAction = isArchive ? "play" : "play-title";
         return `<span class="movie-row-item">
-          <button type="button" class="movie-row-card" data-movie-action="play-title" data-title="${attr(item.title || "")}" data-year="${attr(item.year || "")}" data-watch-url="${attr(watchUrl)}" data-justwatch-url="${attr(justWatchUrl)}" aria-label="Find and play ${attr(item.title || "movie")}">
+          <button type="button" class="movie-row-card" data-movie-action="${cardAction}" data-id="${attr(item.archiveId || "")}" data-title="${attr(item.title || "")}" data-year="${attr(item.year || "")}" data-watch-url="${attr(watchUrl)}" data-justwatch-url="${attr(justWatchUrl)}" aria-label="${isArchive ? "Play" : "Find and play"} ${attr(item.title || "movie")}">
             <span class="movie-thumb"><img src="${attr(item.poster || "")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="movie-thumb-fallback" aria-hidden="true">${icon("film")}</span></span>
             <span class="movie-row-title">${esc(clamp(item.title || "", 64))}</span>
             <span class="movie-row-sub">${esc([item.year, item.genre].filter(Boolean).join(" • ") || "Movie")}</span>
@@ -2853,19 +2855,43 @@
     const btn = $('[data-movie-action="refresh-popular"]');
     if (btn) btn.disabled = Boolean(state.movies.popular.loading);
   }
+  function movieRowsFromCurated() {
+    const curated = movieCuratedList();
+    if (!curated.length) return [];
+    const items = curated.map(item => ({
+      id: item.archiveId,
+      archiveId: item.archiveId,
+      title: item.title || item.archiveId,
+      year: item.year || "",
+      genre: item.genre || "",
+      poster: item.poster || moviePosterUrl(item.archiveId),
+      watchUrl: "",
+      justWatchUrl: movieJustWatchUrl(item.title || "", item.year || "")
+    }));
+    return [{ title: "Curated free films", items }];
+  }
   async function loadMoviePopular() {
     const p = state.movies.popular;
     if (p.loading) return;
     p.loading = true;
     p.error = "";
     refreshMoviesPopular();
-    const res = await apiFetch("/api/movies/popular", { timeoutMs: 22000, quiet: true });
+    let res = await apiFetch("/api/movies/home", { timeoutMs: 22000, quiet: true });
+    if (!(res.ok && res.data && res.data.ok && Array.isArray(res.data.rows))) {
+      res = await apiFetch("/api/movies/popular", { timeoutMs: 22000, quiet: true });
+    }
     p.loading = false;
     if (res.ok && res.data && res.data.ok && Array.isArray(res.data.rows)) {
       p.rows = res.data.rows.filter(row => row && Array.isArray(row.items) && row.items.length);
       p.error = "";
     } else {
-      p.error = (res.data && res.data.error) || "Popular movies did not load. Check the Worker and try again.";
+      const fallback = movieRowsFromCurated();
+      if (fallback.length) {
+        p.rows = fallback;
+        p.error = "";
+      } else {
+        p.error = (res.data && res.data.error) || "Popular movies did not load. Check the Worker and try again.";
+      }
     }
     refreshMoviesPopular();
   }
