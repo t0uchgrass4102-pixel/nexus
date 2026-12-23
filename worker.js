@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -45,6 +45,27 @@ const PROXY_TOKEN_TTL_SECONDS = 12 * 60 * 60;
 const MAX_JSON_BYTES = 5 * 1024 * 1024;
 const MAX_REWRITE_BYTES = 1_500_000;
 const MAX_CSS_BYTES = 450_000;
+const PROXY_CACHE_PATH = "/api/proxy-cache/";
+const PROXY_BODY_LIMIT = 512 * 1024;
+const PROXY_UPSTREAM_TIMEOUT_MS = 20000;
+const PROXY_MAX_REDIRECTS = 5;
+const PROXY_BACKUP_TIMEOUT_MS = 8000;
+const SEARCH_CACHE_PREFIX = "/api/search-cache/";
+const AD_BLOCK_SCRIPT_URL = "data:text/javascript,";
+const AD_BLOCK_IMAGE_URL = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const AD_BLOCK_HOSTS = [
+  "doubleclick.net", "googlesyndication.com", "googleadservices.com", "google-analytics.com",
+  "googletagmanager.com", "googletagservices.com", "adservice.google.com", "taboola.com",
+  "outbrain.com", "criteo.com", "criteo.net", "scorecardresearch.com", "quantserve.com",
+  "facebook.net", "connect.facebook.net", "hotjar.com", "clarity.ms", "adsrvr.org",
+  "pubmatic.com", "rubiconproject.com", "casalemedia.com", "openx.net", "amazon-adsystem.com",
+  "googlesyndication.cn", "adnxs.com", "adsafeprotected.com", "moatads.com", "yieldmo.com", "2mdn.net"
+];
+const AD_BLOCK_CSS = `[id^="google_ads"], [id*="google_ads"], [id^="div-gpt-ad"], [class*="adsbygoogle"], [id*="taboola"], [class*="taboola"], [id*="outbrain"], [class*="outbrain"], iframe[src*="doubleclick"], iframe[src*="googlesyndication"], iframe[src*="adservice"], iframe[src*="adsrvr"], iframe[src*="amazon-adsystem"], [aria-label="Advertisement"], .ad-slot, .ad-banner, .ad-container, .ads-container { display: none !important; }`;
+const SEARCH_TRACKING_PARAMS = new Set([
+  "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id", "utm_name",
+  "fbclid", "gclid", "msclkid", "mc_cid", "mc_eid", "yclid"
+]);
 const HEALTH_TTL_SECONDS = 2 * 24 * 60 * 60;
 const PRESENCE_ONLINE_MS = 80_000;
 const PRESENCE_IDLE_MS = 5 * 60 * 1000;
@@ -66,7 +87,6 @@ const mem = globalThis.__PORTAL_HUB_MEM || (globalThis.__PORTAL_HUB_MEM = {
   lastKvPresenceWrite: new Map(),
   tiktokCookies: null,
   calls: new Map(),
-  aiCache: new Map(),
   activity: [],
   broadcast: null,
   whitelistMode: false,
@@ -77,7 +97,7 @@ const mem = globalThis.__PORTAL_HUB_MEM || (globalThis.__PORTAL_HUB_MEM = {
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Portal-LLM7, X-Portal-HF, X-Portal-Pollinations, X-Portal-Gemini",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Portal-LLM7, X-Portal-HF, X-Portal-Pollinations, X-Portal-Gemini, X-Portal-Freebuff",
   "Access-Control-Max-Age": "86400"
 };
 
@@ -601,7 +621,7 @@ async function probeTarget(target) {
         "Accept-Language": "en-US,en;q=0.9",
         "Range": "bytes=0-4096"
       }
-    }, 6000);
+    }, 4000);
     const latencyMs = Date.now() - started;
     const ok = res.status < 500 && res.status !== 407 && res.status !== 451;
     try { await res.body?.cancel(); } catch {}
@@ -1688,7 +1708,7 @@ async function searchYouTubeDirect(query) {
       "Cookie": "CONSENT=YES+cb.20210328-17-p0.en+FX+123"
     },
     redirect: "follow"
-  }, 7500);
+  }, 5000);
   if (!res.ok) throw new Error(`YouTube returned ${res.status}`);
   const html = await res.text();
   const raw = extractJsonObjectAfter(html, "ytInitialData");
@@ -1703,7 +1723,7 @@ async function searchPiped(base, query) {
   const endpoint = `${String(base).replace(/\/$/, "")}/search?q=${encodeURIComponent(query)}&filter=videos`;
   const res = await fetchWithTimeout(endpoint, {
     headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
-  }, 7500);
+  }, 5000);
   if (!res.ok) throw new Error(`Piped returned ${res.status}`);
   const data = await res.json();
   if (!data || !Array.isArray(data.items)) throw new Error("Piped returned no list");
@@ -1732,7 +1752,7 @@ async function searchInvidious(base, query) {
   const endpoint = `${String(base).replace(/\/$/, "")}/api/v1/search?q=${encodeURIComponent(query)}&type=video`;
   const res = await fetchWithTimeout(endpoint, {
     headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
-  }, 7500);
+  }, 5000);
   if (!res.ok) throw new Error(`Invidious returned ${res.status}`);
   const data = await res.json();
   if (!Array.isArray(data)) throw new Error("Invidious returned no list");
@@ -1828,7 +1848,7 @@ async function resolveTikTokIdFromUrl(raw) {
       "Referer": "https://www.tiktok.com/"
     },
     redirect: "follow"
-  }, 9000);
+  }, 6000);
   const finalUrl = res.url || input.toString();
   let finalHost = "";
   try { finalHost = new URL(finalUrl).hostname; } catch {}
@@ -1880,10 +1900,10 @@ async function handleTikTokResolve(request, env) {
   const [oembed, tikwm] = await Promise.all([
     fetchWithTimeout(`https://www.tiktok.com/oembed?url=${encodeURIComponent(target)}`, {
       headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA, "Referer": "https://www.tiktok.com/" }
-    }, 6000).then(res => res.ok ? res.json() : null).catch(() => null),
+    }, 4000).then(res => res.ok ? res.json() : null).catch(() => null),
     fetchWithTimeout(`${apiBase}${encodeURIComponent(target)}`, {
       headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
-    }, 5500).then(res => res.ok ? res.json() : null).catch(() => null)
+    }, 4000).then(res => res.ok ? res.json() : null).catch(() => null)
   ]);
   if (oembed && !oembed.error) {
     meta.title = clampString(oembed.title || "", 300);
@@ -2065,22 +2085,280 @@ function rewriteSrcset(value, baseUrl, ctx) {
   }).join(", ");
 }
 
+/* ---------- Proxy helpers: ad blocking, edge cache, redirects, relay ---------- */
+
+function isAdBlockHost(hostname) {
+  const host = String(hostname || "").toLowerCase();
+  if (!host) return false;
+  for (const blocker of AD_BLOCK_HOSTS) {
+    if (host === blocker || host.endsWith(`.${blocker}`)) return true;
+  }
+  return false;
+}
+
+function isAdBlockUrl(raw) {
+  try {
+    const u = new URL(String(raw), "https://example.invalid/");
+    return /^https?:$/.test(u.protocol) && isAdBlockHost(u.hostname);
+  } catch { return false; }
+}
+
+function edgeCache() {
+  try {
+    return typeof caches !== "undefined" && caches && caches.default ? caches.default : null;
+  } catch { return null; }
+}
+
+const PROXY_STATIC_EXT_RE = /\.(?:m?js|jsx|css|png|jpe?g|gif|webp|svg|ico|avif|bmp|woff2?|ttf|otf|eot|mp4|webm|ogg|ogv|mp3|wav|m4a|flac|aac|pdf|wasm)$/i;
+
+function isCommonStaticUrl(targetUrl) {
+  try {
+    return PROXY_STATIC_EXT_RE.test(new URL(targetUrl).pathname);
+  } catch { return false; }
+}
+
+function isHashedStaticUrl(targetUrl) {
+  try {
+    const u = new URL(targetUrl);
+    if (!PROXY_STATIC_EXT_RE.test(u.pathname)) return false;
+    const name = u.pathname.slice(u.pathname.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "");
+    if (!name) return false;
+    if (/[.-][0-9a-f]{8,}$/i.test(name)) return true;
+    const tail = name.split(/[._-]/).pop() || "";
+    return tail.length >= 12 && /[a-z]/i.test(tail) && /\d/.test(tail);
+  } catch { return false; }
+}
+
+function upstreamCacheAllowed(response) {
+  const cc = (response.headers.get("cache-control") || "").toLowerCase();
+  if (!cc) return false;
+  if (/(?:^|,)\s*(?:no-store|private|no-cache|must-revalidate)(?:\s*=|\s*,|$)/.test(cc)) return false;
+  if (/max-age\s*=\s*0(?:\D|$)/.test(cc)) return false;
+  return true;
+}
+
+function proxyCacheKey(origin, targetUrl, uaMode) {
+  return `${origin}${PROXY_CACHE_PATH}${encodeURIComponent(targetUrl)}?ua=${encodeURIComponent(uaMode)}`;
+}
+
+function proxyRequestCacheable(request) {
+  if (String(request.method || "GET").toUpperCase() !== "GET") return false;
+  if (request.headers.get("Range") || request.headers.get("Authorization") || request.headers.get("Cookie")) return false;
+  return true;
+}
+
+function proxyCacheHitResponse(hit) {
+  const headers = new Headers(hit.headers);
+  headers.set("X-Portal-Cache", "HIT");
+  headers.set("X-Portal-Proxy", "1");
+  headers.set("Access-Control-Allow-Origin", "*");
+  headers.set("X-Content-Type-Options", "nosniff");
+  return new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers });
+}
+
+async function storeProxyCache(cache, cacheKey, response, targetUrl) {
+  if (!cache || !cacheKey || !response) return;
+  if (response.status !== 200) return;
+  try {
+    if (response.headers.get("Set-Cookie")) return;
+    const type = (response.headers.get("Content-Type") || "").toLowerCase();
+    if (type.includes("text/html") || type.includes("application/xhtml")) return;
+    if (!isCommonStaticUrl(targetUrl) && !upstreamCacheAllowed(response)) return;
+    const maxAge = isHashedStaticUrl(targetUrl) ? 3600 : 300;
+    const headers = new Headers(response.headers);
+    headers.delete("Set-Cookie");
+    headers.delete("X-Portal-Cache");
+    headers.set("X-Portal-Proxy", "1");
+    headers.set("Cache-Control", `public, max-age=${maxAge}`);
+    const copy = new Response(response.clone().body, { status: 200, headers });
+    await cache.put(new Request(cacheKey), copy);
+  } catch {}
+}
+
+async function readLimitedBody(request, limit = PROXY_BODY_LIMIT) {
+  if (!request.body) {
+    try {
+      const buf = await request.arrayBuffer();
+      if (buf && buf.byteLength > limit) return { ok: false, size: buf.byteLength };
+      return { ok: true, body: buf || new ArrayBuffer(0) };
+    } catch { return { ok: true, body: new ArrayBuffer(0) }; }
+  }
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  let failed = false;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength) {
+        total += value.byteLength;
+        if (total > limit) {
+          try { await reader.cancel(); } catch {}
+          return { ok: false, size: total };
+        }
+        chunks.push(value);
+      }
+    }
+  } catch { failed = true; }
+  if (!failed) {
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { out.set(chunk, offset); offset += chunk.byteLength; }
+    return { ok: true, body: out.buffer };
+  }
+  const out = new Uint8Array(Math.min(total, limit));
+  let offset = 0;
+  for (const chunk of chunks) {
+    if (offset + chunk.byteLength > out.length) break;
+    out.set(chunk, offset); offset += chunk.byteLength;
+  }
+  return { ok: true, body: out.buffer };
+}
+
+function isDocumentRequest(request) {
+  const dest = (request.headers.get("Sec-Fetch-Dest") || "").toLowerCase();
+  const mode = (request.headers.get("Sec-Fetch-Mode") || "").toLowerCase();
+  if (dest === "document" || dest === "iframe" || dest === "frame" || dest === "fencedframe") return true;
+  if (mode === "navigate") return true;
+  if (!dest && !mode) {
+    const accept = (request.headers.get("Accept") || "").toLowerCase();
+    return accept.includes("text/html") || accept.includes("application/xhtml");
+  }
+  return false;
+}
+
+function proxyRedirectUnwrap(locationUrl, origin) {
+  try {
+    const u = new URL(locationUrl);
+    if (u.origin !== origin) return null;
+    if (u.pathname === "/api/proxy") {
+      return { kind: "unwrap", inner: u.searchParams.get("url") || "" };
+    }
+    if (u.pathname === "/api" || u.pathname.startsWith("/api/")) return { kind: "self" };
+  } catch {}
+  return null;
+}
+
+function isProxyRedirectStatus(status) {
+  return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
+}
+
+async function fetchProxyUpstream(target, method, headers, body, origin) {
+  let current = target;
+  let currentHeaders = headers;
+  let currentMethod = method;
+  let currentBody = body;
+  let redirects = 0;
+  const visited = new Set([current.href]);
+  while (true) {
+    let response;
+    try {
+      response = await fetchWithTimeout(current.href, {
+        method: currentMethod,
+        headers: currentHeaders,
+        body: currentMethod === "POST" ? currentBody : undefined,
+        redirect: "manual"
+      }, PROXY_UPSTREAM_TIMEOUT_MS);
+    } catch (err) {
+      const timedOut = Boolean(err && (err.name === "AbortError" || /abort|timeout/i.test(String(err.message || ""))));
+      return { error: "network", timedOut, url: current };
+    }
+    if (!isProxyRedirectStatus(response.status)) {
+      return { response, finalUrl: current, redirects };
+    }
+    const location = response.headers.get("location");
+    try { if (response.body) await response.body.cancel(); } catch {}
+    if (!location) return { response, finalUrl: current, redirects };
+    redirects += 1;
+    if (redirects > PROXY_MAX_REDIRECTS) return { error: "redirect-loop", message: "That page redirected too many times." };
+    let nextUrl;
+    try { nextUrl = new URL(location, current.href); } catch { return { error: "bad-redirect", message: "That page sent an invalid redirect." }; }
+    if (nextUrl.origin === origin) {
+      const unwrap = proxyRedirectUnwrap(nextUrl.href, origin);
+      if (unwrap && unwrap.kind === "unwrap") {
+        const inner = validateProxyTarget(unwrap.inner);
+        if (!inner.ok) return { error: "blocked-redirect", message: inner.error || "That redirect points to an address Nexus cannot open." };
+        nextUrl = inner.target;
+      } else {
+        return { error: "redirect-loop", message: "That page redirected back to Nexus in a loop." };
+      }
+    }
+    if (!/^https?:$/.test(nextUrl.protocol)) return { error: "blocked-redirect", message: "That page redirected to a non-web address." };
+    const nextCheck = validateProxyTarget(nextUrl.href);
+    if (!nextCheck.ok) return { error: "blocked-redirect", message: nextCheck.error };
+    nextUrl = nextCheck.target;
+    if (visited.has(nextUrl.href)) return { error: "redirect-loop", message: "That page redirected in a loop." };
+    visited.add(nextUrl.href);
+    currentHeaders = new Headers(currentHeaders);
+    currentHeaders.set("Referer", current.href);
+    if (currentMethod === "POST" && nextUrl.origin !== current.origin) currentHeaders.set("Origin", nextUrl.origin);
+    if (response.status === 303 || ((response.status === 301 || response.status === 302) && currentMethod === "POST")) {
+      if (currentMethod === "POST") {
+        currentMethod = "GET";
+        currentBody = undefined;
+        currentHeaders.delete("Content-Type");
+        currentHeaders.delete("Content-Length");
+      }
+    }
+    current = nextUrl;
+  }
+}
+
+function backupRelayUrl(targetHref) {
+  const entry = (catalog.proxies || []).find(p => p && p.id === "backup");
+  const base = entry && typeof entry.base === "string" && /^https:\/\//i.test(entry.base)
+    ? entry.base
+    : "https://proxy.cors.dev/?url=";
+  if (base.includes("{url}")) return base.replaceAll("{url}", encodeURIComponent(targetHref));
+  if (base.includes("{raw}")) return base.replaceAll("{raw}", targetHref);
+  if (/[?&]url=$/i.test(base)) return `${base}${encodeURIComponent(targetHref)}`;
+  return `${base}${base.includes("?") ? "&" : "?"}url=${encodeURIComponent(targetHref)}`;
+}
+
+async function fetchBackupRelay(target) {
+  return fetchWithTimeout(backupRelayUrl(target.href), {
+    method: "GET",
+    redirect: "follow",
+    headers: {
+      "User-Agent": DESKTOP_UA,
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "en-US,en;q=0.9"
+    }
+  }, PROXY_BACKUP_TIMEOUT_MS);
+}
+
 function proxyPatchScript(ctx) {
   const proxyPrefix = `${ctx.origin}/api/proxy?url=`;
   const tail = `&pt=${encodeURIComponent(ctx.pt)}&ua=${ctx.ua}${ctx.cloak ? "&cloak=1" : ""}`;
   const upstream = ctx.targetUrl;
   const upstreamOrigin = ctx.targetOrigin;
+  const pageUrl = ctx.pageUrl || ctx.targetUrl;
   const script = `(function(){try{
-var PX=${JSON.stringify(proxyPrefix)},TAIL=${JSON.stringify(tail)},UP=${JSON.stringify(upstream)},UPO=${JSON.stringify(upstreamOrigin)},CLOAK=${ctx.cloak ? "true" : "false"};
-function tell(){try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:"nexus-cloak",url:UP},window.location.origin);}catch(e){}}
-var VU=null;try{VU=new URL(UP);}catch(e){}
+var PX=${JSON.stringify(proxyPrefix)},TAIL=${JSON.stringify(tail)},UP=${JSON.stringify(upstream)},UPO=${JSON.stringify(upstreamOrigin)},PAGE=${JSON.stringify(pageUrl)},CLOAK=${ctx.cloak ? "true" : "false"};
+var ADH=${JSON.stringify(AD_BLOCK_HOSTS)};
+function tell(){try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:"nexus-cloak",url:PAGE},window.location.origin);}catch(e){}}
+function adHost(u){try{var h=new URL(String(u),document.baseURI).hostname.toLowerCase();for(var i=0;i<ADH.length;i++){var d=ADH[i];if(h===d||h.slice(-d.length-1)==="."+d)return true;}}catch(e){}return false;}
+var VU=null;try{VU=new URL(PAGE);}catch(e){}
 try{if(VU&&window.location.origin!==VU.origin&&window.location.pathname.indexOf("/api/proxy")===0){var want=(VU.pathname+VU.search+VU.hash)||"/";history.replaceState(history.state,"",want);}}catch(e){}
-function toProxy(u,base){try{var abs=new URL(String(u),base||document.baseURI).href;if(!/^https?:/i.test(abs))return u;if(abs.indexOf(PX)===0)return abs;var o=new URL(abs);if(o.origin===UPO)return PX+encodeURIComponent(abs)+TAIL;if(o.origin===window.location.origin&&o.pathname.indexOf("/api/")!==0){return PX+encodeURIComponent(UPO+o.pathname+o.search+o.hash)+TAIL;}return abs;}catch(e){return u;}}
-var of=window.fetch;if(of){window.fetch=function(input,init){try{if(typeof input==="string"||input instanceof URL){input=toProxy(String(input),document.baseURI);}else if(input&&input.url){var next=toProxy(input.url,document.baseURI);if(next!==input.url)input=new Request(next,input);}}catch(e){}return of.call(this,input,init);};}
-var ox=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(method,url){try{arguments[1]=toProxy(String(url),document.baseURI);}catch(e){}return ox.apply(this,arguments);};
-var ow=window.open;if(ow){window.open=function(url){try{if(url){var next=toProxy(String(url),document.baseURI);if(CLOAK)next=next.replace(/&cloak=1/,"");arguments[0]=next;}}catch(e){}return ow.apply(window,arguments);};}
+function toProxy(u,base){try{var raw=String(u);if(!raw||/^(?:data:|blob:|javascript:|mailto:|tel:|about:|#)/i.test(raw))return u;var abs=new URL(raw,base||document.baseURI).href;if(abs.indexOf(PX)===0)return abs;var o=new URL(abs);if(o.protocol!=="http:"&&o.protocol!=="https:")return u;if(CLOAK)return PX+encodeURIComponent(abs)+TAIL;if(o.origin===UPO)return PX+encodeURIComponent(abs)+TAIL;if(o.origin===window.location.origin&&o.pathname.indexOf("/api/")!==0){return PX+encodeURIComponent(UPO+o.pathname+o.search+o.hash)+TAIL;}return abs;}catch(e){return u;}}
+function toLocal(u){try{var raw=String(u);if(!raw)return u;var abs=new URL(raw,document.baseURI).href;if(abs.indexOf(PX)===0)return u;var o=new URL(abs);if(o.protocol!=="http:"&&o.protocol!=="https:")return u;if(CLOAK)return PX+encodeURIComponent(abs)+TAIL;if(o.origin===UPO)return window.location.origin+o.pathname+o.search+o.hash;return abs;}catch(e){return u;}}
+var lastClick=0;
+document.addEventListener("mousedown",function(ev){try{if(ev.isTrusted)lastClick=Date.now();}catch(e){}},true);
+document.addEventListener("click",function(ev){try{if(ev.isTrusted)lastClick=Date.now();}catch(e){}},true);
+function trusted(){return Date.now()-lastClick<1200;}
+var of=window.fetch;if(of){window.fetch=function(input,init){try{var u="",isReq=false;if(typeof input==="string"||input instanceof URL){u=String(input);}else if(input&&input.url){u=input.url;isReq=true;}if(u){if(adHost(u)){return Promise.resolve(new Response("",{status:200,statusText:"OK",headers:{"Content-Type":"text/plain"}}));}var next=toProxy(u,document.baseURI);if(isReq){if(next!==input.url)input=new Request(next,input);}else input=next;}}catch(e){}return of.call(this,input,init);};}
+var ox=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(method,url){try{if(adHost(url)){arguments[1]="data:text/plain,";}else{arguments[1]=toProxy(String(url),document.baseURI);}}catch(e){}return ox.apply(this,arguments);};
+try{if(navigator.sendBeacon){var ob=navigator.sendBeacon;navigator.sendBeacon=function(url,data){try{var raw=String(url);if(adHost(raw))return true;return ob.call(navigator,toProxy(raw,document.baseURI),data);}catch(e){return false;}};}}catch(e){}
+try{if(window.EventSource){var OE=window.EventSource;window.EventSource=function(url,cfg){try{var raw=String(url);if(adHost(raw))return new OE("data:text/plain,",cfg);return new OE(toProxy(raw,document.baseURI),cfg);}catch(e){return new OE(raw,cfg);}};window.EventSource.prototype=OE.prototype;}}catch(e){}
+var ow=window.open;if(ow){window.open=function(url){try{if(!url)return null;var abs;try{abs=new URL(String(url),document.baseURI).href;}catch(e){abs=String(url);}if(adHost(abs))return null;if(!/^https?:/i.test(abs))return null;if(!trusted())return null;window.location.href=toProxy(abs,document.baseURI);return window;}catch(e){return null;}};}
+try{var hp=history.pushState,hr=history.replaceState;if(hp)history.pushState=function(state,title,url){try{if(url!=null)url=toLocal(url);}catch(e){}return hp.call(this,state,title,url);};if(hr)history.replaceState=function(state,title,url){try{if(url!=null)url=toLocal(url);}catch(e){}return hr.call(this,state,title,url);};}catch(e){}
+function fixLinks(root){try{var doc=root||document;var as=doc.querySelectorAll?doc.querySelectorAll("a[target],a[rel]"):[];for(var i=0;i<as.length;i++){var a=as[i];var t=(a.getAttribute("target")||"").toLowerCase();if(t&&t!=="_self"&&t!=="_top"&&t!=="_parent"){a.removeAttribute("target");}var rel=a.getAttribute("rel");if(rel){var kept=rel.split(/\\s+/).filter(function(x){var l=x.toLowerCase();return l!=="noopener"&&l!=="noreferrer";}).join(" ");if(kept)a.setAttribute("rel",kept);else a.removeAttribute("rel");}}}catch(e){}}
+try{document.addEventListener("click",function(ev){try{if(ev.defaultPrevented||ev.button===1||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey)return;var a=ev.target&&ev.target.closest?ev.target.closest("a[href]"):null;if(!a)return;var raw=a.getAttribute("href");if(!raw)return;if(/^(javascript:|mailto:|tel:|#)/i.test(raw))return;var abs;try{abs=new URL(raw,document.baseURI).href;}catch(e){return;}if(!/^https?:/i.test(abs))return;if(adHost(abs)){ev.preventDefault();return;}var tgt=(a.getAttribute("target")||"").toLowerCase();var rel=(a.getAttribute("rel")||"").toLowerCase();var same=CLOAK||tgt==="_blank"||tgt==="_new"||tgt==="_top"||tgt==="_parent"||/(^|\\s)noopener(\\s|$)/.test(rel);if(!same)return;ev.preventDefault();window.location.href=toProxy(abs,document.baseURI);}catch(e){}},true);}catch(e){}
+try{document.addEventListener("submit",function(ev){try{var f=ev.target;if(!f||String(f.tagName||"").toLowerCase()!=="form")return;if(String(f.getAttribute("method")||"get").toLowerCase()!=="get")return;var act=f.getAttribute("action"),ups="";if(act){var au=new URL(act,document.baseURI);if(String(au.pathname).indexOf("/api/proxy")===0&&au.searchParams&&au.searchParams.get("url"))ups=au.searchParams.get("url");else if(au.protocol==="http:"||au.protocol==="https:")ups=au.href;}if(!ups)ups=PAGE;var params=new URLSearchParams();try{new FormData(f).forEach(function(v,k){if(typeof v==="string")params.append(k,v);});}catch(e2){}var clean=ups.split("#")[0];var q=params.toString();if(q)clean+=(clean.indexOf("?")>=0?"&":"?")+q;ev.preventDefault();window.location.href=toProxy(clean,document.baseURI);}catch(e){}},true);}catch(e){}
 var oa=window.HTMLAnchorElement&&HTMLAnchorElement.prototype;if(oa){var oc=oa.click;oa.click=function(){try{var href=this.getAttribute("href");if(href&&!/^(javascript:|mailto:|tel:|#)/i.test(href))this.setAttribute("href",toProxy(href,document.baseURI));}catch(e){}return oc.apply(this,arguments);};}
-try{document.addEventListener("click",function(ev){try{var a=ev.target&&ev.target.closest?ev.target.closest("a[href]"):null;if(!a)return;var href=a.getAttribute("href");if(!href||/^(javascript:|mailto:|tel:|#)/i.test(href))return;if((a.getAttribute("target")||"").toLowerCase()==="_blank"){ev.preventDefault();window.location.href=toProxy(href,document.baseURI);}}catch(e){}},true);}catch(e){}
+function boot(){fixLinks();setTimeout(fixLinks,600);setTimeout(fixLinks,2000);}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();
 tell();
 }catch(e){}})();`;
   return `<script>${script}</script>`;
@@ -2109,6 +2387,20 @@ function rewriteHtmlDocument(html, targetUrl, ctx) {
   out = out.replace(/<base\b[^>]*>/gi, "");
   out = out.replace(/\s+integrity\s*=\s*(?:"[^"]*"|'[^']*')/gi, "");
 
+  // Neutralize ad and tracker script/img/iframe tags before their URLs get rewritten.
+  out = out.replace(/<(script|img|iframe)\b[^>]*>/gi, tag => {
+    if (!/\bsrc\s*=/i.test(tag)) return tag;
+    return tag.replace(/(\bsrc\s*=\s*)(?:"([^"]*)"|'([^']*)')/i, (whole, prefix, dq, sq) => {
+      const raw = dq !== undefined ? dq : sq;
+      let abs;
+      try { abs = new URL(decodeAttrEntities(raw), base).href; } catch { return whole; }
+      if (!isAdBlockUrl(abs)) return whole;
+      const lower = tag.toLowerCase();
+      const replacement = /^<script\b/.test(lower) ? AD_BLOCK_SCRIPT_URL : (/^<img\b/.test(lower) ? AD_BLOCK_IMAGE_URL : "about:blank");
+      return `${prefix}"${replacement}"`;
+    });
+  });
+
   out = out.replace(/\b(srcset|data-srcset)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi, (match, attr, dq, sq) => {
     const quote = dq !== undefined ? '"' : "'";
     const raw = dq !== undefined ? dq : sq;
@@ -2135,7 +2427,7 @@ function rewriteHtmlDocument(html, targetUrl, ctx) {
     return `${open}${rewriteCssUrls(css, base, ctx)}${close}`;
   });
 
-  const injection = `<base href="${String(base).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">${proxyPatchScript({ ...ctx, targetUrl: base, targetOrigin: (() => { try { return new URL(base).origin; } catch { return ctx.targetOrigin; } })() })}`;
+  const injection = `<style id="nx-adblock-css">${AD_BLOCK_CSS}</style><base href="${String(base).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">${proxyPatchScript({ ...ctx, targetUrl: base, pageUrl: targetUrl, targetOrigin: (() => { try { return new URL(base).origin; } catch { return ctx.targetOrigin; } })() })}`;
   if (/<head[^>]*>/i.test(out)) out = out.replace(/<head[^>]*>/i, match => `${match}${injection}`);
   else if (/<html[^>]*>/i.test(out)) out = out.replace(/<html[^>]*>/i, match => `${match}<head>${injection}</head>`);
   else out = `${injection}${out}`;
@@ -2204,9 +2496,12 @@ function proxyPassthroughHeaders(upstreamHeaders, rewritten = false) {
   return out;
 }
 
-function proxyMessagePage(title, message, statusWord = "") {
+function proxyMessagePage(title, message, statusWord = "", extra = {}) {
   const esc = (s) => String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>html,body{margin:0;height:100%;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#fff;color:#111827}.wrap{min-height:100%;display:flex;align-items:center;justify-content:center;padding:28px;box-sizing:border-box;text-align:center}.card{max-width:460px}.mark{width:44px;height:44px;border-radius:13px;background:linear-gradient(135deg,#fb923c,#ea580c);display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:20px;margin-bottom:16px}h1{font-size:22px;letter-spacing:-.03em;margin:0 0 8px}p{font-size:14px;line-height:1.65;color:#6b7280;margin:0}small{display:block;margin-top:14px;color:#9ca3af;font-size:12px}</style></head><body><div class="wrap"><div class="card"><div class="mark">P</div><h1>${esc(title)}</h1><p>${esc(message)}</p>${statusWord ? `<small>${esc(statusWord)}</small>` : ""}</div></div></body></html>`;
+  const actions = [];
+  if (extra.retryUrl) actions.push(`<a class="btn" href="${esc(extra.retryUrl)}">Try again</a>`);
+  if (extra.originalUrl) actions.push(`<a class="btn btn-ghost" href="${esc(extra.originalUrl)}" rel="noopener">Open original site</a>`);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>html,body{margin:0;height:100%;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#fff;color:#111827}.wrap{min-height:100%;display:flex;align-items:center;justify-content:center;padding:28px;box-sizing:border-box;text-align:center}.card{max-width:460px}.mark{width:44px;height:44px;border-radius:13px;background:linear-gradient(135deg,#fb923c,#ea580c);display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:20px;margin-bottom:16px}h1{font-size:22px;letter-spacing:-.03em;margin:0 0 8px}p{font-size:14px;line-height:1.65;color:#6b7280;margin:0}small{display:block;margin-top:14px;color:#9ca3af;font-size:12px}.actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px}.btn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 14px;border-radius:10px;background:#111827;color:#fff;font-size:13px;font-weight:600;text-decoration:none}.btn-ghost{background:#fff;color:#111827;border:1px solid #e5e7eb}.path-note{margin-top:12px;font-size:11.5px;color:#9ca3af}</style></head><body><div class="wrap"><div class="card"><div class="mark">P</div><h1>${esc(title)}</h1><p>${esc(message)}</p>${actions.length ? `<div class="actions">${actions.join("")}</div>` : ""}${statusWord ? `<small>${esc(statusWord)}</small>` : ""}${extra.pathLabel ? `<div class="path-note">${esc(extra.pathLabel)}</div>` : ""}</div></div></body></html>`;
 }
 
 function isTikTokHost(hostname) {
@@ -2254,27 +2549,220 @@ async function saveTikTokCookieJar(env, jar) {
 /* ---------- Internet Cloak: full-window proxied browser served by the Worker ---------- */
 
 function cloakShellPage() {
-  const css = "html,body{margin:0;height:100%;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;background:#fff;color:#111827}body{display:flex;flex-direction:column;min-height:100%}.cloak-bar{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#f9fafb;border-bottom:1px solid #e5e7eb;flex-wrap:wrap;position:sticky;top:0;z-index:10}.cloak-btn,.cloak-go{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:7px 10px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;color:#374151;font:inherit;font-size:12px;font-weight:600;cursor:pointer;flex:none}.cloak-btn:disabled{opacity:.45;cursor:default}.cloak-go{background:#111827;border-color:#111827;color:#fff}.cloak-form{display:flex;align-items:center;gap:6px;flex:1;min-width:180px}.cloak-input{flex:1;min-width:0;padding:7px 10px;border:1px solid #e5e7eb;border-radius:10px;font:inherit;font-size:12px;color:#111827;outline:0;background:#fff}.cloak-input:focus{border-color:#fb923c;box-shadow:0 0 0 3px rgba(251,146,60,.18)}.cloak-link{display:inline-flex;align-items:center;padding:6px 8px;border-radius:8px;color:#ea580c;font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap}.cloak-link:hover{background:#fff7ed}.cloak-notice{margin:0;padding:6px 10px;background:#fffbeb;border-bottom:1px solid #fde68a;color:#92400e;font-size:11.5px;line-height:1.45}.cloak-main{position:relative;flex:1;min-height:0;display:flex}.cloak-frame{flex:1;width:100%;height:100%;border:0;display:block;background:#fff}.cloak-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:26px;text-align:center;background:#fff}.cloak-empty[hidden],.cloak-frame[hidden]{display:none}.cloak-empty h1{font-size:22px;letter-spacing:-.03em;margin:0}.cloak-empty p{margin:0;font-size:13.5px;line-height:1.6;color:#6b7280;max-width:440px}.cloak-empty .small{font-size:12px;color:#9ca3af}.cloak-mark{width:44px;height:44px;border-radius:13px;background:linear-gradient(135deg,#fb923c,#ea580c);display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:20px}";
-  const script = "(function(){\"use strict\";var KEY=\"portal.cloak.v1\",SESSION=\"portal.session.v2\";var frame=document.getElementById(\"cloakFrame\"),empty=document.getElementById(\"cloakEmpty\"),input=document.getElementById(\"cloakInput\"),form=document.getElementById(\"cloakForm\"),back=document.getElementById(\"cloakBack\"),reloadBtn=document.getElementById(\"cloakReload\"),original=document.getElementById(\"cloakOriginal\");var state={stack:[],index:-1,pt:\"\",ptAt:0};try{var saved=JSON.parse(localStorage.getItem(KEY)||\"null\");if(saved&&Array.isArray(saved.stack)){state.stack=saved.stack.filter(function(u){return typeof u===\"string\"&&/^https?:/i.test(u);}).slice(-40);state.index=Math.min(state.stack.length-1,Math.max(-1,Number(saved.index)));state.pt=typeof saved.pt===\"string\"?saved.pt:\"\";state.ptAt=Number(saved.ptAt)||0;}}catch(e){}function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}function current(){return state.index>=0&&state.index<state.stack.length?state.stack[state.index]:\"\";}function normalize(raw){var text=String(raw||\"\").trim();if(!text)return\"\";if(/^https?:\\/\\//i.test(text))return text;if(/^[a-z0-9-]+(\\.[a-z]{2,})(\\/[^\\s]*)?$/i.test(text)&&!/\\s/.test(text))return\"https://\"+text;return\"https://www.google.com/search?q=\"+encodeURIComponent(text);}function proxyUrl(target){return\"/api/proxy?url=\"+encodeURIComponent(target)+\"&pt=\"+encodeURIComponent(state.pt)+\"&ua=desktop&cloak=1\";}function updateChrome(){var t=current();if(document.activeElement!==input)input.value=t;if(t){original.hidden=false;original.href=t;}else{original.hidden=true;original.removeAttribute(\"href\");}back.disabled=state.index<=0;empty.hidden=Boolean(t);frame.hidden=!t;}function showMessage(text){empty.hidden=false;frame.hidden=true;var p=empty.querySelector(\"p\");if(p){p.textContent=text;}}function load(target,options){if(!/^https?:\\/\\//i.test(target))return;options=options||{};if(options.push!==false&&current()!==target){state.stack=state.stack.slice(0,state.index+1);state.stack.push(target);if(state.stack.length>40)state.stack.shift();state.index=state.stack.length-1;}try{history.replaceState(null,\"\",\"#\"+encodeURIComponent(target));}catch(e){}save();updateChrome();frame.src=proxyUrl(target);}function getToken(done){if(state.pt&&Date.now()-state.ptAt<8*3600*1000){done(true);return;}var token=\"\";try{token=localStorage.getItem(SESSION)||\"\";}catch(e){}if(!token){done(false);return;}fetch(\"/api/auth/me\",{headers:{Authorization:\"Bearer \"+token}}).then(function(r){return r.json();}).then(function(d){if(d&&d.ok&&d.proxyToken){state.pt=d.proxyToken;state.ptAt=Date.now();save();done(true);}else done(false);}).catch(function(){done(false);});}function openTarget(raw){var target=normalize(raw);if(!target)return;getToken(function(ok){if(!ok){showMessage(\"Sign in to Nexus in this browser first, then reload this page.\");return;}load(target);});}var pending=\"\";try{if(location.hash.length>1){var rawHash=location.hash.slice(1);try{rawHash=decodeURIComponent(rawHash);}catch(e){}if(/^https?:\\/\\//i.test(rawHash))pending=rawHash;}}catch(e){}form.addEventListener(\"submit\",function(ev){ev.preventDefault();openTarget(input.value);});back.addEventListener(\"click\",function(){if(state.index<=0)return;state.index-=1;save();updateChrome();load(current(),{push:false});});reloadBtn.addEventListener(\"click\",function(){var t=current();if(!t)return;getToken(function(ok){if(ok)load(t,{push:false});});});window.addEventListener(\"message\",function(ev){try{if(ev.origin!==location.origin)return;if(ev.source!==frame.contentWindow)return;var d=ev.data;if(!d||d.type!==\"nexus-cloak\"||typeof d.url!==\"string\"||!/^https?:\\/\\//i.test(d.url))return;if(current()===d.url){updateChrome();return;}state.stack=state.stack.slice(0,state.index+1);state.stack.push(d.url);state.index=state.stack.length-1;save();updateChrome();}catch(e){}});function begin(){var start=pending||current();if(start){openTarget(start);}else{updateChrome();}}begin();})();";
+  const css = `html,body{margin:0;height:100%;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#fff;color:#111827}
+body{display:flex;flex-direction:column;min-height:100%}
+.cloak-bar{display:flex;align-items:center;gap:4px;padding:6px 8px;background:#f9fafb;border-bottom:1px solid #e5e7eb;flex-wrap:wrap;position:sticky;top:0;z-index:10}
+.cloak-btn,.cloak-go{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:30px;padding:0 9px;border:1px solid #e5e7eb;border-radius:9px;background:#fff;color:#374151;font:inherit;font-size:12px;font-weight:600;line-height:1;cursor:pointer;flex:none;text-decoration:none;white-space:nowrap}
+.cloak-btn:hover{background:#f3f4f6}
+.cloak-btn:disabled{opacity:.45;cursor:default}
+.cloak-go{background:#111827;border-color:#111827;color:#fff}
+.cloak-form{display:flex;align-items:center;gap:4px;flex:1 1 230px;min-width:0}
+.cloak-input{flex:1;min-width:0;min-height:30px;padding:0 9px;border:1px solid #e5e7eb;border-radius:9px;font:inherit;font-size:12.5px;color:#111827;outline:0;background:#fff}
+.cloak-input:focus{border-color:#fb923c;box-shadow:0 0 0 3px rgba(251,146,60,.18)}
+.cloak-notice{margin:0;padding:5px 10px;background:#fffbeb;border-bottom:1px solid #fde68a;color:#92400e;font-size:11px;line-height:1.45}
+.cloak-main{position:relative;flex:1;min-height:0;display:flex}
+.cloak-frame{flex:1;width:100%;height:100%;border:0;display:block;background:#fff}
+.cloak-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:22px 18px;text-align:center;background:#fff;overflow-y:auto}
+.cloak-empty[hidden],.cloak-frame[hidden]{display:none}
+.cloak-empty h1{font-size:22px;letter-spacing:-.03em;margin:0}
+.cloak-empty p{margin:0;font-size:13px;line-height:1.55;color:#6b7280;max-width:480px}
+.cloak-empty .small{font-size:11.5px;color:#9ca3af}
+.cloak-steps{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:5px;text-align:left;max-width:520px;width:100%;font-size:12px;line-height:1.5;color:#6b7280}
+.cloak-steps li{display:flex;gap:7px;align-items:flex-start}
+.cloak-steps strong{color:#111827}
+.cloak-steps .num{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:6px;background:#f3f4f6;color:#374151;font-size:10px;font-weight:700;flex:none;margin-top:1px}
+.cloak-mark{width:44px;height:44px;border-radius:13px;background:linear-gradient(135deg,#fb923c,#ea580c);display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:20px}
+.cloak-inline{color:#ea580c;font-weight:600;text-decoration:none}
+.cloak-inline:hover{text-decoration:underline}
+@media (max-width:640px){.cloak-form{order:-1;flex:1 1 100%}.cloak-lbl{display:none}.cloak-btn{padding:0 8px}.cloak-notice{font-size:10.5px}.cloak-empty h1{font-size:20px}}`;
+  const script = `(function(){
+"use strict";
+var KEY="portal.cloak.v1",SESSION="portal.session.v2";
+var frame=document.getElementById("cloakFrame"),empty=document.getElementById("cloakEmpty"),input=document.getElementById("cloakInput"),form=document.getElementById("cloakForm"),back=document.getElementById("cloakBack"),forward=document.getElementById("cloakForward"),reloadBtn=document.getElementById("cloakReload"),original=document.getElementById("cloakOriginal");
+var emptyTextEl=document.getElementById("cloakEmptyText");
+var defaultText=emptyTextEl?emptyTextEl.textContent:"";
+var state={stack:[],index:-1,pt:"",ptAt:0};
+var errorText="",retryFor="";
+function isHttp(u){var s=String(u||"").toLowerCase();return s.indexOf("http://")===0||s.indexOf("https://")===0;}
+try{
+  var saved=JSON.parse(localStorage.getItem(KEY)||"null");
+  if(saved&&Array.isArray(saved.stack)){
+    state.stack=saved.stack.filter(function(u){return typeof u==="string"&&isHttp(u);}).slice(-40);
+    state.index=Math.min(state.stack.length-1,Math.max(-1,Number(saved.index)));
+    state.pt=typeof saved.pt==="string"?saved.pt:"";
+    state.ptAt=Number(saved.ptAt)||0;
+  }
+}catch(e){}
+try{
+  var qpt=new URLSearchParams(location.search).get("pt");
+  if(qpt&&!state.pt){state.pt=String(qpt).slice(0,1024);state.ptAt=Date.now();}
+}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({stack:state.stack,index:state.index,pt:state.pt,ptAt:state.ptAt}));}catch(e){}}
+function current(){return state.index>=0&&state.index<state.stack.length?state.stack[state.index]:"";}
+function normalize(raw){
+  var text=String(raw||"").trim();
+  if(!text)return "";
+  if(isHttp(text))return text;
+  var scheme=text.match(/^([a-z][a-z0-9+.-]*):/i);
+  if(scheme){
+    var s=scheme[1].toLowerCase();
+    if(s==="file"||s==="data"||s==="ftp"||s==="javascript"||s==="about"||s==="view-source"||s==="blob"||s==="mailto"||s==="tel")return text;
+  }
+  if(text.charAt(0)==="[")return "https://"+text;
+  if(text.indexOf(" ")<0&&text.indexOf(":")>=0&&/^[0-9a-f:]+$/i.test(text))return "https://["+text+"]";
+  if(text.indexOf(" ")<0&&/^[a-z0-9-]+(\\.[a-z0-9-]+)+(:[0-9]+)?(\\/[^\\s]*)?$/i.test(text))return "https://"+text;
+  if(text.indexOf(" ")<0&&/^(localhost|([0-9]{1,3}\\.){3}[0-9]{1,3})(:[0-9]+)?(\\/[^\\s]*)?$/i.test(text))return "https://"+text;
+  return "https://www.google.com/search?q="+encodeURIComponent(text);
+}
+function proxyUrl(target,nonce){
+  return "/api/proxy?url="+encodeURIComponent(target)+"&pt="+encodeURIComponent(state.pt)+"&ua=desktop&cloak=1"+(nonce?"&r="+nonce:"");
+}
+function updateChrome(){
+  var t=current();
+  if(document.activeElement!==input)input.value=t;
+  if(t){original.hidden=false;original.href=t;}else{original.hidden=true;original.removeAttribute("href");}
+  back.disabled=state.index<=0;
+  if(forward)forward.disabled=state.index>=state.stack.length-1;
+  var showEmpty=!t||Boolean(errorText);
+  empty.hidden=!showEmpty;
+  frame.hidden=showEmpty;
+  if(emptyTextEl)emptyTextEl.textContent=errorText||defaultText;
+}
+function showError(text){errorText=text||"";updateChrome();}
+function load(target,options){
+  if(!target)return;
+  options=options||{};
+  if(options.push!==false&&current()!==target){
+    state.stack=state.stack.slice(0,state.index+1);
+    state.stack.push(target);
+    if(state.stack.length>40)state.stack.shift();
+    state.index=state.stack.length-1;
+  }
+  errorText="";
+  try{history.replaceState(null,"","#"+encodeURIComponent(target));}catch(e){}
+  save();
+  frame.src=proxyUrl(target,options.reload?String(Date.now()):"");
+  updateChrome();
+}
+function getToken(done){
+  if(state.pt&&Date.now()-state.ptAt<8*3600*1000){done(true);return;}
+  var token="";
+  try{token=localStorage.getItem(SESSION)||"";}catch(e){}
+  if(!token){done(false);return;}
+  fetch("/api/auth/me",{headers:{Authorization:"Bearer "+token}}).then(function(r){return r.json();}).then(function(d){
+    if(d&&d.ok&&d.proxyToken){state.pt=d.proxyToken;state.ptAt=Date.now();save();done(true);}else done(false);
+  }).catch(function(){done(false);});
+}
+function openTarget(raw){
+  var target=normalize(raw);
+  if(!target)return;
+  getToken(function(ok){
+    if(!ok){showError("Sign in to Nexus in this browser first, then press Reload.");return;}
+    load(target);
+  });
+}
+var pending="";
+try{
+  if(location.hash.length>1){
+    var rawHash=location.hash.slice(1);
+    try{rawHash=decodeURIComponent(rawHash);}catch(e){}
+    if(isHttp(rawHash))pending=rawHash;
+  }
+}catch(e){}
+try{
+  if(!pending){
+    var queryUrl=new URLSearchParams(location.search).get("url");
+    if(queryUrl&&isHttp(queryUrl))pending=queryUrl;
+  }
+}catch(e){}
+form.addEventListener("submit",function(ev){ev.preventDefault();openTarget(input.value);});
+back.addEventListener("click",function(){
+  if(state.index<=0)return;
+  state.index-=1;
+  save();
+  load(current(),{push:false});
+});
+if(forward)forward.addEventListener("click",function(){
+  if(state.index>=state.stack.length-1)return;
+  state.index+=1;
+  save();
+  load(current(),{push:false});
+});
+reloadBtn.addEventListener("click",function(){
+  var t=current();
+  if(!t)return;
+  getToken(function(ok){
+    if(!ok){showError("Sign in to Nexus in this browser first, then press Reload.");return;}
+    load(t,{push:false,reload:true});
+  });
+});
+window.addEventListener("message",function(ev){
+  try{
+    if(ev.origin!==location.origin)return;
+    if(ev.source!==frame.contentWindow)return;
+    var d=ev.data;
+    if(!d||d.type!=="nexus-cloak"||typeof d.url!=="string"||!isHttp(d.url))return;
+    var url=d.url;
+    if(current()===url){updateChrome();return;}
+    var ahead=state.stack.indexOf(url,state.index+1);
+    if(ahead>=0){state.index=ahead;}
+    else{state.stack=state.stack.slice(0,state.index+1);state.stack.push(url);if(state.stack.length>40)state.stack.shift();state.index=state.stack.length-1;}
+    errorText="";
+    try{history.replaceState(null,"","#"+encodeURIComponent(url));}catch(e2){}
+    save();
+    updateChrome();
+  }catch(e){}
+});
+frame.addEventListener("load",function(){
+  try{
+    var doc=frame.contentDocument;
+    var text=doc&&doc.body?String(doc.body.innerText||doc.body.textContent||""):"";
+    if(text.indexOf("Proxy session expired")>=0&&retryFor!==current()){
+      retryFor=current();
+      state.pt="";
+      state.ptAt=0;
+      save();
+      var t=current();
+      getToken(function(ok){if(ok&&t)load(t,{push:false,reload:true});});
+    }
+  }catch(e){}
+});
+function begin(){
+  var start=pending||current();
+  if(!start){updateChrome();return;}
+  getToken(function(ok){
+    if(!ok){showError("Sign in to Nexus in this browser first, then press Reload.");return;}
+    load(start);
+  });
+}
+begin();
+})();`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><title>Internet Cloak — Nexus</title><style>${css}</style></head><body>
 <header class="cloak-bar">
-  <button type="button" class="cloak-btn" id="cloakBack" aria-label="Back" title="Back" disabled>${"‹"} Back</button>
-  <button type="button" class="cloak-btn" id="cloakReload" aria-label="Reload" title="Reload">Reload</button>
+  <button type="button" class="cloak-btn" id="cloakBack" aria-label="Back" title="Back" disabled>‹<span class="cloak-lbl"> Back</span></button>
+  <button type="button" class="cloak-btn" id="cloakForward" aria-label="Forward" title="Forward" disabled>›<span class="cloak-lbl"> Forward</span></button>
+  <button type="button" class="cloak-btn" id="cloakReload" aria-label="Reload" title="Reload">↻<span class="cloak-lbl"> Reload</span></button>
   <form class="cloak-form" id="cloakForm" autocomplete="off">
     <input class="cloak-input" id="cloakInput" type="text" inputmode="url" enterkeyhint="go" spellcheck="false" autocapitalize="off" placeholder="Paste a public web address or search" aria-label="Website address or search">
     <button type="submit" class="cloak-go">Go</button>
   </form>
-  <a class="cloak-link" id="cloakOriginal" hidden>Open original</a>
-  <a class="cloak-link" href="/#/home" title="Back to Nexus">Nexus</a>
+  <a class="cloak-btn" id="cloakOriginal" target="_blank" rel="noopener noreferrer" hidden>Open original</a>
+  <a class="cloak-btn" id="cloakExit" href="/#/home" title="Exit Internet Cloak — back to Nexus">Exit</a>
 </header>
-<p class="cloak-notice">For public pages only. Do not enter passwords or payment details. This is not a VPN.</p>
+<p class="cloak-notice">Public pages only. Do not enter passwords or payment details. This is not a VPN.</p>
 <main class="cloak-main">
   <iframe id="cloakFrame" class="cloak-frame" title="Internet Cloak page" referrerpolicy="no-referrer" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture"></iframe>
   <div class="cloak-empty" id="cloakEmpty">
     <div class="cloak-mark">N</div>
     <h1>Internet Cloak</h1>
-    <p>Open a public web page in this full-window Nexus browser. Links, images, styles, scripts and redirects stay routed through the Nexus proxy.</p>
-    <p class="small">Type a web address above and press Go. Sign in to Nexus in this browser first.</p>
+    <p id="cloakEmptyText">Open a public web page in this full-window Nexus browser. Links, images, styles, scripts and redirects stay routed through the Nexus proxy.</p>
+    <ul class="cloak-steps">
+      <li><span class="num">1</span><span><strong>You paste a link.</strong> Type an address above or open one from Nexus.</span></li>
+      <li><span class="num">2</span><span><strong>Nexus fetches the page.</strong> The Nexus Worker gets the public page for you.</span></li>
+      <li><span class="num">3</span><span><strong>Sites see Nexus instead of you.</strong> The site sees the Worker's connection, not your own address.</span></li>
+      <li><span class="num">4</span><span><strong>Links stay inside the cloak.</strong> Links, forms, styles, scripts and images are rewritten to stay in Nexus.</span></li>
+    </ul>
+    <p class="small">No logins, payments, VPN, or bulk scraping. <a class="cloak-inline" href="/#/trust">How Nexus works</a></p>
   </div>
 </main>
 <script>${script}</script>
@@ -2284,7 +2772,13 @@ function cloakShellPage() {
 async function handleProxy(request, env, ctx, url) {
   const pt = url.searchParams.get("pt") || "";
   const proxyAuth = await verifySignedToken(env, pt, "proxy");
+  const documentNav = isDocumentRequest(request);
   if (!proxyAuth) {
+    if (documentNav) {
+      const cont = url.searchParams.get("url") || "";
+      const location = `${url.origin}/?proxy_continue=${encodeURIComponent(cont)}`;
+      return new Response(null, { status: 302, headers: baseHeaders({ Location: location, "Cache-Control": "no-store" }) });
+    }
     return textResponse(proxyMessagePage("Proxy session expired", "Reload Nexus and open the page again.", "401 · proxy token"), 401, "text/html; charset=utf-8");
   }
   const targetCheck = validateProxyTarget(url.searchParams.get("url") || "");
@@ -2306,10 +2800,7 @@ async function handleProxy(request, env, ctx, url) {
     targetUrl: target.href, targetOrigin: target.origin
   };
 
-  const dest = (request.headers.get("Sec-Fetch-Dest") || "").toLowerCase();
-  const mode = (request.headers.get("Sec-Fetch-Mode") || "").toLowerCase();
-  const isTopLevelNavigation = dest === "iframe" || dest === "document" || (mode === "navigate" && dest !== "fetch");
-  if (isTopLevelNavigation) {
+  if (documentNav) {
     const owner = isAdminEmail(env, proxyAuth.sub);
     if (!owner && await isBlacklisted(env, proxyAuth.sub)) {
       return textResponse(proxyMessagePage("Access revoked", "An admin removed this email. Reload Nexus and sign in again.", "403 · blacklisted"), 403, "text/html; charset=utf-8");
@@ -2326,7 +2817,20 @@ async function handleProxy(request, env, ctx, url) {
     }
   }
 
-  let body;
+  // Static asset cache (A3): only for plain GET requests without Range, Authorization, or Cookie.
+  let cache = null;
+  let cacheKey = "";
+  if (proxyRequestCacheable(request)) {
+    cache = edgeCache();
+    if (cache) {
+      cacheKey = proxyCacheKey(url.origin, target.href, uaMode);
+      try {
+        const hit = await cache.match(new Request(cacheKey, { method: "GET" }));
+        if (hit) return proxyCacheHitResponse(hit);
+      } catch {}
+    }
+  }
+
   let headers = upstreamHeadersFor(request, target, fetchContext);
   const tiktokTarget = isTikTokHost(targetHost);
   if (tiktokTarget) {
@@ -2335,37 +2839,71 @@ async function handleProxy(request, env, ctx, url) {
     const mergedCookie = mergeCookieHeader(jarHeader, request.headers.get("Cookie"));
     if (mergedCookie) headers.set("Cookie", mergedCookie);
   }
+
+  let body;
   if (method === "POST") {
     const incomingLength = Number(request.headers.get("content-length") || 0);
-    if (incomingLength > 512 * 1024) {
+    if (incomingLength > PROXY_BODY_LIMIT) {
       return textResponse(proxyMessagePage("Request too large", "POST bodies through the proxy are limited to 512 KB.", "413 · body too large"), 413, "text/html; charset=utf-8");
     }
-    body = await request.arrayBuffer();
+    const limited = await readLimitedBody(request, PROXY_BODY_LIMIT);
+    if (!limited.ok) {
+      return textResponse(proxyMessagePage("Request too large", "POST bodies through the proxy are limited to 512 KB.", "413 · body too large"), 413, "text/html; charset=utf-8");
+    }
+    body = limited.body;
     const ct = request.headers.get("Content-Type");
     if (ct) headers.set("Content-Type", ct);
   }
 
-  let upstream;
+  let result;
   try {
-    upstream = await fetchWithTimeout(target.href, {
-      method,
-      headers,
-      body: method === "POST" ? body : undefined,
-      redirect: "follow"
-    }, 20000);
-  } catch (err) {
-    const timedOut = err && (err.name === "AbortError" || /abort/i.test(String(err.message || "")));
-    return textResponse(proxyMessagePage(timedOut ? "The site took too long" : "The site did not respond", timedOut ? "The upstream server did not answer within 20 seconds. Try again or use the Backup Relay node." : "The proxy could not reach that address. Check the URL or switch proxy nodes.", timedOut ? "504 · gateway timeout" : "502 · bad gateway"), timedOut ? 504 : 502, "text/html; charset=utf-8");
+    result = await fetchProxyUpstream(target, method, headers, body, url.origin);
+  } catch {
+    result = { error: "network", timedOut: false, url: target };
   }
 
-  let finalTarget = target;
-  try {
-    const finalUrl = new URL(upstream.url || target.href);
-    if (!/^https?:$/.test(finalUrl.protocol) || isPrivateHostname(finalUrl.hostname)) {
-      return textResponse(proxyMessagePage("Redirected to a private address", "That page redirected to a local, private, or internal address, so Nexus stopped before loading it.", "403 · unsafe redirect"), 403, "text/html; charset=utf-8");
+  let usedBackup = false;
+  if (result.error) {
+    if (result.error === "blocked-redirect") {
+      return textResponse(proxyMessagePage("Cannot open that URL", result.message || "That page redirected to an address Nexus cannot open.", "403 · blocked redirect", {
+        retryUrl: url.href, originalUrl: target.href, pathLabel: "Path: own proxy"
+      }), 403, "text/html; charset=utf-8", { "X-Portal-Cache": "MISS" });
     }
-    finalTarget = finalUrl;
-  } catch {}
+    if (result.error === "redirect-loop" || result.error === "bad-redirect") {
+      return textResponse(proxyMessagePage("Redirect loop", result.message || "That page kept redirecting in a loop, so Nexus stopped.", "508 · redirect loop", {
+        retryUrl: url.href, originalUrl: target.href, pathLabel: "Path: own proxy"
+      }), 508, "text/html; charset=utf-8", { "X-Portal-Cache": "MISS" });
+    }
+    // Network failure or timeout: retry once through the Backup Relay for GET/HEAD only (A5).
+    let backupAttempted = false;
+    if (method === "GET" || method === "HEAD") {
+      backupAttempted = true;
+      try {
+        const backup = await fetchBackupRelay(target);
+        if (backup && backup.status >= 200 && backup.status < 400) {
+          result = { response: backup, finalUrl: target, redirects: 0 };
+          usedBackup = true;
+        } else {
+          try { if (backup && backup.body) await backup.body.cancel(); } catch {}
+        }
+      } catch {}
+    }
+    if (result.error) {
+      const timedOut = Boolean(result.timedOut);
+      const title = timedOut ? "The site took too long" : "The site did not respond";
+      const message = backupAttempted
+        ? (timedOut ? "The upstream server did not answer within 20 seconds. Nexus also tried the Backup Relay." : "The proxy could not reach that address. Nexus also tried the Backup Relay.")
+        : (timedOut ? "The upstream server did not answer within 20 seconds. Try again or use the Backup Relay node." : "The proxy could not reach that address. Check the URL or switch proxy nodes.");
+      return textResponse(proxyMessagePage(title, message, timedOut ? "504 · gateway timeout" : "502 · bad gateway", {
+        retryUrl: url.href,
+        originalUrl: (result.url && result.url.href) || target.href,
+        pathLabel: backupAttempted ? "Path: backup relay" : "Path: own proxy"
+      }), timedOut ? 504 : 502, "text/html; charset=utf-8", { "X-Portal-Cache": "MISS" });
+    }
+  }
+
+  const upstream = result.response;
+  const finalTarget = (result.finalUrl && /^https?:$/.test(result.finalUrl.protocol)) ? result.finalUrl : target;
   fetchContext.targetUrl = finalTarget.href;
   fetchContext.targetOrigin = finalTarget.origin;
 
@@ -2389,19 +2927,26 @@ async function handleProxy(request, env, ctx, url) {
   const isCss = contentType.includes("text/css");
   const canRewriteHtml = method !== "HEAD" && upstream.status === 200 && isHtml && (!contentLength || contentLength <= MAX_REWRITE_BYTES * 2);
   const canRewriteCss = method !== "HEAD" && upstream.status === 200 && isCss && (!contentLength || contentLength <= MAX_CSS_BYTES * 2);
+  const markMiss = (outHeaders) => {
+    outHeaders.set("X-Portal-Cache", "MISS");
+    if (usedBackup) outHeaders.set("X-Portal-Backup", "1");
+    return outHeaders;
+  };
 
   if (canRewriteHtml) {
     try {
       const html = await upstream.text();
       const next = html.length <= MAX_REWRITE_BYTES ? rewriteHtmlDocument(html, finalTarget.href, fetchContext) : html;
-      const outHeaders = proxyPassthroughHeaders(upstream.headers, true);
+      const outHeaders = markMiss(proxyPassthroughHeaders(upstream.headers, true));
       outHeaders.set("Content-Type", "text/html; charset=utf-8");
       return new Response(next, {
         status: 200,
         headers: outHeaders
       });
     } catch {
-      return textResponse(proxyMessagePage("Could not rewrite the page", "The page loaded but could not be prepared for the portal frame.", "502 · rewrite error"), 502, "text/html; charset=utf-8");
+      return textResponse(proxyMessagePage("Could not rewrite the page", "The page loaded but could not be prepared for the portal frame.", "502 · rewrite error", {
+        retryUrl: url.href, originalUrl: finalTarget.href, pathLabel: usedBackup ? "Path: backup relay" : "Path: own proxy"
+      }), 502, "text/html; charset=utf-8", { "X-Portal-Cache": "MISS" });
     }
   }
 
@@ -2409,20 +2954,270 @@ async function handleProxy(request, env, ctx, url) {
     try {
       const css = await upstream.text();
       const next = css.length <= MAX_CSS_BYTES ? rewriteCssUrls(css, finalTarget.href, fetchContext) : css;
-      const outHeaders = proxyPassthroughHeaders(upstream.headers, true);
+      const outHeaders = markMiss(proxyPassthroughHeaders(upstream.headers, true));
       outHeaders.set("Content-Type", "text/css; charset=utf-8");
-      return new Response(next, { status: 200, headers: outHeaders });
+      const response = new Response(next, { status: 200, headers: outHeaders });
+      if (cache && cacheKey) await storeProxyCache(cache, cacheKey, response, target.href);
+      return response;
     } catch {
       // Fall through to the passthrough below for uncommon CSS responses.
     }
   }
 
   const noBody = method === "HEAD" || upstream.status === 204 || upstream.status === 304 || (upstream.status >= 300 && upstream.status < 400);
-  return new Response(noBody ? null : upstream.body, {
+  const outHeaders = markMiss(proxyPassthroughHeaders(upstream.headers, false));
+  const response = new Response(noBody ? null : upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,
-    headers: proxyPassthroughHeaders(upstream.headers, false)
+    headers: outHeaders
   });
+  if (cache && cacheKey && !noBody) {
+    try { await storeProxyCache(cache, cacheKey, response, target.href); } catch {}
+  }
+  return response;
+}
+
+
+/* ---------- Built-in web search (Bing -> DuckDuckGo -> Wikipedia) ---------- */
+
+function decodeHtmlEntities(value) {
+  return String(value || "").replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]+);/gi, (match, code) => {
+    const lower = code.toLowerCase();
+    if (lower === "amp") return "&";
+    if (lower === "lt") return "<";
+    if (lower === "gt") return ">";
+    if (lower === "quot") return '"';
+    if (lower === "apos" || lower === "39") return "'";
+    if (lower === "nbsp") return " ";
+    if (lower === "hellip") return "…";
+    if (lower === "mdash") return "—";
+    if (lower === "ndash") return "–";
+    if (lower === "rsquo") return "’";
+    if (lower === "lsquo") return "‘";
+    if (lower === "rdquo") return "”";
+    if (lower === "ldquo") return "“";
+    if (lower.startsWith("#x")) { try { return String.fromCodePoint(parseInt(lower.slice(2), 16)); } catch { return match; } }
+    if (lower.startsWith("#")) { try { return String.fromCodePoint(parseInt(lower.slice(1), 10)); } catch { return match; } }
+    return match;
+  });
+}
+
+function stripHtmlText(value) {
+  return decodeHtmlEntities(String(value || "")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function stripTrackingParams(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    const kept = [];
+    for (const [key, value] of u.searchParams.entries()) {
+      const lower = key.toLowerCase();
+      if (lower.startsWith("utm_") || SEARCH_TRACKING_PARAMS.has(lower)) continue;
+      if (lower === "ref" && !/^https?:\/\//i.test(value) && !value.includes("/")) continue;
+      kept.push([key, value]);
+    }
+    const out = new URL(u.origin + u.pathname + u.hash);
+    for (const [key, value] of kept) out.searchParams.append(key, value);
+    return out.href;
+  } catch { return rawUrl; }
+}
+
+function bingResultUrl(rawHref, base) {
+  const raw = decodeHtmlEntities(rawHref);
+  try {
+    const u = new URL(raw, base || "https://www.bing.com/");
+    if (/(^|\.)bing\.com$/i.test(u.hostname) && /^\/ck\/a/i.test(u.pathname)) {
+      const encoded = u.searchParams.get("u") || "";
+      if (/^a1/i.test(encoded)) {
+        const body = encoded.slice(2).replace(/-/g, "+").replace(/_/g, "/");
+        const padded = body + "===".slice((body.length + 3) % 4);
+        try {
+          const decoded = atob(padded);
+          if (/^https?:\/\//i.test(decoded)) return decoded;
+        } catch {}
+      }
+    }
+    return u.href;
+  } catch { return raw; }
+}
+
+function parseBingResults(html) {
+  const results = [];
+  const blocks = String(html || "").split(/<li\b[^>]*class\s*=\s*["'][^"']*\bb_algo\b[^"']*["'][^>]*>/i).slice(1);
+  for (const block of blocks) {
+    if (results.length >= 10) break;
+    const linkMatch = block.match(/<h2\b[^>]*>[\s\S]*?<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+    if (!linkMatch) continue;
+    const url = bingResultUrl(linkMatch[1], "https://www.bing.com/");
+    if (!/^https?:\/\//i.test(url)) continue;
+    let host = "";
+    try { host = new URL(url).hostname.toLowerCase(); } catch { continue; }
+    if (/(^|\.)(bing\.com|microsoft\.com|microsofttranslator\.com|live\.com)$/.test(host)) continue;
+    const title = stripHtmlText(linkMatch[2]);
+    if (!title) continue;
+    let snippet = "";
+    const capMatch = block.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i) || block.match(/class\s*=\s*["'][^"']*b_caption[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+    if (capMatch) snippet = stripHtmlText(capMatch[1]);
+    results.push({ title, url: stripTrackingParams(url), snippet, host });
+  }
+  return results;
+}
+
+function duckDuckGoResultUrl(rawHref) {
+  const raw = decodeHtmlEntities(rawHref);
+  try {
+    const u = new URL(raw, "https://duckduckgo.com/");
+    const wrapped = u.searchParams.get("uddg");
+    if (wrapped) {
+      try { return decodeURIComponent(wrapped); } catch { return wrapped; }
+    }
+    return u.href;
+  } catch { return raw; }
+}
+
+function parseDuckDuckGoResults(html) {
+  const text = String(html || "");
+  const results = [];
+  const re = /<a\b([^>]*class\s*=\s*["'][^"']*\bresult__a\b[^"']*["'][^>]*)>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = re.exec(text)) && results.length < 10) {
+    const hrefAttr = match[1].match(/\bhref\s*=\s*["']([^"']+)["']/i);
+    if (!hrefAttr) continue;
+    const url = duckDuckGoResultUrl(hrefAttr[1]);
+    if (!/^https?:\/\//i.test(url)) continue;
+    let host = "";
+    try { host = new URL(url).hostname.toLowerCase(); } catch { continue; }
+    if (/(^|\.)duckduckgo\.com$/i.test(host)) continue;
+    const title = stripHtmlText(match[2]);
+    if (!title) continue;
+    const tail = text.slice(re.lastIndex, re.lastIndex + 3000);
+    const snipMatch = tail.match(/class\s*=\s*["'][^"']*\bresult__snippet\b[^"']*["'][^>]*>([\s\S]*?)<\/(?:a|div)>/i);
+    const snippet = snipMatch ? stripHtmlText(snipMatch[1]) : "";
+    results.push({ title, url: stripTrackingParams(url), snippet, host });
+  }
+  return results;
+}
+
+async function searchBingHtml(query) {
+  const res = await fetchWithTimeout(`https://www.bing.com/search?q=${encodeURIComponent(query)}&setlang=en&count=10`, {
+    method: "GET",
+    redirect: "follow",
+    headers: {
+      "User-Agent": DESKTOP_UA,
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "en-US,en;q=0.9"
+    }
+  }, 9000);
+  if (!res.ok) throw new Error(`Bing HTTP ${res.status}`);
+  return parseBingResults(await res.text());
+}
+
+async function searchDuckDuckGoHtml(query) {
+  const res = await fetchWithTimeout(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {
+    method: "GET",
+    redirect: "follow",
+    headers: {
+      "User-Agent": DESKTOP_UA,
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "en-US,en;q=0.9"
+    }
+  }, 9000);
+  if (!res.ok) throw new Error(`DuckDuckGo HTTP ${res.status}`);
+  return parseDuckDuckGoResults(await res.text());
+}
+
+async function searchWikipedia(query) {
+  const res = await fetchWithTimeout(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&format=json&srlimit=5`, {
+    method: "GET",
+    redirect: "follow",
+    headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+  }, 9000);
+  if (!res.ok) throw new Error(`Wikipedia HTTP ${res.status}`);
+  const data = await res.json();
+  const list = data && data.query && Array.isArray(data.query.search) ? data.query.search : [];
+  return list.slice(0, 5).map(item => {
+    const title = String(item.title || "");
+    return {
+      title,
+      url: `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, "_"))}`,
+      snippet: stripHtmlText(item.snippet || ""),
+      host: "en.wikipedia.org"
+    };
+  }).filter(item => item.title);
+}
+
+async function handleSearch(request, env, url) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const query = clampString(url.searchParams.get("q") || "", 200).trim();
+  if (!query) return errorJson("Enter a search term.", 400, "QUERY_REQUIRED");
+  const luckyParam = url.searchParams.get("lucky");
+  const lucky = luckyParam === "1" || luckyParam === "true";
+
+  let cache = null;
+  let cacheKey = "";
+  if (edgeCache()) {
+    cache = edgeCache();
+    try {
+      const digest = await crypto.subtle.digest("SHA-256", encoder.encode(query.toLowerCase()));
+      cacheKey = `${url.origin}${SEARCH_CACHE_PREFIX}${b64url(digest)}?lucky=${lucky ? "1" : "0"}`;
+      const hit = await cache.match(new Request(cacheKey, { method: "GET" }));
+      if (hit) {
+        return new Response(hit.body, {
+          status: 200,
+          headers: baseHeaders({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Portal-Cache": "HIT" })
+        });
+      }
+    } catch {}
+  }
+
+  let bingResults = [];
+  let bingOk = false;
+  try { bingResults = await searchBingHtml(query); bingOk = true; } catch {}
+  let results = bingResults;
+  let source = bingResults.length ? "Bing" : "";
+  let anyOk = bingOk;
+
+  if (results.length < 3) {
+    let ddgResults = [];
+    let ddgOk = false;
+    try { ddgResults = await searchDuckDuckGoHtml(query); ddgOk = true; anyOk = true; } catch {}
+    if (ddgOk && ddgResults.length > results.length) { results = ddgResults; source = "DuckDuckGo"; }
+    if (!results.length) {
+      try {
+        const wikiResults = await searchWikipedia(query);
+        anyOk = true;
+        if (wikiResults.length) { results = wikiResults; source = "Wikipedia"; }
+      } catch {}
+    }
+  }
+
+  if (!results.length && !anyOk) {
+    return errorJson("Search sources are unavailable right now. Try again in a moment.", 502, "SEARCH_UNAVAILABLE");
+  }
+
+  const trimmed = results.slice(0, 10);
+  const payload = {
+    ok: true,
+    query,
+    source: source || "Bing",
+    results: trimmed,
+    instant: trimmed[0] || null
+  };
+  if (lucky) payload.redirect = trimmed[0] ? trimmed[0].url : null;
+
+  if (cache && cacheKey) {
+    try {
+      const headers = baseHeaders({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=600" });
+      await cache.put(new Request(cacheKey), new Response(JSON.stringify(payload), { status: 200, headers }));
+    } catch {}
+  }
+  return json(payload);
 }
 
 
@@ -2589,7 +3384,7 @@ async function tryWorkersAi(env, model, messages, image) {
     let lastVisionError = null;
     for (const visionModel of ["@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/mistralai/mistral-small-3.1-24b-instruct"]) {
       try {
-        const out = await withTimeout(env.AI.run(visionModel, { messages: visionMessages, max_tokens: 640 }), 24000, "Workers AI");
+        const out = await withTimeout(env.AI.run(visionModel, { messages: visionMessages, max_tokens: 640 }), 15000, "Workers AI");
         const text = workersAiResponseText(out);
         if (!text) throw new Error("Workers AI returned an empty description");
         return { text, provider: "Cloudflare Workers AI", model: visionModel };
@@ -2608,7 +3403,7 @@ async function tryWorkersAi(env, model, messages, image) {
   let lastError = null;
   for (const aiModel of preferred) {
     try {
-      const out = await withTimeout(env.AI.run(aiModel, { messages: aiMessages, max_tokens: model.id === "reasoning" ? 900 : 640 }), 24000, "Workers AI");
+      const out = await withTimeout(env.AI.run(aiModel, { messages: aiMessages, max_tokens: model.id === "reasoning" ? 900 : 640 }), 15000, "Workers AI");
       const text = workersAiResponseText(out);
       if (!text) throw new Error("Workers AI returned an empty answer");
       return { text, provider: "Cloudflare Workers AI", model: aiModel };
@@ -2652,7 +3447,7 @@ async function tryGemini(env, key, model, messages, image, preferredModel = "") 
       headers: { "Content-Type": "application/json", "x-goog-api-key": key, "User-Agent": DESKTOP_UA },
       body: JSON.stringify(requestBody),
       redirect: "follow"
-    }, 18000);
+    }, 12000);
     if (!res.ok) {
       if (res.status === 404 && candidate !== candidates[candidates.length - 1]) { lastError = new Error(`Gemini model ${candidate} not found`); continue; }
       await providerHttpError(res, "Gemini");
@@ -2688,7 +3483,7 @@ async function tryHuggingFace(env, token, model, messages, image) {
   return callOpenAiCompatible("https://router.huggingface.co/v1/chat/completions", {
     headers: { "Authorization": `Bearer ${token}` },
     body, modelLabel: hfModel
-  }, "Hugging Face", 20000);
+  }, "Hugging Face", 12000);
 }
 
 async function tryPollinationsKey(env, token, model, messages, image) {
@@ -2702,7 +3497,7 @@ async function tryPollinationsKey(env, token, model, messages, image) {
   return callOpenAiCompatible("https://gen.pollinations.ai/v1/chat/completions", {
     headers: { "Authorization": `Bearer ${token}` },
     body, modelLabel: body.model
-  }, "Pollinations", 20000);
+  }, "Pollinations", 12000);
 }
 
 async function tryPollinationsFree(model, messages, image) {
@@ -2712,7 +3507,7 @@ async function tryPollinationsFree(model, messages, image) {
       messages: buildOpenAiMessages(messages, image),
       max_tokens: 900
     };
-    return callOpenAiCompatible("https://text.pollinations.ai/openai", { body, modelLabel: "openai-fast" }, "Pollinations Free", 14000);
+    return callOpenAiCompatible("https://text.pollinations.ai/openai", { body, modelLabel: "openai-fast" }, "Pollinations Free", 10000);
   }
   const body = { messages: buildOpenAiMessages(messages, "").map(m => ({ role: m.role, content: m.content })) };
   const res = await fetchWithTimeout("https://text.pollinations.ai/", {
@@ -2720,11 +3515,25 @@ async function tryPollinationsFree(model, messages, image) {
     headers: { "Content-Type": "application/json", "Accept": "text/plain", "User-Agent": DESKTOP_UA },
     body: JSON.stringify(body),
     redirect: "follow"
-  }, 14000);
+  }, 10000);
   if (!res.ok) await providerHttpError(res, "Pollinations Free");
   const text = (await res.text()).trim();
   if (!text) throw new Error("Pollinations Free returned an empty answer");
   return { text, provider: "Pollinations Free", model: "openai-fast" };
+}
+
+async function tryKiloGateway(model, messages, image) {
+  if (image) throw new Error("Kilo Gateway has no vision model");
+  const body = {
+    model: "nvidia/nemotron-3.5-lightning:free",
+    messages: buildOpenAiMessages(messages, "").map(m => ({ role: m.role, content: m.content })),
+    max_tokens: 1000,
+    temperature: 0.6,
+    stream: false
+  };
+  return callOpenAiCompatible("https://ai-gateway.kilo.ai/api/v1/chat/completions", {
+    body, modelLabel: "nvidia/nemotron-3.5-lightning:free"
+  }, "Kilo Gateway", 12000);
 }
 
 async function tryLlm7(token, model, messages, image) {
@@ -2738,7 +3547,7 @@ async function tryLlm7(token, model, messages, image) {
   return callOpenAiCompatible("https://api.llm7.io/v1/chat/completions", {
     headers: { "Authorization": `Bearer ${token || "unused"}` },
     body, modelLabel: "gemma4:31b"
-  }, "LLM7", 14000);
+  }, "LLM7", 10000);
 }
 
 async function tryLlm7Model(token, modelId, messages) {
@@ -2752,7 +3561,73 @@ async function tryLlm7Model(token, modelId, messages) {
   return callOpenAiCompatible("https://api.llm7.io/v1/chat/completions", {
     headers: { "Authorization": `Bearer ${token || "unused"}` },
     body, modelLabel: modelId
-  }, "LLM7", 20000);
+  }, "LLM7", 12000);
+}
+
+function parseFreebuffContent(data) {
+  const openAi = parseOpenAiContent(data);
+  if (openAi) return openAi;
+  if (data && typeof data === "object") {
+    if (typeof data.text === "string" && data.text.trim()) return data.text.trim();
+    if (typeof data.output_text === "string" && data.output_text.trim()) return data.output_text.trim();
+    if (typeof data.result === "string" && data.result.trim()) return data.result.trim();
+    if (data.message && typeof data.message === "object" && typeof data.message.content === "string") return data.message.content.trim();
+    if (typeof data.message === "string" && data.message.trim()) return data.message.trim();
+  }
+  return "";
+}
+
+async function tryFreebuff(token, modelId, agentId, messages) {
+  if (!token) throw new Error("No Freebuff token — add one in Settings");
+  if (!modelId) throw new Error("No Freebuff model");
+  if (!agentId) throw new Error(`No Freebuff agent for ${modelId}`);
+  const body = {
+    model: modelId,
+    agent: agentId,
+    messages: buildOpenAiMessages(messages, ""),
+    max_tokens: 1200,
+    stream: false
+  };
+  const res = await fetchWithTimeout("https://codebuff.com/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+      "User-Agent": DESKTOP_UA,
+      "Authorization": `Bearer ${token}`
+    },
+    body: JSON.stringify(body),
+    redirect: "follow"
+  }, 25000);
+  if (!res.ok) {
+    let detail = "";
+    try {
+      const raw = await res.text();
+      const parsed = safeJsonParse(raw, null);
+      detail = parsed && (parsed.error?.message || parsed.error || parsed.message || parsed.detail) || raw;
+    } catch {}
+    detail = clampString(detail, 240).replace(/\s+/g, " ");
+    if (res.status === 429) {
+      const rawRetry = res.headers.get("retry-after");
+      let retryAfter = Number(rawRetry);
+      if (!Number.isFinite(retryAfter) || retryAfter < 1) retryAfter = 15;
+      retryAfter = Math.min(Math.max(Math.ceil(retryAfter), 1), 900);
+      const err = new Error("Freebuff is at its request limit");
+      err.status = 429;
+      err.code = "FREEBUFF_RATE_LIMIT";
+      err.retryAfter = retryAfter;
+      throw err;
+    }
+    const err = new Error(`Freebuff returned ${res.status}${detail ? `: ${detail}` : ""}`);
+    err.status = res.status;
+    throw err;
+  }
+  let raw = "";
+  try { raw = await res.text(); } catch {}
+  const payload = safeJsonParse(raw, null);
+  const text = payload ? parseFreebuffContent(payload) : String(raw || "").trim();
+  if (!text) throw new Error("Freebuff returned an empty answer");
+  return { text, provider: "Freebuff", model: modelId };
 }
 
 async function tryPollinationsGen(token, modelId, messages, image) {
@@ -2765,7 +3640,7 @@ async function tryPollinationsGen(token, modelId, messages, image) {
   return callOpenAiCompatible("https://gen.pollinations.ai/v1/chat/completions", {
     headers: { "Authorization": `Bearer ${token}` },
     body, modelLabel: modelId
-  }, "Pollinations", 22000);
+  }, "Pollinations", 12000);
 }
 
 async function tryWorkersAiModel(env, aiModel, messages, image) {
@@ -2785,7 +3660,7 @@ async function tryWorkersAiModel(env, aiModel, messages, image) {
   } else {
     payload = { messages: messages.map(m => ({ role: m.role, content: m.content })), max_tokens: 800 };
   }
-  const out = await withTimeout(env.AI.run(aiModel, payload), 24000, "Workers AI");
+  const out = await withTimeout(env.AI.run(aiModel, payload), 15000, "Workers AI");
   const text = workersAiResponseText(out);
   if (!text) throw new Error("Workers AI returned an empty answer");
   return { text, provider: "Cloudflare Workers AI", model: aiModel };
@@ -2916,6 +3791,38 @@ const GEMINI_FREE_MODELS = [
   ["gemini-2.0-flash-lite", "Gemini 2.0 Flash Lite"]
 ];
 
+// Freebuff's free models and the agent each one runs under, taken from
+// CodebuffAI/codebuff's common/src/constants/free-agents.ts
+// (FREEBUFF_WEB_BASE3_AGENT_ID_BY_MODEL + FREEBUFF_CLI_BASE3_AGENT_ID_BY_MODEL).
+// Requests go to https://codebuff.com/api/v1/chat/completions with the user's
+// own Freebuff token and the model's agent. The token lives in this browser
+// (Settings) and is sent as X-Portal-Freebuff, never committed.
+const FREEBUFF_FREE_MODELS = [
+  ["deepseek/deepseek-v4-flash", "base3-free-deepseek-flash", "DeepSeek V4 Flash"],
+  ["deepseek/deepseek-v4-pro", "base3-free-deepseek", "DeepSeek V4 Pro"],
+  ["deepseek/deepseek-v4-flash-fast", "base3-fast-free-deepseek-flash", "DeepSeek V4 Flash (Fast mode)"],
+  ["mimo/mimo-v2.5", "base3-free-mimo", "MiMo V2.5"],
+  ["mimo/mimo-v2.6-pro", "base3-free-mimo-2-6-pro", "MiMo V2.6 Pro"],
+  ["minimax/minimax-m3", "base3-free-minimax-m3", "MiniMax M3"],
+  ["openai/gpt-5.6-luna", "base3-free-luna", "GPT-5.6 Luna"],
+  ["openai/gpt-6-luna", "base3-free-luna-6", "GPT-6 Luna"],
+  ["openai/gpt-6.1-sol", "base3-free-gpt-6-1-sol", "GPT-6.1 Sol"],
+  ["openai/gpt-6.1-terra", "base3-free-gpt-6-1-terra", "GPT-6.1 Terra"],
+  ["google/gemini-4-argon", "base3-free-gemini-4-argon", "Gemini 4 Argon"],
+  ["google/gemini-3.8-flash", "base3-free-gemini-3-8-flash", "Gemini 3.8 Flash"],
+  ["z-ai/glm-5.2", "base3-free-glm", "GLM 5.2"],
+  ["z-ai/glm-5.3-flash", "base3-free-glm-5-3-flash", "GLM 5.3 Flash"],
+  ["crof/kimi-k3-eco", "base3-free-kimi-k3-eco", "Kimi K3 Eco"],
+  ["openai/gpt-5.6-luna-es", "base3-free-luna-es", "GPT-5.6 Luna ES"],
+  ["meta/muse-spark-1.2-contributor", "base3-free-muse-spark", "Muse Spark 1.2"],
+  ["meta/muse-spark-1.3-contributor", "base3-free-muse-spark-1-3", "Muse Spark 1.3"],
+  ["stealth/ox-alpha", "base3-free-ox-alpha", "Ox Alpha"],
+  ["upstage/solar-pro4", "base3-free-solar-pro4", "Solar Pro 4"],
+  ["upstage/solar-mini4", "base3-free-solar-mini4", "Solar Mini 4"],
+  ["stealth/space-bunny-alpha", "base3-free-space-bunny-alpha", "Space Bunny Alpha"]
+];
+const FREEBUFF_AGENT_BY_MODEL = Object.fromEntries(FREEBUFF_FREE_MODELS.map(([modelId, agentId]) => [modelId, agentId]));
+
 const genModelsCache = { at: 0, list: [] };
 
 async function fetchPollinationsGenModels() {
@@ -2957,8 +3864,24 @@ async function handleAiModels(request, env) {
   WORKERS_AI_TEXT_MODELS.forEach(([id, name]) => add({ id: `wa:${id}`, name, provider: "Cloudflare Workers AI", description: "Free with the Worker's Workers AI binding — no key, no credits.", kind: "text", free: true }));
   LLM7_FREE_MODELS.forEach(([id, name]) => add({ id: `llm7:${id}`, name, provider: "LLM7 Free", description: "Free LLM7 model — no key, no credits.", kind: "text", free: true }));
   GEMINI_FREE_MODELS.forEach(([id, name]) => add({ id: `gemini:${id}`, name, provider: "Google Gemini", description: "Gemini free tier — add a free Google AI Studio key in Settings (no billing).", kind: "text", free: true, needsKey: "gemini" }));
+  FREEBUFF_FREE_MODELS.forEach(([modelId, , name]) => add({ id: `freebuff:${modelId}`, name, provider: "Freebuff", description: "Free Freebuff model — add a token from a free freebuff.com account in Settings (no credits, request-limited).", kind: "text", free: true, needsKey: "freebuff" }));
   (await fetchPollinationsGenModels()).forEach(m => add(m));
   return json({ ok: true, version: VERSION, total: out.length, models: out });
+}
+
+/* ---------- Short response cache for repeated text questions (KV-backed) ---------- */
+
+const AI_CACHE_PREFIX = "aicache:";
+const AI_CACHE_TTL_SECONDS = 15 * 60;
+
+async function aiCacheKey(modelId, messages) {
+  try {
+    const raw = JSON.stringify({ m: String(modelId || ""), msgs: messages });
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(raw)));
+    return `${AI_CACHE_PREFIX}${b64url(digest)}`;
+  } catch {
+    return "";
+  }
 }
 
 async function handleAiChat(request, env, ctx) {
@@ -2973,11 +3896,12 @@ async function handleAiChat(request, env, ctx) {
   const requestedModel = clampString(String(body.model || "fast"), 160).trim();
   let model = models.find(m => m.id === requestedModel) || models.find(m => m.id === "fast") || { id: "fast", name: "Fast General AI", kind: "text", icon: "zap" };
   let modelPromptKey = MODEL_SYSTEM_PROMPTS[model.id] ? model.id : "fast";
-  const providerPrefix = requestedModel.startsWith("wa:") ? "wa" : (requestedModel.startsWith("llm7:") ? "llm7" : (requestedModel.startsWith("gemini:") ? "gemini" : (requestedModel.startsWith("pgen:") ? "pgen" : "")));
+  const providerPrefix = requestedModel.startsWith("freebuff:") ? "freebuff" : (requestedModel.startsWith("wa:") ? "wa" : (requestedModel.startsWith("llm7:") ? "llm7" : (requestedModel.startsWith("gemini:") ? "gemini" : (requestedModel.startsWith("pgen:") ? "pgen" : ""))));
   const providerModel = providerPrefix ? requestedModel.slice(providerPrefix.length + 1).trim() : "";
   if (providerPrefix && providerModel) {
-    const providerLabel = { wa: "Cloudflare Workers AI", llm7: "LLM7 Free", gemini: "Google Gemini", pgen: "Pollinations Free" }[providerPrefix];
-    const shortName = providerModel.split("/").pop().replace(/^@cf\//, "").replace(/^@/, "");
+    const providerLabel = { wa: "Cloudflare Workers AI", llm7: "LLM7 Free", gemini: "Google Gemini", pgen: "Pollinations Free", freebuff: "Freebuff" }[providerPrefix];
+    const freebuffEntry = providerPrefix === "freebuff" ? FREEBUFF_FREE_MODELS.find(([id]) => id === providerModel) : null;
+    const shortName = freebuffEntry ? freebuffEntry[2] : providerModel.split("/").pop().replace(/^@cf\//, "").replace(/^@/, "");
     model = { id: requestedModel, name: shortName, kind: "text", icon: "bot", provider: providerLabel };
     modelPromptKey = /reason|coder|thinking|deepseek|qwq|r1|o1|o3|sol|astra/i.test(providerModel) ? "reasoning" : (/cod/i.test(providerModel) ? "coding" : "fast");
   }
@@ -2994,8 +3918,28 @@ async function handleAiChat(request, env, ctx) {
     gemini: cleanKeyHeader(request.headers.get("X-Portal-Gemini")),
     hf: cleanKeyHeader(request.headers.get("X-Portal-HF")),
     pollinations: cleanKeyHeader(request.headers.get("X-Portal-Pollinations")),
-    llm7: cleanKeyHeader(request.headers.get("X-Portal-LLM7"))
+    llm7: cleanKeyHeader(request.headers.get("X-Portal-LLM7")),
+    freebuff: clampString(request.headers.get("X-Portal-Freebuff") || "", 2048).trim()
   };
+
+  const isImageModel = model.kind === "image" || model.id === "image";
+  const textMessages = [{ role: "system", content: MODEL_SYSTEM_PROMPTS[modelPromptKey] || MODEL_SYSTEM_PROMPTS.fast }, ...rawMessages];
+  const cacheKey = (image || isImageModel) ? "" : await aiCacheKey(model.id, textMessages);
+  if (cacheKey) {
+    try {
+      const cached = await kvGetJson(env, cacheKey);
+      if (cached && typeof cached.text === "string" && cached.text.trim()) {
+        return json({
+          ok: true, type: "text", text: cached.text, cached: true,
+          model: model.id, modelName: model.name || model.id,
+          provider: typeof cached.provider === "string" && cached.provider ? cached.provider : "AI",
+          providerModel: typeof cached.providerModel === "string" ? cached.providerModel : null,
+          usage: await usageSnapshot(env, auth.email, tier, "ai"),
+          tier, tierLabel: tierDefinition(tier).label
+        });
+      }
+    } catch {}
+  }
 
   const limits = tierDefinition(tier).aiDaily;
   if (limits != null) {
@@ -3051,27 +3995,12 @@ async function handleAiChat(request, env, ctx) {
   if (image && model.kind !== "vision" && !providerPrefix) {
     model = models.find(m => m.id === "vision") || model;
   }
-  const systemPrompt = MODEL_SYSTEM_PROMPTS[modelPromptKey] || MODEL_SYSTEM_PROMPTS.fast;
-  const modelMessages = [{ role: "system", content: systemPrompt }, ...rawMessages];
-
-  let cacheKey = "";
-  if (!image) {
-    try {
-      cacheKey = "ai:" + await hmacB64("nexus-ai-answer-cache", JSON.stringify([requestedModel, rawMessages.map(m => [m.role, m.content]).slice(-8)]));
-      const cached = mem.aiCache.get(cacheKey);
-      if (cached && Date.now() - cached.at < 12 * 60 * 60 * 1000) {
-        return json({
-          ok: true, type: "text", text: cached.text, cached: true,
-          model: cached.model, modelName: cached.modelName,
-          provider: cached.provider, providerModel: cached.providerModel,
-          usage: await usageSnapshot(env, auth.email, tier, "ai"),
-          tier, tierLabel: tierDefinition(tier).label
-        });
-      }
-    } catch {}
-  }
+  const modelMessages = textMessages;
 
   const attempts = [];
+  if (providerPrefix === "freebuff" && !image) {
+    attempts.push({ name: "Freebuff", run: () => tryFreebuff(keys.freebuff, providerModel, FREEBUFF_AGENT_BY_MODEL[providerModel], modelMessages) });
+  }
   if (providerPrefix === "wa" && env && env.AI && typeof env.AI.run === "function") {
     attempts.push({ name: "Cloudflare Workers AI", run: () => tryWorkersAiModel(env, providerModel, modelMessages, image) });
   }
@@ -3084,6 +4013,8 @@ async function handleAiChat(request, env, ctx) {
   if (providerPrefix === "pgen" && keys.pollinations) {
     attempts.push({ name: "Pollinations", run: () => tryPollinationsGen(keys.pollinations, providerModel, modelMessages, image) });
   }
+  attempts.push({ name: "Pollinations Free", run: () => tryPollinationsFree(model, modelMessages, image || "") });
+  attempts.push({ name: "LLM7", run: () => tryLlm7(keys.llm7, model, modelMessages, image || "") });
   if (env && env.AI && typeof env.AI.run === "function") {
     attempts.push({ name: "Cloudflare Workers AI", run: () => tryWorkersAi(env, model, modelMessages, image) });
   }
@@ -3096,27 +4027,19 @@ async function handleAiChat(request, env, ctx) {
   if (keys.pollinations) {
     attempts.push({ name: "Pollinations", run: () => tryPollinationsKey(env, keys.pollinations, model, modelMessages, image) });
   }
-  if (image) {
-    attempts.push({ name: "LLM7", run: () => tryLlm7(keys.llm7, model, modelMessages, image) });
-    attempts.push({ name: "Pollinations Free", run: () => tryPollinationsFree(model, modelMessages, image) });
-  } else {
-    attempts.push({ name: "Pollinations Free", run: () => tryPollinationsFree(model, modelMessages, "") });
-    attempts.push({ name: "LLM7", run: () => tryLlm7(keys.llm7, model, modelMessages, "") });
+  if (!image) {
+    attempts.push({ name: "Kilo Gateway", run: () => tryKiloGateway(model, modelMessages, "") });
   }
 
   let lastError = null;
+  let freebuffLimit = null;
   const attemptErrors = [];
   for (const attempt of attempts) {
     try {
       const result = await attempt.run();
       const usage = await finishUsage();
       if (cacheKey) {
-        mem.aiCache.set(cacheKey, {
-          at: Date.now(), text: result.text,
-          model: model.id, modelName: model.name || model.id,
-          provider: result.provider, providerModel: result.model || null
-        });
-        if (mem.aiCache.size > 200) { const oldest = mem.aiCache.keys().next().value; mem.aiCache.delete(oldest); }
+        await kvPut(env, cacheKey, JSON.stringify({ text: result.text, provider: result.provider, providerModel: result.model || null }), { expirationTtl: AI_CACHE_TTL_SECONDS });
       }
       addActivity("ai", `${auth.email} used ${model.name || model.id}`, auth.email, { model: model.id, tier, provider: result.provider });
       return json({
@@ -3133,9 +4056,26 @@ async function handleAiChat(request, env, ctx) {
       });
     } catch (err) {
       lastError = err;
+      if (err && err.code === "FREEBUFF_RATE_LIMIT") {
+        const retryAfter = Number(err.retryAfter);
+        freebuffLimit = { retryAfter: Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : 15 };
+      }
       attemptErrors.push(`${attempt.name}: ${String(err && (err.message || err) || "failed").slice(0, 180)}`);
       // Try the next free provider or bound key.
     }
+  }
+
+  if (freebuffLimit) {
+    const retryAfter = freebuffLimit.retryAfter;
+    console.warn("AI providers exhausted after a Freebuff rate limit", attempts.map(a => a.name).join(", "), lastError && lastError.message);
+    return json({
+      ok: false, code: "AI_UNAVAILABLE",
+      error: `Freebuff is at its request limit. Every other free AI provider is busy or rate-limited right now. Try again in about ${retryAfter} seconds.`,
+      retryAfter,
+      usage: await usageSnapshot(env, auth.email, tier, "ai"),
+      attempts: attempts.map(a => a.name),
+      attemptErrors
+    }, 503);
   }
 
   const hint = image
@@ -3250,7 +4190,7 @@ async function routeRequest(request, env, ctx) {
         "GET /api/health", "GET /api/daily-feed", "POST /api/auth/guest-check", "POST /api/auth/login", "GET /api/auth/me",
         "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck", "POST /api/call",
         "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "GET /api/music/search?q=", "GET /api/music/tracks?id=", "GET|HEAD /api/music/stream?src=&pt=", "POST /api/ai/chat", "GET /api/ai/models", "GET /cloak",
-        "GET|HEAD|POST /api/proxy?url=&pt=", "GET /api/admin/overview", "POST /api/admin/action",
+        "GET /api/search?q=&lucky=", "GET|HEAD|POST /api/proxy?url=&pt=", "GET /api/admin/overview", "POST /api/admin/action",
         "POST /api/admin/codes", "POST /api/admin/guest-mode", "POST /api/admin/refresh"
       ]
     });
@@ -3330,6 +4270,10 @@ async function routeRequest(request, env, ctx) {
   if (pathname === "/api/ai/models") {
     if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
     return handleAiModels(request, env);
+  }
+  if (pathname === "/api/search") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleSearch(request, env, url);
   }
   if (pathname === "/api/proxy") {
     return handleProxy(request, env, ctx, url);

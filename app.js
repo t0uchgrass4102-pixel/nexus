@@ -25,7 +25,8 @@
     musicFavorites: "portal.music.favorites.v2",
     musicCache: "portal.music.cache.v2",
     sim: "portal.sim.v1",
-    aiCatalog: "portal.aiCatalog.v1"
+    aiCatalog: "portal.aiCatalog.v1",
+    panicKey: "nexusPanicKey"
   };
 
   const MUSIC_STORE = {
@@ -61,11 +62,58 @@
     drive: { label: "Google Drive", title: "My Drive - Google Drive", color: "#34a853", letter: "G", decoy: "https://drive.google.com/drive/my-drive" },
     calculator: { label: "Calculator", title: "Calculator", color: "#374151", letter: "=", decoy: "https://www.google.com/search?q=calculator" },
     wikipedia: { label: "Wikipedia", title: "Wikipedia", color: "#111827", letter: "W", decoy: "https://en.wikipedia.org/wiki/Main_Page" },
-    slides: { label: "Google Slides", title: "Untitled presentation - Google Slides", color: "#f9ab00", letter: "S", decoy: "https://docs.google.com/presentation/u/0/" }
+    slides: { label: "Google Slides", title: "Untitled presentation - Google Slides", color: "#f9ab00", letter: "S", decoy: "https://docs.google.com/presentation/u/0/" },
+    classroom: { label: "Google Classroom", title: "Classroom", color: "#34a853", letter: "C", decoy: "https://classroom.google.com/" },
+    khan: { label: "Khan Academy", title: "Khan Academy", color: "#14bf96", letter: "K", decoy: "https://www.khanacademy.org/" },
+    newtab: { label: "New Tab", title: "New Tab", color: "#e8eaed", letter: "N", decoy: "https://www.google.com/" }
+  };
+
+  const PANIC_PRESETS = {
+    classroom: {
+      title: "Classroom", brand: "Classroom", heading: "Classes", sub: "Upcoming",
+      favicon: "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#ffffff" stroke="#dadce0" stroke-width="2"/><rect x="17" y="12" width="30" height="40" rx="3" fill="#34a853"/><rect x="23" y="22" width="18" height="3" rx="1.5" fill="#ffffff"/><rect x="23" y="30" width="18" height="3" rx="1.5" fill="#ffffff"/><rect x="23" y="38" width="11" height="3" rx="1.5" fill="#ffffff"/></svg>`),
+      rows: [
+        { name: "Algebra II", meta: "Assignment • Due tomorrow, 11:59 PM" },
+        { name: "English 10", meta: "Reading guide • Due Friday" },
+        { name: "Chemistry", meta: "Lab report • Due Thursday" },
+        { name: "World History", meta: "Chapter 12 notes • Posted today" },
+        { name: "Computer Science", meta: "Practice set • Due next week" }
+      ]
+    },
+    docs: {
+      title: "Google Docs", brand: "Docs", heading: "Recent documents", sub: "Owned by me",
+      favicon: disguiseFavicon("docs"),
+      rows: [
+        { name: "Untitled document", meta: "Last opened today" },
+        { name: "Essay draft", meta: "Last opened yesterday" },
+        { name: "Class notes", meta: "Last opened Monday" },
+        { name: "Lab write-up", meta: "Last opened last week" }
+      ]
+    },
+    khan: {
+      title: "Khan Academy", brand: "Khan Academy", heading: "Assignments", sub: "Due soon",
+      favicon: disguiseFavicon("khan"),
+      rows: [
+        { name: "Quadratic equations", meta: "Practice • Due tomorrow" },
+        { name: "Cell structure", meta: "Video + quiz • Due Friday" },
+        { name: "Reading comprehension", meta: "Assignment • Due Monday" },
+        { name: "Intro to programming", meta: "Practice • No due date" }
+      ]
+    },
+    newtab: {
+      title: "New Tab", brand: "", heading: "Shortcuts", sub: "",
+      favicon: disguiseFavicon("newtab"),
+      rows: [
+        { name: "Search", meta: "Type a word or web address" },
+        { name: "School portal", meta: "Quick link" },
+        { name: "Calendar", meta: "Quick link" },
+        { name: "Email", meta: "Quick link" }
+      ]
+    }
   };
 
   const SEARCH_SUGGESTIONS = ["lofi hip hop radio", "MrBeast latest", "FNAF gameplay", "learn JavaScript"];
-  const CLIENT_KEYS = ["gemini", "hf", "pollinations", "llm7"];
+  const CLIENT_KEYS = ["gemini", "hf", "pollinations", "llm7", "freebuff"];
   const DEV_EMAILS = ["mymythosss@gmail.com", "rb386401@princetonisd.net", "sj320624@princetonisd.net", "t0uchgrass.4102@gmail.com"];
 
   const state = {
@@ -77,11 +125,11 @@
     token: "",
     proxyToken: "",
     user: null,
-    keys: { gemini: "", hf: "", pollinations: "", llm7: "" },
+    keys: { gemini: "", hf: "", pollinations: "", llm7: "", freebuff: "" },
     settings: {
       disguise: "docs", cloakPreset: "docs", cloakMethod: "off",
       cloakCustomTitle: "", cloakCustomFavicon: "", cloakSafeUrl: "https://www.google.com/",
-      panicKey: "~", panicUrl: "https://www.google.com/",
+      panicKey: "Ctrl+Shift+X", panicUrl: "https://www.google.com/",
       autoBlank: false, autoHealth: true, musicMini: true, cloakAlways: true
     },
     customProxies: [],
@@ -112,6 +160,8 @@
     yt: { query: "", mode: "embed", videoId: null, currentUrl: "", results: [], source: "", loading: false, error: "", mirrorId: "", paramApplied: "" },
     tiktok: { query: "", mode: "embed", id: null, currentUrl: "", info: null, loading: false, error: "", consumedLaunch: "", consumedProxy: "", pendingAuto: false },
     browser: { input: "", currentUrl: "", proxyUrl: "", stack: [], index: -1, pendingUrl: "", pendingDirect: false, nodeId: "" },
+    proxySearch: { query: "", lucky: false, loading: false, error: "", source: "", results: [], active: false, seq: 0 },
+    panic: { active: false, preset: "", previousTitle: "", previousFavicon: "" },
     view: { route: "home", params: new URLSearchParams() },
     search: { query: "", results: [], open: false, activeIndex: -1 },
     palette: { open: false, query: "", results: [], activeIndex: 0 },
@@ -275,7 +325,14 @@
       cloakCustomTitle: typeof savedSettings.cloakCustomTitle === "string" ? clamp(savedSettings.cloakCustomTitle, 80) : "",
       cloakCustomFavicon: typeof savedSettings.cloakCustomFavicon === "string" ? clamp(savedSettings.cloakCustomFavicon, 500) : "",
       cloakSafeUrl: typeof savedSettings.cloakSafeUrl === "string" && /^https?:\/\//i.test(savedSettings.cloakSafeUrl) ? savedSettings.cloakSafeUrl : "https://www.google.com/",
-      panicKey: typeof savedSettings.panicKey === "string" && savedSettings.panicKey.trim() ? clamp(savedSettings.panicKey.trim(), 40) : "~",
+      panicKey: (() => {
+        let stored = "";
+        try { stored = String(localStorage.getItem(LS.panicKey) || "").trim(); } catch {}
+        const fromSettings = typeof savedSettings.panicKey === "string" ? savedSettings.panicKey.trim() : "";
+        const raw = stored || fromSettings;
+        if (!raw || raw === "~") return "Ctrl+Shift+X";
+        return clamp(raw, 40);
+      })(),
       panicUrl: typeof savedSettings.panicUrl === "string" && /^https?:\/\//i.test(savedSettings.panicUrl) ? savedSettings.panicUrl : "https://www.google.com/",
       autoBlank: Boolean(savedSettings.autoBlank),
       autoHealth: savedSettings.autoHealth !== false,
@@ -332,6 +389,7 @@
     loadMusicState();
     loadSimState();
     loadAiCatalogCache();
+    try { if (state.settings.panicKey) localStorage.setItem(LS.panicKey, state.settings.panicKey); } catch {}
   }
 
   function loadAiCatalogCache() {
@@ -343,7 +401,10 @@
     state.aiCatalogAt = Number(saved.at || 0);
   }
 
-  function saveSettings() { lsSet(LS.settings, state.settings); }
+  function saveSettings() {
+    lsSet(LS.settings, state.settings);
+    try { if (state.settings.panicKey) localStorage.setItem(LS.panicKey, state.settings.panicKey); } catch {}
+  }
   function saveKeys() { lsSet(LS.keys, state.keys); }
   function saveFavorites() { lsSet(LS.favorites, [...state.favorites]); }
   function saveRecents() { lsSet(LS.recents, state.recents.slice(0, 50)); }
@@ -352,6 +413,7 @@
       date: state.health.date, results: state.health.results,
       lastCheckedAt: state.health.lastCheckedAt, history: state.health.history.slice(-40)
     });
+    updateTopbarStatus();
   }
   function ensureTodayUsage() {
     const today = localDay();
@@ -472,7 +534,7 @@
       CLIENT_KEYS.forEach(k => {
         const value = state.keys[k];
         if (!value) return;
-        const header = { gemini: "X-Portal-Gemini", hf: "X-Portal-HF", pollinations: "X-Portal-Pollinations", llm7: "X-Portal-LLM7" }[k];
+        const header = { gemini: "X-Portal-Gemini", hf: "X-Portal-HF", pollinations: "X-Portal-Pollinations", llm7: "X-Portal-LLM7", freebuff: "X-Portal-Freebuff" }[k];
         if (header) headers.set(header, value);
       });
     }
@@ -920,6 +982,20 @@
     if (!h) return "unknown";
     return h.ok ? "alive" : "dead";
   }
+  function proxyStatusInfo() {
+    const results = [];
+    for (const [id, result] of Object.entries(state.health.results || {})) {
+      if (result && id.startsWith("proxy:")) results.push(result);
+    }
+    if (!results.length) {
+      return { status: "checking", label: "Checking…", tone: "is-idle", detail: state.health.checking ? "Checking proxy health…" : "No proxy health data yet" };
+    }
+    const up = results.filter(r => r && r.ok).length;
+    if (up > 0) {
+      return { status: "online", label: "Proxy online", tone: "", detail: `${up} of ${results.length} proxy node${results.length === 1 ? "" : "s"} responding` };
+    }
+    return { status: "issue", label: "Proxy issue", tone: "is-down", detail: "No proxy node is responding" };
+  }
   function nodeRank(node) {
     const status = nodeStatus(node.id);
     return status === "alive" ? 0 : (status === "unknown" ? 1 : 2);
@@ -1019,7 +1095,7 @@
     else url = customProxyTestUrl(node);
     if (!url) return { ok: false, status: 0, latencyMs: 0, checkedAt: Date.now(), source: "client", error: "no_url" };
     try {
-      const res = await fetchWithTimeout(url, { cache: "no-store", headers: { "Accept": "*/*" } }, 6500);
+      const res = await fetchWithTimeout(url, { cache: "no-store", headers: { "Accept": "*/*" } }, 4000);
       const latencyMs = Math.round(performance.now() - started);
       let ok = res.ok;
       if (node.builtin && res.ok) {
@@ -1040,6 +1116,7 @@
     if (healthRefreshPromise) return healthRefreshPromise;
     const force = Boolean(options.force);
     state.health.checking = true;
+    updateTopbarStatus();
     const rerender = options.silent !== true && ["home", "proxies", "whats-new"].includes(currentRoute());
     if (rerender) renderRoute({ preserveScroll: true });
     healthRefreshPromise = (async () => {
@@ -1074,6 +1151,7 @@
         if (currentRoute() === "devtools" && state.devtools.data) refreshDevToolsDynamic();
       } catch (err) {
         state.health.checking = false;
+        updateTopbarStatus();
         logClient("warn", `Health refresh failed: ${err && err.message || err}`);
         if (["home", "proxies", "whats-new"].includes(currentRoute())) renderRoute({ preserveScroll: true });
       } finally {
@@ -1735,6 +1813,22 @@
     playDevUnlockAnimation();
     playGuestUnlockAnimation();
     handleAutoCloakOnBoot();
+    consumeProxyContinue();
+  }
+
+  function consumeProxyContinue() {
+    let cont = "";
+    try {
+      const here = new URL(window.location.href);
+      cont = here.searchParams.get("proxy_continue") || "";
+      if (!cont) return;
+      here.searchParams.delete("proxy_continue");
+      history.replaceState(null, "", here.pathname + (here.search || "") + (here.hash || "#/home"));
+    } catch { return; }
+    if (!state.proxyToken) return;
+    const target = normalizeUrl(cont);
+    if (!/^https?:\/\//i.test(target)) return;
+    setTimeout(() => { openInNexusBrowser(target); }, 60);
   }
 
   function playDevUnlockAnimation() {
@@ -1889,19 +1983,12 @@
 
   function updateTopbarStatus() {
     if (!dom.statusBadge || !dom.statusText) return;
-    const when = state.catalogLoadedAt;
-    const today = when && localDay(when) === localDay();
-    if (state.catalogSource === "fallback") {
-      dom.statusText.textContent = "Offline catalog";
-      dom.statusBadge.querySelector(".status-dot").className = "status-dot is-warn";
-    } else if (today) {
-      dom.statusText.textContent = "Updated Today";
-      dom.statusBadge.querySelector(".status-dot").className = "status-dot";
-    } else {
-      dom.statusText.textContent = when ? `Updated ${localDay(when).slice(5)}` : "Loading…";
-      dom.statusBadge.querySelector(".status-dot").className = "status-dot is-warn";
-    }
-    dom.statusBadge.title = when ? `Catalog loaded ${formatDateTime(when)} from ${state.catalogSource || "source"}. View daily update notes.` : "View daily update notes";
+    const info = proxyStatusInfo();
+    dom.statusText.textContent = info.label;
+    const dot = dom.statusBadge.querySelector(".status-dot");
+    if (dot) dot.className = `status-dot ${info.tone}`.trim();
+    dom.statusBadge.title = `${info.detail}. Open Web Proxies for the full status.`;
+    dom.statusBadge.setAttribute("aria-label", `${info.label} — open Web Proxies`);
   }
 
   function updateStopSoundsButton() {
@@ -2267,7 +2354,14 @@
   function openCloak(url) {
     const clean = normalizeUrl(url || "");
     const suffix = clean ? `#${encodeURIComponent(clean)}` : "";
-    const href = apiUrl("/cloak") + suffix;
+    let href = apiUrl("/cloak") + suffix;
+    try {
+      const cloakUrl = new URL(href, window.location.href);
+      if (cloakUrl.origin !== window.location.origin && state.proxyToken) {
+        cloakUrl.searchParams.set("pt", state.proxyToken);
+        href = cloakUrl.toString();
+      }
+    } catch {}
     try {
       const win = window.open(href, "_blank", "noopener");
       if (win) return true;
@@ -2315,10 +2409,12 @@
         <section class="card" aria-label="What Nexus does with a link">
           <div class="card-title">${icon("check-circle")} What Nexus does with a link</div>
           <ul class="trust-list">
-            <li><strong>Fetches the public page for you.</strong> Your browser asks the Nexus Worker for the page, and the Worker fetches it from the site.</li>
-            <li><strong>Keeps links, styles and images working.</strong> Links, forms, stylesheets, scripts and images are rewritten so they stay routed through the Nexus proxy instead of opening on their own.</li>
+            <li><strong>You paste a link.</strong> Use the Home box, the Web Proxies page, or Internet Cloak.</li>
+            <li><strong>Nexus fetches the page for you.</strong> Your browser asks the Nexus Worker for the public page, and the Worker fetches it from the site.</li>
+            <li><strong>Sites see Nexus instead of you.</strong> The site sees the Worker's connection, not your own address. Your network can still see that you use Nexus.</li>
+            <li><strong>Links stay inside Nexus.</strong> Links, forms, stylesheets, scripts and images are rewritten so they stay routed through the Nexus proxy instead of opening on their own.</li>
             <li><strong>Follows redirects safely.</strong> Redirects are followed, and the final address is checked for private or unsafe targets before the page is rewritten.</li>
-            <li><strong>Blocks private and unsafe addresses.</strong> Localhost, 10.x, 172.16–31.x, 192.168.x, 127.x, link-local, file:// and internal metadata addresses are refused before Nexus connects.</li>
+            <li><strong>Blocks private and unsafe addresses.</strong> localhost, 127.x, 10.x, 172.16–31.x, 192.168.x, 169.254.x, ::1, fc00::/7, fe80::/10, file://, data: and cloud metadata addresses are refused before Nexus connects.</li>
             <li><strong>Keeps browser history on this device.</strong> Recents, favorites, playlists, the queue, cloaks and proxy nodes stay in this browser's storage.</li>
           </ul>
         </section>
@@ -2326,7 +2422,8 @@
           <div class="card-title">${icon("x-circle")} What Nexus does not do</div>
           <ul class="trust-list">
             <li><strong>It is not a VPN.</strong> Your request still goes through the Nexus Worker, and your network can see that you use Nexus. Proxied sites see Cloudflare's connection, not your own address.</li>
-            <li><strong>It does not log you in for you.</strong> Most cookies and sessions are not kept, so do not enter passwords or payment details. TikTok keeps its own cookies; for accounts and payments use the original site.</li>
+            <li><strong>It does not log you in or take payments for you.</strong> Most cookies and sessions are not kept, so do not enter passwords or payment details. TikTok keeps its own cookies; for logins, accounts and payments use the original site.</li>
+            <li><strong>It does not do bulk scraping.</strong> Use it for normal public pages, not bulk downloads, automated scraping or large files.</li>
             <li><strong>It does not keep your browsing history on the server.</strong> Recents, favorites and playlists live in this browser only; the Worker does not build a profile of what you read.</li>
             <li><strong>It does not add ads or tracking.</strong> Nexus puts no ad slots or third-party tracking scripts on its own pages.</li>
             <li><strong>It does not fix every site.</strong> Pages that need many background requests, video streaming, cross-site logins or bot checks can look broken. Use the original site if a page does not work.</li>
@@ -2709,7 +2806,7 @@
     state.yt.results = [];
     state.yt.source = "";
     renderYouTubeView();
-    const res = await apiFetch(`/api/youtube/search?q=${encodeURIComponent(q)}`, { timeoutMs: 28000 });
+    const res = await apiFetch(`/api/youtube/search?q=${encodeURIComponent(q)}`, { timeoutMs: 18000 });
     state.yt.loading = false;
     if (res.ok && res.data && res.data.ok) {
       state.yt.results = Array.isArray(res.data.items) ? res.data.items : [];
@@ -3033,7 +3130,7 @@
   async function fillTikTokOembed(info) {
     if (!info || !info.id) return info;
     try {
-      const o = await fetchWithTimeout(`https://www.tiktok.com/oembed?url=${encodeURIComponent(ttWatchUrl(info.id))}`, { headers: { Accept: "application/json" } }, 7000)
+      const o = await fetchWithTimeout(`https://www.tiktok.com/oembed?url=${encodeURIComponent(ttWatchUrl(info.id))}`, { headers: { Accept: "application/json" } }, 4000)
         .then(r => r.ok ? r.json() : null).catch(() => null);
       if (o && !o.error) {
         if (o.title) info.title = clamp(o.title, 300);
@@ -3050,7 +3147,7 @@
     state.tiktok.error = "";
     renderTikTokView();
     const endpoint = id ? `?id=${encodeURIComponent(id)}` : `?url=${encodeURIComponent(currentUrl || "")}`;
-    const res = await apiFetch(`/api/tiktok/resolve${endpoint}`, { timeoutMs: 26000 });
+    const res = await apiFetch(`/api/tiktok/resolve${endpoint}`, { timeoutMs: 18000 });
     state.tiktok.loading = false;
     if (res.ok && res.data && res.data.ok) {
       const info = res.data;
@@ -5068,6 +5165,33 @@
     return parts.join(" • ");
   }
 
+  function mirrorStatusInfo(prefix, mirrors) {
+    const list = Array.isArray(mirrors) ? mirrors : [];
+    const checked = list.map(m => ({ m, h: state.health.results[`${prefix}:${m.id}`] })).filter(item => item.h);
+    if (!checked.length) {
+      return { label: state.health.checking ? "Checking…" : "Not checked yet", tone: "", sub: list.length ? `${list.length} mirror${list.length === 1 ? "" : "s"} in the catalog` : "No mirrors in the catalog" };
+    }
+    const up = checked.filter(item => item.h.ok).length;
+    return { label: up ? "Online" : "Offline", tone: up ? "badge-green" : "badge-red", sub: list.length ? `${up} of ${list.length} mirrors responding` : `${up} responding` };
+  }
+  function proxyServiceRowsHtml() {
+    const backup = state.health.results["proxy:backup"] || null;
+    const backupMs = backup ? Number(backup.latencyMs) : NaN;
+    const backupInfo = backup
+      ? { label: backup.ok ? "Online" : "Offline", tone: backup.ok ? "badge-green" : "badge-red", sub: backup.ok ? `Public CORS fallback responds${Number.isFinite(backupMs) && backupMs > 0 ? ` in ${Math.round(backupMs)} ms` : ""}` : "Public CORS fallback is not responding" }
+      : { label: state.health.checking ? "Checking…" : "Not checked yet", tone: "", sub: "Public CORS fallback for when the Worker is down" };
+    const rows = [
+      { iconName: "wifi", title: "Backup Relay", info: backupInfo },
+      { iconName: "play", title: "YouTube mirrors", info: mirrorStatusInfo("youtube", state.catalog?.youtube?.mirrors) },
+      { iconName: "music", title: "TikTok mirrors", info: mirrorStatusInfo("tiktok", state.catalog?.tiktok?.mirrors) }
+    ];
+    return rows.map(row => `<div class="quick-row" role="listitem">
+      <span class="row-icon">${icon(row.iconName)}</span>
+      <span class="row-text"><span class="row-title">${esc(row.title)}</span><span class="row-sub">${esc(row.info.sub)}</span></span>
+      <span class="row-end"><span class="badge ${row.info.tone}">${esc(row.info.label)}</span></span>
+    </div>`).join("");
+  }
+
   function proxiesViewHtml() {
     const nodes = sortProxyNodes(getProxyNodes());
     const showOffline = Boolean(state.showOfflineProxies);
@@ -5077,7 +5201,9 @@
     const current = state.browser.currentUrl;
     const currentInput = state.browser.input || current || "";
     let frameHtml;
-    if (state.browser.proxyUrl && current) {
+    if (state.proxySearch.active) {
+      frameHtml = `<div class="viewer-frame-wrap" id="browserFrameWrap"><div class="proxy-search-view" id="proxySearchView">${proxySearchPageHtml()}</div></div>`;
+    } else if (state.browser.proxyUrl && current) {
       frameHtml = `<div class="viewer-frame-wrap" id="browserFrameWrap"><iframe class="viewer-frame" id="browserFrame" src="${attr(state.browser.proxyUrl)}" title="Proxied web page" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share; geolocation" allowfullscreen></iframe></div>`;
     } else {
       frameHtml = `<div class="viewer-frame-wrap" id="browserFrameWrap"><div class="viewer-placeholder" id="browserPlaceholder">${icon("globe")}<h3>Open a page through your proxy</h3><p>Type a URL above and press Go. The Worker strips X-Frame-Options, Frame-Options, and CSP, rewrites relative paths, and forwards realistic headers so the page can run inside this frame.</p><div class="chip-row"><button type="button" class="chip" data-browser-action="quick" data-url="https://example.com/">${icon("external-link")}example.com</button><button type="button" class="chip" data-browser-action="quick" data-url="https://en.wikipedia.org/wiki/Main_Page">${icon("globe")}Wikipedia</button><button type="button" class="chip" data-browser-action="quick" data-url="https://www.youtube.com/">${icon("play")}YouTube</button><button type="button" class="chip" data-browser-action="quick" data-url="https://www.tiktok.com/">${icon("music")}TikTok</button></div></div></div>`;
@@ -5095,7 +5221,7 @@
             <button type="button" class="icon-btn" id="browserBackBtn" data-browser-action="back" aria-label="Back" title="Back" ${state.browser.index > 0 ? "" : "disabled"}>${icon("arrow-left")}</button>
             <button type="button" class="icon-btn" id="browserForwardBtn" data-browser-action="forward" aria-label="Forward" title="Forward" ${state.browser.index < state.browser.stack.length - 1 ? "" : "disabled"}>${icon("arrow-right")}</button>
             <button type="button" class="icon-btn" data-browser-action="reload" aria-label="Reload page" title="Reload page" ${current ? "" : "disabled"}>${icon("refresh-cw")}</button>
-            <div class="viewer-address">${icon("globe-2", "icon icon-sm")}<input id="browserAddressInput" type="url" inputmode="url" placeholder="https://example.com/" value="${attr(currentInput)}" autocomplete="off" spellcheck="false" aria-label="URL to open through the proxy"><button type="button" class="btn btn-sm btn-primary" data-browser-action="go">Go</button></div>
+            <div class="viewer-address">${icon("globe-2", "icon icon-sm")}<input id="browserAddressInput" type="text" inputmode="url" placeholder="Paste a link or search the web" value="${attr(currentInput)}" autocomplete="off" spellcheck="false" aria-label="URL to open or words to search through the proxy"><button type="button" class="btn btn-sm btn-primary" data-browser-action="go">Go</button></div>
             <button type="button" class="btn btn-sm" data-browser-action="direct" ${current ? "" : "disabled"}>${icon("external-link")} Direct</button>
             <button type="button" class="btn btn-sm" data-browser-action="snap" ${canUseAI() && current ? "" : "disabled"} title="${canUseAI() ? "Capture the screen or this tab and send it to Multi-AI" : "Snap Active Tab is available on C-Tier and above"}">${icon("camera")} Snap</button>
             <button type="button" class="btn btn-sm" data-browser-action="fullscreen" ${current ? "" : "disabled"}>${icon("maximize")} Full screen</button>
@@ -5116,16 +5242,88 @@
             ${hiddenCount ? `<label class="switch mt-2"><input type="checkbox" id="showOfflineProxies" ${showOffline ? "checked" : ""}><span class="switch-track"></span><span>Show ${hiddenCount} offline node${hiddenCount === 1 ? "" : "s"}</span></label>` : ""}
             <p class="proxy-help">Health checks run on load and once a day. Fastest working nodes are sorted first and dead nodes are hidden automatically.</p>
           </section>
-          <section class="card card-quiet" aria-label="Proxy setup help">
-            <div class="card-title">${icon("shield")} How routing works</div>
+          <section class="card" aria-label="Service status">
+            <div class="card-title">${icon("activity")} Service status <span class="spacer"></span><span class="badge">${state.health.checking ? "Checking…" : (state.health.lastCheckedAt ? esc(`Checked ${formatRelative(state.health.lastCheckedAt)}`) : "No check yet")}</span></div>
+            <div class="quick-list" role="list">${proxyServiceRowsHtml()}</div>
+            <p class="proxy-help">Uses the saved health check and the daily Worker check — no new network check runs on every page load.</p>
+          </section>
+          <section class="card card-quiet" aria-label="How the proxy works">
+            <div class="card-title">${icon("shield")} How it works</div>
             <ol class="howto-list">
-              <li><span class="step-num">1</span><span><strong>Primary Worker</strong> uses your Cloudflare Worker. It strips frame headers, rewrites relative paths, and forwards realistic User-Agent/Referer headers.</span></li>
-              <li><span class="step-num">2</span><span><strong>Backup Relay</strong> is a public CORS fallback for when your Worker is unreachable or out of proxy quota.</span></li>
-              <li><span class="step-num">3</span><span><strong>Custom proxies</strong> can use a <span class="inline-code">{url}</span> placeholder. Example: <span class="inline-code">https://my-worker.workers.dev/api/proxy?url={url}</span>.</span></li>
+              <li><span class="step-num">1</span><span><strong>You paste a link.</strong> Use the box above, the Home box, or Internet Cloak.</span></li>
+              <li><span class="step-num">2</span><span><strong>Nexus fetches the page.</strong> Your browser asks the Nexus Worker, and the Worker fetches the public page from the site.</span></li>
+              <li><span class="step-num">3</span><span><strong>Sites see Nexus instead of you.</strong> The site sees the Worker's connection, not your own address.</span></li>
+              <li><span class="step-num">4</span><span><strong>Links stay inside Nexus.</strong> Links, forms, styles, scripts and images are rewritten to stay on the Nexus proxy.</span></li>
             </ol>
+            <p class="field-help mt-2"><strong>What it does not do:</strong> no logins, no payments, not a VPN, and no bulk scraping. <button type="button" class="text-btn" data-route="trust">How Nexus works</button></p>
           </section>
         </aside>
       </div>`;
+  }
+
+  function proxySearchPageHtml() {
+    const s = state.proxySearch;
+    const q = s.query || "";
+    const luckyBtn = `<button type="button" class="btn btn-sm" data-browser-action="search-lucky" ${s.loading || !q ? "disabled" : ""}>${icon("sparkles")} I'm feeling lucky</button>`;
+    const closeBtn = `<button type="button" class="btn btn-sm" data-browser-action="search-close" title="Back to the browser">${icon("x")} Close</button>`;
+    const header = `<div class="proxy-search-head">
+      <div class="proxy-search-title">${icon("search")}<h2>Results for “${esc(q)}”</h2></div>
+      ${s.source ? `<span class="badge badge-blue">${esc(s.source)}</span>` : ""}
+      <span class="spacer"></span>
+      ${luckyBtn}${closeBtn}
+    </div>`;
+    if (s.loading) {
+      return `<div class="proxy-search">${header}<div class="empty-state proxy-search-state">${icon("search")}<h3>Searching…</h3><p>Looking up “${esc(q)}” for the proxy browser.</p></div></div>`;
+    }
+    if (s.error) {
+      return `<div class="proxy-search">${header}<div class="notice is-warn proxy-search-state">${icon("alert-triangle")}<div><strong>Search failed.</strong> ${esc(s.error)}<div class="cluster mt-2"><button type="button" class="btn btn-sm" data-browser-action="search-retry">${icon("refresh-cw")} Try again</button></div></div></div></div>`;
+    }
+    if (!s.results.length) {
+      return `<div class="proxy-search">${header}<div class="empty-state proxy-search-state">${icon("globe")}<h3>No results found</h3><p>Try different words or paste a full web address.</p></div></div>`;
+    }
+    const cards = s.results.map(item => {
+      const host = item.host || hostLabel(item.url || "");
+      return `<article class="proxy-result">
+        <a class="proxy-result-title" href="${attr(item.url || "")}" data-browser-action="search-open" data-url="${attr(item.url || "")}" rel="noopener">${esc(item.title || item.url || "")}</a>
+        <div class="proxy-result-host">${esc(host)}</div>
+        ${item.snippet ? `<p class="proxy-result-snippet">${esc(item.snippet)}</p>` : ""}
+      </article>`;
+    }).join("");
+    return `<div class="proxy-search">${header}<p class="proxy-search-note">${icon("shield", "icon icon-sm")} Results open inside the Nexus proxy browser. Public pages only.</p><div class="proxy-search-list">${cards}</div></div>`;
+  }
+
+  async function runProxySearch(query, lucky = false) {
+    const q = clamp(String(query || "").trim(), 200);
+    if (!q) { toast("Type what you want to search for.", "warn"); return; }
+    if (!state.token) { toast("Sign in to search.", "warn"); return; }
+    const seq = (state.proxySearch.seq || 0) + 1;
+    state.proxySearch = { query: q, lucky: Boolean(lucky), loading: true, error: "", source: "", results: [], active: true, seq };
+    logClient("info", `Proxy search: ${q}${lucky ? " (lucky)" : ""}`);
+    if (currentRoute() === "proxies") renderRoute({ preserveScroll: true });
+    const res = await apiFetch(`/api/search?q=${encodeURIComponent(q)}&lucky=${lucky ? "1" : "0"}`, { timeoutMs: 26000, quiet: true });
+    if (seq !== state.proxySearch.seq) return;
+    if (!res.ok || !res.data || !res.data.ok) {
+      state.proxySearch.loading = false;
+      state.proxySearch.error = (res.data && res.data.error) || "Search is unavailable right now. Try again in a moment.";
+      if (currentRoute() === "proxies") renderRoute({ preserveScroll: true });
+      return;
+    }
+    state.proxySearch.loading = false;
+    state.proxySearch.source = res.data.source || "";
+    state.proxySearch.results = Array.isArray(res.data.results) ? res.data.results.map(r => ({
+      title: r && typeof r.title === "string" ? r.title : "",
+      url: r && typeof r.url === "string" ? r.url : "",
+      snippet: r && typeof r.snippet === "string" ? r.snippet : "",
+      host: r && typeof r.host === "string" ? r.host : ""
+    })).filter(r => /^https?:\/\//i.test(r.url)).slice(0, 10) : [];
+    state.proxySearch.error = "";
+    const redirect = lucky ? String(res.data.redirect || (res.data.instant && res.data.instant.url) || "") : "";
+    if (redirect && /^https?:\/\//i.test(redirect)) {
+      const opened = openBrowserWithUrl(redirect, { skipNavigate: currentRoute() === "proxies" });
+      if (opened) return;
+    }
+    if (currentRoute() === "proxies") renderRoute({ preserveScroll: true });
+    else navigate("proxies");
   }
 
   function browserFrameExists() { return Boolean($("#browserFrame")); }
@@ -5180,6 +5378,11 @@
     state.browser.input = href;
     state.browser.nodeId = proxied.node ? proxied.node.id : "";
     state.browser.proxyUrl = proxied.url;
+    if (state.proxySearch.active) {
+      state.proxySearch.active = false;
+      state.proxySearch.loading = false;
+      state.proxySearch.error = "";
+    }
     if (currentRoute() === "proxies") {
       const frame = $("#browserFrame");
       if (frame) {
@@ -5219,9 +5422,14 @@
 
   function handleBrowserGo() {
     const input = $("#browserAddressInput");
-    const value = input ? input.value.trim() : state.browser.input;
-    if (!value) { toast("Enter a URL first.", "warn"); return; }
-    openBrowserWithUrl(value, { skipNavigate: currentRoute() === "proxies" });
+    const value = input ? input.value.trim() : String(state.browser.input || "").trim();
+    if (!value) { toast("Enter a URL or search for something first.", "warn"); return; }
+    if (looksLikeUrl(value)) {
+      state.browser.input = value;
+      openBrowserWithUrl(value, { skipNavigate: currentRoute() === "proxies" });
+      return;
+    }
+    runProxySearch(value, false);
   }
 
   function browserBack() {
@@ -5406,6 +5614,7 @@
     if (model.kind === "image") bits.push("Free image generation — Cloudflare Workers AI first, Pollinations as backup. No credits, no key.");
     if (model.needsKey === "gemini") bits.push("Add a free Google AI Studio key in Settings (no billing) — otherwise the built-in free AIs answer instead.");
     if (model.needsKey === "pollinations") bits.push("Add a free Pollinations key in Settings (no credits needed for free models) — otherwise the built-in free AIs answer instead.");
+    if (model.needsKey === "freebuff") bits.push(state.keys.freebuff ? "Freebuff has a per-token request limit — if it is busy, the other free AIs answer instead." : "Add a token from a free freebuff.com account in Settings — without it the built-in free AIs answer instead.");
     if (model.provider) bits.push(`${model.provider} • no credits needed`);
     if (getUserTier() === "C" && tierDefinition("C").aiDaily != null) bits.push(`C-Tier limit: ${tierDefinition("C").aiDaily} messages/day.`);
     return bits.filter(Boolean).join(" ");
@@ -5418,7 +5627,7 @@
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(model);
     });
-    const order = ["Nexus", "Cloudflare Workers AI", "LLM7 Free", "Pollinations Free", "Google Gemini"];
+    const order = ["Nexus", "Cloudflare Workers AI", "Freebuff", "LLM7 Free", "Pollinations Free", "Google Gemini"];
     const keys = [...groups.keys()].sort((a, b) => {
       const ai = order.indexOf(a), bi = order.indexOf(b);
       return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a.localeCompare(b);
@@ -6648,6 +6857,15 @@
           <section class="card" aria-label="Diagnostics">
             <div class="card-title">${icon("cpu")} System &amp; Proxy Diagnostics</div>
             <div id="devDiagnostics"><p class="small muted">Loading diagnostics…</p></div>
+            <div class="panic-key-row mt-3">
+              <label class="field-label" for="devPanicKeyInput">Panic key</label>
+              <div class="input-group">
+                <input class="field" id="devPanicKeyInput" type="text" maxlength="40" placeholder="Ctrl+Shift+X" autocomplete="off" value="${attr(state.settings.panicKey || "Ctrl+Shift+X")}">
+                <button type="button" class="btn btn-sm" data-dev-action="save-panic-key">${icon("check")} Save key</button>
+                <button type="button" class="btn btn-sm" data-dev-action="test-panic-page">${icon("eye")} Preview page</button>
+              </div>
+              <p class="field-help">Press this key on any Nexus page to show the plain Classroom page immediately. Escape or clicking a fake link restores the page. Alt+X also works on Chromebooks. Stored in this browser as <span class="inline-code">nexusPanicKey</span>.</p>
+            </div>
           </section>
         </aside>
       </div>`;
@@ -7129,7 +7347,8 @@
     const preset = s.cloakPreset || "docs";
     const presetLabels = [
       ["docs", "Google Docs"], ["drive", "Google Drive"], ["calculator", "Calculator"],
-      ["wikipedia", "Wikipedia"], ["custom", "Custom title + favicon"]
+      ["wikipedia", "Wikipedia"], ["classroom", "Google Classroom"], ["khan", "Khan Academy"], ["newtab", "New Tab"],
+      ["custom", "Custom title + favicon"]
     ];
     return `<section class="settings-section" aria-label="Website cloak settings">
       <h3>${icon("shield")} Website Cloak</h3>
@@ -7149,8 +7368,9 @@
         <div class="field-row"><label class="field-label" for="cloakCustomFavicon">Custom favicon image URL</label><input class="field" id="cloakCustomFavicon" type="text" maxlength="500" value="${attr(s.cloakCustomFavicon)}" placeholder="https://example.com/favicon.png or data:image/..." autocomplete="off"><p class="field-help">Paste any https:// image URL, or a data:image/... URL. If it fails to load, the browser keeps the last valid favicon.</p></div>
       </div>
       <div class="field-row"><label class="field-label" for="cloakSafeUrl">Safe URL for about:blank redirect</label><input class="field" id="cloakSafeUrl" type="url" inputmode="url" value="${attr(s.cloakSafeUrl)}" placeholder="https://www.google.com/" autocomplete="off"><p class="field-help">The original tab is sent here after the cloaked about:blank tab opens. Default: Google.</p></div>
-      <div class="field-row"><label class="field-label" for="cloakPanicKey">Panic key shortcut</label><input class="field" id="cloakPanicKey" type="text" maxlength="40" value="${attr(s.panicKey)}" placeholder="~ or Escape" autocomplete="off"><p class="field-help">Press this key anywhere to jump to the panic URL immediately. Examples: <span class="inline-code">~</span>, <span class="inline-code">Escape</span>, or <span class="inline-code">Ctrl+Shift+X</span>.</p></div>
-      <div class="field-row"><label class="field-label" for="cloakPanicUrl">Panic safe URL</label><input class="field" id="cloakPanicUrl" type="url" inputmode="url" value="${attr(s.panicUrl)}" placeholder="https://www.google.com/" autocomplete="off"></div>
+      <div class="field-row"><label class="field-label" for="cloakPanicKey">Panic key shortcut</label><input class="field" id="cloakPanicKey" type="text" maxlength="40" value="${attr(s.panicKey)}" placeholder="Ctrl+Shift+X" autocomplete="off"><p class="field-help">Press this key anywhere on Nexus to instantly show a plain white Classroom-style page with the tab title <strong>Classroom</strong> and a green document favicon. Press <span class="inline-code">Escape</span> or click any fake link to restore the page. Default: <span class="inline-code">Ctrl+Shift+X</span>; <span class="inline-code">Alt+X</span> also works on Chromebooks. Saved in this browser as <span class="inline-code">nexusPanicKey</span>.</p></div>
+      <div class="field-row"><label class="field-label" for="cloakPanicUrl">Panic safe URL (optional)</label><input class="field" id="cloakPanicUrl" type="url" inputmode="url" value="${attr(s.panicUrl)}" placeholder="https://www.google.com/" autocomplete="off"><p class="field-help">Saved with your cloak settings for your own reference; the panic page stays on Nexus until you close it.</p></div>
+      <div class="field-row"><label class="field-label">Quick cloak pages</label><div class="chip-row"><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="classroom">Classroom</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="docs">Docs</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="khan">Khan Academy</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="newtab">New Tab</button></div><p class="field-help">Opens a simple fake page (with its own title and favicon) over Nexus. Press Escape or click any fake link to come back.</p></div>
       <label class="switch" style="margin-top:4px"><input type="checkbox" id="cloakAutoBlank" ${s.autoBlank ? "checked" : ""}><span class="switch-track"></span><span>Auto-launch about:blank when opening a <span class="inline-code">?cloak=1</span> link</span></label>
       <div class="cluster mt-3"><button type="button" class="btn btn-sm" data-settings-action="apply-cloak-now">${icon("wand-2")} Apply cloak now</button><button type="button" class="btn btn-sm" data-settings-action="open-blank-from-modal">${icon("external-link")} Open about:blank now</button></div>
     </section>`;
@@ -7169,7 +7389,7 @@
     const safeRaw = safeEl ? safeEl.value.trim() : state.settings.cloakSafeUrl;
     const safeUrl = safeRaw ? safeRaw : "https://www.google.com/";
     if (!/^https?:\/\//i.test(safeUrl)) return { ok: false, error: "Safe URL for about:blank must start with http:// or https://." };
-    const panicKey = clamp((panicKeyEl ? panicKeyEl.value.trim() : state.settings.panicKey) || "~", 40);
+    const panicKey = clamp((panicKeyEl ? panicKeyEl.value.trim() : state.settings.panicKey) || "Ctrl+Shift+X", 40);
     const panicRaw = panicUrlEl ? panicUrlEl.value.trim() : state.settings.panicUrl;
     const panicUrl = panicRaw ? panicRaw : "https://www.google.com/";
     if (!/^https?:\/\//i.test(panicUrl)) return { ok: false, error: "Panic URL must start with http:// or https://." };
@@ -7249,24 +7469,29 @@
   }
 
   function panicKeyParts(shortcut) {
-    const raw = String(shortcut || "~").trim() || "~";
+    const raw = String(shortcut || "Ctrl+Shift+X").trim() || "Ctrl+Shift+X";
     const bits = raw.split("+").map(b => b.trim()).filter(Boolean);
     const key = bits.length ? bits[bits.length - 1] : raw;
     const mods = new Set(bits.slice(0, -1).map(b => b.toLowerCase()));
     return { raw, key, mods };
   }
 
+  function isChromebookDevice() {
+    try { return /CrOS/i.test(navigator.userAgent || ""); } catch { return false; }
+  }
+
   function panicKeyMatches(event) {
     if (event.repeat) return false;
-    const { key, mods } = panicKeyParts(state.settings.panicKey || "~");
+    const eventKey = String(event.key || "");
+    const lower = eventKey.toLowerCase();
+    if (isChromebookDevice() && event.altKey && !event.ctrlKey && !event.metaKey && lower === "x") return true;
+    const { key, mods } = panicKeyParts(state.settings.panicKey || "Ctrl+Shift+X");
     const hasCtrl = mods.has("ctrl") || mods.has("control");
     const hasAlt = mods.has("alt") || mods.has("option");
     const hasShift = mods.has("shift");
     const hasMeta = mods.has("meta") || mods.has("cmd") || mods.has("command") || mods.has("win");
     if (hasCtrl !== event.ctrlKey || hasAlt !== event.altKey || hasMeta !== event.metaKey) return false;
     if (hasShift && !event.shiftKey) return false;
-    const eventKey = String(event.key || "");
-    const lower = eventKey.toLowerCase();
     const target = key.toLowerCase();
     if (key === "~") {
       if (eventKey === "~" || eventKey === "`") return hasShift ? event.shiftKey : true;
@@ -7279,17 +7504,78 @@
     return lower === target || eventKey === key;
   }
 
-  function performPanicRedirect() {
-    let target = String(state.settings.panicUrl || state.settings.cloakSafeUrl || "https://www.google.com/").trim();
-    if (!/^https?:\/\//i.test(target)) target = "https://www.google.com/";
-    logClient("info", `Panic key pressed — jumping to ${target}`);
-    try {
-      if (window.top && window.top !== window) {
-        window.top.location.replace(target);
-        return;
+  function panicPreset(key) {
+    return PANIC_PRESETS[key] || PANIC_PRESETS.classroom;
+  }
+
+  function showPanicPage(presetKey = "classroom") {
+    if (state.panic.active) return;
+    const key = PANIC_PRESETS[presetKey] ? presetKey : "classroom";
+    const preset = panicPreset(key);
+    state.panic.active = true;
+    state.panic.preset = key;
+    state.panic.previousTitle = document.title;
+    state.panic.previousFavicon = dom.appFavicon ? (dom.appFavicon.getAttribute("href") || state.defaultFavicon) : state.defaultFavicon;
+    document.title = preset.title;
+    if (dom.appFavicon) dom.appFavicon.href = preset.favicon;
+    const rows = preset.rows.map(row => `<div class="panic-row">
+      <span class="panic-dot" aria-hidden="true"></span>
+      <div class="panic-info"><strong>${esc(row.name)}</strong><span>${esc(row.meta)}</span></div>
+      <a href="#" data-panic-restore>Open</a>
+    </div>`).join("");
+    const overlay = document.createElement("div");
+    overlay.id = "nexusPanicPage";
+    overlay.className = "panic-page";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-label", preset.heading);
+    overlay.innerHTML = `<header class="panic-head">${preset.brand ? `<span class="panic-brand">${esc(preset.brand)}</span>` : ""}</header>
+      <main class="panic-main">
+        <h1>${esc(preset.heading)}</h1>
+        ${preset.sub ? `<p class="panic-sub">${esc(preset.sub)}</p>` : ""}
+        <div class="panic-card">${rows}</div>
+        <p class="panic-foot">Everything is up to date.</p>
+      </main>`;
+    (document.fullscreenElement || document.body).appendChild(overlay);
+    logClient("info", `Panic page shown (${key})`);
+  }
+
+  function restorePanicPage() {
+    if (!state.panic.active) return;
+    const overlay = document.getElementById("nexusPanicPage");
+    if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    const previousTitle = state.panic.previousTitle;
+    const previousFavicon = state.panic.previousFavicon;
+    state.panic.active = false;
+    state.panic.preset = "";
+    state.panic.previousTitle = "";
+    state.panic.previousFavicon = "";
+    if (previousTitle) document.title = previousTitle;
+    else if (state.disguiseApplied) document.title = getActiveDisguise().title;
+    if (dom.appFavicon) dom.appFavicon.href = previousFavicon || state.defaultFavicon;
+    logClient("info", "Panic page closed — previous page restored");
+  }
+
+  function handlePanicKeydown(event) {
+    if (event.isComposing || event.keyCode === 229) return;
+    const targetEl = event.target instanceof Element ? event.target : null;
+    if (state.panic.active) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        restorePanicPage();
       }
-    } catch {}
-    try { window.location.replace(target); } catch { window.location.href = target; }
+      return;
+    }
+    if (targetEl && targetEl.id === "devPanicKeyInput") return;
+    if (panicKeyMatches(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      showPanicPage("classroom");
+    }
+  }
+
+  function performPanicRedirect() {
+    showPanicPage("classroom");
   }
 
   function openSettingsModal(options = {}) {
@@ -7304,11 +7590,13 @@
         </section>
         <section class="settings-section">
           <h3>${icon("sparkles")} Optional AI keys</h3>
-          <p class="field-help" style="margin-bottom:10px">No login required for the free fallbacks. Keys are stored in this browser's localStorage and sent only to your Worker via headers. Leave blank to use the free chain.</p>
+          <p class="field-help" style="margin-bottom:10px">No login required for the free fallbacks. Keys are stored in this browser's localStorage and sent only to your Worker via headers — never committed. Leave blank to use the free chain.</p>
           <div class="field-row"><label class="field-label" for="settingKeyGemini">Google AI Studio key (best for free vision)</label><input class="field" id="settingKeyGemini" type="password" autocomplete="off" value="${attr(k.gemini)}" placeholder="AIza..."></div>
           <div class="field-row"><label class="field-label" for="settingKeyHf">Hugging Face token (optional)</label><input class="field" id="settingKeyHf" type="password" autocomplete="off" value="${attr(k.hf)}" placeholder="hf_..."></div>
           <div class="field-row"><label class="field-label" for="settingKeyPollinations">Pollinations key (optional)</label><input class="field" id="settingKeyPollinations" type="password" autocomplete="off" value="${attr(k.pollinations)}" placeholder="Optional enter.pollinations.ai key"></div>
           <div class="field-row"><label class="field-label" for="settingKeyLlm7">LLM7 token (optional)</label><input class="field" id="settingKeyLlm7" type="password" autocomplete="off" value="${attr(k.llm7)}" placeholder="Optional token from token.llm7.io"></div>
+          <div class="field-row"><label class="field-label" for="settingKeyFreebuff">Freebuff token (optional — for Freebuff models)</label><input class="field" id="settingKeyFreebuff" type="password" autocomplete="off" value="${attr(k.freebuff)}" placeholder="Token from a free freebuff.com account"></div>
+          <p class="field-help">Freebuff has a per-token request limit. If a Freebuff model is at its limit, Nexus uses the other free AI providers instead.</p>
         </section>
         <section class="settings-section">
           <h3>${icon("sliders")} Preferences &amp; data</h3>
@@ -7361,8 +7649,8 @@
     state.apiBase = newBase;
     lsSet(LS.apiBase, state.apiBase);
     CLIENT_KEYS.forEach(k => {
-      const el = $(`#settingKey${k === "gemini" ? "Gemini" : k === "hf" ? "Hf" : k === "pollinations" ? "Pollinations" : "Llm7"}`);
-      state.keys[k] = clamp(el ? el.value.trim() : state.keys[k], 512);
+      const el = $(`#settingKey${k === "gemini" ? "Gemini" : k === "hf" ? "Hf" : k === "pollinations" ? "Pollinations" : k === "freebuff" ? "Freebuff" : "Llm7"}`);
+      state.keys[k] = clamp(el ? el.value.trim() : state.keys[k], k === "freebuff" ? 2048 : 512);
     });
     saveKeys();
     const autoHealth = $("#settingAutoHealth");
@@ -7885,6 +8173,20 @@
     if (action === "cloak") { openCloak(state.browser.currentUrl || state.browser.input || ""); return; }
     if (action === "snap") { browserSnap(); return; }
     if (action === "quick") { openBrowserWithUrl(el.dataset.url || "", {}); return; }
+    if (action === "search-lucky") { runProxySearch(state.proxySearch.query || "", true); return; }
+    if (action === "search-retry") { runProxySearch(state.proxySearch.query || "", Boolean(state.proxySearch.lucky)); return; }
+    if (action === "search-open") {
+      const url = el.dataset.url || "";
+      if (/^https?:\/\//i.test(url)) openBrowserWithUrl(url, { skipNavigate: currentRoute() === "proxies" });
+      return;
+    }
+    if (action === "search-close") {
+      state.proxySearch.active = false;
+      state.proxySearch.loading = false;
+      state.proxySearch.error = "";
+      if (currentRoute() === "proxies") renderRoute({ preserveScroll: true });
+      return;
+    }
   }
 
   function handleQuizAction(action, el) {
@@ -8066,9 +8368,19 @@
       return;
     }
     if (action === "force-refresh") { forceAdminRefresh(); return; }
+    if (action === "save-panic-key") {
+      const input = $("#devPanicKeyInput");
+      const raw = clamp((input ? input.value.trim() : "") || "Ctrl+Shift+X", 40) || "Ctrl+Shift+X";
+      state.settings.panicKey = raw;
+      saveSettings();
+      try { localStorage.setItem(LS.panicKey, raw); } catch {}
+      toast(`Panic key saved: ${raw}`, "success", 2200);
+      return;
+    }
+    if (action === "test-panic-page") { showPanicPage("classroom"); return; }
   }
 
-  function handleSettingsAction(action) {
+  function handleSettingsAction(action, el) {
     if (action === "save") { saveSettingsFromModal(); return; }
     if (action === "test-connection") { testSettingsConnection(); return; }
     if (action === "clear-local-data") { clearLocalData(); return; }
@@ -8092,6 +8404,12 @@
     }
     if (action === "save-cloak") { saveCloakFromModal(); return; }
     if (action === "restore-cloak") { saveCloakFromModal({ forceOff: true }); return; }
+    if (action === "show-cloak-page") {
+      const preset = el && el.dataset ? el.dataset.preset || "classroom" : "classroom";
+      closeModal();
+      showPanicPage(preset);
+      return;
+    }
   }
 
   function handleGenericAction(action) {
@@ -8129,6 +8447,10 @@
   function handleGlobalClick(event) {
     const target = event.target;
     if (!(target instanceof Element)) return;
+    if (state.panic.active) {
+      const panicLink = target.closest("[data-panic-restore]") || target.closest("#nexusPanicPage a[href]");
+      if (panicLink) { event.preventDefault(); restorePanicPage(); return; }
+    }
     if (!target.closest(".hero-search-wrap")) closeSearchPanel();
     if (!target.closest(".workspace-switcher") && !target.closest(".workspace-menu")) closeWorkspaceMenu();
 
@@ -8211,11 +8533,15 @@
     const ttEl = target.closest("[data-tt-action]");
     if (ttEl) { handleTtAction(ttEl.dataset.ttAction || "", ttEl); return; }
     const browserEl = target.closest("[data-browser-action]");
-    if (browserEl) { handleBrowserAction(browserEl.dataset.browserAction || "", browserEl); return; }
+    if (browserEl) {
+      if (browserEl.tagName === "A") event.preventDefault();
+      handleBrowserAction(browserEl.dataset.browserAction || "", browserEl);
+      return;
+    }
     const aiEl = target.closest("[data-ai-action]");
     if (aiEl) { handleAiAction(aiEl.dataset.aiAction || "", aiEl); return; }
     const settingsEl = target.closest("[data-settings-action]");
-    if (settingsEl) { handleSettingsAction(settingsEl.dataset.settingsAction || ""); return; }
+    if (settingsEl) { handleSettingsAction(settingsEl.dataset.settingsAction || "", settingsEl); return; }
     const actionEl = target.closest("[data-action]");
     if (actionEl) { handleGenericAction(actionEl.dataset.action || ""); return; }
 
@@ -8334,6 +8660,13 @@
       if (currentRoute() === "proxies") renderRoute({ preserveScroll: true });
       return;
     }
+    if (target.id === "devPanicKeyInput") {
+      const raw = clamp(target.value.trim() || "Ctrl+Shift+X", 40) || "Ctrl+Shift+X";
+      state.settings.panicKey = raw;
+      saveSettings();
+      try { localStorage.setItem(LS.panicKey, raw); } catch {}
+      return;
+    }
     if (target.id === "cloakPresetSelect") { syncCloakCustomFields(); return; }
     if (target.id === "codeTier") { syncCodeTierFields(); return; }
     if (target.id === "devWhitelistMode") {
@@ -8424,11 +8757,6 @@
     if (event.key === "Escape" && fullscreenActive() && !document.fullscreenElement) {
       event.preventDefault();
       $$("[data-fs-active]").forEach(exitFullscreenElement);
-      return;
-    }
-    if (panicKeyMatches(event)) {
-      event.preventDefault();
-      performPanicRedirect();
       return;
     }
     const target = event.target;
@@ -8616,13 +8944,14 @@
     if (dom.fullscreenTop) dom.fullscreenTop.addEventListener("click", () => { if (dom.view) toggleFullscreenElement(dom.view); });
     if (dom.openAiBtn) dom.openAiBtn.addEventListener("click", toggleAIDrawerFromHeader);
     if (dom.stopSoundsTop) dom.stopSoundsTop.addEventListener("click", () => stopAllSounds());
-    if (dom.statusBadge) dom.statusBadge.addEventListener("click", () => { if (currentRoute() === "whats-new") renderRoute({ preserveScroll: true }); else navigate("whats-new"); });
+    if (dom.statusBadge) dom.statusBadge.addEventListener("click", () => { navigate("proxies"); });
     if (dom.modalRoot) dom.modalRoot.addEventListener("click", (event) => { if (event.target === dom.modalRoot) closeModal(); });
     if (dom.paletteRoot) dom.paletteRoot.addEventListener("click", (event) => { if (event.target === dom.paletteRoot) closePalette(); });
     document.addEventListener("click", handleGlobalClick);
     document.addEventListener("input", handleGlobalInput);
     document.addEventListener("change", handleGlobalChange);
     document.addEventListener("submit", handleGlobalSubmit);
+    document.addEventListener("keydown", handlePanicKeydown, true);
     document.addEventListener("keydown", handleGlobalKeydown);
     document.addEventListener("fullscreenchange", () => {
       if (!document.fullscreenElement) $$("[data-fs-active]").forEach(exitFullscreenElement);

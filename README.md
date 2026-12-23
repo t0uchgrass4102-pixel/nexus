@@ -126,22 +126,30 @@ Remove an email from Guest Mode and that person's Guest session ends on their ne
 
 ## 5. Multi-AI + screenshots
 
-No keys are needed to start. Requests go through `worker.js` with automatic failover:
+No keys are needed to start. Requests go through `worker.js` with automatic failover (free providers first):
 
-1. Bound Workers AI (if enabled)
-2. Optional user key: Google AI Studio / Gemini (best free vision)
-3. Optional user key: Hugging Face
-4. Optional user key: Pollinations
-5. Free Pollinations endpoint
-6. Free LLM7 endpoint
+1. Your selected model, if the request names one (`freebuff:…`, `wa:…`, `llm7:…`, `gemini:…`, `pgen:…`)
+2. Free Pollinations endpoint
+3. Free LLM7 endpoint
+4. Bound Workers AI (if enabled)
+5. Optional user key: Google AI Studio / Gemini (best free vision)
+6. Optional user key: Hugging Face
+7. Optional user key: Pollinations
+8. Free Kilo Gateway endpoint (text only — no vision)
+
+Timeouts are short so a slow provider gets out of the way quickly: Workers AI 15 s, Gemini 12 s, Hugging Face 12 s, Pollinations 12 s, Pollinations Free 10 s, LLM7 10 s, a selected LLM7 model 12 s, a selected Pollinations model 12 s, and Kilo Gateway 12 s.
 
 Optional keys are entered in **Settings → Optional AI keys** and stay in this browser's `localStorage`. They are sent to your Worker in `X-Portal-*` headers and then to the provider; they are not committed to the repo. For reliable **Vision & Screenshot Pro** use, add a free Google AI Studio key. Free no-login providers are rate-limited and can be busy; the app shows a clear error instead of hanging.
 
-**180+ free models, 0 credits:** the model picker is filled from `GET /api/ai/models`, which lists the built-in Nexus models, 27 Cloudflare Workers AI models (free with the `AI` binding — no key, no credits), 6 free LLM7 models (no key), 140+ free Pollinations models (free Pollinations key, `paid_only:false` models only — 0 pollen), and 5 Gemini free-tier models (free Google AI Studio key). Requests are routed to the chosen model first (`wa:…`, `llm7:…`, `pgen:…`, `gemini:…`), and if that model is busy or needs a key you have not added, the built-in free chain answers instead, so the Hub always works.
+**Kilo Gateway (free, no key):** the last text fallback is Kilo Gateway (`https://ai-gateway.kilo.ai/api/v1/chat/completions`, no auth header) with the free model `nvidia/nemotron-3.5-lightning:free`. It has no vision model, so it is only tried for text (not for screenshot reading). Anonymous use is limited to 200 requests per hour per IP.
+
+**Freebuff (free, request-limited):** add a token from a free [freebuff.com](https://freebuff.com) account in **Settings → Optional AI keys → Freebuff token**. It is saved in this browser only and sent as `X-Portal-Freebuff`. The model picker lists Freebuff's free models from CodebuffAI/codebuff's `free-agents.ts` (source **Freebuff**, free, `needsKey: "freebuff"`): DeepSeek V4 Flash / Pro / Fast, MiMo V2.5 / V2.6 Pro, MiniMax M3, GPT-5.6 Luna / Luna ES, GPT-6 Luna, GPT-6.1 Sol / Terra, Gemini 4 Argon / 3.8 Flash, GLM 5.2 / 5.3 Flash, Kimi K3 Eco, Muse Spark 1.2 / 1.3, Ox Alpha, Solar Pro 4 / Mini 4, and Space Bunny Alpha. Requests for those models go to `https://codebuff.com/api/v1/chat/completions` with the Bearer token and the model's agent (`base3-free-…`). Freebuff has a per-token request limit: if it answers 429, Nexus falls back to Workers AI, Pollinations and LLM7; when every provider is limited, the error says **“Freebuff is at its request limit”** with the `Retry-After` time.
+
+**180+ free models, 0 credits:** the model picker is filled from `GET /api/ai/models`, which lists the built-in Nexus models, 27 Cloudflare Workers AI models (free with the `AI` binding — no key, no credits), 6 free LLM7 models (no key), 140+ free Pollinations models (free Pollinations key, `paid_only:false` models only — 0 pollen), 5 Gemini free-tier models (free Google AI Studio key), and 22 Freebuff free models (Freebuff token). Requests are routed to the chosen model first (`wa:…`, `llm7:…`, `pgen:…`, `gemini:…`, `freebuff:…`), and if that model is busy or needs a key you have not added, the built-in free chain answers instead, so the Hub always works.
 
 **Image generation (fixed, free):** the Image Generator no longer does a rate-limit check before making an image. The Worker asks Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`, then `flux-2-klein-4b`) first and falls back to Pollinations Classic. Images come back as instant `data:` pictures with no key and no credits; if Pollinations is cooling down the error says how many seconds remain and **Try again** retries.
 
-**Answer cache and clear errors:** text answers to the same question (same model and messages, no image) are reused from a 12-hour, 200-entry answer cache in the Worker and marked `cached: true`. When every free provider is busy or rate-limited, the error says so clearly with `retryAfter: 15`, and lists which providers were tried (`attempts`, `attemptErrors`).
+**Answer cache and clear errors:** text answers to the same question (same model and full message list, no image) are stored in KV (`PORTAL_KV`) under an `aicache:` key (SHA-256 of the model and messages) for 15 minutes (`AI_CACHE_TTL_SECONDS = 15 * 60`). A cache hit returns the normal text answer JSON with `cached: true`, does not increase the daily AI usage, and still answers after the daily limit is reached. Image generation and requests with an attached image skip the cache. When every free provider is busy or rate-limited, the error says so clearly with `retryAfter: 15`, and lists which providers were tried (`attempts`, `attemptErrors`).
 
 ### Home page
 
@@ -178,6 +186,14 @@ Screen tools:
 - Public mirror instances are listed in `catalog.json` and health-checked daily; offline ones sink to the bottom.
 - **Glitch recovery**: if the proxied TikTok page shows “Page not available” or another error, Nexus reloads it once automatically, then shows **Reload TikTok / Embedded player / Mirror player** buttons instead of a blank screen.
 
+### Backup services (relay, YouTube and TikTok sources)
+
+- **Backup Relay**: the public CORS fallback node is `https://proxy.cors.dev/?url=` (subtitle “Public CORS fallback (cors.dev)”) instead of allorigins, which returned 500s and timeouts. Its health check probes `https://proxy.cors.dev/?url=https%3A%2F%2Fexample.com%2F`.
+- **YouTube search**: `youtube.searchApis.invidious` uses `https://invidious.materialio.us` (search only — its watch page returns 500), and `youtube.searchApis.piped` tries `https://pipedapi.ducks.party` first, then `https://api.piped.private.coffee`.
+- **YouTube mirrors**, in order: Piped Video (`https://piped.video/watch?v=`), Piped Ducks Party (`https://piped.ducks.party/watch?v=`), Invidious Darkness (`https://invidious.darkness.services/watch?v=`), Piped Private Coffee (`https://piped.private.coffee/watch?v=`). The bot-check and dead entries (Invidious Choco, NerdVPN, Nadeko) were removed.
+- **TikTok**: `tiktok.apiBase` stays TikWM (`https://www.tikwm.com/api/?url=`). The viewer mirrors are TikVideo (`https://tikvideo.app/`), SnapAny (`https://snapany.com/`) and SSSTik (`https://ssstik.io/`); TikWM and Urlebird are no longer listed as viewer mirrors.
+- **Shorter timeouts**: health probes 4 s (`probeTarget` and `probeProxyNode`), TikTok oEmbed/TikWM 4 s, TikTok short-link redirects 6 s, YouTube search sources 5 s, and the app waits 18 s for YouTube search / TikTok resolve and 4 s for direct oEmbed.
+
 ### Calling (Nexus-to-Nexus)
 
 - Open an email in **Dev Tools → Live Users** (or any user's actions dialog) and press **Call <email>**. Nexus asks for microphone access, then the other person sees a ringing bar with **Answer** and **Decline** and hears a ring tone.
@@ -195,14 +211,28 @@ Screen tools:
 ### Internet Cloak
 
 - **Always on:** web addresses you open in Nexus — the Home proxy box, movies, portals, recents, AI answers, YouTube, TikTok, Roblox, and the address bars — open in the **full-window Internet Cloak** (`/cloak`) instead of the in-app Proxy Browser frame. Switch it off any time in **Settings → Preferences → “Always use Internet Cloak”** to go back to the Proxy Browser frame (its Direct, Snap, Back/Forward, and Reload still work there).
-- Internet Cloak is in the **sidebar** under Main on every page, and its buttons are never disabled. Open `/cloak` directly (or with `#<web address>`) for the full-window browser inside Nexus: a small top bar with the address box, **Go**, **Back**, **Reload**, and **Open original**, and a large frame below that shows the proxied page.
-- Links, forms, redirects and images stay routed through the Nexus proxy. In cloak mode, rewritten links carry `cloak=1`, `target="_blank"` links stay in the frame, and the bar keeps its own saved pages (in this browser's `localStorage`) so **Back**, **Reload**, and reopening `/cloak` return to the page you were on. The page says: **“For public pages only. Do not enter passwords or payment details. This is not a VPN.”**
+- Internet Cloak is in the **sidebar** under Main on every page, and its buttons are never disabled. Open `/cloak` directly (or with `#<web address>` or `?url=<web address>`) for the full-window browser inside Nexus: a small top bar with the address box, **Go**, **Back**, **Forward**, **Reload**, **Open original** (the real page in a new tab), and **Exit** (back to Nexus), and a large frame below that shows the proxied page. On phones the address box takes the first row and the buttons stay compact.
+- Links, forms, redirects and images stay routed through the Nexus proxy. In cloak mode, rewritten links and GET form actions carry `cloak=1` and are routed back through the Nexus proxy — including links added later by page scripts — `target="_blank"` links stay in the frame, POST forms still work, and the bar keeps its own saved pages (in this browser's `localStorage`) so **Back**, **Forward**, **Reload**, and reopening `/cloak` return to the page you were on. Reload makes a fresh request and recovers from an expired proxy session. The page says: **“Public pages only. Do not enter passwords or payment details. This is not a VPN.”**
 - The proxy keeps the page's own `<base>`, rewrites `formaction`, `background`, `data`, `cite`, `manifest`, lazy-load and `srcset` attributes, meta refresh URLs, and HTML-escaped (`&amp;`) links; it rewrites against the final address after redirects and stops if a redirect lands on a private or unsafe address.
-- Private and unsafe addresses are blocked before fetching: `localhost`, `.local`, `.internal`, `.lan`, `.home.arpa`, single-word hostnames, `10.x`, `127.x`, `172.16–31.x`, `192.168.x`, link-local, multicast, documentation and NAT64 ranges, IPv4-mapped IPv6, 6to4, and `file://` links.
+- Private and unsafe addresses are blocked before fetching: `localhost`, `.local`, `.internal`, `.lan`, `.home.arpa`, single-word hostnames, `10.x`, `127.x`, `172.16–31.x`, `192.168.x`, link-local, multicast, documentation and NAT64 ranges, IPv4-mapped IPv6, 6to4, and `file://` and `data:` links. Typing one of those (or `localhost:3000`) in the cloak address box shows a clear error page instead of a web search.
+
+### Web proxy
+
+- Nexus uses its own Cloudflare Worker proxy (`/api/proxy?url=&pt=`). It rewrites HTML pages and CSS URLs, follows up to 5 redirects itself (keeping the final address as the base for relative links), validates every redirect, and blocks private, local, and internal addresses before fetching.
+- Static assets (images, fonts, scripts, stylesheets after CSS rewriting, and media) are cached at the edge for up to an hour (5 minutes for unhashed files) and served with `X-Portal-Cache: HIT/MISS`. Requests with `Range`, `Authorization`, or `Cookie` skip the cache, and HTML pages are always rewritten fresh.
+- Ads and trackers are filtered: common ad hosts (doubleclick.net, googlesyndication.com, taboola.com, outbrain.com, and similar) are blocked in fetch, XHR, open, sendBeacon, and EventSource, ad slots are hidden with CSS, and ad script/img/iframe tags are neutralized. `target="_blank"` links stay in the same frame, and popups only open after a real click.
+- If a page is unreachable, the Worker retries once through the Backup Relay (GET/HEAD only) and otherwise shows an error page with **Try again** and **Open original site** links.
+- Built-in search (`/api/search?q=&lucky=`) uses Bing first, then DuckDuckGo HTML, then Wikipedia, strips tracking parameters, and caches queries for 10 minutes. The Web Proxies address bar searches the web when you type words instead of a URL, and **I'm feeling lucky** opens the top result through the proxy.
+- The panic key (default `Ctrl+Shift+X`, or `Alt+X` on Chromebooks) shows a plain Classroom-style page with a green document favicon and restores everything on Escape or a fake-link click. Changing the panic key, the proxy token, and the daily proxy limits work exactly as before.
+
+### Proxy status
+
+- The header status badge shows **Proxy online**, **Proxy issue**, or **Checking…** from the health data saved in this browser and the daily Worker check (`/api/healthcheck`). It runs no new network check on every page load; tapping it opens Web Proxies.
+- Web Proxies has a simple **Service status** list for the **Backup Relay** and the **YouTube** and **TikTok mirrors**, reusing the saved health cache, with an **Online / Offline / Checking… / Not checked yet** badge and how many mirrors are responding.
 
 ### How Nexus Works (trust page)
 
-- Sidebar → **How It Works** (also linked from Home and the proxy page) explains plainly what Nexus does with a link — fetches the public page, keeps links/styles/images on the proxy, follows redirects safely, blocks private addresses, keeps history on this device — and what it does **not** do: not a VPN, does not log you in (do not enter passwords or payment details), does not keep browsing history on the server, adds no ads or tracking, and cannot fix every site.
+- Sidebar → **How It Works** (also linked from Home, Web Proxies and the cloak start page) explains plainly: you paste a link, Nexus fetches the page, sites see Nexus instead of you, links stay inside Nexus, and what Nexus does **not** do — no logins, no payments, not a VPN, no bulk scraping, no ads or tracking, no browsing history on the server, and it cannot fix every site.
 
 ### Roblox
 
@@ -242,10 +272,11 @@ Open **Settings → Website Cloak** (or sidebar **Tab Cloak / Panic Mode**):
   - **Tab Disguise** — changes this tab's title and favicon immediately without leaving the page.
   - **about:blank Embed** — opens a new `about:blank` tab containing Nexus in a full-screen iframe, applies the chosen title/favicon, and redirects this tab to your safe URL (default Google).
   - **Off / Reset** — restores the normal title and favicon.
-- **Presets**: Google Docs, Google Drive, Calculator, Wikipedia, or Custom.
+- **Presets**: Google Docs, Google Drive, Calculator, Wikipedia, Google Classroom, Khan Academy, New Tab, or Custom.
 - **Custom**: your own tab title and any `https://` favicon image URL (or `data:image/...`).
-- **Safe URL / panic URL**: both default to `https://www.google.com/`.
-- **Panic key**: default `~`; you can set `Escape`, a single key, or a combo such as `Ctrl+Shift+X`. Pressing it immediately sends the current tab (or its top wrapper) to the panic URL.
+- **Quick cloak pages**: Google Classroom, Google Docs, Khan Academy, and New Tab each open a simple fake page over Nexus with its own title and favicon; Escape or clicking any fake link brings the page back.
+- **Panic key**: default `Ctrl+Shift+X` (`Alt+X` also works on Chromebooks). Pressing it anywhere on Nexus — including the proxy browser — instantly changes the tab title to **Classroom**, swaps the favicon to a green document, and shows a plain white **Classes** page with fake class rows. Pressing `Escape` or clicking any fake link restores the previous title, favicon, and page. The chosen key is saved in `localStorage` as `nexusPanicKey` and can be changed in **Dev Tools → System & Proxy Diagnostics** or in Settings.
+- **Safe URL**: defaults to `https://www.google.com/`; used by the about:blank Embed method.
 - **Auto-launch** toggle: when on, opening a link with `?cloak=1` opens the cloaked about:blank tab and sends the original tab to the safe URL. A popup blocker can still stop automatic tabs; allow popups once if that happens.
 
 Everything here is saved in `localStorage` and reapplied on reload. Tab Disguise and Off / Reset apply immediately on load. `about:blank Embed` needs a user gesture/popup permission on a fresh top-level load, so use the button or `?cloak=1` with auto-launch.
@@ -275,7 +306,7 @@ Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome wi
 
 ## 11. Free-tier notes and limitations
 
-- No-login AI, proxy, and YouTube/TikTok services are best-effort and rate-limited. Optional keys (Gemini, Hugging Face, Pollinations, LLM7) and binding Workers AI / `PORTAL_KV` make them much more reliable.
+- No-login AI, proxy, and YouTube/TikTok services are best-effort and rate-limited. Optional keys (Gemini, Hugging Face, Pollinations, LLM7, Freebuff) and binding Workers AI / `PORTAL_KV` make them much more reliable.
 - The worker-side proxy is a stateless renderer: it strips frame headers, and most cookies, so authenticated sites that require login inside the iframe may not work (TikTok cookies are kept in `PORTAL_KV` so TikTok.com works). It rewrites the frame's address to the real site path and maps same-origin requests back to the real site, so SPA sites such as Tubi, Pluto TV, Plex, YouTube Movies, and Roblox load their real pages. Most games, portals, movies, social apps, and search results open inside the built-in proxy browser, with a **Full screen** button for YouTube, TikTok, the proxy browser, PS5 Port, and generated images.
 - In-memory fallbacks reset when the Worker isolate recycles. Bind `PORTAL_KV` if you need global persistence.
 - Keep the Dev email list limited to people you trust; set `TOKEN_SECRET` before sharing the site.

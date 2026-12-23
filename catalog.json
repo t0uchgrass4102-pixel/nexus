@@ -1,5 +1,5 @@
 {
-  "version": "1.6.1",
+  "version": "1.7.0",
   "updated": "2026-12-22",
   "site": {
     "name": "Nexus",
@@ -28,14 +28,15 @@
     {
       "id": "backup",
       "name": "Backup Relay",
-      "subtitle": "Public CORS fallback",
+      "subtitle": "Public CORS fallback (cors.dev)",
       "type": "public",
-      "base": "https://api.allorigins.win/raw?url=",
-      "healthUrl": "https://api.allorigins.win/raw?url=https%3A%2F%2Fexample.com%2F",
+      "base": "https://proxy.cors.dev/?url=",
+      "healthUrl": "https://proxy.cors.dev/?url=https%3A%2F%2Fexample.com%2F",
       "builtin": false,
       "timeoutMs": 12000
     }
   ],
+  "proxyHelp": "Built-in search, ad hiding, and a panic key are included.",
   "games": {
     "items": [
       { "id": "fnaf", "title": "Five Nights at Freddy's", "subtitle": "Survival horror • FNAF", "icon": "eye", "url": "https://fnaf.gg/", "keywords": "fnaf five nights freddy horror scott cawthon animatronic" },
@@ -191,16 +192,14 @@
     "playerBase": "https://www.youtube-nocookie.com/embed/",
     "referrerPolicy": "strict-origin-when-cross-origin",
     "searchApis": {
-      "invidious": ["https://yt.chocolatemoo53.com"],
-      "piped": ["https://api.piped.private.coffee", "https://pipedapi.ducks.party"]
+      "invidious": ["https://invidious.materialio.us"],
+      "piped": ["https://pipedapi.ducks.party", "https://api.piped.private.coffee"]
     },
     "mirrors": [
-      { "id": "piped-coffee", "name": "Piped Private Coffee", "watchBase": "https://piped.private.coffee/watch?v=", "healthUrl": "https://piped.private.coffee/" },
+      { "id": "piped-video", "name": "Piped Video", "watchBase": "https://piped.video/watch?v=", "healthUrl": "https://piped.video/" },
       { "id": "piped-ducks", "name": "Piped Ducks Party", "watchBase": "https://piped.ducks.party/watch?v=", "healthUrl": "https://piped.ducks.party/" },
-      { "id": "invidious-choco", "name": "Invidious Choco", "watchBase": "https://yt.chocolatemoo53.com/watch?v=", "healthUrl": "https://yt.chocolatemoo53.com/" },
-      { "id": "invidious-nerd", "name": "Invidious NerdVPN", "watchBase": "https://invidious.nerdvpn.de/watch?v=", "healthUrl": "https://invidious.nerdvpn.de/" },
-      { "id": "invidious-nadeko", "name": "Invidious Nadeko", "watchBase": "https://inv.nadeko.net/watch?v=", "healthUrl": "https://inv.nadeko.net/" },
-      { "id": "piped-video", "name": "Piped Video", "watchBase": "https://piped.video/watch?v=", "healthUrl": "https://piped.video/" }
+      { "id": "invidious-darkness", "name": "Invidious Darkness", "watchBase": "https://invidious.darkness.services/watch?v=", "healthUrl": "https://invidious.darkness.services/" },
+      { "id": "piped-coffee", "name": "Piped Private Coffee", "watchBase": "https://piped.private.coffee/watch?v=", "healthUrl": "https://piped.private.coffee/" }
     ]
   },
   "tiktok": {
@@ -209,9 +208,9 @@
     "watchBase": "https://www.tiktok.com/video/",
     "apiBase": "https://www.tikwm.com/api/?url=",
     "mirrors": [
-      { "id": "tikwm", "name": "TikWM", "type": "api", "healthUrl": "https://www.tikwm.com/" },
-      { "id": "urlebird", "name": "Urlebird", "type": "viewer", "healthUrl": "https://urlebird.com/" },
-      { "id": "tikvideo", "name": "TikVideo", "type": "viewer", "healthUrl": "https://tikvideo.app/" }
+      { "id": "tikvideo", "name": "TikVideo", "type": "viewer", "healthUrl": "https://tikvideo.app/" },
+      { "id": "snapany", "name": "SnapAny", "type": "viewer", "healthUrl": "https://snapany.com/" },
+      { "id": "ssstik", "name": "SSSTik", "type": "viewer", "healthUrl": "https://ssstik.io/" }
     ]
   },
   "ai": {
@@ -240,6 +239,50 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-22",
+      "title": "A stronger proxy, built-in web search, ad hiding, and a Classroom panic key",
+      "items": [
+        "The Worker proxy follows up to 5 redirects itself and keeps the final address, stops on private or unsafe redirects with a clear “Cannot open that URL” page, rejects redirect loops, and limits POST bodies to 512 KB even without a Content-Length header.",
+        "Static assets (images, fonts, scripts, stylesheets after CSS rewrite, and media) are now cached at the edge with X-Portal-Cache: HIT/MISS. Hashed files cache for an hour and other static files for 5 minutes; Range, Authorization, and Cookie requests skip the cache. HTML pages are still rewritten fresh.",
+        "Ad and tracker hosts (doubleclick.net, googlesyndication.com, taboola.com, outbrain.com, and similar) are blocked in fetch, XHR, open, sendBeacon, and EventSource, with ad CSS hidden and ad script/img/iframe tags neutralized. target=\"_blank\" and rel=\"noopener\" links now stay in the same proxy frame, history.pushState/replaceState are hooked for SPA sites, and popups are blocked unless they follow a real click. If a site is unreachable, the proxy retries once through the Backup Relay (GET/HEAD only) and otherwise shows an error page with Try again and Open original site links.",
+        "Built-in web search: /api/search uses Bing first, then DuckDuckGo HTML, then Wikipedia, with tracking parameters stripped and 10-minute query caching. The Web Proxies address bar now searches the web when you type words instead of a URL, showing result cards right inside the browser view; “I'm feeling lucky” opens the top result through the proxy.",
+        "Panic key is now Ctrl+Shift+X (Alt+X also works on Chromebooks): it instantly shows a plain white Classroom-style page with the tab title “Classroom” and a green document favicon. Press Escape or click any fake link to restore the page. Change the key in Dev Tools or Settings, saved in this browser as nexusPanicKey. The Tab Cloak menu also has quick cloak pages for Google Classroom, Google Docs, Khan Academy, and New Tab.",
+        "Web Proxies, cookies, and saved session tokens are unchanged, and the daily proxy limits and access tiers still work exactly the same."
+      ]
+    },
+    {
+      "date": "2026-12-22",
+      "title": "Faster AI failover, a 15-minute answer cache, Kilo Gateway, and working backup services",
+      "items": [
+        "Answer cache: repeated text questions (same model and messages, no image) are stored for 15 minutes in KV (PORTAL_KV) under an aicache: key. A cache hit returns the normal answer with cached: true, does not count against the daily AI limit, and still answers after the limit is reached. Image generation and attached images skip the cache.",
+        "AI failover now tries free no-key providers first: your selected model, then Pollinations Free, LLM7, Workers AI, Gemini, Hugging Face, Pollinations key, and Kilo Gateway (text only). Timeouts are shorter (Workers AI 15 s, Gemini and Hugging Face and Pollinations 12 s, Pollinations Free and LLM7 10 s).",
+        "Kilo Gateway is a new free text fallback (no key): https://ai-gateway.kilo.ai/api/v1/chat/completions with nvidia/nemotron-3.5-lightning:free (200 requests per hour per IP anonymously, no vision model).",
+        "Backup Relay now uses https://proxy.cors.dev/?url= (Public CORS fallback (cors.dev)) instead of allorigins, with its health check on cors.dev.",
+        "YouTube search uses invidious.materialio.us and Piped Ducks Party first; the YouTube mirrors are now Piped Video, Piped Ducks Party, Invidious Darkness and Piped Private Coffee. TikTok viewer mirrors are now TikVideo, SnapAny and SSSTik (TikWM stays the API base).",
+        "Backup and health timeouts are shorter: 4 s health probes, 4 s TikTok oEmbed/TikWM, 6 s TikTok short-link redirects, 5 s YouTube search sources, and 18 s app waits for YouTube search and TikTok resolve."
+      ]
+    },
+    {
+      "date": "2026-12-22",
+      "title": "Freebuff joins Multi-AI Hub",
+      "items": [
+        "Freebuff (freebuff.com, the free ad-supported Codebuff AI) is now another free AI server in Multi-AI Hub. Add a token from a free freebuff.com account in Settings → Optional AI keys → Freebuff token — it stays in this browser and is sent as X-Portal-Freebuff, never committed.",
+        "The model picker lists 22 Freebuff free models from CodebuffAI/codebuff's free-agents.ts (source Freebuff, free, needsKey freebuff): DeepSeek V4 Flash / Pro / Fast, MiMo V2.5 / V2.6 Pro, MiniMax M3, GPT-5.6 Luna / Luna ES, GPT-6 Luna, GPT-6.1 Sol / Terra, Gemini 4 Argon / 3.8 Flash, GLM 5.2 / 5.3 Flash, Kimi K3 Eco, Muse Spark 1.2 / 1.3, Ox Alpha, Solar Pro 4 / Mini 4, and Space Bunny Alpha.",
+        "Freebuff models route to https://codebuff.com/api/v1/chat/completions with the Bearer token and the model's agent. Freebuff has a per-token request limit: on 429 Nexus falls back to Workers AI, Pollinations and LLM7, and when every provider is limited it says “Freebuff is at its request limit” with Retry-After."
+      ]
+    },
+    {
+      "date": "2026-12-22",
+      "title": "A stronger Internet Cloak and a live proxy status badge",
+      "items": [
+        "Internet Cloak top bar now has Back, Forward, Reload, the address box and Go, Open original (opens the real page in a new tab), and Exit back to Nexus. On phones the address box takes the first row and the buttons stay small.",
+        "Cloak keeps more navigation inside: links and GET forms are routed back through the Nexus proxy even when the link was added by page scripts, POST forms still go through, and the cloak bar follows redirects and updates its page history. Reload makes a fresh request and recovers from an expired proxy session.",
+        "file://, data: and private addresses typed in the cloak address box now show a clear error page instead of turning into a web search. Private, local and internal addresses are still blocked before any fetch.",
+        "The header status badge now says “Proxy online”, “Proxy issue”, or “Checking…” from the saved health data. It reuses /api/healthcheck and the health cache and runs no new check on every page load.",
+        "Web Proxies now has a simple Service status list for the Backup Relay and the YouTube and TikTok mirrors, and a plain How it works section: paste a link, Nexus fetches the page, sites see Nexus instead of you, links stay inside Nexus — and no logins, payments, VPN, or bulk scraping."
+      ]
+    },
     {
       "date": "2026-12-22",
       "title": "Internet Cloak is always on",
