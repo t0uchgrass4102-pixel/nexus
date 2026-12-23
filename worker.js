@@ -823,6 +823,41 @@ async function requireAdmin(request, env) {
 
 /* ---------- Auth endpoints ---------- */
 
+const GUEST_SESSION_LIMIT_PER_HOUR = 30;
+const GUEST_SESSION_WINDOW_MS = 60 * 60 * 1000;
+const guestSessionLog = globalThis.__PORTAL_HUB_GUEST_LOG || (globalThis.__PORTAL_HUB_GUEST_LOG = new Map());
+
+function guestRequestIp(request) {
+  const cf = request.headers.get("CF-Connecting-IP") || "";
+  const fwd = String(request.headers.get("X-Forwarded-For") || "").split(",")[0].trim();
+  return clampString(cf || fwd || "unknown", 80);
+}
+function guestSessionRateOk(ip) {
+  const now = Date.now();
+  const key = String(ip || "unknown");
+  const list = (guestSessionLog.get(key) || []).filter(t => now - t < GUEST_SESSION_WINDOW_MS);
+  if (list.length >= GUEST_SESSION_LIMIT_PER_HOUR) { guestSessionLog.set(key, list); return false; }
+  list.push(now);
+  guestSessionLog.set(key, list);
+  if (guestSessionLog.size > 5000) {
+    for (const [k, v] of guestSessionLog) {
+      if (!v.some(t => now - t < GUEST_SESSION_WINDOW_MS)) guestSessionLog.delete(k);
+      if (guestSessionLog.size <= 2500) break;
+    }
+  }
+  return true;
+}
+
+// POST /api/auth/guest-session — no email, no code: a visitor gets a normal Guest session (same powers as B-Tier).
+async function handleGuestSession(request, env) {
+  if (!guestSessionRateOk(guestRequestIp(request))) {
+    return errorJson("Too many guest sessions from this network in the last hour. Try again in a bit.", 429, "GUEST_FLOOD");
+  }
+  const email = `guest-${randomBase62(14).toLowerCase()}@guest.local`;
+  const session = await issueSession(env, email, "guest", { guestMode: true });
+  return json({ ok: true, ...session, guest: true });
+}
+
 async function handleLogin(request, env) {
   let body;
   try { body = await readJsonBody(request); }
@@ -4971,7 +5006,7 @@ async function routeRequest(request, env, ctx) {
       frontend: "/",
       documentation: "The Nexus frontend is served from this Worker at /. Set its Worker API Base URL in Settings if you host the frontend elsewhere.",
       endpoints: [
-        "GET /api/health", "GET /api/daily-feed", "POST /api/auth/guest-check", "POST /api/auth/login", "GET /api/auth/me",
+        "GET /api/health", "GET /api/daily-feed", "POST /api/auth/guest-check", "POST /api/auth/guest-session", "POST /api/auth/login", "GET /api/auth/me",
         "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck", "POST /api/call",
         "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "GET /api/roblox/games?q=&sort=&token=", "GET /api/music/search?q=", "GET /api/music/tracks?id=", "GET|HEAD /api/music/stream?src=&pt=", "POST /api/ai/chat", "GET /api/ai/models", "GET /cloak",
         "GET /api/movies/home?genre=", "GET /api/movies/find?q=", "GET /api/movies/search?q=&collection=&page=", "GET /api/movies/play?id=&title=&year=",
@@ -5003,6 +5038,10 @@ async function routeRequest(request, env, ctx) {
   if (pathname === "/api/auth/guest-check") {
     if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
     return handleGuestCheck(request, env);
+  }
+  if (pathname === "/api/auth/guest-session") {
+    if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
+    return handleGuestSession(request, env);
   }
   if (pathname === "/api/auth/login") {
     if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");

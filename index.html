@@ -179,6 +179,10 @@
             <span class="btn-spinner" aria-hidden="true"></span>
           </button>
         </form>
+        <button type="button" class="btn gate-guest" id="guestSessionBtn">
+          <span class="btn-label">Continue as Guest — everything B-Tier has, no email needed</span>
+          <span class="btn-spinner" aria-hidden="true"></span>
+        </button>
         <div class="gate-hint" id="gateHint" hidden></div>
         <details class="gate-tiers">
           <summary>What each access level unlocks</summary>
@@ -259,6 +263,7 @@
       <div class="broadcast-slot" id="broadcastSlot" aria-live="polite"></div>
       <div class="guest-preview-slot" id="guestPreviewSlot" aria-live="polite"></div>
       <div class="tabstrip" id="tabStrip" role="tablist" aria-label="Tabs"></div>
+      <div class="guest-bar-slot" id="guestBarSlot" hidden></div>
       <main id="main" class="main" tabindex="-1">
         <section id="view" class="view" aria-live="polite"></section>
         <div class="web-tab-host" id="webTabHost" hidden></div>

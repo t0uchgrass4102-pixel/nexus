@@ -9,7 +9,7 @@
   },
   "tiers": {
     "admin": { "label": "Admin", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": true },
-    "guest": { "label": "Guest", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
+    "guest": { "label": "Guest (same as B-Tier)", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
     "B": { "label": "B-Tier", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
     "C": { "label": "C-Tier", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
     "F": { "label": "F-Tier Preview", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false }
@@ -274,6 +274,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Guest mode now gives you everything B-Tier has",
+      "items": [
+        "Guest mode now gives you everything B-Tier has — no email, no code, no daily limits. Press “Continue as Guest” on the sign-in screen and use AI, proxies, YouTube, TikTok, Roblox, Movies, Music, Games, tabs and the rest. Dev Tools stays for Dev emails only.",
+        "New Worker route POST /api/auth/guest-session starts a Guest session with its own proxy token, and a small flood guard allows 30 new guest sessions per network per hour."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Tabs: keep up to 6 things open at once",

@@ -1334,6 +1334,8 @@
 
   function showGate(message = "") {
     if (dom.app) dom.app.hidden = true;
+    const guestBar = document.getElementById("guestBarSlot");
+    if (guestBar) { guestBar.hidden = true; guestBar.innerHTML = ""; }
     if (dom.gate) dom.gate.hidden = false;
     document.body.classList.remove("no-scroll");
     if (dom.loginError) {
@@ -1798,6 +1800,7 @@
     }
     renderWorkspace();
     renderSidebar();
+    renderGuestBar();
     updateTopbarStatus();
     loadAiCatalog();
     if (!window.location.hash || window.location.hash === "#" || window.location.hash === "#/") {
@@ -9389,6 +9392,55 @@
     if (event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files.length) handleAIFiles(event.dataTransfer.files);
   }
 
+  /* ---------- Guest sessions (same as B-Tier, no email needed) ---------- */
+
+  function isGuestSessionUser() {
+    return Boolean(state.user && state.user.tier === "guest" && /@guest\.local$/i.test(String(state.user.email || "")));
+  }
+  function guestBarDismissed() {
+    try { return sessionStorage.getItem("nexus.guestBarOff") === "1"; } catch { return false; }
+  }
+  function renderGuestBar() {
+    const slot = document.getElementById("guestBarSlot");
+    if (!slot) return;
+    if (!isGuestSessionUser() || guestBarDismissed()) { slot.hidden = true; slot.innerHTML = ""; return; }
+    slot.hidden = false;
+    slot.innerHTML = `<div class="guest-bar" role="status">
+      <span class="guest-bar-text">${icon("sparkles", "icon icon-sm")} <strong>Guest mode (same as B-Tier)</strong> · Sign in with an email to save your account across devices</span>
+      <button type="button" class="btn btn-sm btn-primary" id="guestBarSignIn">Sign in</button>
+      <button type="button" class="icon-btn" id="guestBarClose" aria-label="Dismiss guest bar" title="Dismiss">${icon("x", "icon icon-sm")}</button>
+    </div>`;
+    const signIn = document.getElementById("guestBarSignIn");
+    if (signIn) signIn.addEventListener("click", () => signOut("Signed out of Guest mode."));
+    const close = document.getElementById("guestBarClose");
+    if (close) close.addEventListener("click", () => {
+      try { sessionStorage.setItem("nexus.guestBarOff", "1"); } catch {}
+      renderGuestBar();
+    });
+  }
+
+  async function startGuestSession() {
+    const btn = document.getElementById("guestSessionBtn");
+    if (btn && btn.classList.contains("is-loading")) return;
+    if (btn) { btn.classList.add("is-loading"); btn.disabled = true; }
+    if (dom.loginError) dom.loginError.hidden = true;
+    const res = await apiFetch("/api/auth/guest-session", {
+      method: "POST", body: {}, skipAuthHandling: true, noAuth: true, noKeys: true, timeoutMs: 18000, quiet: true
+    });
+    if (btn) { btn.classList.remove("is-loading"); btn.disabled = false; }
+    if (!res.ok || !res.data || !res.data.ok) {
+      const message = res.data && res.data.error ? res.data.error : (res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Guest sign-in failed.");
+      showLoginError(message);
+      return;
+    }
+    try { localStorage.setItem(LS.session, res.data.token); } catch {}
+    try { sessionStorage.removeItem("nexus.guestBarOff"); } catch {}
+    applySession(res.data);
+    logClient("ok", "Started a Guest session (same as B-Tier)");
+    const loaded = await loadCatalog();
+    await enterApp({ catalogLoaded: loaded });
+  }
+
   /* ---------- Tabs (up to 6 at once: Nexus pages and proxied websites) ---------- */
 
   const MAX_TABS = 6;
@@ -10002,6 +10054,8 @@
         dom.toggleCodeVisibility.setAttribute("aria-label", showing ? "Show access code" : "Hide access code");
       });
     }
+    const guestBtn = document.getElementById("guestSessionBtn");
+    if (guestBtn) guestBtn.addEventListener("click", startGuestSession);
     if (dom.gateSettingsBtn) dom.gateSettingsBtn.addEventListener("click", () => openSettingsModal({ fromGate: true }));
     if (dom.gatePreviewBtn) dom.gatePreviewBtn.addEventListener("click", enterLocalPreview);
     const gateCloakLink = $('.gate-footer a[href="/cloak"]');
