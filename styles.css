@@ -1479,3 +1479,40 @@ html.is-hidden *, html.is-hidden *::before, html.is-hidden *::after { animation-
 /* A full-screen child escapes its card's containment (fixed positioning + visibility). */
 .card.fs-ancestor { contain: none; content-visibility: visible; }
 .card:has(.is-fullscreen) { contain: none; content-visibility: visible; }
+
+
+/* AI Data Center bridge: directory, messages panel and cloaked viewer (all below the Nexus cloak page) */
+.ai-dc-config { display: grid; gap: 6px; margin-bottom: 10px; }
+.ai-dc-config .field { width: 100%; }
+.ai-dc-list { display: grid; gap: 6px; max-height: 320px; overflow-y: auto; }
+.ai-dc-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 9px; background: #fff; }
+.ai-dc-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ai-dc-who strong { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-dc-who span { font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-dock { position: fixed; right: 12px; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 2290; width: min(calc(100vw - 24px), 360px); }
+.msg-dock[hidden] { display: none; }
+body.has-mini-player .msg-dock { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 76px); }
+body.has-mini-player .msg-card { max-height: min(60vh, 400px); }
+.msg-card { display: flex; flex-direction: column; max-height: min(70vh, 480px); border: 1px solid var(--border); border-radius: 16px; background: #fff; box-shadow: var(--shadow-lg); overflow: hidden; }
+.msg-head { display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-bottom: 1px solid var(--border); background: var(--sidebar); }
+.msg-avatar { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg,#fb923c,#ea580c); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; flex: none; }
+.msg-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.msg-who strong { font-size: 12.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-who span { font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-close { width: 26px; height: 26px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.msg-close:hover { background: var(--hover); color: var(--text); }
+.msg-thread { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 6px; min-height: 120px; }
+.msg-empty { padding: 8px 2px; }
+.msg-row { display: flex; justify-content: flex-start; }
+.msg-row.is-mine { justify-content: flex-end; }
+.msg-bubble { max-width: 86%; padding: 7px 9px; border-radius: 12px; background: var(--hover); color: var(--text); font-size: 12.5px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+.msg-row.is-mine .msg-bubble { background: #111827; color: #fff; }
+.msg-meta { display: block; margin-top: 3px; font-size: 10px; opacity: .7; }
+.msg-error { margin: 0 10px 8px; padding: 7px 9px; border: 1px solid #fecaca; border-radius: 9px; background: var(--red-soft); color: #991b1b; font-size: 11.5px; }
+.msg-error[hidden] { display: none; }
+.msg-form { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--border); background: var(--sidebar); }
+.msg-input { flex: 1; min-width: 0; }
+.ai-dc-cloak-view { position: fixed; inset: 0; z-index: 2295; display: flex; flex-direction: column; background: #fff; }
+.ai-dc-cloak-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--sidebar); font-size: 12px; }
+.ai-dc-cloak-bar strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-dc-cloak-frame { flex: 1; width: 100%; border: 0; background: #fff; }

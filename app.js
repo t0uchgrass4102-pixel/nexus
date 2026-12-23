@@ -28,7 +28,9 @@
     aiCatalog: "portal.aiCatalog.v1",
     panicKey: "nexusPanicKey",
     perf: "portal.perf.v1",
-    catalogCache: "portal.catalog.cache.v1"
+    catalogCache: "portal.catalog.cache.v1",
+    aiDcUrl: "portal.aiDcUrl",
+    aiDcKey: "portal.aiDcKey"
   };
 
   const MUSIC_STORE = {
@@ -236,6 +238,7 @@
     userAction: null,
     guestPreview: null,
     call: { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null },
+    aiDc: { url: "", email: "", token: "", user: null, socket: null, status: "idle", error: "", directory: [], connecting: null, pendingIce: [], ice: null, panelEmail: "", panelMessages: [], panelLoading: false, panelSending: false, panelError: "" },
     gateCheck: null,
     gateCheckPending: false,
     gateCheckTimer: null,
@@ -1718,7 +1721,6 @@
         if (res.data.proxyToken) state.proxyToken = res.data.proxyToken;
         if (res.data.tier) applyRemoteTier(res.data.tier, res.data.tierLabel);
         receiveBroadcast(res.data.broadcast || null);
-        receiveIncomingCall(res.data.incomingCall || null);
       }
     };
     tick();
@@ -1741,6 +1743,7 @@
     stopHeartbeat();
     stopCallWatch();
     if (state.call.phase !== "idle" || state.call.incoming) nexusCallEnd(true);
+    aiDcDisconnect();
     stopDevToolsPolling();
     stopAllSounds(true);
     closeAIDrawer();
@@ -1904,6 +1907,7 @@
     afterPaint(() => {
       startHeartbeat();
       startCallWatch();
+      aiDcConnect();
       maybeDailyHealthCheck();
       syncMusicRestore();
       playDevUnlockAnimation();
@@ -5589,10 +5593,480 @@
     if (action === "more") { loadRobloxGames(false); return; }
   }
 
-  /* ---------- Nexus calling (ring + voice calls between accounts) ---------- */
+  /* ---------- AI Data Center bridge: email phone, messages & calls (off Nexus servers) ---------- */
 
   let callDockEl = null;
   let callRingCtx = null;
+  let aiMsgPanelEl = null;
+  let aiDcScriptPromise = null;
+  let aiDcScriptUrl = "";
+  let aiDcSyncAt = 0;
+  let aiDcSyncKey = "";
+
+  function aiDcConfig() {
+    const site = (state.catalog && state.catalog.site) || {};
+    const cat = (site.aiDataCenter && typeof site.aiDataCenter === "object") ? site.aiDataCenter : {};
+    let url = String(cat.url || site.aiDataCenterUrl || "").trim();
+    let key = String(cat.key || site.aiDataCenterKey || "").trim();
+    try {
+      const u = localStorage.getItem(LS.aiDcUrl);
+      const k = localStorage.getItem(LS.aiDcKey);
+      if (u && u.trim()) url = u.trim();
+      if (k) key = k.trim();
+    } catch {}
+    return { url: url.replace(/\/+$/, ""), key };
+  }
+  function aiDcReady() { return Boolean(state.aiDc.socket && state.aiDc.socket.connected); }
+  function aiDcEmail() { return String(state.user && state.user.email || "").trim().toLowerCase(); }
+  function aiDcDisconnect() {
+    const ai = state.aiDc;
+    if (ai.socket) { try { ai.socket.off(); ai.socket.disconnect(); } catch {} }
+    ai.socket = null; ai.connecting = null; ai.status = "idle"; ai.error = "";
+    ai.token = ""; ai.email = ""; ai.directory = []; ai.pendingIce = []; ai.ice = null;
+  }
+  function aiDcLoadClient(url) {
+    if (window.io && typeof window.io === "function") return Promise.resolve(true);
+    if (aiDcScriptPromise && aiDcScriptUrl === url) return aiDcScriptPromise;
+    aiDcScriptUrl = url;
+    aiDcScriptPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = `${url}/socket.io/socket.io.js`;
+      script.async = true;
+      script.onload = () => window.io ? resolve(true) : reject(new Error("The AI Data Center signaling script did not load."));
+      script.onerror = () => { aiDcScriptPromise = null; try { script.remove(); } catch {} reject(new Error("Could not load Socket.io from the AI Data Center. Check its address.")); };
+      document.head.appendChild(script);
+    });
+    return aiDcScriptPromise;
+  }
+  async function aiDcProvision() {
+    const ai = state.aiDc;
+    const { url, key } = aiDcConfig();
+    const email = aiDcEmail();
+    if (!url) throw new Error("No AI Data Center address is set. Open Dev Tools → Messages & Calls and add it.");
+    if (!email) throw new Error("Sign in to use Nexus messages and calls.");
+    const headers = { "Content-Type": "text/plain;charset=UTF-8" };
+    let res;
+    try {
+      const sessionBody = { email, displayName: (state.user && (state.user.name || state.user.displayName)) || email.split("@")[0] };
+      if (key) sessionBody.secret = key;
+      res = await fetchWithTimeout(`${url}/api/nexus/session`, { method: "POST", headers, body: JSON.stringify(sessionBody), credentials: "include" }, 12000);
+    } catch {
+      throw new Error(`The AI Data Center at ${url} is unreachable. Check that it is running.`);
+    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || !data.ok || !data.token) {
+      throw new Error((data && data.error) || (res.status === 403 ? "The AI Data Center bridge key did not match." : "The AI Data Center did not answer."));
+    }
+    ai.token = data.token;
+    ai.email = email;
+    ai.url = url;
+    ai.user = data.user || null;
+    return data;
+  }
+  async function aiDcFetch(path, options = {}) {
+    const ai = state.aiDc;
+    const { url } = aiDcConfig();
+    if (!url) throw new Error("No AI Data Center address is set. Open Dev Tools → Messages & Calls and add it.");
+    if (!ai.token || ai.email !== aiDcEmail() || ai.url !== url) await aiDcProvision();
+    const method = String(options.method || "GET").toUpperCase();
+    const headers = { ...(options.headers || {}) };
+    let body = options.body;
+    if (body && typeof body === "object" && !(body instanceof Blob)) { headers["Content-Type"] = "text/plain;charset=UTF-8"; body = JSON.stringify(body); }
+    // The token travels in the query string so cross-origin calls are simple requests (no CORS preflight).
+    const urlWithToken = `${url}${path}${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(ai.token)}`;
+    let res;
+    try {
+      res = await fetchWithTimeout(urlWithToken, { method, headers, body, credentials: "include" }, Number(options.timeoutMs) || 12000);
+    } catch {
+      throw new Error(`The AI Data Center at ${url} is unreachable. Check that it is running.`);
+    }
+    const text = await res.text();
+    let data = null; try { data = text ? JSON.parse(text) : null; } catch {}
+    if (res.status === 401 && !options._retried) {
+      ai.token = "";
+      try { await aiDcProvision(); } catch (err) { throw err; }
+      return aiDcFetch(path, { ...options, _retried: true });
+    }
+    if (!res.ok || (data && data.ok === false)) {
+      throw new Error((data && data.error) || `The AI Data Center returned ${res.status}.`);
+    }
+    return data || { ok: true };
+  }
+  function aiDcErrorText(err) { return (err && err.message) ? err.message : "The AI Data Center is unreachable."; }
+
+  async function aiDcConnect() {
+    const ai = state.aiDc;
+    const { url } = aiDcConfig();
+    const email = aiDcEmail();
+    if (!state.user || !email) return false;
+    if (!url) { ai.status = "unconfigured"; ai.error = "No AI Data Center address is set."; renderAiDcCard(); return false; }
+    if (aiReadySafe()) { renderAiDcCard(); return true; }
+    if (ai.connecting) return ai.connecting;
+    ai.status = "connecting";
+    ai.error = "";
+    renderAiDcCard();
+    ai.connecting = (async () => {
+      try {
+        await aiDcLoadClient(url);
+        if (!ai.token || ai.email !== email || ai.url !== url) await aiDcProvision();
+        if (ai.socket) { try { ai.socket.off(); ai.socket.disconnect(); } catch {} ai.socket = null; }
+        const socket = window.io(url, { auth: { token: ai.token }, transports: ["websocket", "polling"], withCredentials: true, reconnection: true, reconnectionDelay: 1500, reconnectionDelayMax: 8000 });
+        ai.socket = socket;
+        attachAiDcSocket(socket);
+        await new Promise((resolve) => {
+          let settled = false;
+          const done = () => { if (settled) return; settled = true; resolve(); };
+          socket.once("connect", done);
+          socket.once("connect_error", () => { ai.error = ai.error || "Could not reach the AI Data Center."; done(); });
+          setTimeout(done, 7000);
+        });
+        ai.status = socket.connected ? "ready" : "offline";
+        if (ai.status === "offline" && !ai.error) ai.error = "The AI Data Center signaling server did not connect.";
+        ai.connecting = null;
+        renderAiDcCard();
+        if (ai.status === "ready") {
+          try { socket.emit("directory:request"); } catch {}
+          if (state.devtools.data) aiDcSyncKnownEmails();
+        }
+        return ai.status === "ready";
+      } catch (err) {
+        ai.status = "offline";
+        ai.error = aiDcErrorText(err);
+        ai.connecting = null;
+        renderAiDcCard();
+        return false;
+      }
+    })();
+    return ai.connecting;
+  }
+  function aiReadySafe() { return Boolean(state.aiDc.socket && state.aiDc.socket.connected && state.aiDc.email === aiDcEmail()); }
+
+  function attachAiDcSocket(socket) {
+    const ai = state.aiDc;
+    socket.on("connect", () => {
+      ai.status = "ready"; ai.error = ""; renderAiDcCard();
+      try { socket.emit("directory:request"); } catch {}
+    });
+    socket.on("disconnect", () => {
+      ai.status = "offline";
+      ai.error = "The AI Data Center connection closed. Reconnecting…";
+      renderAiDcCard();
+      if (state.call.phase !== "idle" || state.call.incoming) {
+        const had = Boolean(state.call.email || (state.call.incoming && state.call.incoming.from));
+        stopCallRingTone();
+        if (state.call.pc) { try { state.call.pc.close(); } catch {} }
+        state.call = callInitialState();
+        renderCallDock();
+        if (had) toast("Call ended — the AI Data Center connection dropped.", "warn", 3200);
+      }
+    });
+    socket.on("connect_error", (err) => {
+      ai.status = "offline";
+      ai.error = (err && err.message) || "Could not reach the AI Data Center.";
+      if (/unauthor|not found/i.test(ai.error)) ai.token = "";
+      renderAiDcCard();
+    });
+    socket.on("directory", (list) => {
+      ai.directory = Array.isArray(list) ? list : [];
+      renderAiDcCard();
+    });
+    socket.on("message:new", (msg) => handleAiDcMessage(msg));
+    socket.on("call:incoming", (payload) => receiveIncomingCall(payload));
+    socket.on("call:ringing", (payload) => {
+      if (payload && payload.callId === state.call.id && state.call.phase === "starting") { state.call.phase = "ringing"; renderCallDock(); }
+    });
+    socket.on("call:answer", async (payload) => {
+      if (!payload || payload.callId !== state.call.id || !state.call.pc) return;
+      try {
+        await state.call.pc.setRemoteDescription(new RTCSessionDescription(payload.answer));
+        const pending = (ai.pendingIce || []).filter(item => item.callId === payload.callId);
+        ai.pendingIce = (ai.pendingIce || []).filter(item => item.callId !== payload.callId);
+        for (const item of pending) { try { await state.call.pc.addIceCandidate(new RTCIceCandidate(item.candidate)); } catch {} }
+        if (state.call.phase === "ringing" || state.call.phase === "starting") { state.call.phase = "connecting"; renderCallDock(); }
+      } catch {
+        toast("The call could not connect.", "error", 3200);
+        nexusCallEnd(true);
+      }
+    });
+    socket.on("call:ice", async (payload) => {
+      if (!payload || !payload.candidate) return;
+      const pc = state.call.pc;
+      if (pc && pc.remoteDescription && payload.callId === state.call.id) {
+        try { await pc.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch {}
+      } else {
+        ai.pendingIce = [...(ai.pendingIce || []), { callId: payload.callId, candidate: payload.candidate }].slice(-80);
+      }
+    });
+    socket.on("call:rejected", (payload) => {
+      if (!payload || payload.callId !== state.call.id) return;
+      toast(payload.reason === "busy" ? `${state.call.email} is already on a call.` : `${state.call.email} declined the call.`, "info", 2800);
+      nexusCallEnd(false);
+    });
+    socket.on("call:ended", (payload) => {
+      if (!payload) return;
+      const inc = state.call.incoming;
+      if (inc && inc.id === payload.callId) {
+        const from = inc.from;
+        stopCallRingTone();
+        state.call.incoming = null;
+        renderCallDock();
+        toast(payload.reason === "timeout" ? `Missed call from ${from}` : `Call from ${from} ended`, "info", 2600);
+        return;
+      }
+      if (payload.callId === state.call.id) {
+        toast(payload.reason === "peer-disconnected" ? "The other person disconnected." : "Call ended.", "info", 2400);
+        nexusCallEnd(false);
+      }
+    });
+    socket.on("call:timeout", (payload) => {
+      if (!payload || payload.callId !== state.call.id) return;
+      toast(`${state.call.email} did not answer.`, "info", 2800);
+      nexusCallEnd(false);
+    });
+    const failCall = (payload, fallback) => {
+      if (payload && payload.callId && state.call.id && payload.callId !== state.call.id) return;
+      toast((payload && payload.error) || fallback, "warn", 3200);
+      if (state.call.phase !== "idle") nexusCallEnd(false);
+    };
+    socket.on("call:unavailable", (payload) => failCall(payload, "That person is offline right now."));
+    socket.on("call:busy", (payload) => failCall(payload, "That person is already on a call."));
+    socket.on("call:failed", (payload) => failCall(payload, "The call could not start."));
+  }
+
+  async function aiDcSyncKnownEmails(explicit) {
+    const source = Array.isArray(explicit) ? explicit : (state.devtools.data && Array.isArray(state.devtools.data.users) ? state.devtools.data.users.map(u => u.email) : []);
+    const emails = Array.from(new Set(source.map(e => String(e || "").trim().toLowerCase()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))).sort();
+    if (!emails.length) return;
+    const key = emails.join(",");
+    if (key === aiDcSyncKey && Date.now() - aiDcSyncAt < 60000) return;
+    const { url, key: bridgeKey } = aiDcConfig();
+    if (!url) return;
+    try {
+      const headers = { "Content-Type": "text/plain;charset=UTF-8" };
+      const res = await fetchWithTimeout(`${url}/api/nexus/sync`, { method: "POST", headers, body: JSON.stringify(bridgeKey ? { emails, secret: bridgeKey } : { emails }), credentials: "include" }, 12000);
+      const data = await res.json().catch(() => null);
+      if (res.ok && data && data.ok) {
+        aiDcSyncKey = key; aiDcSyncAt = Date.now();
+        if (Array.isArray(data.users) && data.users.length) state.aiDc.directory = data.users;
+        renderAiDcCard();
+      }
+    } catch {}
+  }
+  function saveAiDcConfig() {
+    const urlInput = $("#aiDcUrlInput"), keyInput = $("#aiDcKeyInput");
+    const url = String(urlInput ? urlInput.value.trim() : "").replace(/\/+$/, "");
+    const key = String(keyInput ? keyInput.value.trim() : "");
+    try {
+      if (url) localStorage.setItem(LS.aiDcUrl, url); else localStorage.removeItem(LS.aiDcUrl);
+      if (key) localStorage.setItem(LS.aiDcKey, key); else localStorage.removeItem(LS.aiDcKey);
+    } catch {}
+    aiDcDisconnect();
+    state.aiDc.status = "idle";
+    renderAiDcCard();
+    aiDcConnect().then(ok => {
+      if (ok) { toast("Connected to the AI Data Center.", "success", 2200); aiDcSyncKnownEmails(); }
+      else toast(state.aiDc.error || "The AI Data Center did not answer.", "warn", 3600);
+    });
+  }
+  function aiDcReconnect() {
+    const ai = state.aiDc;
+    ai.token = "";
+    if (ai.socket) { try { ai.socket.disconnect(); } catch {} }
+    ai.socket = null;
+    ai.status = "idle";
+    ai.error = "";
+    renderAiDcCard();
+    aiDcConnect().then(ok => {
+      if (ok) { toast("AI Data Center connected.", "success", 2000); aiDcSyncKnownEmails(); }
+      else toast(ai.error || "The AI Data Center is unreachable.", "warn", 3600);
+    });
+  }
+  function openAiDcCloaked() {
+    const { url } = aiDcConfig();
+    if (!url) { toast("Add the AI Data Center address first.", "warn"); return; }
+    const old = document.getElementById("aiDcCloakView");
+    if (old) old.remove();
+    const overlay = document.createElement("div");
+    overlay.id = "aiDcCloakView";
+    overlay.className = "ai-dc-cloak-view";
+    overlay.innerHTML = `<div class="ai-dc-cloak-bar">${icon("terminal", "icon icon-sm")}<strong>${esc(document.title || "Nexus")}</strong><span class="spacer"></span><button type="button" class="btn btn-sm" data-aidc-view="reload">${icon("refresh-cw")} Reload</button><button type="button" class="btn btn-sm btn-primary" data-aidc-view="close">${icon("x")} Close</button></div><iframe class="ai-dc-cloak-frame" src="${attr(url)}" title="AI Data Center" allow="microphone; camera; autoplay; clipboard-write; fullscreen"></iframe>`;
+    document.body.appendChild(overlay);
+    const frame = overlay.querySelector("iframe");
+    overlay.querySelector('[data-aidc-view="close"]').addEventListener("click", () => overlay.remove());
+    overlay.querySelector('[data-aidc-view="reload"]').addEventListener("click", () => { try { frame.src = url; } catch {} });
+  }
+
+  function renderAiDcCard() {
+    const ai = state.aiDc;
+    const badge = $("#aiDcStatusBadge");
+    const host = $("#aiDcCardBody");
+    if (!badge && !host) return;
+    const { url } = aiDcConfig();
+    const status = aiReadySafe() ? "ready" : (ai.status || "idle");
+    if (badge) {
+      badge.textContent = status === "ready" ? "Connected" : (status === "connecting" ? "Connecting…" : (status === "offline" ? "Offline" : "Not connected"));
+      badge.className = `badge ${status === "ready" ? "badge-green" : (status === "offline" ? "badge-red" : (status === "connecting" ? "badge-yellow" : ""))}`;
+    }
+    if (!host) return;
+    const urlInput = $("#aiDcUrlInput"), keyInput = $("#aiDcKeyInput");
+    if (urlInput && document.activeElement !== urlInput) urlInput.value = url;
+    if (keyInput && document.activeElement !== keyInput) keyInput.value = aiDcConfig().key;
+    if (!url) {
+      host.innerHTML = `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>No AI Data Center address is set.</strong> Add your AI Data Center URL above and press Save &amp; connect. Messages and calls need it running.</div></div>`;
+      return;
+    }
+    const me = aiDcEmail();
+    const known = (state.devtools.data && Array.isArray(state.devtools.data.users) ? state.devtools.data.users : []).map(u => ({ email: String(u.email || "").toLowerCase(), displayName: "", role: u.isAdmin ? "admin" : "", online: false }));
+    const merged = new Map();
+    for (const entry of ai.directory) if (entry && entry.email) merged.set(String(entry.email).toLowerCase(), { ...entry });
+    for (const entry of known) if (entry.email && !merged.has(entry.email)) merged.set(entry.email, entry);
+    if (me) merged.delete(me);
+    const list = Array.from(merged.values()).sort((a, b) => (Number(b.online) - Number(a.online)) || String(a.email).localeCompare(String(b.email)));
+    const statusLine = status === "ready"
+      ? `<span class="badge badge-green">${icon("check-circle", "icon icon-sm")} Connected as ${esc(me)}</span>`
+      : status === "connecting" ? `<span class="badge badge-yellow">${icon("loader", "icon icon-sm spinner")} Connecting…</span>`
+      : `<span class="badge badge-red">${icon("wifi", "icon icon-sm")} Offline</span>`;
+    host.innerHTML = `
+      <div class="cluster" style="margin-bottom:10px">${statusLine}${ai.email && ai.email !== me ? `<span class="badge">${esc(ai.email)}</span>` : ""}<button type="button" class="btn btn-sm" data-dev-action="reconnect-aidc">${icon("refresh-cw")} Reconnect</button></div>
+      ${ai.error ? `<div class="notice is-warn" style="margin-bottom:8px">${icon("alert-triangle")}<div>${esc(ai.error)}</div></div>` : ""}
+      ${!aiReadySafe() && status !== "connecting" ? `<div class="notice is-warn" style="margin-bottom:8px">${icon("alert-triangle")}<div><strong>Messages &amp; calls need the AI Data Center.</strong> ${esc(ai.error || "Start it, then press Reconnect.")}</div></div>` : ""}
+      <div class="ai-dc-list">${list.length ? list.map(u => `
+        <div class="ai-dc-row">
+          <span class="status-dot ${u.online ? "" : "is-idle"}" style="animation:none"></span>
+          <span class="ai-dc-who"><strong>${esc(u.email)}</strong><span>${esc(u.displayName || "")}${u.role === "admin" ? " • Dev" : ""} • ${u.online ? "online" : "offline"}</span></span>
+          <button type="button" class="btn btn-sm" data-call-action="message" data-email="${attr(u.email)}">${icon("message-circle", "icon icon-sm")} Message</button>
+          <button type="button" class="btn btn-sm btn-primary" data-call-action="call" data-email="${attr(u.email)}">${icon("mic", "icon icon-sm")} Call</button>
+        </div>`).join("") : `<p class="small muted">No emails yet. Everyone who signs in to Nexus is added automatically.</p>`}</div>
+      <p class="field-help" style="margin-top:8px">Every email that signs in to Nexus is added automatically. Calls and messages go through the AI Data Center (self-hosted), not Nexus servers, and the call and message bars stay under Nexus's cloak.</p>`;
+  }
+
+  /* ---------- Nexus messages (AI Data Center, cloaked under Nexus) ---------- */
+
+  function ensureAiMsgPanel() {
+    if (aiMsgPanelEl && aiMsgPanelEl.isConnected) return aiMsgPanelEl;
+    aiMsgPanelEl = document.createElement("div");
+    aiMsgPanelEl.id = "aiMsgPanel";
+    aiMsgPanelEl.className = "msg-dock";
+    aiMsgPanelEl.hidden = true;
+    aiMsgPanelEl.setAttribute("role", "dialog");
+    aiMsgPanelEl.setAttribute("aria-label", "Messages");
+    aiMsgPanelEl.innerHTML = `<div class="msg-card">
+      <div class="msg-head"><span class="msg-avatar" id="msgAvatar">M</span><div class="msg-who"><strong id="msgTitle">Messages</strong><span id="msgSub"></span></div><button type="button" class="msg-close" id="msgClose" aria-label="Close messages">${icon("x", "icon icon-sm")}</button></div>
+      <div class="msg-thread" id="msgThread"></div>
+      <div class="msg-error" id="msgError" hidden></div>
+      <form class="msg-form" id="msgForm" autocomplete="off"><input class="field msg-input" id="msgInput" type="text" maxlength="2000" placeholder="Type a message…" aria-label="Message"><button class="btn btn-primary btn-sm" type="submit" id="msgSend">${icon("send", "icon icon-sm")} Send</button></form>
+    </div>`;
+    document.body.appendChild(aiMsgPanelEl);
+    aiMsgPanelEl.querySelector("#msgForm").addEventListener("submit", (event) => { event.preventDefault(); sendAiDcMessage(); });
+    aiMsgPanelEl.querySelector("#msgClose").addEventListener("click", closeAiMsgPanel);
+    return aiMsgPanelEl;
+  }
+  function renderAiMsgPanel() {
+    const ai = state.aiDc;
+    const panel = ensureAiMsgPanel();
+    if (!ai.panelEmail) { panel.hidden = true; return; }
+    panel.hidden = false;
+    const peer = ai.directory.find(u => String(u.email || "").toLowerCase() === ai.panelEmail);
+    const title = panel.querySelector("#msgTitle"), sub = panel.querySelector("#msgSub"), thread = panel.querySelector("#msgThread"), err = panel.querySelector("#msgError"), avatar = panel.querySelector("#msgAvatar"), sendBtn = panel.querySelector("#msgSend"), input = panel.querySelector("#msgInput");
+    if (title) title.textContent = peer && peer.displayName ? peer.displayName : ai.panelEmail;
+    if (sub) sub.textContent = `${ai.panelEmail}${peer ? (peer.online ? " • online" : " • offline") : ""}`;
+    if (avatar) avatar.textContent = String((peer && peer.displayName) || ai.panelEmail || "M").slice(0, 1).toUpperCase();
+    if (err) { err.hidden = !ai.panelError; err.textContent = ai.panelError || ""; }
+    if (sendBtn) sendBtn.disabled = Boolean(ai.panelSending);
+    if (input) input.disabled = Boolean(ai.panelSending);
+    if (thread) {
+      const me = aiDcEmail();
+      if (ai.panelLoading) thread.innerHTML = `<p class="small muted msg-empty">Loading messages…</p>`;
+      else if (!ai.panelMessages.length) thread.innerHTML = `<p class="small muted msg-empty">No messages yet with ${esc(ai.panelEmail)}. Say hello — it arrives in Nexus right away.</p>`;
+      else thread.innerHTML = ai.panelMessages.map(m => {
+        const mine = String(m.from || "").toLowerCase() === me;
+        return `<div class="msg-row ${mine ? "is-mine" : ""}"><div class="msg-bubble">${esc(m.body || "")}<span class="msg-meta">${mine ? "You" : esc(String(m.from || "").split("@")[0])}</span></div></div>`;
+      }).join("");
+      thread.scrollTop = thread.scrollHeight;
+    }
+  }
+  async function loadAiDcThread(email) {
+    const ai = state.aiDc;
+    ai.panelLoading = true;
+    ai.panelError = "";
+    renderAiMsgPanel();
+    try {
+      const data = await aiDcFetch(`/api/messages?with=${encodeURIComponent(email)}`);
+      if (ai.panelEmail !== email) return;
+      ai.panelMessages = Array.isArray(data.messages) ? data.messages : [];
+    } catch (err) {
+      if (ai.panelEmail === email) ai.panelError = aiDcErrorText(err);
+    }
+    ai.panelLoading = false;
+    renderAiMsgPanel();
+  }
+  async function openAiDcMessagePanel(email) {
+    const peer = String(email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(peer)) { toast("Enter a valid email to message.", "warn"); return; }
+    if (peer === aiDcEmail()) { toast("That is your own email address.", "info", 2200); return; }
+    const ai = state.aiDc;
+    ai.panelEmail = peer;
+    ai.panelMessages = [];
+    ai.panelError = "";
+    ai.panelLoading = true;
+    ai.panelSending = false;
+    ensureAiMsgPanel();
+    renderAiMsgPanel();
+    const ok = await aiDcConnect();
+    if (!ok) {
+      ai.panelLoading = false;
+      ai.panelError = ai.error || "The AI Data Center is unreachable.";
+      renderAiMsgPanel();
+      return;
+    }
+    await loadAiDcThread(peer);
+    const input = aiMsgPanelEl && aiMsgPanelEl.querySelector("#msgInput");
+    if (input && !ai.panelError) { try { input.focus(); } catch {} }
+  }
+  function closeAiMsgPanel() {
+    state.aiDc.panelEmail = "";
+    renderAiMsgPanel();
+  }
+  function appendAiDcMessage(msg) {
+    if (!msg || !msg.id) return;
+    const ai = state.aiDc;
+    const panelPeer = String(ai.panelEmail || "").toLowerCase();
+    const mine = String(msg.from || "").toLowerCase() === aiDcEmail();
+    const other = mine ? String(msg.to || "").toLowerCase() : String(msg.from || "").toLowerCase();
+    if (panelPeer && other === panelPeer) {
+      if (!ai.panelMessages.some(m => String(m.id) === String(msg.id))) ai.panelMessages = [...ai.panelMessages, msg];
+      renderAiMsgPanel();
+    }
+  }
+  function handleAiDcMessage(msg) {
+    if (!msg || !msg.from) return;
+    const mine = String(msg.from).toLowerCase() === aiDcEmail();
+    const peer = mine ? String(msg.to || "").toLowerCase() : String(msg.from || "").toLowerCase();
+    appendAiDcMessage(msg);
+    if (!mine && state.aiDc.panelEmail !== peer) {
+      toast(`New message from ${msg.from}: ${clamp(msg.body || "", 90)}`, "info", 4800);
+    }
+  }
+  async function sendAiDcMessage() {
+    const ai = state.aiDc;
+    const input = aiMsgPanelEl && aiMsgPanelEl.querySelector("#msgInput");
+    const text = String(input ? input.value : "").trim();
+    if (!text || !ai.panelEmail || ai.panelSending) return;
+    const to = ai.panelEmail;
+    ai.panelSending = true;
+    ai.panelError = "";
+    renderAiMsgPanel();
+    try {
+      const data = await aiDcFetch("/api/messages", { method: "POST", body: { to, body: text } });
+      if (input) input.value = "";
+      if (data && data.message) appendAiDcMessage(data.message);
+    } catch (err) {
+      ai.panelError = aiDcErrorText(err);
+    }
+    ai.panelSending = false;
+    renderAiMsgPanel();
+    if (input && !ai.panelError) { try { input.focus(); } catch {} }
+  }
 
   function callInitialState() {
     return { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null };
@@ -5662,14 +6136,8 @@
   function stopCallPolling() {
     if (state.call.pollTimer) { clearInterval(state.call.pollTimer); state.call.pollTimer = null; }
   }
-  function startCallPolling() {
-    stopCallPolling();
-    state.call.pollTimer = setInterval(callStatusTick, 1500);
-  }
-  function startCallWatch() {
-    if (state.call.watchTimer) return;
-    state.call.watchTimer = setInterval(callIncomingTick, 4000);
-  }
+  function startCallPolling() {}
+  function startCallWatch() {}
   function stopCallWatch() {
     if (state.call.watchTimer) { clearInterval(state.call.watchTimer); state.call.watchTimer = null; }
   }
@@ -5683,8 +6151,19 @@
       setTimeout(finish, 2500);
     });
   }
-  function callRtcConfig() {
-    return { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
+  async function callRtcConfig() {
+    const ai = state.aiDc;
+    if (ai.ice && Array.isArray(ai.ice.servers) && ai.ice.servers.length && Date.now() - ai.ice.at < 10 * 60 * 1000) {
+      return { iceServers: ai.ice.servers };
+    }
+    try {
+      const data = await aiDcFetch("/api/turn-credentials");
+      const servers = Array.isArray(data.iceServers) ? data.iceServers : [];
+      ai.ice = { at: Date.now(), servers };
+      return { iceServers: servers };
+    } catch {
+      return { iceServers: [] };
+    }
   }
   function attachCallRemoteAudio(pc) {
     pc.ontrack = (event) => {
@@ -5718,111 +6197,78 @@
   async function nexusCallStart(email) {
     const to = String(email || "").trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { toast("Enter a valid email to call.", "warn"); return; }
+    if (to === aiDcEmail()) { toast("That is your own email address.", "info", 2200); return; }
     if (state.call.phase !== "idle" || state.call.incoming) { toast("You are already in a call.", "info", 2200); return; }
     if (!callSupported()) { toast("Calling needs a browser with microphone support.", "warn", 3200); return; }
+    const callId = `nx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     state.call.phase = "starting";
+    state.call.id = callId;
     state.call.email = to;
     state.call.error = "";
     state.call.muted = false;
+    state.aiDc.pendingIce = [];
     renderCallDock();
     try {
+      const ok = await aiDcConnect();
+      if (!ok) throw new Error(state.aiDc.error || "The AI Data Center is unreachable. Calls need it running.");
+      if (state.call.id !== callId) return;
       const stream = await prepareCallMedia();
-      const pc = new RTCPeerConnection(callRtcConfig());
+      if (state.call.id !== callId || state.call.phase !== "starting") { stream.getTracks().forEach(track => track.stop()); return; }
+      const pc = new RTCPeerConnection(await callRtcConfig());
       state.call.localStream = stream;
       state.call.pc = pc;
       stream.getTracks().forEach(track => pc.addTrack(track, stream));
       attachCallRemoteAudio(pc);
+      pc.onicecandidate = (event) => { if (event.candidate && state.aiDc.socket) state.aiDc.socket.emit("call:ice", { callId, candidate: event.candidate }); };
       const offer = await pc.createOffer({ offerToReceiveAudio: true });
       await pc.setLocalDescription(offer);
-      await waitForCallIce(pc);
-      const res = await apiFetch("/api/call", { method: "POST", body: { action: "start", to, sdp: pc.localDescription.sdp }, timeoutMs: 15000, quiet: true });
-      if (!res.ok || !res.data || !res.data.ok || !res.data.call) {
-        throw new Error(res.data && res.data.error ? res.data.error : "Could not start the call.");
-      }
-      state.call.id = res.data.call.id;
+      if (state.call.id !== callId) return;
       state.call.phase = "ringing";
-      state.call.startedAt = Date.now();
-      playCallRingTone();
       renderCallDock();
-      startCallPolling();
+      playCallRingTone();
+      state.aiDc.socket.emit("call:offer", { callId, to, callType: "audio", offer: { type: pc.localDescription.type, sdp: pc.localDescription.sdp } });
     } catch (err) {
       const message = err && err.name === "NotAllowedError" ? "Microphone access is blocked. Allow the microphone and try again." : (err && err.message ? err.message : "Could not start the call.");
       toast(message, "error", 3600);
       await nexusCallEnd(false);
     }
   }
-  async function callStatusTick() {
-    const c = state.call;
-    if (document.hidden) return;
-    if (!c.id || !["ringing", "connecting", "active"].includes(c.phase)) return;
-    const res = await apiFetch("/api/call", { method: "POST", body: { action: "status", id: c.id }, timeoutMs: 9000, quiet: true, skipAuthHandling: true });
-    const call = res.ok && res.data && res.data.ok ? res.data.call : null;
-    if (!call) return;
-    if (call.state === "accepted") {
-      if (c.phase === "ringing") {
-        stopCallRingTone();
-        c.phase = "connecting";
-        renderCallDock();
-        try {
-          if (c.pc) await c.pc.setRemoteDescription({ type: "answer", sdp: call.answer });
-        } catch (err) {
-          toast("The call could not connect.", "error", 3200);
-          await nexusCallEnd(true);
-        }
-      }
-      return;
-    }
-    if (call.state === "declined") {
-      stopCallPolling();
-      toast(`${c.email} declined the call.`, "info", 2600);
-      await nexusCallEnd(false);
-      return;
-    }
-    if (call.state === "missed") {
-      stopCallPolling();
-      toast(`${c.email} did not answer.`, "info", 2600);
-      await nexusCallEnd(false);
-      return;
-    }
-    if (call.state === "ended") {
-      stopCallPolling();
-      toast("Call ended.", "info", 2000);
-      await nexusCallEnd(false);
-    }
-  }
+  async function callStatusTick() {}
   async function nexusCallAccept() {
     const incoming = state.call.incoming;
     if (!incoming) return;
+    const callId = incoming.id;
     stopCallRingTone();
     state.call.incoming = null;
-    if (!callSupported()) { toast("Calling needs a browser with microphone support.", "warn", 3200); await nexusCallDecline(); return; }
+    if (!callSupported()) { toast("Calling needs a browser with microphone support.", "warn", 3200); state.call.incoming = null; if (state.aiDc.socket) state.aiDc.socket.emit("call:reject", { callId, reason: "declined" }); renderCallDock(); return; }
     state.call.phase = "connecting";
-    state.call.id = incoming.id;
+    state.call.id = callId;
     state.call.email = incoming.from;
     state.call.startedAt = 0;
     state.call.muted = false;
     renderCallDock();
     try {
+      const ok = await aiDcConnect();
+      if (!ok) throw new Error(state.aiDc.error || "The AI Data Center is unreachable.");
       const stream = await prepareCallMedia();
-      const pc = new RTCPeerConnection(callRtcConfig());
+      const pc = new RTCPeerConnection(await callRtcConfig());
       state.call.localStream = stream;
       state.call.pc = pc;
       stream.getTracks().forEach(track => pc.addTrack(track, stream));
       attachCallRemoteAudio(pc);
-      await pc.setRemoteDescription({ type: "offer", sdp: incoming.offer });
+      pc.onicecandidate = (event) => { if (event.candidate && state.aiDc.socket) state.aiDc.socket.emit("call:ice", { callId, candidate: event.candidate }); };
+      await pc.setRemoteDescription(new RTCSessionDescription(incoming.offer));
+      const pending = (state.aiDc.pendingIce || []).filter(item => item.callId === callId);
+      state.aiDc.pendingIce = (state.aiDc.pendingIce || []).filter(item => item.callId !== callId);
+      for (const item of pending) { try { await pc.addIceCandidate(new RTCIceCandidate(item.candidate)); } catch {} }
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
-      await waitForCallIce(pc);
-      const res = await apiFetch("/api/call", { method: "POST", body: { action: "answer", id: incoming.id, accept: true, sdp: pc.localDescription.sdp }, timeoutMs: 15000, quiet: true });
-      if (!res.ok || !res.data || !res.data.ok) throw new Error(res.data && res.data.error ? res.data.error : "Could not answer the call.");
-      state.call.phase = "active";
-      state.call.startedAt = Date.now();
-      renderCallDock();
-      startCallPolling();
+      if (state.aiDc.socket) state.aiDc.socket.emit("call:answer", { callId, answer: { type: pc.localDescription.type, sdp: pc.localDescription.sdp } });
     } catch (err) {
       const message = err && err.name === "NotAllowedError" ? "Microphone access is blocked. Allow the microphone and try again." : (err && err.message ? err.message : "Could not answer the call.");
       toast(message, "error", 3600);
-      await nexusCallEnd(true);
+      if (state.aiDc.socket) state.aiDc.socket.emit("call:reject", { callId, reason: "declined" });
+      await nexusCallEnd(false);
     }
   }
   async function nexusCallDecline() {
@@ -5831,7 +6277,7 @@
     state.call.incoming = null;
     renderCallDock();
     if (!incoming) return;
-    await apiFetch("/api/call", { method: "POST", body: { action: "answer", id: incoming.id, accept: false }, timeoutMs: 9000, quiet: true, skipAuthHandling: true });
+    if (state.aiDc.socket) state.aiDc.socket.emit("call:reject", { callId: incoming.id, reason: "declined" });
     toast(`Declined the call from ${incoming.from}.`, "info", 2200);
   }
   async function nexusCallEnd(notify) {
@@ -5846,45 +6292,37 @@
     const watchTimer = state.call.watchTimer;
     const { watchTimer: _keep, ...rest } = callInitialState();
     state.call = { ...rest, watchTimer };
+    state.aiDc.pendingIce = [];
     renderCallDock();
-    if (notify && wasBusy && id) {
-      apiFetch("/api/call", { method: "POST", body: { action: "end", id }, timeoutMs: 9000, quiet: true, skipAuthHandling: true });
+    if (notify && wasBusy && id && state.aiDc.socket) {
+      try { state.aiDc.socket.emit("call:hangup", { callId: id }); } catch {}
     }
   }
   function receiveIncomingCall(call) {
-    if (!call || call.state !== "ringing" || !call.from || !call.offer) return;
-    if (!state.user || state.user.localPreview || !state.token) return;
-    if (state.call.incoming) return;
-    if (["starting", "ringing", "connecting", "active"].includes(state.call.phase)) return;
-    state.call.incoming = call;
+    if (!call || !call.callId || !call.from || !call.offer) return;
+    if (!state.user || !state.token) return;
+    const busy = state.call.incoming || ["starting", "ringing", "connecting", "active"].includes(state.call.phase);
+    if (busy) {
+      if (state.aiDc.socket) state.aiDc.socket.emit("call:reject", { callId: call.callId, reason: "busy" });
+      return;
+    }
+    state.call.incoming = { id: call.callId, from: call.from, fromName: call.fromName || "", offer: call.offer, callType: call.callType || "audio" };
     playCallRingTone();
     renderCallDock();
     try { if (navigator.vibrate) navigator.vibrate([180, 120, 180]); } catch {}
   }
-  async function callIncomingTick() {
-    if (!state.user || state.user.localPreview || !state.token || document.hidden) return;
-    if (state.call.incoming) {
-      const res = await apiFetch("/api/call", { method: "POST", body: { action: "status", id: state.call.incoming.id }, timeoutMs: 8000, quiet: true, skipAuthHandling: true });
-      const call = res.ok && res.data && res.data.ok ? res.data.call : null;
-      if (!call || call.state !== "ringing") {
-        const from = state.call.incoming.from;
-        stopCallRingTone();
-        state.call.incoming = null;
-        renderCallDock();
-        if (call && call.state === "missed") toast(`Missed call from ${from}`, "info", 2600);
-        else if (call && call.state === "ended") toast(`Missed call from ${from}`, "info", 2600);
-      }
-      return;
-    }
-    if (["starting", "ringing", "connecting", "active"].includes(state.call.phase)) return;
-    const res = await apiFetch("/api/call", { method: "POST", body: { action: "incoming" }, timeoutMs: 8000, quiet: true, skipAuthHandling: true });
-    if (res.ok && res.data && res.data.ok && res.data.call) receiveIncomingCall(res.data.call);
-  }
+  async function callIncomingTick() {}
   function handleCallAction(action, el) {
     if (action === "call") {
       const email = el.dataset.email || "";
       if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
       nexusCallStart(email);
+      return;
+    }
+    if (action === "message") {
+      const email = el.dataset.email || "";
+      if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
+      openAiDcMessagePanel(email);
       return;
     }
     if (action === "answer") { nexusCallAccept(); return; }
@@ -7561,6 +7999,18 @@
             <div id="devUsers"><p class="small muted">Loading users…</p></div>
             <p class="proxy-help">Click any email to open its quick action menu. Blacklisting immediately invalidates that user's next heartbeat; tier overrides apply to new and existing sessions.</p>
           </section>
+          <section class="card" aria-label="Messages and calls (AI Data Center)">
+            <div class="card-title">${icon("message-circle")} Messages &amp; Calls <span class="spacer"></span><span class="badge" id="aiDcStatusBadge">Not connected</span></div>
+            <p class="field-help" style="margin-bottom:10px">Calls and messages run on the AI Data Center (self-hosted), not Nexus servers. Every email that signs in to Nexus is added automatically, so Devs can call or message anyone from here. Everything stays inside Nexus, so the cloak covers it too.</p>
+            <div class="ai-dc-config">
+              <label class="field-label" for="aiDcUrlInput">AI Data Center URL</label>
+              <input class="field" id="aiDcUrlInput" type="url" placeholder="https://ai-data-center.example.com" value="${attr(aiDcConfig().url)}" autocomplete="off" spellcheck="false">
+              <label class="field-label" for="aiDcKeyInput">Bridge key (optional)</label>
+              <input class="field" id="aiDcKeyInput" type="password" placeholder="NEXUS_BRIDGE_SECRET, if you set one" value="${attr(aiDcConfig().key)}" autocomplete="off">
+              <div class="cluster"><button type="button" class="btn btn-primary btn-sm" data-dev-action="save-aidc">${icon("check")} Save &amp; connect</button><button type="button" class="btn btn-sm" data-dev-action="open-aidc">${icon("eye")} Open cloaked</button></div>
+            </div>
+            <div id="aiDcCardBody"><p class="small muted">Connecting to the AI Data Center…</p></div>
+          </section>
           <section class="card" aria-label="Activity feed">
             <div class="card-title">${icon("activity")} Activity Feed <span class="spacer"></span><span class="badge">Live</span></div>
             <div class="activity-feed" id="devActivity"><p class="small muted">Loading activity…</p></div>
@@ -7759,6 +8209,11 @@
     syncCodeTierFields();
     renderCodeOutputUI();
     renderRecentGeneratedCodesUI();
+    renderAiDcCard();
+    if (currentRoute() === "devtools" && isAdminUser() && state.devtools.data) {
+      if (!aiReadySafe() && (state.aiDc.status === "idle" || state.aiDc.status === "unconfigured")) aiDcConnect();
+      aiDcSyncKnownEmails(state.devtools.data.users.map(u => u.email));
+    }
     refreshInspectorPanels();
   }
 
@@ -7873,7 +8328,7 @@
           <button type="button" class="btn btn-sm btn-soft" data-dev-action="clear-tier" data-email="${attr(clean)}" ${user.override ? "" : "disabled"}>${icon("rotate-ccw")} Clear override</button>
         </div>
         <p class="field-help mt-2">Overrides win over the tier in the access code used at sign-in. Owner emails always stay Admin.</p>`,
-      footer: `<button type="button" class="btn" data-copy="${attr(clean)}">${icon("copy")} Copy email</button><button type="button" class="btn btn-primary" data-call-action="call" data-email="${attr(clean)}">${icon("mic")} Call ${esc(clean)}</button><span class="spacer"></span><button type="button" class="btn" data-modal-close>Done</button>`
+      footer: `<button type="button" class="btn" data-copy="${attr(clean)}">${icon("copy")} Copy email</button><button type="button" class="btn" data-call-action="message" data-email="${attr(clean)}">${icon("message-circle")} Message ${esc(clean)}</button><button type="button" class="btn btn-primary" data-call-action="call" data-email="${attr(clean)}">${icon("mic")} Call ${esc(clean)}</button><span class="spacer"></span><button type="button" class="btn" data-modal-close>Done</button>`
     }), { type: "userAction" });
   }
 
@@ -9209,6 +9664,9 @@
   function handleDevAction(action, el) {
     const email = el.dataset.email || "";
     if (action === "load-overview") { loadAdminOverview(); return; }
+    if (action === "save-aidc") { saveAiDcConfig(); return; }
+    if (action === "reconnect-aidc" || action === "refresh-aidc") { aiDcReconnect(); return; }
+    if (action === "open-aidc") { openAiDcCloaked(); return; }
     if (action === "open-user") { openUserActionModal(email); return; }
     if (action === "manage-email") {
       const input = $("#manageEmailInput");

@@ -1,11 +1,12 @@
 {
-  "version": "2.5.0",
+  "version": "2.5.1",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
     "badge": "Auto-Updated Daily • Free • All-in-One Media, Proxy & Multi-AI Hub",
     "tagline": "One clean workspace for media, games, study tools, web proxies, and multi-AI help.",
-    "dailyRefreshHourUTC": 6
+    "dailyRefreshHourUTC": 6,
+    "aiDataCenter": { "url": "https://ai-data-center-kj34--preview.freemilk.app", "key": "" }
   },
   "tiers": {
     "admin": { "label": "Admin", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": true },
@@ -292,6 +293,17 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Messages & calls now run on your AI Data Center (2.5.1)",
+      "items": [
+        "Calls and a new Messages feature no longer go through Nexus servers. They run on the free self-hosted AI Data Center over Socket.io with WebRTC — open Dev Tools → Messages & Calls to see the connection and everyone's email.",
+        "Every email that signs in to Nexus is added to the AI Data Center automatically, so Devs can call or message anyone from the directory or from a user's actions dialog without adding them first.",
+        "Dev Tools has a new Messages & Calls card with the AI Data Center URL and optional bridge key, a live email directory with Call and Message buttons, and an Open cloaked button that shows the AI Data Center inside Nexus under its cloak.",
+        "The call bar and message panel stay inside Nexus, so Tab Cloak, the panic page, and full screen cover them too. Calls still ring with Answer and Decline on any Nexus page.",
+        "New: direct messages between registered emails, with history kept by the AI Data Center and new-message toasts and replies in a small panel."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Smoother and faster on school Chromebooks (2.5.0)",
