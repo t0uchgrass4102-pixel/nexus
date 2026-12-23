@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.9.1";
+const VERSION = "1.10.0";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -3490,10 +3490,38 @@ async function handleRobloxGames(request, env, url) {
   return json(payload);
 }
 
-/* ---------- Public-domain movies (Internet Archive) ---------- */
+/* ---------- Movies (the Internet Archive film collections Xies Movies uses) ---------- */
 
 const MOVIE_PAGE_SIZE = 24;
 const MOVIE_PUBLIC_DOMAIN_MARK = "https://creativecommons.org/publicdomain/mark/1.0/";
+
+// The same film collections, genre filters and safety filter the Xies Movies hub searches.
+const MOVIE_COLLECTION_QUERY = "(collection:feature_films OR collection:classic_films OR collection:SciFi_Horror OR collection:film_noir OR collection:comedy_films OR collection:animationandcartoons OR collection:silent_films OR collection:western_films OR collection:documentary_films)";
+const MOVIE_TRUSTED_COLLECTIONS = ["feature_films", "classic_films", "SciFi_Horror", "film_noir", "comedy_films", "animationandcartoons", "silent_films", "western_films", "documentary_films"];
+const MOVIE_SAFE_FILTER = " AND -title:(sex OR erotic OR nude OR xxx OR porn OR publicvideos OR batch OR \"stock footage\" OR \"stock clips\" OR trailer OR teaser) AND -subject:(sex OR erotic OR nude OR xxx OR porn OR \"stock footage\" OR \"stock clips\")";
+const MOVIE_GENRE_FILTERS = {
+  action: " AND (subject:(action OR adventure OR war))",
+  animation: " AND (subject:(animation OR cartoon OR animated) OR collection:animationandcartoons)",
+  classic: " AND (collection:classic_films OR collection:silent_films OR year:[1900 TO 1965])",
+  comedy: " AND (subject:comedy OR collection:comedy_films)",
+  documentary: " AND (collection:documentary_films OR subject:documentary)",
+  drama: " AND (subject:drama OR collection:feature_films)",
+  horror: " AND (subject:(horror OR monster) OR collection:SciFi_Horror)",
+  mystery: " AND (subject:(mystery OR crime OR detective OR noir) OR collection:film_noir)",
+  romance: " AND (subject:(romance OR romantic OR love))",
+  scifi: " AND (subject:\"science fiction\" OR collection:SciFi_Horror)",
+  western: " AND (subject:(western OR cowboy) OR collection:western_films)"
+};
+const MOVIE_TITLE_SKIP = /trailer|teaser|clip|interview|scene|review|behind the scenes|soundtrack|featurette/i;
+const MOVIE_POPULAR_ROWS = [
+  { id: "trending", title: "Trending Movies", genre: "", limit: 50 },
+  { id: "action", title: "Action & Adventure", genre: "4401", limit: 16 },
+  { id: "comedy", title: "Comedy", genre: "4404", limit: 16 },
+  { id: "kids", title: "Kids & Family", genre: "4407", limit: 16 },
+  { id: "scifi", title: "Sci-Fi & Fantasy", genre: "4411", limit: 16 }
+];
+const MOVIE_POPULAR_CACHE_MS = 10 * 60 * 1000;
+let moviePopularCache = { at: 0, rows: [] };
 
 function movieFeaturedList() {
   const list = catalog && catalog.movies && Array.isArray(catalog.movies.featured) ? catalog.movies.featured : [];
@@ -3502,6 +3530,12 @@ function movieFeaturedList() {
 
 function movieFeaturedHas(id) {
   return movieFeaturedList().some(item => item.id === id);
+}
+
+function movieTrustedCollections(md) {
+  const raw = md && md.collection;
+  const names = (Array.isArray(raw) ? raw : (raw ? [raw] : [])).map(name => String(name || "").trim()).filter(Boolean);
+  return MOVIE_TRUSTED_COLLECTIONS.filter(name => names.includes(name));
 }
 
 function cleanMovieTitle(raw, fallbackId) {
@@ -3531,10 +3565,18 @@ async function handleMovieSearch(request, env, url) {
   if (!auth.ok) return auth.response;
   let q = String(url.searchParams.get("q") || "").trim().slice(0, 80);
   q = q.replace(/[^A-Za-z0-9\s'-]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const genreRaw = String(url.searchParams.get("genre") || "").trim().toLowerCase();
+  const genre = MOVIE_GENRE_FILTERS[genreRaw] ? genreRaw : "";
   const pageRaw = Number.parseInt(url.searchParams.get("page") || "1", 10);
   const page = Math.min(20, Math.max(1, Number.isFinite(pageRaw) ? pageRaw : 1));
-  let searchQuery = "collection:feature_films AND mediatype:movies AND licenseurl:*publicdomain*";
-  if (q) searchQuery += ` AND (title:(${q}) OR description:(${q}))`;
+  let searchQuery;
+  if (q) {
+    searchQuery = `mediatype:movies AND ${MOVIE_COLLECTION_QUERY} AND (title:(${q}) OR description:(${q}))${MOVIE_SAFE_FILTER}`;
+  } else if (genre) {
+    searchQuery = `mediatype:movies AND ${MOVIE_COLLECTION_QUERY}${MOVIE_GENRE_FILTERS[genre]}${MOVIE_SAFE_FILTER}`;
+  } else {
+    searchQuery = `mediatype:movies AND ${MOVIE_COLLECTION_QUERY}${MOVIE_SAFE_FILTER}`;
+  }
   const endpoint = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(searchQuery)}&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&fl%5B%5D=description&fl%5B%5D=downloads&sort%5B%5D=downloads+desc&rows=${MOVIE_PAGE_SIZE}&page=${page}&output=json`;
   let res;
   try {
@@ -3572,7 +3614,8 @@ async function handleMovieSearch(request, env, url) {
   return json({
     ok: true,
     query: q,
-    source: "Internet Archive • public domain",
+    genre,
+    source: "Internet Archive • Xies Movies collections",
     page,
     total,
     hasMore: page * MOVIE_PAGE_SIZE < total,
@@ -3583,9 +3626,38 @@ async function handleMovieSearch(request, env, url) {
 async function handleMoviePlay(request, env, url) {
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
-  const id = clampString(url.searchParams.get("id") || "", 120).trim();
-  if (!id || id === "bad" || !/^[A-Za-z0-9._-]{1,120}$/.test(id)) {
-    return errorJson("Choose a movie first.", 400, "BAD_ID");
+  let id = clampString(url.searchParams.get("id") || "", 120).trim();
+  if (id === "bad") id = "";
+  const titleParam = clampString(url.searchParams.get("title") || "", 90).trim();
+  const yearParam = clampString(url.searchParams.get("year") || "", 4).trim();
+  if (!id) {
+    // The same "Find full movie" lookup the Xies Movies hub does: an Internet Archive title search.
+    const cleanTitle = titleParam.replace(/["()]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (!cleanTitle) return errorJson("Choose a movie first.", 400, "BAD_ID");
+    let findQuery = `mediatype:movies AND title:("${cleanTitle}")`;
+    if (/^\d{4}$/.test(yearParam)) findQuery += ` AND year:${yearParam}`;
+    const findUrl = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(findQuery)}&fl%5B%5D=identifier&fl%5B%5D=title&sort%5B%5D=downloads+desc&rows=14&page=1&output=json`;
+    let found;
+    try {
+      found = await fetchWithTimeout(findUrl, { method: "GET", redirect: "follow", headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA } }, 10000);
+    } catch {
+      return errorJson("That movie could not be looked up.", 404, "MOVIE_NOT_FOUND");
+    }
+    if (!found.ok) return errorJson("That movie could not be looked up. Try again in a moment.", 502, "MOVIE_ERROR");
+    let findData = null;
+    try { findData = await found.json(); } catch { findData = null; }
+    const docs = findData && findData.response && Array.isArray(findData.response.docs) ? findData.response.docs : [];
+    for (const doc of docs) {
+      if (!doc || !doc.identifier) continue;
+      const rawTitle = Array.isArray(doc.title) ? doc.title[0] : doc.title;
+      if (MOVIE_TITLE_SKIP.test(String(rawTitle || ""))) continue;
+      id = String(doc.identifier).trim();
+      break;
+    }
+    if (!id) return errorJson("No free full movie came back for that film from the Internet Archive.", 404, "MOVIE_NOT_FOUND");
+  }
+  if (!/^[A-Za-z0-9._-]{1,120}$/.test(id)) {
+    return errorJson("No free full movie came back for that film from the Internet Archive.", 404, "MOVIE_NOT_FOUND");
   }
   let res;
   try {
@@ -3604,16 +3676,17 @@ async function handleMoviePlay(request, env, url) {
   }
   const md = data && data.metadata && typeof data.metadata === "object" ? data.metadata : {};
   const licenseRaw = md.licenseurl == null ? "" : String(md.licenseurl).trim();
-  if (licenseRaw) {
-    if (!/publicdomain/i.test(licenseRaw)) {
-      return errorJson("That movie is not marked public domain on the Archive.", 403, "MOVIE_NOT_PUBLIC_DOMAIN");
-    }
-  } else if (!movieFeaturedHas(id)) {
-    return errorJson("That movie is not marked public domain on the Archive.", 403, "MOVIE_NOT_PUBLIC_DOMAIN");
+  const trustedCollections = movieTrustedCollections(md);
+  if (!/publicdomain/i.test(licenseRaw) && !trustedCollections.length && !movieFeaturedHas(id)) {
+    return errorJson("That movie is not from the Internet Archive's free film collections.", 403, "MOVIE_NOT_PUBLIC_DOMAIN");
   }
   let files = (Array.isArray(data.files) ? data.files : []).filter(file => file && typeof file.name === "string" && /\.mp4$/i.test(file.name) && Number(file.size) > 1000000);
-  const nonIa = files.filter(file => !/\.ia\.mp4$/i.test(file.name));
-  if (nonIa.length) files = nonIa;
+  const better = files.filter(file => !/\.ia\.mp4$/i.test(file.name) && !/_512kb\.mp4$/i.test(file.name));
+  if (better.length) files = better;
+  else {
+    const nonIa = files.filter(file => !/\.ia\.mp4$/i.test(file.name));
+    if (nonIa.length) files = nonIa;
+  }
   if (!files.length) return errorJson("That movie has no MP4 file to play.", 404, "MOVIE_NO_FILE");
   files.sort((a, b) => Number(a.size) - Number(b.size));
   const file = files[0];
@@ -3631,6 +3704,76 @@ async function handleMoviePlay(request, env, url) {
       poster: moviePosterFor(id)
     }
   });
+}
+
+/* ---------- Xies Movies popular rows (iTunes Store top movies) ---------- */
+
+function movieItunesPoster(raw) {
+  const url = String(raw || "").trim();
+  if (!/^https:\/\//i.test(url)) return "";
+  return url.replace(/\/\d+x\d+bb\.(jpg|png)$/i, "/600x900bb.$1");
+}
+
+function movieItunesItem(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const title = entry["im:name"] && entry["im:name"].label ? String(entry["im:name"].label) : "";
+  if (!title) return null;
+  const images = Array.isArray(entry["im:image"]) ? entry["im:image"] : [];
+  const artwork = images.length && images[images.length - 1] && images[images.length - 1].label ? images[images.length - 1].label : "";
+  const yearRaw = entry["im:releaseDate"] && entry["im:releaseDate"].label ? String(entry["im:releaseDate"].label).slice(0, 4) : "";
+  const genre = entry.category && entry.category.attributes && entry.category.attributes.label ? String(entry.category.attributes.label).slice(0, 40) : "";
+  const desc = entry.summary && entry.summary.label ? stripHtmlText(entry.summary.label).replace(/\s+/g, " ").trim().slice(0, 200) : "";
+  const appleId = entry.id && entry.id.attributes && entry.id.attributes["im:id"] ? String(entry.id.attributes["im:id"]) : "";
+  const appleUrl = entry.id && entry.id.label && /^https:\/\//i.test(String(entry.id.label)) ? String(entry.id.label) : "";
+  return {
+    id: appleId || clampString(title, 90),
+    title: clampString(title, 90),
+    year: /^\d{4}$/.test(yearRaw) ? yearRaw : "",
+    genre,
+    description: desc,
+    poster: movieItunesPoster(artwork),
+    appleUrl
+  };
+}
+
+async function movieItunesFeed(genreId, limit) {
+  const feedUrl = `https://itunes.apple.com/us/rss/topmovies/limit=${limit}${genreId ? `/genre=${genreId}` : ""}/json`;
+  const res = await fetchWithTimeout(feedUrl, {
+    method: "GET",
+    redirect: "follow",
+    headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+  }, 10000);
+  if (!res.ok) throw new Error(`itunes ${res.status}`);
+  const data = await res.json();
+  const entryRaw = data && data.feed ? data.feed.entry : null;
+  const entries = Array.isArray(entryRaw) ? entryRaw : (entryRaw && typeof entryRaw === "object" ? [entryRaw] : []);
+  const items = [];
+  const seen = new Set();
+  for (const entry of entries) {
+    const item = movieItunesItem(entry);
+    if (!item || seen.has(item.id)) continue;
+    seen.add(item.id);
+    items.push(item);
+  }
+  return items;
+}
+
+async function handleMoviePopular(request, env) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  if (moviePopularCache.rows.length && Date.now() - moviePopularCache.at < MOVIE_POPULAR_CACHE_MS) {
+    return json({ ok: true, cached: true, source: "iTunes Store top movies", rows: moviePopularCache.rows });
+  }
+  const results = await Promise.allSettled(MOVIE_POPULAR_ROWS.map(row => movieItunesFeed(row.genre, row.limit)));
+  const rows = [];
+  results.forEach((result, index) => {
+    if (result.status !== "fulfilled" || !result.value.length) return;
+    const def = MOVIE_POPULAR_ROWS[index];
+    rows.push({ id: def.id, title: def.title, items: result.value });
+  });
+  if (!rows.length) return errorJson("Popular movies did not load. Try again in a moment.", 502, "MOVIES_UNAVAILABLE");
+  moviePopularCache = { at: Date.now(), rows };
+  return json({ ok: true, source: "iTunes Store top movies", rows });
 }
 
 /* ---------- Multi-AI (free endpoints, optional user keys, automatic failover) ---------- */
@@ -4603,7 +4746,7 @@ async function routeRequest(request, env, ctx) {
         "GET /api/health", "GET /api/daily-feed", "POST /api/auth/guest-check", "POST /api/auth/login", "GET /api/auth/me",
         "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck", "POST /api/call",
         "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "GET /api/roblox/games?q=&sort=&token=", "GET /api/music/search?q=", "GET /api/music/tracks?id=", "GET|HEAD /api/music/stream?src=&pt=", "POST /api/ai/chat", "GET /api/ai/models", "GET /cloak",
-        "GET /api/movies/search?q=&page=", "GET /api/movies/play?id=",
+        "GET /api/movies/popular", "GET /api/movies/search?q=&genre=&page=", "GET /api/movies/play?id=&title=&year=",
         "GET /api/search?q=&lucky=", "GET|HEAD|POST /api/proxy?url=&pt=", "GET /api/admin/overview", "POST /api/admin/action",
         "POST /api/admin/codes", "POST /api/admin/guest-mode", "POST /api/admin/refresh"
       ]
@@ -4668,6 +4811,10 @@ async function routeRequest(request, env, ctx) {
   if (pathname === "/api/music/stream") {
     if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD, OPTIONS");
     return handleMusicStream(request, env, url);
+  }
+  if (pathname === "/api/movies/popular") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleMoviePopular(request, env);
   }
   if (pathname === "/api/movies/search") {
     if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");

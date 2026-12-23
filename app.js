@@ -161,7 +161,7 @@
     tiktok: { query: "", mode: "embed", id: null, currentUrl: "", info: null, loading: false, error: "", consumedLaunch: "", consumedProxy: "", pendingAuto: false },
     browser: { input: "", currentUrl: "", proxyUrl: "", stack: [], index: -1, pendingUrl: "", pendingDirect: false, nodeId: "" },
     proxySearch: { query: "", lucky: false, loading: false, error: "", source: "", results: [], active: false, seq: 0 },
-    movies: { query: "", items: [], loading: false, error: "", searched: false, page: 1, hasMore: false, total: 0, current: null, playLoading: false, playError: "", pending: "" },
+    movies: { query: "", genre: "", items: [], loading: false, error: "", searched: false, page: 1, hasMore: false, total: 0, current: null, playLoading: false, playError: "", pending: "", pendingTitle: "", pendingYear: "", popular: { rows: [], loading: false, error: "" } },
     roblox: { query: "", sort: "top-trending", items: [], loading: false, error: "", searched: false, nextToken: "", source: "" },
     panic: { active: false, preset: "", previousTitle: "", previousFavicon: "" },
     view: { route: "home", params: new URLSearchParams() },
@@ -781,9 +781,9 @@
       open: item.open || "proxy", keywords: `${item.keywords || ""} game portal classroom`
     }));
     (cat.movies?.featured || []).forEach(item => addAction({
-      id: `movie:${item.id}`, title: item.title, subtitle: `${item.year ? `${item.year} • ` : ""}Public domain film`, icon: "film",
+      id: `movie:${item.id}`, title: item.title, subtitle: `${item.year ? `${item.year} • ` : ""}Full film`, icon: "film",
       group: "Movies", kind: "movie", movieId: item.id,
-      keywords: `${item.title || ""} ${item.year || ""} ${item.description || ""} movie film public domain full movie`
+      keywords: `${item.title || ""} ${item.year || ""} ${item.description || ""} movie film full movie xies movies`
     }));
     (cat.social?.items || []).forEach(item => addAction({
       id: `social:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "share-2",
@@ -2222,9 +2222,16 @@
         const pendingMovie = state.movies.pending;
         state.movies.pending = "";
         setTimeout(() => playMovie(pendingMovie), 0);
+      } else if (state.movies.pendingTitle) {
+        const pendingTitle = state.movies.pendingTitle;
+        const pendingYear = state.movies.pendingYear;
+        state.movies.pendingTitle = "";
+        state.movies.pendingYear = "";
+        setTimeout(() => playMovieByTitle(pendingTitle, pendingYear), 0);
       } else {
         bindMoviePlayer();
       }
+      if (!state.movies.popular.rows.length && !state.movies.popular.loading) setTimeout(() => loadMoviePopular(), 0);
     }
     if (route === "devtools" && isAdminUser()) {
       if (!state.devtools.data && !state.devtools.loading) loadAdminOverview();
@@ -2625,10 +2632,20 @@
       <div class="tool-grid mt-4">${ids.map(id => toolCardHtml(id)).join("") || `<div class="empty-state">${icon("cloud")}<h3>No cloud apps loaded</h3><p>Add entries to the cloud section of <span class="inline-code">catalog.json</span>.</p></div>`}</div>`;
   }
 
-  /* ---------- Movies (full public-domain films) ---------- */
+  /* ---------- Movies (the Internet Archive film collections Xies Movies uses) ---------- */
+
+  const MOVIE_GENRES = [
+    ["All", ""], ["Action", "action"], ["Animation", "animation"], ["Classic", "classic"], ["Comedy", "comedy"],
+    ["Documentary", "documentary"], ["Drama", "drama"], ["Horror", "horror"], ["Mystery", "mystery"],
+    ["Romance", "romance"], ["Sci-Fi", "scifi"], ["Western", "western"]
+  ];
 
   function movieFeaturedList() {
     return Array.isArray(state.catalog?.movies?.featured) ? state.catalog.movies.featured : [];
+  }
+  function movieGenreLabel(code) {
+    for (const [label, value] of MOVIE_GENRES) if (value && value === code) return label;
+    return "";
   }
   function moviePosterUrl(id) {
     return `https://archive.org/services/img/${encodeURIComponent(id)}`;
@@ -2653,7 +2670,7 @@
     const year = clamp(movie && movie.year || "", 10);
     const duration = Number(movie && movie.duration);
     if (Number.isFinite(duration) && duration > 0) return `${year ? `${year} • ` : ""}${movieDurationText(duration)}`;
-    return year ? `${year} • Public domain film` : "Public domain film";
+    return year ? `${year} • Internet Archive film` : "Internet Archive film";
   }
   function movieCardHtml(movie) {
     if (!movie || !movie.id) return "";
@@ -2676,7 +2693,7 @@
   function moviePlayerHtml() {
     const m = state.movies;
     if (m.playLoading) {
-      return `<div class="card mt-4" id="moviePlayerCard"><div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Loading the movie…</h3><p>Getting the full public-domain film from the Internet Archive.</p></div></div>`;
+      return `<div class="card mt-4" id="moviePlayerCard"><div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Loading the movie…</h3><p>Getting the full film from the Internet Archive.</p></div></div>`;
     }
     if (m.playError && !m.current) {
       return `<div class="card mt-4" id="moviePlayerCard"><div class="notice is-warn">${icon("alert-triangle")}<div><strong>That movie could not play.</strong> ${esc(m.playError)}<div class="cluster mt-2"><button type="button" class="btn btn-sm" data-movie-action="retry">${icon("refresh-cw")} Retry</button><button type="button" class="btn btn-sm" data-movie-action="close">${icon("x")} Close</button></div></div></div></div>`;
@@ -2685,7 +2702,7 @@
     const movie = m.current;
     const stream = movieStreamUrl(movie);
     const bits = [
-      movie.year || "Public domain film",
+      movie.year || "Internet Archive film",
       movieDurationText(movie.duration),
       `${Math.max(0, Math.round(Number(movie.sizeMB) || 0))} MB`,
       "playing inside Nexus"
@@ -2702,7 +2719,7 @@
   function moviesResultsHtml() {
     const m = state.movies;
     if (m.loading && !m.items.length) {
-      return `<div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Loading movies…</h3><p>Looking through the Internet Archive for full public-domain films.</p></div>`;
+      return `<div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Loading movies…</h3><p>Looking through the Internet Archive film collections Xies Movies uses.</p></div>`;
     }
     if (m.error && !m.items.length) {
       return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Movies did not load:</strong> ${esc(m.error)} <button type="button" class="text-btn" data-movie-action="retry">Retry</button></div></div>`;
@@ -2710,13 +2727,14 @@
     if (!m.searched) {
       const featured = movieFeaturedList();
       const cards = featured.map(movieCardHtml).join("");
-      return `<div class="row-between movie-results-head" style="flex-wrap:wrap"><div class="eyebrow">${icon("film")} Featured public domain films • ${featured.length}</div><button type="button" class="text-btn" data-movie-action="browse">Browse all</button></div>
-        <div class="result-grid movie-grid">${cards || `<div class="empty-state">${icon("film")}<h3>No featured films loaded</h3><p>Add public-domain films to <span class="inline-code">catalog.json</span>.</p></div>`}</div>`;
+      return `<div class="row-between movie-results-head" style="flex-wrap:wrap"><div class="eyebrow">${icon("film")} Featured full films • ${featured.length}</div><button type="button" class="text-btn" data-movie-action="browse">Browse all</button></div>
+        <div class="result-grid movie-grid">${cards || `<div class="empty-state">${icon("film")}<h3>No featured films loaded</h3><p>Add full films to <span class="inline-code">catalog.json</span>.</p></div>`}</div>`;
     }
     if (!m.items.length) {
-      return `<div class="empty-state movie-state">${icon("film")}<h3>No movies found</h3><p>Try a different movie title, or clear the search to see the featured films.</p><button type="button" class="btn" data-movie-action="clear">${icon("x")} Clear search</button></div>`;
+      return `<div class="empty-state movie-state">${icon("film")}<h3>No movies found</h3><p>Try a different movie title or genre, or clear the search to see the featured films.</p><button type="button" class="btn" data-movie-action="clear">${icon("x")} Clear search</button></div>`;
     }
-    const label = m.query ? `Results for “${esc(m.query)}”` : "All public domain films";
+    const genreLabel = movieGenreLabel(m.genre);
+    const label = m.query ? `Results for “${esc(m.query)}”` : (genreLabel ? `${esc(genreLabel)} movies` : "All Internet Archive films");
     const found = Number(m.total) || m.items.length;
     return `<div class="row-between movie-results-head" style="flex-wrap:wrap"><div class="eyebrow">${icon("film")} ${label} <span class="muted">• ${found} found</span></div></div>
       ${m.error ? `<div class="notice is-warn mt-2">${icon("alert-triangle")}<div><strong>Movies did not load:</strong> ${esc(m.error)} <button type="button" class="text-btn" data-movie-action="retry">Retry</button></div></div>` : ""}
@@ -2728,16 +2746,75 @@
     if (!host) return;
     host.innerHTML = moviesResultsHtml();
   }
+  function movieGenreChipsHtml() {
+    const m = state.movies;
+    const active = m.query ? "" : (m.genre || "");
+    return MOVIE_GENRES.map(([label, code]) => `<button type="button" class="chip ${active === code ? "is-active" : ""}" data-movie-action="genre" data-genre="${attr(code)}">${esc(label)}</button>`).join("");
+  }
+  function refreshMovieGenreChips() {
+    const row = $("#movieGenreRow");
+    if (!row) return;
+    row.innerHTML = movieGenreChipsHtml();
+  }
+  function moviesPopularHtml() {
+    const p = state.movies.popular;
+    if (p.loading && !p.rows.length) {
+      return `<div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Loading popular movies…</h3><p>Getting the Xies Movies rows from the iTunes Store.</p></div>`;
+    }
+    if (p.error && !p.rows.length) {
+      return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Popular movies did not load:</strong> ${esc(p.error)} <button type="button" class="text-btn" data-movie-action="refresh-popular">Retry</button></div></div>`;
+    }
+    if (!p.rows.length) {
+      return `<div class="empty-state movie-state">${icon("flame")}<h3>No popular movies loaded yet</h3><p>Press Refresh to load the Xies Movies rows.</p></div>`;
+    }
+    return p.rows.map(row => {
+      const cards = (row.items || []).map(item => `<button type="button" class="movie-row-card" data-movie-action="play-title" data-title="${attr(item.title || "")}" data-year="${attr(item.year || "")}" aria-label="Find and play ${attr(item.title || "movie")}">
+          <span class="movie-thumb"><img src="${attr(item.poster || "")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="movie-thumb-fallback" aria-hidden="true">${icon("film")}</span></span>
+          <span class="movie-row-title">${esc(clamp(item.title || "", 64))}</span>
+          <span class="movie-row-sub">${esc([item.year, item.genre].filter(Boolean).join(" • ") || "Movie")}</span>
+        </button>`).join("");
+      return `<div class="movie-row-group"><h3 class="movie-row-head">${esc(row.title || "Movies")}</h3><div class="movie-strip">${cards}</div></div>`;
+    }).join("");
+  }
+  function refreshMoviesPopular() {
+    const host = $("#moviesPopularRows");
+    if (host) host.innerHTML = moviesPopularHtml();
+    const btn = $('[data-movie-action="refresh-popular"]');
+    if (btn) btn.disabled = Boolean(state.movies.popular.loading);
+  }
+  async function loadMoviePopular() {
+    const p = state.movies.popular;
+    if (p.loading) return;
+    p.loading = true;
+    p.error = "";
+    refreshMoviesPopular();
+    const res = await apiFetch("/api/movies/popular", { timeoutMs: 22000, quiet: true });
+    p.loading = false;
+    if (res.ok && res.data && res.data.ok && Array.isArray(res.data.rows)) {
+      p.rows = res.data.rows.filter(row => row && Array.isArray(row.items) && row.items.length);
+      p.error = "";
+    } else {
+      p.error = (res.data && res.data.error) || "Popular movies did not load. Check the Worker and try again.";
+    }
+    refreshMoviesPopular();
+  }
   function moviesViewHtml() {
+    const m = state.movies;
     return `
-      ${pageHeadHtml("Movies", "Full public-domain films play right here inside Nexus. No redirects, no new tabs, no trailers: press Play and the whole film starts in this page.", `<button type="button" class="btn btn-primary" data-movie-action="browse">${icon("film")} Browse all public domain films</button>`, "film")}
-      <div class="notice is-info">${icon("shield")}<div>Every film is a full public-domain film, with cult horror, sci-fi, comedy, adventure and noir favorites from the 1920s–1970s, streamed from the Internet Archive through the Worker. New or copyrighted films such as the 2026 “Avengers: Doomsday” are not included, while the 1928 “Doomsday” and “The Doomsday Machine” (1972) are included.</div></div>
+      ${pageHeadHtml("Movies", "Full films play right here inside Nexus. No redirects, no new tabs: press a poster and the whole film starts in this page.", `<button type="button" class="btn btn-primary" data-movie-action="browse">${icon("film")} Browse all films</button>`, "film")}
+      <div class="notice is-info">${icon("shield")}<div><strong>Xies Movies is now inside Nexus.</strong> Nexus searches the same Internet Archive film collections the Xies Movies hub uses — feature films, classic films, sci-fi &amp; horror, film noir, comedy, animation, silent films, westerns and documentaries — and shows the same popular movie rows from the iTunes Store. New or copyrighted films such as the 2026 “Avengers: Doomsday” are not included, while the 1928 “Doomsday” and “The Doomsday Machine” (1972) are included.</div></div>
       <div id="moviePlayerBlock">${moviePlayerHtml()}</div>
-      <section class="card mt-4" id="moviesBrowse" aria-label="Search every public-domain movie">
-        <div class="card-title">${icon("search")} Search every public-domain movie</div>
-        <p class="field-help">Search titles and descriptions from the Internet Archive's public-domain feature films. Leave the box empty and press Search to browse all.</p>
+      <section class="card mt-4" id="moviesPopular" aria-label="Xies Movies">
+        <div class="card-title">${icon("flame")} Xies Movies <span class="spacer"></span><button type="button" class="btn btn-sm" data-movie-action="refresh-popular" ${m.popular.loading ? "disabled" : ""}>${icon("refresh-cw")} ${m.popular.loading ? "Loading…" : "Refresh"}</button></div>
+        <p class="field-help">The same popular movie rows the Xies Movies hub shows, from the iTunes Store. Press a poster and Nexus looks for the whole film on the Internet Archive and plays it right here.</p>
+        <div id="moviesPopularRows" class="mt-2">${moviesPopularHtml()}</div>
+      </section>
+      <section class="card mt-4" id="moviesBrowse" aria-label="Search the Xies Movies collections">
+        <div class="card-title">${icon("search")} Search every movie <span class="spacer"></span><span class="muted small">Internet Archive • Xies Movies collections</span></div>
+        <p class="field-help">Search the Internet Archive's film collections the same way the Xies Movies hub does. Leave the box empty and press Search to browse all, or pick a genre.</p>
+        <div class="chip-row mt-2" id="movieGenreRow">${movieGenreChipsHtml()}</div>
         <form class="input-group mt-2" id="movieSearchForm" autocomplete="off">
-          <input class="field" id="movieSearchInput" type="search" maxlength="80" placeholder="Search full movies: Night of the Living Dead, Doomsday, Western, noir..." aria-label="Search movies" value="${attr(state.movies.query || "")}">
+          <input class="field" id="movieSearchInput" type="search" maxlength="80" placeholder="Search full movies: Nosferatu, Night of the Living Dead, noir, western..." aria-label="Search movies" value="${attr(m.query || "")}">
           <button type="submit" class="btn btn-primary" data-movie-action="search">${icon("search")} Search</button>
         </form>
         <div id="moviesResults" class="mt-3">${moviesResultsHtml()}</div>
@@ -2758,9 +2835,11 @@
       m.page = Math.max(1, Number(m.page) || 1) + 1;
     }
     m.searched = true;
+    refreshMovieGenreChips();
     refreshMoviesResults();
     const q = clamp(String(m.query || "").trim(), 80);
-    const res = await apiFetch(`/api/movies/search?q=${encodeURIComponent(q)}&page=${encodeURIComponent(String(m.page))}`, { timeoutMs: 22000, quiet: true });
+    const genre = q ? "" : String(m.genre || "");
+    const res = await apiFetch(`/api/movies/search?q=${encodeURIComponent(q)}&genre=${encodeURIComponent(genre)}&page=${encodeURIComponent(String(m.page))}`, { timeoutMs: 22000, quiet: true });
     m.loading = false;
     if (res.ok && res.data && res.data.ok && Array.isArray(res.data.items)) {
       m.items = isReset ? res.data.items : [...m.items, ...res.data.items];
@@ -2820,6 +2899,36 @@
       bindMoviePlayer();
     }
   }
+  async function playMovieByTitle(title, year) {
+    const cleanTitle = clamp(String(title || "").trim(), 90);
+    if (!cleanTitle) return;
+    const cleanYear = /^\d{4}$/.test(String(year || "").trim()) ? String(year).trim() : "";
+    if (currentRoute() !== "movies") {
+      state.movies.pendingTitle = cleanTitle;
+      state.movies.pendingYear = cleanYear;
+      navigate("movies");
+      return;
+    }
+    state.movies.current = null;
+    state.movies.playLoading = true;
+    state.movies.playError = "";
+    state.movies.pendingTitle = "";
+    state.movies.pendingYear = "";
+    renderRoute({ preserveScroll: true });
+    const res = await apiFetch(`/api/movies/play?title=${encodeURIComponent(cleanTitle)}&year=${encodeURIComponent(cleanYear)}`, { timeoutMs: 24000, quiet: true });
+    state.movies.playLoading = false;
+    if (res.ok && res.data && res.data.ok && res.data.movie) {
+      state.movies.current = res.data.movie;
+      state.movies.playError = "";
+    } else {
+      state.movies.current = null;
+      state.movies.playError = (res.data && res.data.error) || "No free full movie came back for that film from the Internet Archive.";
+    }
+    if (currentRoute() === "movies") {
+      renderRoute({ preserveScroll: true });
+      bindMoviePlayer();
+    }
+  }
   function handleMovieAction(action, el) {
     const m = state.movies;
     if (action === "search") {
@@ -2830,13 +2939,25 @@
     }
     if (action === "browse") {
       m.query = "";
+      m.genre = "";
       const input = $("#movieSearchInput");
       if (input) input.value = "";
       loadMovies(true);
       return;
     }
+    if (action === "genre") {
+      m.query = "";
+      m.genre = String(el && el.dataset ? el.dataset.genre || "" : "");
+      const input = $("#movieSearchInput");
+      if (input) input.value = "";
+      loadMovies(true);
+      return;
+    }
+    if (action === "refresh-popular") { loadMoviePopular(); return; }
+    if (action === "play-title") { playMovieByTitle(el && el.dataset ? el.dataset.title || "" : "", el && el.dataset ? el.dataset.year || "" : ""); return; }
     if (action === "clear") {
       m.query = "";
+      m.genre = "";
       m.searched = false;
       m.items = [];
       m.error = "";
@@ -2845,6 +2966,7 @@
       m.page = 1;
       const input = $("#movieSearchInput");
       if (input) input.value = "";
+      refreshMovieGenreChips();
       refreshMoviesResults();
       return;
     }

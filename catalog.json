@@ -1,5 +1,5 @@
 {
-  "version": "1.9.1",
+  "version": "1.10.0",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -274,6 +274,17 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Xies Movies comes to Nexus",
+      "items": [
+        "Movies now has the Xies Movies hub in it: the same popular movie rows from the iTunes Store (Trending Movies, Action & Adventure, Comedy, Kids & Family, Sci-Fi & Fantasy) load on the Movies page, and pressing a poster looks for the whole film on the Internet Archive by title and year and plays it right inside Nexus.",
+        "Movies search now searches the same Internet Archive film collections Xies Movies uses — feature films, classic films, sci-fi & horror, film noir, comedy, animation, silent films, westerns and documentaries — with Xies's safety filter and genre chips (Action, Animation, Classic, Comedy, Documentary, Drama, Horror, Mystery, Romance, Sci-Fi, Western). That is about 47,000 films instead of the old public-domain-only feature films, and every one of them can play.",
+        "Movies can play any film from those collections, and it skips the low-quality _512kb.mp4 and .ia.mp4 files when a better MP4 is there. The 34 featured films stay first.",
+        "New Worker endpoints: GET /api/movies/popular (the popular movie rows, cached 10 minutes) and GET /api/movies/play?id= or ?title=&year= (find the whole film by title and play it). GET /api/movies/search now takes genre= too.",
+        "The Internet Cloak link on the sign-in screen now opens the Worker's /cloak from any host, so it works on the freemilk.app address too."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Fix the Roblox Search button",
