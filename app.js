@@ -93,7 +93,7 @@
     calculator: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="8" y="4" width="48" height="56" rx="9" fill="#3c4043"/><rect x="14" y="10" width="36" height="14" rx="3" fill="#e8eaed"/><rect x="14" y="30" width="10" height="8" rx="2" fill="#9aa0a6"/><rect x="27" y="30" width="10" height="8" rx="2" fill="#9aa0a6"/><rect x="40" y="30" width="10" height="8" rx="2" fill="#f9ab00"/><rect x="14" y="42" width="10" height="8" rx="2" fill="#9aa0a6"/><rect x="27" y="42" width="10" height="8" rx="2" fill="#9aa0a6"/><rect x="40" y="42" width="10" height="8" rx="2" fill="#f9ab00"/></svg>`,
     wikipedia: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#fff"/><circle cx="32" cy="32" r="23" fill="#f8f9fa" stroke="#54595d" stroke-width="3"/><path d="M9 32h46M32 9v46M15 19c10 5 24 5 34 0M15 45c10-5 24-5 34 0" stroke="#54595d" stroke-width="2.4" fill="none"/><text x="32" y="42" font-family="Georgia,'Times New Roman',serif" font-size="28" font-weight="700" text-anchor="middle" fill="#202122">W</text></svg>`,
     khan: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#fff"/><path d="M32 5c12 6 18 16 18 28 0 10-8 18-18 26C22 51 14 43 14 33 14 21 20 11 32 5Z" fill="#14bf96"/><path d="M32 12v39" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M32 26c4-4 8-6 12-7M32 38c-4-4-8-6-12-7M32 30c-4-4-7-5-10-6" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none"/></svg>`,
-    newtab: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#fff"/><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`
+    newtab: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28" fill="#fff"/><path d="M32 32 5.7 22.4A28 28 0 0 1 53.4 14Z" fill="#ea4335"/><path d="M53.4 14A28 28 0 0 1 36.9 59.6L32 32Z" fill="#fbbc05"/><path d="M36.9 59.6A28 28 0 0 1 5.7 22.4L32 32Z" fill="#34a853"/><circle cx="32" cy="32" r="13" fill="#fff"/><circle cx="32" cy="32" r="10" fill="#4285f4"/></svg>`
   };
 
   const PANIC_PRESETS = {
@@ -130,7 +130,7 @@
       ]
     },
     newtab: {
-      title: "New Tab", brand: "Google", heading: "Shortcuts", sub: "",
+      title: "New Tab", brand: "Chrome", heading: "Shortcuts", sub: "",
       favicon: disguiseFavicon("newtab"), logo: "newtab",
       rows: [
         { name: "Search", meta: "Type a word or web address" },
