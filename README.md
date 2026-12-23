@@ -14,7 +14,16 @@ Nexus is a free-tier Cloudflare portal: a static frontend (served by the Worker 
 
 The code is also readable straight from the live Worker: `https://nexus-api.t0uchgrass-4102.workers.dev/worker.js`, `/README.md`, `/app.js`, `/styles.css`, `/index.html`, and `/catalog.json`. The GitHub repository is `https://github.com/t0uchgrass4102-pixel/nexus` (branch `main`).
 
-**Official live link:** `https://nexus-z5gt.freemilk.app` — the same files in this folder, served as a plain static site by FreeMilk (published from the FreeMilk app). It serves `index.html`, `app.js`, `styles.css`, `catalog.json`, `worker.js` and `README.md` only; `/api/*` runs on the Worker, and `index.html`'s `<meta name="portal-api-base">` points the app at `https://nexus-api.t0uchgrass-4102.workers.dev` (no trailing slash). A Worker URL saved in Settings (`portal.apiBase.v2`) still wins. The Worker's own address keeps serving the same frontend, and the two are the same code, so keep the Worker deploy and the FreeMilk Publish in step when you change files.
+**Official live link:** `https://nexus-z5gt.freemilk.app` — the same files in this folder, served as a plain static site by FreeMilk (published from the FreeMilk app). It serves `index.html`, `app.js`, `styles.css`, `catalog.json`, `worker.js` and `README.md` only; `/api/*` runs on the Worker, and `index.html`'s `<meta name="portal-api-base">` points the app at `https://nexus-api.t0uchgrass-4102.workers.dev` (no trailing slash). A Worker URL saved in Settings (`portal.apiBase.v2`) still wins. The Worker's own address keeps serving the same frontend from GitHub `main`, so a push is enough for frontend changes — see **How updates go live** below.
+
+### How updates go live (automatic)
+
+- **Frontend and catalog (`app.js`, `styles.css`, `arcade.js`, `catalog.json`):** push to `main`, reload — live. No Publish and no redeploy needed. The Worker serves these files from GitHub `main` on every request, and the published `index.html` loads them from the Worker (`https://nexus-api.t0uchgrass-4102.workers.dev/app.js?v=…`). Only a change to `index.html` itself needs another FreeMilk **Publish**, because the FreeMilk link serves the published copy of `index.html`.
+- **Worker code (`worker.js`, `wrangler.toml`, bundled `catalog.json`):** `.github/workflows/deploy-worker.yml` runs `npx wrangler@4 deploy` on every push to `main` (and by hand from **Actions → Deploy Nexus Worker → Run workflow**). Add two repository secrets once at GitHub → Settings → Secrets and variables → Actions:
+  - `CLOUDFLARE_API_TOKEN` — Cloudflare Dashboard → My Profile → API Tokens → Create Token → use the **Edit Cloudflare Workers** template → Create.
+  - `CLOUDFLARE_ACCOUNT_ID` — Cloudflare Dashboard → Workers & Pages → **Account ID** in the right sidebar.
+  Until both secrets exist the workflow skips quietly (so pushes don't fail) and the Worker stays on its old deploy.
+- **Manual deploy:** `npx wrangler deploy` in this folder.
 
 ## 1. Free Cloudflare servers (about 2 minutes)
 
@@ -319,7 +328,7 @@ Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome wi
 
 - Add games, portals, movies, social apps, sounds, quiz sets, proxies, mirrors, and AI models in `catalog.json`.
 - `targetUrl` on the `ps5-port` game is the frame destination; the UI deliberately does not display it.
-- The Worker imports `catalog.json`, so redeploy the Worker (`npx wrangler deploy`) after editing it for backend changes, and redeploy Pages for frontend catalog changes.
+- The Worker imports `catalog.json` at deploy time (catalog version and server defaults), so the auto-deploy workflow rebuilds the Worker when it changes; frontend catalog changes need no deploy because the page loads the Worker's `/catalog.json` from GitHub `main`.
 - Daily health checks run on load and through the Cron Trigger (`17 6 * * *` UTC); the fastest working nodes sort first and dead nodes hide from quick lists.
 
 ## 11. Free-tier notes and limitations

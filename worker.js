@@ -5103,9 +5103,14 @@ async function serveNexusAsset(pathname, headOnly = false) {
   if (!upstream.ok) {
     return textResponse(upstream.status === 404 ? "Nexus file not found." : "Nexus is temporarily unavailable.", upstream.status === 404 ? 404 : 502, "text/plain; charset=utf-8");
   }
+  // The page and its scripts come from GitHub main on every request, so let a reload
+  // pick up a fresh push at once instead of waiting out a browser cache.
+  const cacheControl = meta.file === "icons/icon.svg" || meta.file === "manifest.webmanifest"
+    ? "public, max-age=300"
+    : "no-cache";
   const headers = baseHeaders({
     "Content-Type": meta.type,
-    "Cache-Control": meta.file === "index.html" ? "no-cache" : "public, max-age=120"
+    "Cache-Control": cacheControl
   });
   if (headOnly) return new Response(null, { status: 200, headers });
   return new Response(upstream.body, { status: 200, headers });

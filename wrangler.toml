@@ -28,7 +28,8 @@ ADMIN_DEV_CODE = "nexus-admin"
 binding = "PORTAL_KV"
 id = "e6b97e6653bf4c37b70285c575223000"
 
-# Optional free Workers AI binding (uses the daily free allocation).
-# Uncomment after enabling Workers AI in the dashboard.
-# [ai]
-# binding = "AI"
+# Free Workers AI binding (uses the daily free allocation).
+# The deployed Nexus Worker already has the AI binding; keep this enabled so every
+# `wrangler deploy` / the GitHub auto-deploy keeps it instead of dropping it.
+[ai]
+binding = "AI"
