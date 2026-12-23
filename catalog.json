@@ -1,5 +1,5 @@
 {
-  "version": "2.3.2",
+  "version": "2.4.0",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -292,6 +292,17 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "School-Chromebook ready, IXL cloak, TikTok in the proxy (2.4.0)",
+      "items": [
+        "One origin: index.html loads styles.css, arcade.js, app.js, catalog.json, sw.js and manifest.webmanifest relative to itself — no CSS or JS from another domain. The Worker also serves the app at its root using the /nx/ asset paths, and /nx/styles.css, /nx/app.js, /nx/arcade.js, /nx/catalog.json and /nx/sw.js return 200 with no Referer header. Worker source stays hidden.",
+        "Chromebook shortcuts: on ChromeOS tabs use Alt+Shift+1–6 and Alt+Shift+T (Alt+1–9 and Ctrl+Alt+T are ChromeOS's own); other systems keep Alt+1–9 and Ctrl+Alt+T. Tabs, + and the command palette work by click.",
+        "Service worker precaches the same-origin files the page really loads, network-first for HTML, deletes old caches, and says when a new version is ready.",
+        "Check-up has a Device check: styles loaded, app.js version, /api/health, service worker, localStorage and popups. If the API fails it says your school network may block workers.dev and points to Instant Play, Quiz and the Soundboard. The login gate says the same when the Worker is unreachable.",
+        "IXL cloak preset with the IXL logo, and TikTok pages now keep their real path in the proxy instead of its 404 page."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "TikTok loads through the proxy (2.3.2)",

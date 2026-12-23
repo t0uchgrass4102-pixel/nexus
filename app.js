@@ -65,6 +65,7 @@
     slides: { label: "Google Slides", title: "Untitled presentation - Google Slides", color: "#f9ab00", letter: "S", decoy: "https://docs.google.com/presentation/u/0/" },
     classroom: { label: "Google Classroom", title: "Classroom", color: "#34a853", letter: "C", decoy: "https://classroom.google.com/" },
     school: { label: "Princeton ISD", title: "Princeton ISD", color: "#1a73e8", letter: "P", decoy: "https://drive.google.com/drive/home" },
+    ixl: { label: "IXL", title: "IXL | Math, Language Arts, Science, Social Studies, and Spanish", color: "#7ac143", letter: "I", decoy: "https://www.ixl.com/" },
     khan: { label: "Khan Academy", title: "Khan Academy", color: "#14bf96", letter: "K", decoy: "https://www.khanacademy.org/" },
     newtab: { label: "New Tab", title: "New Tab", color: "#e8eaed", letter: "N", decoy: "https://www.google.com/" }
   };
@@ -95,7 +96,8 @@
     wikipedia: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="4" fill="#fff"/><path fill="#000000" d="M12.09 13.119c-.936 1.932-2.217 4.548-2.853 5.728-.616 1.074-1.127.931-1.532.029-1.406-3.321-4.293-9.144-5.651-12.409-.251-.601-.441-.987-.619-1.139-.181-.15-.554-.24-1.122-.271C.103 5.033 0 4.982 0 4.898v-.455l.052-.045c.924-.005 5.401 0 5.401 0l.051.045v.434c0 .119-.075.176-.225.176l-.564.031c-.485.029-.727.164-.727.436 0 .135.053.33.166.601 1.082 2.646 4.818 10.521 4.818 10.521l.136.046 2.411-4.81-.482-1.067-1.658-3.264s-.318-.654-.428-.872c-.728-1.443-.712-1.518-1.447-1.617-.207-.023-.313-.05-.313-.149v-.468l.06-.045h4.292l.113.037v.451c0 .105-.076.15-.227.15l-.308.047c-.792.061-.661.381-.136 1.422l1.582 3.252 1.758-3.504c.293-.64.233-.801.111-.947-.07-.084-.305-.22-.812-.24l-.201-.021c-.052 0-.098-.015-.145-.051-.045-.031-.067-.076-.067-.129v-.427l.061-.045c1.247-.008 4.043 0 4.043 0l.059.045v.436c0 .121-.059.178-.193.178-.646.03-.782.095-1.023.439-.12.186-.375.589-.646 1.039l-2.301 4.273-.065.135 2.792 5.712.17.048 4.396-10.438c.154-.422.129-.722-.064-.895-.197-.172-.346-.273-.857-.295l-.42-.016c-.061 0-.105-.014-.152-.045-.043-.029-.072-.075-.072-.119v-.436l.059-.045h4.961l.041.045v.437c0 .119-.074.18-.209.18-.648.03-1.127.18-1.443.421-.314.255-.557.616-.736 1.067 0 0-4.043 9.258-5.426 12.339-.525 1.007-1.053.917-1.503-.031-.571-1.171-1.773-3.786-2.646-5.71l.053-.036z"/></svg>`,
     khan: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#14BF96" d="M21.724 4.973L13.418.328a3.214 3.214 0 0 0-2.828 0L2.276 4.973A3.05 3.05 0 0 0 .862 7.371v9.256a3.05 3.05 0 0 0 1.414 2.4l8.306 4.645a3.214 3.214 0 0 0 2.828 0l8.314-4.645a3.05 3.05 0 0 0 1.414-2.4V7.373a3.05 3.05 0 0 0-1.414-2.4zM12 4.921a2.571 2.571 0 1 1 .001 5.143A2.571 2.571 0 0 1 12 4.92zm3.094 13.627a9.119 9.119 0 0 1-3.103.549 8.972 8.972 0 0 1-3.076-.55 8.493 8.493 0 0 1-5.486-7.987v-.857c4.646.017 8.074 3.823 8.074 8.51v.198h.926v-.197c0-4.688 3.445-8.51 8.056-8.51.026.29.043.582.086.856a8.502 8.502 0 0 1-5.477 7.988z"/></svg>`,
     newtab: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#fff"/><path fill="#EA4335" d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0z"/><path fill="#34A853" d="M1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29z"/><path fill="#FBBC05" d="M15.273 7.636a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364z"/><circle cx="12" cy="12" r="4.364" fill="#4285F4"/></svg>`,
-    school: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 71.37"><path d="M29.12,42.19h-.02c-3.89,4.43-.02,6.54-.02,6.54.14.07.28.13.44.19-.6-2.34-.68-4.61-.41-6.73" fill="#fff"/><path d="M54.49,47.95c-3.04,2.07-6.61,8.96-6.61,8.96l-1.84-.02c1.2-2.64,1.96-4.81,2.42-6.61-.47.16-.73.23-.73.23-3.67,1.25-7.39,1.9-10.7,1.95,3.48,5.19,9.81,6.11,9.81,6.11,8.91,1.2,15.66-3.67,19.29-7.21-7.49-4.07-11.65-3.41-11.65-3.41" fill="#fff"/><path d="M83.35,28.79s5.86-14.59-7.57-24.59c0,0-21.51-14.15-33.53,9.48,0,0-8.61-8.59-19.22-1.93-9.08,5.7-7.57,13.41-6.75,17.26,0,0-17.13,5.03-16.25,23.26.65,13.58,13.77,17.67,18.88,18.74,1.12.24,2.26.35,3.4.35h56.22c1.1,0,2.21-.11,3.29-.32,5.14-1.04,18.43-5.12,18.18-19.55-.31-17.87-16.65-22.71-16.65-22.71M46.43,61.5c-11.38-.13-15.42-8.67-15.42-8.67-.23-.45-.43-.9-.62-1.35-3.12-1.16-4.97-3.36-4.54-6.63.44-3.31,4.15-6.54,4.15-6.54,2.16-6.7,7.03-11.27,7.03-11.27,0,0,4.09-4.36,8.54-6.59l7.75,1.2c-17.56,7.14-18.46,21.94-18.46,21.94-.11,2.23.16,4.13.69,5.75,1.31-.09,2.26-.24,2.26-.24,4.34-.66,8.07-1.84,11.24-3.22-.11-2.91-1.44-3.64-1.44-3.64,0,0-1.6-1.82-8.14-2.88l.63-.87s3.24.72,6.9.02c3.99-.77,7.64-3.49,11.69-9.07l1.96-.08c-3.98,5.28-4.25,9.26-3.59,11.89,3.96-2.95,5.84-5.54,5.84-5.54,7.14-9.99-2.78-8.47-2.78-8.47l2.99-3.53c15.18,3.29,1.25,17,1.25,17-1.61,1.66-3.4,3.09-5.19,4.3.26.27,2.89,2.99,7.94,5.41,1.33-1.41,2.03-2.43,2.03-2.43l1.99.36c-11.86,14.25-24.7,13.18-24.7,13.18M51.82,33.03c-.07,1.67-1.45,3.02-3.12,3.06-1.85.04-3.34-1.49-3.26-3.34.07-1.67,1.45-3.02,3.12-3.06,1.85-.04,3.34,1.49,3.26,3.34" fill="#35ACCF" fill-rule="evenodd"/></svg>`
+    school: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 71.37"><path d="M29.12,42.19h-.02c-3.89,4.43-.02,6.54-.02,6.54.14.07.28.13.44.19-.6-2.34-.68-4.61-.41-6.73" fill="#fff"/><path d="M54.49,47.95c-3.04,2.07-6.61,8.96-6.61,8.96l-1.84-.02c1.2-2.64,1.96-4.81,2.42-6.61-.47.16-.73.23-.73.23-3.67,1.25-7.39,1.9-10.7,1.95,3.48,5.19,9.81,6.11,9.81,6.11,8.91,1.2,15.66-3.67,19.29-7.21-7.49-4.07-11.65-3.41-11.65-3.41" fill="#fff"/><path d="M83.35,28.79s5.86-14.59-7.57-24.59c0,0-21.51-14.15-33.53,9.48,0,0-8.61-8.59-19.22-1.93-9.08,5.7-7.57,13.41-6.75,17.26,0,0-17.13,5.03-16.25,23.26.65,13.58,13.77,17.67,18.88,18.74,1.12.24,2.26.35,3.4.35h56.22c1.1,0,2.21-.11,3.29-.32,5.14-1.04,18.43-5.12,18.18-19.55-.31-17.87-16.65-22.71-16.65-22.71M46.43,61.5c-11.38-.13-15.42-8.67-15.42-8.67-.23-.45-.43-.9-.62-1.35-3.12-1.16-4.97-3.36-4.54-6.63.44-3.31,4.15-6.54,4.15-6.54,2.16-6.7,7.03-11.27,7.03-11.27,0,0,4.09-4.36,8.54-6.59l7.75,1.2c-17.56,7.14-18.46,21.94-18.46,21.94-.11,2.23.16,4.13.69,5.75,1.31-.09,2.26-.24,2.26-.24,4.34-.66,8.07-1.84,11.24-3.22-.11-2.91-1.44-3.64-1.44-3.64,0,0-1.6-1.82-8.14-2.88l.63-.87s3.24.72,6.9.02c3.99-.77,7.64-3.49,11.69-9.07l1.96-.08c-3.98,5.28-4.25,9.26-3.59,11.89,3.96-2.95,5.84-5.54,5.84-5.54,7.14-9.99-2.78-8.47-2.78-8.47l2.99-3.53c15.18,3.29,1.25,17,1.25,17-1.61,1.66-3.4,3.09-5.19,4.3.26.27,2.89,2.99,7.94,5.41,1.33-1.41,2.03-2.43,2.03-2.43l1.99.36c-11.86,14.25-24.7,13.18-24.7,13.18M51.82,33.03c-.07,1.67-1.45,3.02-3.12,3.06-1.85.04-3.34-1.49-3.26-3.34.07-1.67,1.45-3.02,3.12-3.06,1.85-.04,3.34,1.49,3.26,3.34" fill="#35ACCF" fill-rule="evenodd"/></svg>`,
+    ixl: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#7ac143"/><rect y="20" width="64" height="24" fill="#fff"/><rect x="11" y="26" width="6" height="12" fill="#00a0d2"/><path fill="#ffcb05" d="M21 26h7l4 5.6L36 26h7l-7.2 6L44 46h-7l-5-6.6L27 46h-7l8.2-14L21 26Z"/><path fill="#f2b200" d="M41 26h6v14h8v6H41V26Z"/></svg>`
   };
 
   const PANIC_PRESETS = {
@@ -149,6 +151,16 @@
         { name: "Chemistry", meta: "Folder • Updated yesterday" },
         { name: "World History", meta: "Folder • Updated Monday" },
         { name: "Counselor", meta: "Folder • Updated last week" }
+      ]
+    },
+    ixl: {
+      title: "IXL | Math, Language Arts, Science, Social Studies, and Spanish", brand: "IXL", heading: "IXL", sub: "Learning",
+      favicon: disguiseFavicon("ixl"), logo: "ixl",
+      rows: [
+        { name: "Math", meta: "Skills • Recommendations" },
+        { name: "Language arts", meta: "Skills • Recommendations" },
+        { name: "Science", meta: "Skills • Recommendations" },
+        { name: "Social studies", meta: "Skills • Recommendations" }
       ]
     }
   };
@@ -1360,7 +1372,7 @@
     } else {
       dom.gateHint.hidden = false;
       const where = state.apiBase || window.location.origin;
-      dom.gateHint.innerHTML = `<strong>Worker not reachable.</strong> Could not reach <code>${esc(where)}</code>. Add your Worker URL with <strong>Connection settings</strong>, or use the local F-Tier preview.`;
+      dom.gateHint.innerHTML = `<strong>Worker not reachable.</strong> Could not reach <code>${esc(where)}</code>. Your school network may block <code>workers.dev</code>. Add your Worker URL with <strong>Connection settings</strong>, or use the local F-Tier preview — Instant Play games, Quiz and the Soundboard work without the API.`;
       dom.gatePreviewBtn.hidden = false;
     }
   }
@@ -8057,7 +8069,7 @@
     const presetLabels = [
       ["docs", "Google Docs"], ["drive", "Google Drive"], ["calculator", "Calculator"],
       ["wikipedia", "Wikipedia"], ["classroom", "Google Classroom"], ["khan", "Khan Academy"], ["newtab", "New Tab"],
-      ["school", "Princeton ISD (Drive)"],
+      ["school", "Princeton ISD (Drive)"], ["ixl", "IXL"],
       ["custom", "Custom title + favicon"]
     ];
     return `<section class="settings-section" aria-label="Website cloak settings">
@@ -8080,7 +8092,7 @@
       <div class="field-row"><label class="field-label" for="cloakSafeUrl">Safe URL for about:blank redirect</label><input class="field" id="cloakSafeUrl" type="url" inputmode="url" value="${attr(s.cloakSafeUrl)}" placeholder="https://www.google.com/" autocomplete="off"><p class="field-help">The original tab is sent here after the cloaked about:blank tab opens. Default: Google.</p></div>
       <div class="field-row"><label class="field-label" for="cloakPanicKey">Panic key shortcut</label><input class="field" id="cloakPanicKey" type="text" maxlength="40" value="${attr(s.panicKey)}" placeholder="Ctrl+Shift+X" autocomplete="off"><p class="field-help">Press this key anywhere on Nexus to instantly show a plain white Classroom-style page with the tab title <strong>Classroom</strong> and a green document favicon. Press <span class="inline-code">Escape</span> or click any fake link to restore the page. Default: <span class="inline-code">Ctrl+Shift+X</span>; <span class="inline-code">Alt+X</span> also works on Chromebooks. Saved in this browser as <span class="inline-code">nexusPanicKey</span>.</p></div>
       <div class="field-row"><label class="field-label" for="cloakPanicUrl">Panic safe URL (optional)</label><input class="field" id="cloakPanicUrl" type="url" inputmode="url" value="${attr(s.panicUrl)}" placeholder="https://www.google.com/" autocomplete="off"><p class="field-help">Saved with your cloak settings for your own reference; the panic page stays on Nexus until you close it.</p></div>
-      <div class="field-row"><label class="field-label">Quick cloak pages</label><div class="chip-row"><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="classroom">Classroom</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="docs">Docs</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="school">Princeton ISD</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="khan">Khan Academy</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="newtab">New Tab</button></div><p class="field-help">Opens a simple fake page (with its own title and favicon) over Nexus. Press Escape or click any fake link to come back.</p></div>
+      <div class="field-row"><label class="field-label">Quick cloak pages</label><div class="chip-row"><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="classroom">Classroom</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="docs">Docs</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="school">Princeton ISD</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="ixl">IXL</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="khan">Khan Academy</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="newtab">New Tab</button></div><p class="field-help">Opens a simple fake page (with its own title and favicon) over Nexus. Press Escape or click any fake link to come back.</p></div>
       <label class="switch" style="margin-top:4px"><input type="checkbox" id="cloakAutoBlank" ${s.autoBlank ? "checked" : ""}><span class="switch-track"></span><span>Auto-launch about:blank when opening a <span class="inline-code">?cloak=1</span> link</span></label>
       <div class="cluster mt-3"><button type="button" class="btn btn-sm" data-settings-action="apply-cloak-now">${icon("wand-2")} Apply cloak now</button><button type="button" class="btn btn-sm" data-settings-action="open-blank-from-modal">${icon("external-link")} Open about:blank now</button></div>
     </section>`;
@@ -9855,6 +9867,8 @@
       if (retry) { renderRoute({ preserveScroll: true }); return; }
       const cup = target.closest("[data-checkup-run]");
       if (cup) { runCheckup(); return; }
+      const devcheck = target.closest("[data-device-check]");
+      if (devcheck) { runDeviceCheck(); return; }
       const memoSnd = target.closest("[data-meme-sound]");
       if (memoSnd) { playMemeSound(memoSnd.dataset.memeSound || ""); return; }
       const inst = target.closest("[data-install-nexus]");
@@ -9915,7 +9929,7 @@
     const box = document.createElement("section");
     box.id = "whatsNewTools";
     box.className = "card mt-3";
-    box.innerHTML = `<div class="card-title">${icon("activity")} Check-up <span class="spacer"></span><button type="button" class="btn btn-sm" data-install-nexus="1">${icon("download")} Install Nexus</button><button type="button" class="btn btn-sm btn-primary" data-checkup-run="1">${icon("refresh-cw")} Run check-up</button></div>
+    box.innerHTML = `<div class="card-title">${icon("activity")} Check-up <span class="spacer"></span><button type="button" class="btn btn-sm" data-install-nexus="1">${icon("download")} Install Nexus</button><button type="button" class="btn btn-sm" data-device-check="1">${icon("monitor")} Device check</button><button type="button" class="btn btn-sm btn-primary" data-checkup-run="1">${icon("refresh-cw")} Run check-up</button></div>
       <p class="field-help">Checks the Worker, catalog feed, AI models, movies, Roblox and the proxy live. Install Nexus to your home screen (on iPad: Share → Add to Home Screen).</p>
       <div class="checkup-list" id="checkupList"><div class="checkup-row"><span>Not checked yet</span><span>—</span></div></div>`;
     view.insertBefore(box, view.firstChild);
@@ -9941,6 +9955,69 @@
       rows.push(`<div class="checkup-row ${ok ? "is-ok" : "is-bad"}"><span>${esc(probe.name)}</span><span>${ok ? esc(detail) + " · " : ""}${ms} ms ${ok ? "✓" : "✗"}</span></div>`);
     }
     list.innerHTML = rows.join("");
+  }
+
+  async function runDeviceCheck() {
+    const list = document.getElementById("checkupList");
+    if (!list) return;
+    list.innerHTML = `<div class="checkup-row"><span>Running the device check…</span><span>…</span></div>`;
+    const rows = [];
+    const add = (name, ok, detail) => rows.push(`<div class="checkup-row ${ok ? "is-ok" : "is-bad"}"><span>${esc(name)}</span><span>${esc(detail)} ${ok ? "✓" : "✗"}</span></div>`);
+    // Styles loaded
+    let cssOk = false, cssDetail = "no style sheet loaded";
+    try {
+      const sheets = Array.from(document.styleSheets || []);
+      cssOk = sheets.length > 0;
+      cssDetail = cssOk ? `${sheets.length} style sheet${sheets.length === 1 ? "" : "s"}` : cssDetail;
+    } catch {}
+    add("Styles loaded", cssOk, cssDetail);
+    // app.js loaded + version
+    let appOk = false, appDetail = "app.js has not run";
+    try {
+      const src = Array.from(document.scripts || []).map(s => s.src || "").find(s => /(^|\/)app\.js/.test(s)) || "";
+      const m = /[?&]v=([0-9.]+)/.exec(src);
+      const v = m ? m[1] : (state.catalog && state.catalog.version) || "";
+      appOk = Boolean(document.getElementById("app") && v);
+      appDetail = appOk ? `app.js v${v}` : "app.js not found";
+    } catch {}
+    add("app.js loaded", appOk, appDetail);
+    // API health
+    let apiOk = false, apiDetail = "unreachable";
+    try {
+      const r = await apiFetch("/api/health", { timeoutMs: 9000, quiet: true, noAuth: true, noKeys: true });
+      apiOk = Boolean(r.ok && r.data && r.data.ok);
+      apiDetail = apiOk ? `v${(r.data && r.data.version) || "?"}` : `HTTP ${r.status || "error"}`;
+    } catch {}
+    add("API /api/health", apiOk, apiDetail);
+    // Service worker
+    let swOk = false, swDetail = "not supported here";
+    try {
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        swOk = Boolean(reg && (reg.active || reg.waiting || reg.installing));
+        swDetail = swOk ? (reg.active ? "active" : "installing") : "not registered";
+      }
+    } catch { swDetail = "blocked"; }
+    add("Service worker", swOk, swDetail);
+    // localStorage
+    let lsOk = false;
+    try { localStorage.setItem("nexus.check", "1"); lsOk = localStorage.getItem("nexus.check") === "1"; localStorage.removeItem("nexus.check"); } catch {}
+    add("localStorage", lsOk, lsOk ? "writable" : "blocked");
+    // Popups
+    let popOk = false;
+    try {
+      const w = window.open("about:blank", "_blank", "width=320,height=240");
+      popOk = Boolean(w);
+      if (w) { try { w.close(); } catch {} }
+    } catch {}
+    add("Popups", popOk, popOk ? "allowed" : "blocked");
+    list.innerHTML = rows.join("");
+    if (!apiOk) {
+      const note = document.createElement("div");
+      note.className = "notice is-warn mt-2";
+      note.innerHTML = `${icon("alert-triangle")}<div><strong>The API did not answer.</strong> Your school network may block <code>workers.dev</code>. Instant Play games, Quiz, the Soundboard and saved tabs still work without it.</div>`;
+      list.appendChild(note);
+    }
   }
 
   /* ---------- Real meme sounds (MyInstants) ---------- */
@@ -10444,6 +10521,22 @@
 
   function pageTabKeydown(event) {
     if (!state.tabs.ready || !state.user) return;
+    if (isChromebookDevice()) {
+      // ChromeOS owns Alt+1–9 (shelf) and Ctrl+Alt+T (crosh), so Chromebooks use Alt+Shift instead.
+      if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey) {
+        const digit = /^Digit([1-6])$/.exec(event.code || "");
+        if (digit) {
+          const tab = tabList()[Number(digit[1]) - 1];
+          if (tab) { event.preventDefault(); tabSwitch(tab.id); }
+          return;
+        }
+        if (event.code === "KeyT" || String(event.key).toLowerCase() === "t") {
+          event.preventDefault();
+          tabNewStart();
+        }
+      }
+      return;
+    }
     if (event.altKey && !event.ctrlKey && !event.metaKey && /^[1-9]$/.test(event.key)) {
       const tab = tabList()[Number(event.key) - 1];
       if (tab) { event.preventDefault(); tabSwitch(tab.id); }
