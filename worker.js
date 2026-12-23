@@ -3629,6 +3629,10 @@ function movieGenreName(id) {
   return "";
 }
 
+// The popular movie rows only show films from the current year (2026 today).
+function movieThisYear() { return String(new Date().getUTCFullYear()); }
+const MOVIE_ONLY_THIS_YEAR = true;
+
 function cleanMovieTitle(raw, fallbackId) {
   const value = Array.isArray(raw) ? raw[0] : raw;
   let title = stripHtmlText(value || "").replace(/\s+/g, " ").trim();
@@ -3925,6 +3929,10 @@ async function movieItunesRssFeed(genreId, limit) {
     seen.add(item.id);
     items.push(item);
   }
+  if (MOVIE_ONLY_THIS_YEAR) {
+    const year = movieThisYear();
+    return items.filter(item => item.year === year);
+  }
   return items;
 }
 
@@ -3933,7 +3941,7 @@ async function handleMovieHome(request, env, url) {
   if (!auth.ok) return auth.response;
   const genreRaw = String(url.searchParams.get("genre") || "").trim();
   const genre = MOVIE_GENRES.some(g => g.id === genreRaw) ? genreRaw : "";
-  const cacheKey = genre || "all";
+  const cacheKey = `${genre || "all"}:${movieThisYear()}`;
   const memory = movieHomeCache.get(cacheKey);
   if (memory && Date.now() - memory.at < MOVIE_HOME_CACHE_MS) {
     return json({ ...memory.data, cached: true }, 200, { "Cache-Control": "public, max-age=120" });

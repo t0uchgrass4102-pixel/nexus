@@ -301,6 +301,13 @@
   "changelog": [
     {
       "date": "2026-12-23",
+      "title": "Movies popular rows show only 2026 films",
+      "items": [
+        "The popular movie rows and the hero on Movies now show only films from 2026. The iTunes feeds are filtered to the current year, and the cache key includes the year so old mixes drop away."
+      ]
+    },
+    {
+      "date": "2026-12-23",
       "title": "A curated list of good, free films on Movies",
       "items": [
         "Movies now opens with 22 hand-picked, free and legal films from the Internet Archive (His Girl Friday, Charade, Detour, Carnival of Souls, Night of the Living Dead, Metropolis, Nosferatu, the Blender open films and more), each checked live against the Archive: a license mark (public domain, CC0, CC-BY, CC-BY-SA or CC-BY-ND) and a real MP4 over 1 MB.",
