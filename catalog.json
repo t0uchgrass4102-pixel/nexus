@@ -294,6 +294,13 @@
   "changelog": [
     {
       "date": "2026-12-23",
+      "title": "Movies page removed",
+      "items": [
+        "Movies is gone: the sidebar link, the Home tile and the Movies page are removed. Old #/movies links now open Home. Only Instant Play and the open online games are left on Arcade Games."
+      ]
+    },
+    {
+      "date": "2026-12-23",
       "title": "Nexus Offline + 8 Instant Play games (2.1.0)",
       "items": [
         "Nexus Offline: 8 Instant Play games that work with no internet, install to your home screen, and an offline bar that tells you what still works.",

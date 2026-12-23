@@ -43,7 +43,7 @@
 
   const ROUTE_TITLES = {
     home: "Home", newtab: "New Tab", recents: "Recents", favorites: "Favorites", "whats-new": "What's New",
-    games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox", movies: "Movies",
+    games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox",
     soundboard: "Meme Soundboard", social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
     music: "Music", chromebook: "Simulations",
     quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Dev Tools", ps5: "PS5 Port", roblox: "Roblox", trust: "How Nexus Works"
@@ -1913,7 +1913,7 @@
         { route: "games", label: "Arcade Games", icon: "gamepad" },
         { route: "portals", label: "Game Portals", icon: "layout-grid" },
         { route: "cloud", label: "Cloud & Sandbox", icon: "cloud" },
-        { route: "movies", label: "Movies", icon: "film" },
+        
         { route: "soundboard", label: "Meme Soundboard", icon: "volume-2" }
       ]},
       { label: "Apps & Tools", items: [
@@ -2212,7 +2212,6 @@
     else if (route === "games") dom.view.innerHTML = gamesViewHtml();
     else if (route === "portals") dom.view.innerHTML = portalsViewHtml();
     else if (route === "cloud") dom.view.innerHTML = cloudViewHtml();
-    else if (route === "movies") dom.view.innerHTML = moviesViewHtml();
     else if (route === "social") dom.view.innerHTML = socialViewHtml();
     else if (route === "soundboard") dom.view.innerHTML = soundboardViewHtml();
     else if (route === "quiz") dom.view.innerHTML = quizViewHtml();
@@ -2422,7 +2421,7 @@
     const tools = [
       { route: "games", label: "Games", icon: "gamepad" },
       { route: "portals", label: "Portals", icon: "layout-grid" },
-      { route: "movies", label: "Movies", icon: "film" },
+      
       { route: "music", label: "Music", icon: "headphones" },
       { route: "youtube", label: "YouTube", icon: "play" },
       { route: "tiktok", label: "TikTok", icon: "music" },
@@ -4809,7 +4808,7 @@
     { route: "ai", label: "Multi-AI", icon: "bot" },
     { route: "games", label: "Games", icon: "gamepad" },
     { route: "portals", label: "Portals", icon: "layout-grid" },
-    { route: "movies", label: "Movies", icon: "film" },
+    
     { route: "quiz", label: "Quiz", icon: "book-open" },
     { route: "soundboard", label: "Sounds", icon: "volume-2" },
     { route: "proxies", label: "Browser", icon: "globe" },
@@ -10240,7 +10239,7 @@
       { route: "youtube", label: "YouTube", icon: "play" },
       { route: "tiktok", label: "TikTok", icon: "music" },
       { route: "roblox", label: "Roblox", icon: "box" },
-      { route: "movies", label: "Movies", icon: "film" },
+      
       { route: "music", label: "Music", icon: "headphones" },
       { route: "games", label: "Games", icon: "gamepad" }
     ];
