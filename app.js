@@ -142,8 +142,8 @@
       ]
     },
     school: {
-      title: "Princeton ISD", brand: "Drive", heading: "Princeton ISD", sub: "Shared drive",
-      favicon: disguiseFavicon("school"), logo: "school",
+      title: "Princeton ISD", brand: "", heading: "Princeton ISD", sub: "Shared drive",
+      favicon: disguiseFavicon("school"), logo: "school", rowFolder: true,
       rows: [
         { name: "English 10", meta: "Folder • Updated today" },
         { name: "Chemistry", meta: "Folder • Updated yesterday" },
@@ -8228,7 +8228,8 @@
     if (dom.appFavicon) dom.appFavicon.href = preset.favicon;
     const logoHtml = preset.logo && DISGUISE_LOGOS[preset.logo] ? `<span class="panic-logo" aria-hidden="true">${DISGUISE_LOGOS[preset.logo]}</span>` : "";
     const classHtml = preset.classLink ? `<a class="panic-class-link" href="${attr(preset.classLink)}" data-panic-open="${attr(preset.classLink)}" target="_blank" rel="noopener">${icon("users", "icon icon-sm")} Class</a>` : "";
-    const rowIcon = preset.rowLogo && DISGUISE_LOGOS[preset.rowLogo] ? DISGUISE_LOGOS[preset.rowLogo] : "";
+    const folderIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#5f6368" d="M3.5 6A1.5 1.5 0 0 1 5 4.5h4.6l1.8 2H19A1.5 1.5 0 0 1 20.5 8v9.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5V6Z"/></svg>`;
+    const rowIcon = preset.rowLogo && DISGUISE_LOGOS[preset.rowLogo] ? DISGUISE_LOGOS[preset.rowLogo] : (preset.rowFolder ? folderIcon : "");
     const rows = preset.rows.map(row => `<div class="panic-row">
       <span class="panic-dot ${rowIcon ? "is-logo" : ""}" aria-hidden="true">${rowIcon}</span>
       <div class="panic-info"><strong>${esc(row.name)}</strong><span>${esc(row.meta)}</span></div>
