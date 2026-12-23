@@ -3581,6 +3581,36 @@ function movieCuratedList() {
   return list.filter(item => item && typeof item.archiveId === "string" && item.archiveId && Number(item.year || 0) >= 2000);
 }
 
+/* ---------- Real meme sounds (MyInstants search) ---------- */
+async function handleSoundSearch(request, env, url) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const q = clampString(url.searchParams.get("q") || "", 60).replace(/[<>"]/g, " ").trim();
+  if (!q) return json({ ok: true, query: "", items: [] });
+  let res;
+  try {
+    res = await fetchWithTimeout(`https://www.myinstants.com/en/search/?name=${encodeURIComponent(q)}`, {
+      method: "GET", redirect: "follow",
+      headers: { "Accept": "text/html", "User-Agent": DESKTOP_UA }
+    }, 10000);
+  } catch { return json({ ok: true, query: q, source: "MyInstants", items: [] }); }
+  if (!res.ok) return json({ ok: true, query: q, source: "MyInstants", items: [] });
+  const html = await res.text();
+  const items = [];
+  const seen = new Set();
+  const re = /onclick="play\('(\/media\/sounds\/[^']+)',\s*'[^']*',\s*'([^']*)'\)"[^>]*title="([^"]*)"/g;
+  let m;
+  while ((m = re.exec(html)) && items.length < 48) {
+    const path = m[1], slug = m[2], titleRaw = m[3];
+    const id = String(slug || path);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const title = clampString(stripHtmlText(titleRaw).replace(/^Play\s+/i, "").trim() || slug, 80);
+    items.push({ id, title, url: "https://www.myinstants.com" + path });
+  }
+  return json({ ok: true, query: q, source: "MyInstants", total: items.length, items });
+}
+
 function movieFeaturedList() {
   const curated = movieCuratedList();
   if (curated.length) {
@@ -5112,7 +5142,7 @@ async function routeRequest(request, env, ctx) {
         "GET /api/health", "GET /api/daily-feed", "POST /api/auth/guest-check", "POST /api/auth/guest-session", "POST /api/auth/login", "GET /api/auth/me",
         "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck", "POST /api/call",
         "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "GET /api/roblox/games?q=&sort=&token=", "GET /api/music/search?q=", "GET /api/music/tracks?id=", "GET|HEAD /api/music/stream?src=&pt=", "POST /api/ai/chat", "GET /api/ai/models", "GET /cloak",
-        "GET /api/movies/featured", "GET /api/movies/home?genre=", "GET /api/movies/find?q=", "GET /api/movies/search?q=&collection=&page=", "GET /api/movies/play?id=&archiveId=&title=&year=",
+        "GET /api/sounds/search?q=", "GET /api/movies/featured", "GET /api/movies/home?genre=", "GET /api/movies/find?q=", "GET /api/movies/search?q=&collection=&page=", "GET /api/movies/play?id=&archiveId=&title=&year=",
         "GET /api/search?q=&lucky=", "GET|HEAD|POST /api/proxy?url=&pt=", "GET /api/admin/overview", "POST /api/admin/action",
         "POST /api/admin/codes", "POST /api/admin/guest-mode", "POST /api/admin/refresh"
       ]
@@ -5181,6 +5211,10 @@ async function routeRequest(request, env, ctx) {
   if (pathname === "/api/music/stream") {
     if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD, OPTIONS");
     return handleMusicStream(request, env, url);
+  }
+  if (pathname === "/api/sounds/search") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleSoundSearch(request, env, url);
   }
   if (pathname === "/api/movies/featured") {
     if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");

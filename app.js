@@ -6916,6 +6916,14 @@
     return `
       ${pageHeadHtml("Meme Soundboard", "Tap a pad for instant Web Audio playback. Search, filter, add your own direct MP3 URLs, or hit Stop All to silence everything.", `<button type="button" class="btn" data-action="stop-sounds">${icon("volume-x")} Stop All</button>`, "volume-2")}
       <div class="soundboard-shell">
+      <section class="card mt-2" id="memeSoundsCard" aria-label="Real meme sounds">
+        <div class="card-title">${icon("volume-2")} Real meme sounds <span class="spacer"></span><span class="muted small">MyInstants • press a button to play its title</span></div>
+        <form class="input-group mt-2" id="memeSoundForm" autocomplete="off">
+          <input class="field" id="memeSoundInput" type="search" maxlength="60" placeholder="Search real meme sounds: bruh, vine boom, among us..." aria-label="Search real meme sounds">
+          <button type="submit" class="btn btn-primary">${icon("search")} Search</button>
+        </form>
+        <div class="sound-grid mt-3" id="memeSoundGrid">${memeSoundGridHtml()}</div>
+      </section>
         <div class="card">
           <div class="filter-bar">
             <input class="field" id="soundSearchInput" type="search" placeholder="Search sounds..." value="${attr(state.soundboard.query)}" autocomplete="off" aria-label="Search sounds">
@@ -9379,6 +9387,12 @@
       setTimeout(() => sendAIMessage(prompt), 40);
       return;
     }
+    if (target.id === "memeSoundForm") {
+      event.preventDefault();
+      const ms = document.getElementById("memeSoundInput");
+      searchMemeSounds(ms ? ms.value : "");
+      return;
+    }
     if (target.id === "newTabForm") {
       event.preventDefault();
       submitNewTabSearch();
@@ -9635,6 +9649,8 @@
       if (retry) { renderRoute({ preserveScroll: true }); return; }
       const cup = target.closest("[data-checkup-run]");
       if (cup) { runCheckup(); return; }
+      const memoSnd = target.closest("[data-meme-sound]");
+      if (memoSnd) { playMemeSound(memoSnd.dataset.memeSound || ""); return; }
       const inst = target.closest("[data-install-nexus]");
       if (inst) {
         if (state.installPrompt) { try { state.installPrompt.prompt(); } catch {} state.installPrompt = null; }
@@ -9719,6 +9735,51 @@
       rows.push(`<div class="checkup-row ${ok ? "is-ok" : "is-bad"}"><span>${esc(probe.name)}</span><span>${ok ? esc(detail) + " · " : ""}${ms} ms ${ok ? "✓" : "✗"}</span></div>`);
     }
     list.innerHTML = rows.join("");
+  }
+
+  /* ---------- Real meme sounds (MyInstants) ---------- */
+
+  const memeSounds = { query: "", items: [], loading: false, error: "" };
+  let memeSoundAudio = null;
+
+  function memeSoundGridHtml() {
+    const s = memeSounds;
+    if (s.loading) return `<div class="empty-state"><span class="spinner"></span><p>Searching MyInstants…</p></div>`;
+    if (s.error) return `<div class="notice is-warn">${icon("alert-triangle")}<div>${esc(s.error)}</div></div>`;
+    if (!s.items.length) return `<p class="field-help">Type a word and press Search to load real meme sounds from MyInstants. Press any button to play its title.</p>`;
+    return s.items.map(it => `<button type="button" class="sound-pad" data-meme-sound="${attr(it.url || "")}" title="${attr(it.title || "")}"><span class="pad-name">${icon("volume-2", "icon icon-sm")} ${esc(clamp(it.title || "", 34))}</span><span class="pad-tag">Tap to play</span></button>`).join("");
+  }
+  function renderMemeSounds() {
+    const grid = document.getElementById("memeSoundGrid");
+    if (grid) grid.innerHTML = memeSoundGridHtml();
+  }
+  async function searchMemeSounds(q) {
+    const query = clamp(String(q || "").trim(), 60);
+    memeSounds.query = query;
+    memeSounds.error = "";
+    if (!query) { memeSounds.items = []; renderMemeSounds(); return; }
+    memeSounds.loading = true;
+    renderMemeSounds();
+    const res = await apiFetch(`/api/sounds/search?q=${encodeURIComponent(query)}`, { timeoutMs: 15000, quiet: true });
+    memeSounds.loading = false;
+    if (res.ok && res.data && res.data.ok && Array.isArray(res.data.items)) {
+      memeSounds.items = res.data.items;
+      memeSounds.error = "";
+    } else {
+      memeSounds.items = [];
+      memeSounds.error = (res.data && res.data.error) || "MyInstants did not answer. Try again.";
+    }
+    renderMemeSounds();
+  }
+  function playMemeSound(url) {
+    const src = String(url || "");
+    if (!/^https:\/\/www\.myinstants\.com\/media\/sounds\//.test(src)) return;
+    try {
+      if (memeSoundAudio) { try { memeSoundAudio.pause(); } catch (e) {} }
+      memeSoundAudio = new Audio(src);
+      const p = memeSoundAudio.play();
+      if (p && p.catch) p.catch(() => toast("That sound could not play.", "warn"));
+    } catch (e) { toast("That sound could not play.", "warn"); }
   }
 
   /* ---------- Tabs (up to 6 at once: Nexus pages and proxied websites) ---------- */
