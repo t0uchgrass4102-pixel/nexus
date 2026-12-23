@@ -1,5 +1,5 @@
 /* Nexus service worker — keeps the app shell for offline use. Never caches /api/* or proxy pages. */
-const VERSION = "2.3.1";
+const VERSION = "2.3.2";
 const CACHE = "nexus-shell-" + VERSION;
 const PRECACHE = [
   "/", "/index.html", "/styles.css?v=" + VERSION, "/app.js?v=" + VERSION,

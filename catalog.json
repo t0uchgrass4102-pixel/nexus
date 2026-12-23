@@ -1,5 +1,5 @@
 {
-  "version": "2.3.1",
+  "version": "2.3.2",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -294,10 +294,10 @@
   "changelog": [
     {
       "date": "2026-12-23",
-      "title": "TikTok loads through the proxy (2.3.1)",
+      "title": "TikTok loads through the proxy (2.3.2)",
       "items": [
         "The cloak now sets the page address on the Worker origin (the <base> tag was making history.replaceState point at tiktok.com, so it failed and TikTok read /api/proxy as its path and opened its 404 page).",
-        "TikTok's own page address is kept, so its real pages can load through the proxy — sign in and scroll."
+        "Relative links that resolve to the Worker origin are mapped back to the real site, so the proxy no longer tries to fetch its own origin (error 1042) — TikTok's real pages can load through the proxy: sign in and scroll."
       ]
     },
     {
