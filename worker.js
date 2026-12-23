@@ -2873,11 +2873,10 @@ window.addEventListener("message",function(ev){
 frame.addEventListener("load",function(){
   var doc=null,cross=false;
   try{doc=frame.contentDocument;}catch(e){cross=true;}
-  if(cross){
-    setTimeout(function(){try{frame.contentDocument;}catch(e2){recoverCloak();}},140);
+  if(cross||!doc){
+    setTimeout(function(){var d=null;try{d=frame.contentDocument;}catch(e2){}if(!d)recoverCloak();},140);
     return;
   }
-  if(!doc)return;
   try{
     var text=doc&&doc.body?String(doc.body.innerText||doc.body.textContent||""):"";
     if(text.indexOf("Proxy session expired")>=0&&retryFor!==current()){
@@ -2890,7 +2889,7 @@ frame.addEventListener("load",function(){
     }
   }catch(e){}
 });
-setInterval(function(){try{frame.contentDocument;}catch(e){recoverCloak();}},900);
+setInterval(function(){try{if(!frame.contentDocument)recoverCloak();}catch(e){recoverCloak();}},900);
 function begin(){
   var start=pending||current();
   if(!start){updateChrome();return;}
