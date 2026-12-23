@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.8.0";
+const VERSION = "1.9.0";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -638,21 +638,30 @@ async function getHealthSnapshot(env) {
 }
 
 async function runHealthChecks(env) {
-  const targets = [];
+  const proxyTargets = [];
   for (const p of catalog.proxies || []) {
-    if (p.healthUrl && /^https:\/\//i.test(p.healthUrl)) targets.push({ id: `proxy:${p.id}`, name: p.name, url: p.healthUrl });
+    if (p.healthUrl && /^https:\/\//i.test(p.healthUrl)) proxyTargets.push({ id: `proxy:${p.id}`, name: p.name, url: p.healthUrl });
   }
+  const mirrorTargets = [];
   for (const m of catalog.youtube?.mirrors || []) {
-    if (m.healthUrl) targets.push({ id: `youtube:${m.id}`, name: m.name, url: m.healthUrl });
+    if (m.healthUrl) mirrorTargets.push({ id: `youtube:${m.id}`, name: m.name, url: m.healthUrl });
   }
   for (const m of catalog.tiktok?.mirrors || []) {
-    if (m.healthUrl) targets.push({ id: `tiktok:${m.id}`, name: m.name, url: m.healthUrl });
+    if (m.healthUrl) mirrorTargets.push({ id: `tiktok:${m.id}`, name: m.name, url: m.healthUrl });
   }
-  const unique = [];
-  const seen = new Set();
-  for (const target of targets) {
-    if (!seen.has(target.url) && unique.length < 14) { seen.add(target.url); unique.push(target); }
-  }
+  // Proxies and mirrors get their own slots, so many relays never push mirrors out.
+  const pick = (list, max) => {
+    const out = [];
+    const seen = new Set();
+    for (const target of list) {
+      if (seen.has(target.url)) continue;
+      seen.add(target.url);
+      out.push(target);
+      if (out.length >= max) break;
+    }
+    return out;
+  };
+  const unique = [...pick(proxyTargets, 16), ...pick(mirrorTargets, 16)];
   const results = await Promise.all(unique.map(probeTarget));
   const snapshot = { checkedAt: Date.now(), nextCheckAt: nextUtcMidnight(), results };
   mem.health = snapshot;
@@ -1807,7 +1816,10 @@ async function handleYouTubeSearch(request, env) {
   }
 }
 
-/* ---------- TikTok resolver (direct id + mirror playback) ---------- */
+/* ---------- TikTok resolver (direct id + public resolver APIs + mirror playback) ---------- */
+
+const TIKTOK_RESOLVE_CACHE_MS = 2 * 60 * 1000;
+const TIKTOK_RESOLVER_TIMEOUT_MS = 4500;
 
 function extractTikTokId(value) {
   const text = String(value || "");
@@ -1819,7 +1831,7 @@ function extractTikTokId(value) {
     /\/embed\/v2\/(\d{8,25})/i,
     /\/embed\/(\d{8,25})/i,
     /\/player\/v1\/(\d{8,25})/i,
-    /[?&](?:item_id|video_id|aweme_id)=(\d{8,25})/i
+    /[?&](?:item_id|video_id|aweme_id|awemeId)=(\d{8,25})/i
   ];
   for (const pattern of patterns) {
     const match = text.match(pattern);
@@ -1860,7 +1872,9 @@ async function resolveTikTokIdFromUrl(raw) {
   const html = await res.text();
   const patterns = [
     /"aweme_id"\s*:\s*"(\d{8,25})"/,
+    /"awemeId"\s*:\s*"(\d{8,25})"/,
     /"itemId"\s*:\s*"(\d{8,25})"/,
+    /"item_id"\s*:\s*"(\d{8,25})"/,
     /"id"\s*:\s*"(\d{8,25})"/,
     /\/video\/(\d{8,25})/
   ];
@@ -1870,6 +1884,62 @@ async function resolveTikTokIdFromUrl(raw) {
   }
   if (!id) throw new Error("No video id was found in that TikTok link. Use a video URL instead of a profile or search link.");
   return id;
+}
+
+function normalizeTikTokMedia(value) {
+  const s = String(value || "").trim();
+  if (!s) return "";
+  let out = s;
+  if (out.startsWith("//")) out = `https:${out}`;
+  if (out.startsWith("/")) out = `https://www.tikwm.com${out}`;
+  if (!/^https:\/\//i.test(out)) return "";
+  try {
+    const u = new URL(out);
+    const host = u.hostname.toLowerCase();
+    if ((host === "tiktok.com" || host.endsWith(".tiktok.com")) && !/\.(?:mp4|webm|mov)$/i.test(u.pathname)) return "";
+    return out;
+  } catch { return ""; }
+}
+
+function tikTokResolverName(base) {
+  const text = String(base || "");
+  if (/tikwm/i.test(text)) return "TikWM";
+  try { return new URL(text).hostname.replace(/^www\./, ""); } catch { return "Resolver"; }
+}
+
+function tikTokResolverBases() {
+  const tiktok = catalog.tiktok || {};
+  const list = Array.isArray(tiktok.apiBases) ? tiktok.apiBases.slice() : [];
+  if (tiktok.apiBase) list.unshift(tiktok.apiBase);
+  const out = [];
+  for (const item of list) {
+    const base = typeof item === "string" ? item.trim() : (item && typeof item.base === "string" ? item.base.trim() : "");
+    if (!base || !/^https:\/\//i.test(base) || out.includes(base)) continue;
+    out.push(base);
+  }
+  return out;
+}
+
+async function fetchTikTokResolver(base, target) {
+  const res = await fetchWithTimeout(`${base}${encodeURIComponent(target)}`, {
+    headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+  }, TIKTOK_RESOLVER_TIMEOUT_MS);
+  if (!res.ok) return null;
+  const data = await res.json();
+  const d = data && data.code === 0 ? data.data : null;
+  if (!d) return null;
+  const playUrl = normalizeTikTokMedia(d.play || d.wmplay || d.video || d.url || "");
+  const hdUrl = normalizeTikTokMedia(d.hdplay || d.hd || "");
+  if (!playUrl && !hdUrl) return null;
+  const authorRaw = d.author && (d.author.unique_id ? `@${d.author.unique_id}` : d.author.nickname) || d.author;
+  return {
+    title: clampString(d.title || "", 300),
+    author: clampString(authorRaw || "", 80),
+    cover: normalizeTikTokMedia(d.cover || d.origin_cover || ""),
+    playUrl,
+    hdUrl,
+    provider: `${tikTokResolverName(base)} mirror`
+  };
 }
 
 async function handleTikTokResolve(request, env) {
@@ -1887,43 +1957,46 @@ async function handleTikTokResolve(request, env) {
     return errorJson(err.message || "Could not resolve that TikTok link.", 422, "TIKTOK_RESOLVE_FAILED");
   }
 
+  const cache = mem.tiktokResolve || (mem.tiktokResolve = new Map());
+  const cached = cache.get(id);
+  if (cached && Date.now() - cached.at < TIKTOK_RESOLVE_CACHE_MS) return json({ ...cached.value, cached: true });
+
   const target = `https://www.tiktok.com/video/${id}`;
   const playerBase = catalog.tiktok?.playerBase || "https://www.tiktok.com/player/v1/";
   const embedBase = catalog.tiktok?.embedBase || "https://www.tiktok.com/embed/v2/";
-  const apiBase = catalog.tiktok?.apiBase || "https://www.tikwm.com/api/?url=";
-  let meta = { title: "", author: "", cover: "", playUrl: "", hdUrl: "", provider: "TikTok" };
-  const normalizeMediaUrl = (value) => {
-    const s = String(value || "").trim();
-    if (!s) return "";
-    if (s.startsWith("//")) return `https:${s}`;
-    if (s.startsWith("/")) return `https://www.tikwm.com${s}`;
-    return /^https:\/\//i.test(s) ? s : "";
-  };
-  const [oembed, tikwm] = await Promise.all([
+  const bases = tikTokResolverBases();
+  const tasks = [
     fetchWithTimeout(`https://www.tiktok.com/oembed?url=${encodeURIComponent(target)}`, {
       headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA, "Referer": "https://www.tiktok.com/" }
-    }, 4000).then(res => res.ok ? res.json() : null).catch(() => null),
-    fetchWithTimeout(`${apiBase}${encodeURIComponent(target)}`, {
-      headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
-    }, 4000).then(res => res.ok ? res.json() : null).catch(() => null)
-  ]);
+    }, TIKTOK_RESOLVER_TIMEOUT_MS).then(res => res.ok ? res.json() : null).catch(() => null),
+    ...bases.map(base => fetchTikTokResolver(base, target).catch(() => null))
+  ];
+  const settled = await Promise.allSettled(tasks);
+  const oembed = settled[0] && settled[0].status === "fulfilled" ? settled[0].value : null;
+  const resolved = settled.slice(1).map(item => item && item.status === "fulfilled" ? item.value : null).filter(Boolean);
+
+  let meta = { title: "", author: "", cover: "", playUrl: "", hdUrl: "", provider: "TikTok" };
   if (oembed && !oembed.error) {
     meta.title = clampString(oembed.title || "", 300);
     meta.author = oembed.author_name ? clampString(`@${String(oembed.author_name).replace(/^@/, "")}`, 80) : "";
-    meta.cover = clampString(typeof oembed.thumbnail_url === "string" ? oembed.thumbnail_url : "", 1000);
+    meta.cover = normalizeTikTokMedia(oembed.thumbnail_url || "");
     if (meta.title || meta.author || meta.cover) meta.provider = "TikTok oEmbed";
   }
-  const d = tikwm && tikwm.code === 0 ? tikwm.data : null;
-  if (d) {
-    meta.playUrl = normalizeMediaUrl(d.play || d.wmplay || "");
-    meta.hdUrl = normalizeMediaUrl(d.hdplay || "");
-    if (!meta.title) meta.title = clampString(d.title || "", 300);
-    if (!meta.author) meta.author = clampString(d.author?.unique_id ? `@${d.author.unique_id}` : (d.author?.nickname || ""), 80);
-    if (!meta.cover) meta.cover = normalizeMediaUrl(d.cover || d.origin_cover || "");
-    if (meta.playUrl || meta.hdUrl) meta.provider = meta.provider === "TikTok oEmbed" ? "TikTok oEmbed + TikWM" : "TikWM mirror";
+  const usedProviders = [];
+  if (meta.provider === "TikTok oEmbed") usedProviders.push("TikTok oEmbed");
+  for (const item of resolved) {
+    if (!meta.playUrl && !meta.hdUrl) {
+      meta.playUrl = item.playUrl || "";
+      meta.hdUrl = item.hdUrl || "";
+      if (meta.playUrl || meta.hdUrl) usedProviders.push(item.provider);
+    }
+    if (!meta.title && item.title) meta.title = item.title;
+    if (!meta.author && item.author) meta.author = item.author;
+    if (!meta.cover && item.cover) meta.cover = item.cover;
   }
+  if (usedProviders.length) meta.provider = usedProviders.join(" + ");
 
-  return json({
+  const payload = {
     ok: true,
     id,
     watchUrl: target,
@@ -1935,7 +2008,10 @@ async function handleTikTokResolve(request, env) {
     playUrl: meta.playUrl || "",
     hdUrl: meta.hdUrl || "",
     provider: meta.provider
-  });
+  };
+  cache.set(id, { at: Date.now(), value: payload });
+  if (cache.size > 200) cache.delete(cache.keys().next().value);
+  return json(payload);
 }
 
 
@@ -2527,13 +2603,19 @@ function mergeCookieHeader(...sources) {
 }
 function cookiesFromSetCookie(list) {
   const out = {};
-  for (const line of Array.isArray(list) ? list : [list]) {
-    const first = String(line || "").split(";")[0];
-    const idx = first.indexOf("=");
-    if (idx < 1) continue;
-    const name = first.slice(0, idx).trim();
-    const value = first.slice(idx + 1).trim();
-    if (name && name.length <= 64 && value.length <= 4096) out[name] = value;
+  const items = Array.isArray(list) ? list : [list];
+  for (const rawLine of items) {
+    const text = String(rawLine || "");
+    // Some runtimes join several Set-Cookie headers with commas; split only where a new cookie name starts.
+    const parts = text.split(/,(?=\s*[A-Za-z0-9!#$%&'*+.^_`|~-]+=)/);
+    for (const line of parts) {
+      const first = line.split(";")[0];
+      const idx = first.indexOf("=");
+      if (idx < 1) continue;
+      const name = first.slice(0, idx).trim();
+      const value = first.slice(idx + 1).trim();
+      if (name && name.length <= 64 && value.length <= 4096) out[name] = value;
+    }
   }
   return out;
 }
@@ -3223,6 +3305,191 @@ async function handleSearch(request, env, url) {
 }
 
 
+/* ---------- Roblox games (free public Roblox APIs) ---------- */
+
+const ROBLOX_SORTS = {
+  "top-trending": "top-trending",
+  "top-playing-now": "top-playing-now",
+  "up-and-coming": "up-and-coming",
+  "fun-with-friends": "fun-with-friends",
+  "top-revisited": "top-revisited"
+};
+const ROBLOX_FALLBACK_WORDS = {
+  "top-trending": "trending",
+  "top-playing-now": "playing now",
+  "up-and-coming": "up and coming",
+  "fun-with-friends": "fun with friends",
+  "top-revisited": "revisited"
+};
+const ROBLOX_CACHE_MS = 60 * 1000;
+
+async function robloxJson(url) {
+  const res = await fetchWithTimeout(url, {
+    method: "GET",
+    redirect: "follow",
+    headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA, "Referer": "https://www.roblox.com/" }
+  }, 7000);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+function robloxTokenDecode(token) {
+  const raw = String(token || "").trim();
+  if (!raw.startsWith("v1.")) return { sessionId: "", pageToken: raw.slice(0, 600) };
+  try {
+    const data = safeJsonParse(decoder.decode(b64urlDecode(raw.slice(3))), null);
+    if (!data || typeof data !== "object") return { sessionId: "", pageToken: "" };
+    return {
+      sessionId: clampString(data.s || "", 64),
+      pageToken: clampString(data.t || "", 400)
+    };
+  } catch { return { sessionId: "", pageToken: "" }; }
+}
+
+function robloxTokenEncode(sessionId, pageToken) {
+  if (!pageToken) return "";
+  const body = b64url(encoder.encode(JSON.stringify({ s: sessionId, t: pageToken })));
+  return `v1.${body}`.slice(0, 600);
+}
+
+async function fetchRobloxIcons(placeIds) {
+  const ids = [...new Set(placeIds.map(id => String(id || "")).filter(id => /^\d{1,25}$/.test(id)))].slice(0, 60);
+  if (!ids.length) return {};
+  const cache = mem.robloxIcons || (mem.robloxIcons = new Map());
+  const key = ids.join(",");
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.at < ROBLOX_CACHE_MS) return cached.value;
+  const url = `https://thumbnails.roblox.com/v1/places/gameicons?placeIds=${ids.join(",")}&returnPolicy=PlaceHolder&size=150x150&format=Png&isCircular=false`;
+  const load = async () => {
+    const data = await robloxJson(url);
+    const map = {};
+    for (const item of Array.isArray(data?.data) ? data.data : []) {
+      const image = String(item && item.imageUrl || "");
+      if (/^https:\/\//i.test(image)) map[String(item.targetId)] = image;
+    }
+    return map;
+  };
+  try {
+    let map;
+    try { map = await load(); }
+    catch (err) {
+      if (!/429/.test(String(err && err.message || ""))) throw err;
+      await new Promise(resolve => setTimeout(resolve, 400));
+      map = await load();
+    }
+    cache.set(key, { at: Date.now(), value: map });
+    if (cache.size > 100) cache.delete(cache.keys().next().value);
+    return map;
+  } catch { return {}; }
+}
+
+function robloxItemFromContent(item, icons) {
+  if (!item || typeof item !== "object") return null;
+  const id = String(item.rootPlaceId || "").trim();
+  if (!/^\d{1,25}$/.test(id)) return null;
+  const up = Math.max(0, Number(item.totalUpVotes) || 0);
+  const down = Math.max(0, Number(item.totalDownVotes) || 0);
+  return {
+    id,
+    universeId: item.universeId != null ? item.universeId : null,
+    name: clampString(item.name || "Roblox game", 140),
+    creator: clampString(item.creatorName || "", 80),
+    players: Math.max(0, Number(item.playerCount) || 0),
+    rating: up + down > 0 ? Math.round((up / (up + down)) * 100) : null,
+    icon: icons[id] || "",
+    url: `https://www.roblox.com/games/${id}`
+  };
+}
+
+async function handleRobloxGames(request, env, url) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  let q = String(url.searchParams.get("q") || "").trim().slice(0, 80);
+  const sortRaw = String(url.searchParams.get("sort") || "top-trending").trim();
+  const sort = ROBLOX_SORTS[sortRaw] ? sortRaw : "top-trending";
+  const tokenRaw = clampString(url.searchParams.get("token") || "", 600).trim();
+  const decodedToken = robloxTokenDecode(tokenRaw);
+  const sessionId = decodedToken.sessionId || (typeof crypto.randomUUID === "function" ? crypto.randomUUID() : randomBase62(36));
+  const pageToken = decodedToken.pageToken || "";
+  const cacheKey = JSON.stringify([q.toLowerCase(), sort, pageToken]);
+  const cache = mem.robloxGames || (mem.robloxGames = new Map());
+  const cached = cache.get(cacheKey);
+  if (cached && Date.now() - cached.at < ROBLOX_CACHE_MS) return json({ ...cached.value, cached: true });
+
+  let items = [];
+  let nextToken = "";
+  let source = "Roblox Explore";
+  const collect = (list, max) => {
+    const out = [];
+    const seen = new Set();
+    for (const raw of Array.isArray(list) ? list : []) {
+      const item = raw && (raw.contentType ? raw : { contentType: "Game", ...raw });
+      if (!item) continue;
+      if (item.contentType && item.contentType !== "Game") continue;
+      const id = String(item.rootPlaceId || (item.contents && item.contents[0] && item.contents[0].rootPlaceId) || "").trim();
+      if (!/^\d{1,25}$/.test(id) || seen.has(id)) continue;
+      seen.add(id);
+      out.push(item);
+      if (out.length >= max) break;
+    }
+    return out;
+  };
+
+  if (q) {
+    try {
+      const data = await robloxJson(`https://apis.roblox.com/search-api/omni-search?searchQuery=${encodeURIComponent(q)}&pageToken=${encodeURIComponent(pageToken)}&sessionId=${encodeURIComponent(sessionId)}`);
+      const groups = Array.isArray(data?.searchResults) ? data.searchResults : [];
+      const contents = [];
+      for (const group of groups) {
+        if (group && Array.isArray(group.contents)) contents.push(...group.contents);
+      }
+      items = collect(contents, 40);
+      nextToken = robloxTokenEncode(sessionId, clampString(data?.nextPageToken || "", 400));
+      source = "Roblox Search";
+    } catch (err) {
+      const reason = err && err.message ? err.message : "network";
+      return errorJson(`Roblox did not answer (${reason}). Try again in a moment.`, 502, "ROBLOX_UNAVAILABLE");
+    }
+  } else {
+    try {
+      const data = await robloxJson(`https://apis.roblox.com/explore-api/v1/get-sort-content?sessionId=${encodeURIComponent(sessionId)}&sortId=${encodeURIComponent(sort)}`);
+      items = collect(data?.games, 60);
+      source = "Roblox Explore";
+    } catch {
+      try {
+        const fallbackQuery = ROBLOX_FALLBACK_WORDS[sort] || "trending";
+        const data = await robloxJson(`https://apis.roblox.com/search-api/omni-search?searchQuery=${encodeURIComponent(fallbackQuery)}&pageToken=&sessionId=${encodeURIComponent(sessionId)}`);
+        const groups = Array.isArray(data?.searchResults) ? data.searchResults : [];
+        const contents = [];
+        for (const group of groups) {
+          if (group && Array.isArray(group.contents)) contents.push(...group.contents);
+        }
+        items = collect(contents, 60);
+        nextToken = robloxTokenEncode(sessionId, clampString(data?.nextPageToken || "", 400));
+        source = `Roblox Search (${fallbackQuery})`;
+      } catch (err) {
+        const reason = err && err.message ? err.message : "network";
+        return errorJson(`Roblox did not answer (${reason}). Try again in a moment.`, 502, "ROBLOX_UNAVAILABLE");
+      }
+    }
+  }
+
+  const icons = await fetchRobloxIcons(items.map(item => String(item.rootPlaceId || "")));
+  const shaped = items.map(item => robloxItemFromContent(item, icons)).filter(Boolean);
+  const payload = {
+    ok: true,
+    query: q,
+    source,
+    sort,
+    items: shaped,
+    nextToken,
+    sessionId
+  };
+  cache.set(cacheKey, { at: Date.now(), value: payload });
+  if (cache.size > 100) cache.delete(cache.keys().next().value);
+  return json(payload);
+}
+
 /* ---------- Public-domain movies (Internet Archive) ---------- */
 
 const MOVIE_PAGE_SIZE = 24;
@@ -3238,18 +3505,21 @@ function movieFeaturedHas(id) {
 }
 
 function cleanMovieTitle(raw, fallbackId) {
-  let title = stripHtmlText(raw || "").replace(/\s+/g, " ").trim();
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  let title = stripHtmlText(value || "").replace(/\s+/g, " ").trim();
   title = title.replace(/\s*\(\d{4}\)\s*/g, " ").replace(/\s+/g, " ").trim();
   if (!title) title = String(fallbackId || "").trim();
   return title.slice(0, 90);
 }
 
 function cleanMovieYear(raw) {
-  return String(raw == null ? "" : raw).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 10);
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return String(value == null ? "" : value).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 10);
 }
 
 function cleanMovieDescription(raw, max = 160) {
-  return stripHtmlText(raw || "").slice(0, max);
+  const value = Array.isArray(raw) ? raw.join(" ") : raw;
+  return stripHtmlText(value || "").slice(0, max);
 }
 
 function moviePosterFor(id) {
@@ -4332,7 +4602,7 @@ async function routeRequest(request, env, ctx) {
       endpoints: [
         "GET /api/health", "GET /api/daily-feed", "POST /api/auth/guest-check", "POST /api/auth/login", "GET /api/auth/me",
         "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck", "POST /api/call",
-        "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "GET /api/music/search?q=", "GET /api/music/tracks?id=", "GET|HEAD /api/music/stream?src=&pt=", "POST /api/ai/chat", "GET /api/ai/models", "GET /cloak",
+        "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "GET /api/roblox/games?q=&sort=&token=", "GET /api/music/search?q=", "GET /api/music/tracks?id=", "GET|HEAD /api/music/stream?src=&pt=", "POST /api/ai/chat", "GET /api/ai/models", "GET /cloak",
         "GET /api/movies/search?q=&page=", "GET /api/movies/play?id=",
         "GET /api/search?q=&lucky=", "GET|HEAD|POST /api/proxy?url=&pt=", "GET /api/admin/overview", "POST /api/admin/action",
         "POST /api/admin/codes", "POST /api/admin/guest-mode", "POST /api/admin/refresh"
@@ -4414,6 +4684,10 @@ async function routeRequest(request, env, ctx) {
   if (pathname === "/api/tiktok/resolve") {
     if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
     return handleTikTokResolve(request, env);
+  }
+  if (pathname === "/api/roblox/games") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleRobloxGames(request, env, url);
   }
   if (pathname === "/api/ai/chat") {
     if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");

@@ -1,5 +1,5 @@
 {
-  "version": "1.8.0",
+  "version": "1.9.0",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -34,6 +34,16 @@
       "healthUrl": "https://proxy.cors.dev/?url=https%3A%2F%2Fexample.com%2F",
       "builtin": false,
       "timeoutMs": 12000
+    },
+    {
+      "id": "allorigins",
+      "name": "AllOrigins Relay",
+      "subtitle": "Public CORS relay (allorigins, can be slow)",
+      "type": "public",
+      "base": "https://api.allorigins.win/raw?url=",
+      "healthUrl": "https://api.allorigins.win/raw?url=https%3A%2F%2Fexample.com%2F",
+      "builtin": false,
+      "timeoutMs": 15000
     }
   ],
   "proxyHelp": "Built-in search, ad hiding, and a panic key are included.",
@@ -66,26 +76,40 @@
   },
   "movies": {
     "featured": [
-      { "id": "doomsday_1928", "title": "Doomsday", "year": "1928", "file": "doomsday_1928.mp4", "duration": 3700, "description": "A 1928 silent drama about a woman who loses her fortune and marries a farmer, then faces a stormy marriage." },
-      { "id": "DoomsdayMachine1972", "title": "The Doomsday Machine", "year": "1972", "file": "DoomsdayMachine1972_512kb.mp4", "duration": 4946, "description": "A 1972 science-fiction film about astronauts who escape a doomed Earth and try to start over on another planet." },
-      { "id": "his_girl_friday", "title": "His Girl Friday", "year": "1940", "file": "his_girl_friday_512kb.mp4", "duration": 5504, "description": "A fast-talking 1940 newspaper comedy about a reporter, her editor and one last big story." },
+      { "id": "Night.Of.The.Living.Dead_1080p", "title": "Night of the Living Dead", "year": "1968", "file": "NightOfTheLivingDead_DVD5_512kb.mp4", "duration": 5752, "description": "George A. Romero's 1968 horror classic: strangers trapped in a farmhouse fight off the walking dead." },
+      { "id": "The_Little_Shop_of_Horrors.mpeg", "title": "The Little Shop of Horrors", "year": "1960", "file": "The_Little_Shop_of_Horrors_512kb.mp4", "duration": 4351, "description": "Roger Corman's 1960 comedy horror about a florist shop and a plant that eats people." },
+      { "id": "nosferatu_201508", "title": "Nosferatu", "year": "1922", "file": "dom-6567newnosferatu.mp4", "duration": 5602, "description": "The 1922 silent vampire classic about Count Orlok and a real estate agent in Transylvania." },
+      { "id": "lastmanonearth-1964", "title": "The Last Man on Earth", "year": "1964", "file": "lastmanonearth-1964.mp4", "duration": 5223, "description": "Vincent Price survives a plague that turns people into vampire-like creatures." },
+      { "id": "TheMostDangerousGame", "title": "The Most Dangerous Game", "year": "1932", "file": "TheMostDangerousGame_512kb.mp4", "duration": 3754, "description": "A 1932 adventure about a hunter who becomes the prey on a remote island." },
       { "id": "house_on_haunted_hill_ipod", "title": "House on Haunted Hill", "year": "1959", "file": "house_on_haunted_hill_512kb.mp4", "duration": 4483, "description": "A 1959 horror film about a wealthy host who offers guests money to spend the night in a haunted house." },
-      { "id": "JungleBook", "title": "Jungle Book", "year": "1942", "file": "Jungle_Book_512kb.mp4", "duration": 6294, "description": "A 1942 Technicolor adventure based on Rudyard Kipling's stories of Mowgli and the jungle." },
-      { "id": "ThePhantomoftheOpera", "title": "The Phantom of the Opera", "year": "1925", "file": "Phantom_of_the_Opera_512kb.mp4", "duration": 6388, "description": "The 1925 silent horror classic about a masked figure who haunts the Paris Opera House." },
-      { "id": "lost_world", "title": "The Lost World", "year": "1925", "file": "lost_world_512kb.mp4", "duration": 4085, "description": "The 1925 silent adventure about an expedition that finds living dinosaurs on a remote plateau." },
-      { "id": "CarnivalofSouls", "title": "Carnival of Souls", "year": "1962", "file": "CarnivalOfSouls_512kb.mp4", "duration": 4979, "description": "A 1962 horror film about a woman haunted by strange visions after surviving a car crash." },
+      { "id": "CarnivalofSouls", "title": "Carnival of Souls", "year": "1962", "file": "CarnivalOfSouls_512kb.mp4", "duration": 4980, "description": "A 1962 horror film about a woman haunted by strange visions after surviving a car crash." },
+      { "id": "his_girl_friday", "title": "His Girl Friday", "year": "1940", "file": "his_girl_friday_512kb.mp4", "duration": 5505, "description": "A fast-talking 1940 newspaper comedy about a reporter, her editor and one last big story." },
+      { "id": "things_to_come_ipod", "title": "Things to Come", "year": "1936", "file": "thingstocome_512kb.mp4", "duration": 5688, "description": "H.G. Wells's 1936 science-fiction epic about a future war and the rebuilding of civilization." },
+      { "id": "Hitchcock_Secret_Agent", "title": "Secret Agent", "year": "1936", "file": "Secret_Agent_512kb.mp4", "duration": 5155, "description": "Alfred Hitchcock's 1936 spy thriller about a writer sent to kill a German agent." },
+      { "id": "Horror_Express", "title": "Horror Express", "year": "1973", "file": "Horror_Express_512kb.mp4", "duration": 5224, "description": "A 1973 horror film with Christopher Lee and Peter Cushing on a Trans-Siberian train." },
+      { "id": "the-brain-that-wouldnt-die-1962_202505", "title": "The Brain That Wouldn't Die", "year": "1962", "file": "The Brain That Wouldn't Die (1962).mp4", "duration": 4941, "description": "A 1962 horror film about a doctor who keeps his wife's head alive after a car crash." },
+      { "id": "dementia-13-1963_202312", "title": "Dementia 13", "year": "1963", "file": "Dementia 13 (1963).mp4", "duration": 4496, "description": "Francis Ford Coppola's 1963 horror thriller about a family secret in an old castle." },
+      { "id": "white_zombie", "title": "White Zombie", "year": "1932", "file": "white_zombie_512kb.mp4", "duration": 3920, "description": "A 1932 horror film starring Bela Lugosi as a voodoo master on a Haitian plantation." },
+      { "id": "teenagers_from_outerspace", "title": "Teenagers from Outer Space", "year": "1959", "file": "Teenagers_from_Outer_Space_512kb.mp4", "duration": 5129, "description": "A 1959 science-fiction film about aliens who land on Earth and hunt humans." },
+      { "id": "ManosTheHandsofFate", "title": "Manos: The Hands of Fate", "year": "1966", "file": "Manos-TheHandsofFate_512kb.mp4", "duration": 4123, "description": "The 1966 cult favorite about a family trapped at a remote motel with a strange master and his wives." },
+      { "id": "ABucketOfBlood1959", "title": "A Bucket of Blood", "year": "1959", "file": "A_Bucket_Of_Blood_512kb.mp4", "duration": 3894, "description": "Roger Corman's 1959 comedy horror about a coffee shop busboy who becomes a sculptor." },
+      { "id": "The_Wasp_Women", "title": "The Wasp Woman", "year": "1959", "file": "The_Wasp_Women_512kb.mp4", "duration": 4352, "description": "Roger Corman's 1959 horror film about a cosmetics boss who tests a youth serum on herself." },
+      { "id": "The_Killer_Shrews", "title": "The Killer Shrews", "year": "1959", "file": "The_Killer_Shrews_512kb.mp4", "duration": 4134, "description": "A 1959 creature feature about giant shrews trapping a group on a stormy island." },
+      { "id": "VoyagetothePlanetofPrehistoricWomen", "title": "Voyage to the Planet of Prehistoric Women", "year": "1967", "file": "VoyagetothePlanetofPrehistoricWomen_512kb.mp4", "duration": 4775, "description": "A 1967 science-fiction adventure about astronauts on Venus and its strange inhabitants." },
+      { "id": "reefer_madness1938", "title": "Reefer Madness", "year": "1938", "file": "reefer_madness1938_512kb.mp4", "duration": 4097, "description": "The 1938 cult film about a group of teens and a warning against marijuana." },
+      { "id": "TheFlyingDeuces", "title": "The Flying Deuces", "year": "1939", "file": "The_Flying_Deuces_512kb.mp4", "duration": 4078, "description": "Laurel and Hardy join the French Foreign Legion and try to fly." },
+      { "id": "steamboat_bill_ipod", "title": "Steamboat Bill, Jr.", "year": "1928", "file": "steamboat_bill_512kb.mp4", "duration": 4148, "description": "Buster Keaton's 1928 silent comedy about a college boy who tries to save his father's riverboat." },
+      { "id": "The_General_Buster_Keaton", "title": "The General", "year": "1926", "file": "The_General_512kb.mp4", "duration": 4724, "description": "Buster Keaton's 1926 silent comedy about a train engineer chasing his hijacked locomotive." },
+      { "id": "DasKabinettdesDoktorCaligariTheCabinetofDrCaligari", "title": "The Cabinet of Dr. Caligari", "year": "1920", "file": "The_Cabinet_of_Dr._Caligari_512kb.mp4", "duration": 3061, "description": "The 1920 silent horror classic about a sleepwalker and a sinister doctor at a fair." },
       { "id": "ScarletStreet", "title": "Scarlet Street", "year": "1945", "file": "Scarlet_Street_512kb.mp4", "duration": 6086, "description": "A 1945 film noir about a quiet cashier who falls for a woman and gets pulled into a crime." },
       { "id": "meet_john_doe", "title": "Meet John Doe", "year": "1941", "file": "meet_john_doe_512kb.mp4", "duration": 7371, "description": "A 1941 drama about a reporter who invents an everyman and starts a national movement." },
       { "id": "mclintok_widescreen", "title": "McLintock!", "year": "1963", "file": "McLintock_512kb.mp4", "duration": 7607, "description": "A 1963 Western comedy about a cattle baron, his estranged wife and a town full of trouble." },
-      { "id": "my_favorite_brunette", "title": "My Favorite Brunette", "year": "1947", "file": "my_favorite_brunette_512kb.mp4", "duration": 5212, "description": "A 1947 comedy about a baby photographer who dreams of being a detective and gets mixed up in a mystery." },
-      { "id": "TheStranger_0", "title": "The Stranger", "year": "1946", "file": "The_Stranger_512kb.mp4", "duration": 5472, "description": "A 1946 thriller about a war crimes investigator who tracks a Nazi fugitive to a small town." },
+      { "id": "TheStranger_0", "title": "The Stranger", "year": "1946", "file": "The_Stranger_512kb.mp4", "duration": 5473, "description": "A 1946 thriller about a war crimes investigator who tracks a Nazi fugitive to a small town." },
       { "id": "suddenly", "title": "Suddenly", "year": "1954", "file": "suddenly_512kb.mp4", "duration": 4533, "description": "A 1954 thriller about a small-town sheriff and a family held hostage by gunmen." },
-      { "id": "dressed_to_kill", "title": "Dressed to Kill", "year": "1946", "file": "dressed_to_kill_512kb.mp4", "duration": 4290, "description": "A 1946 Sherlock Holmes mystery about stolen bank plates and a trail of music boxes." },
-      { "id": "abraham_lincoln", "title": "Abraham Lincoln", "year": "1930", "file": "abraham_lincoln_512kb.mp4", "duration": 5079, "description": "A 1930 biographical drama about the life of Abraham Lincoln from his early days to the White House." },
-      { "id": "gullivers_travels1939", "title": "Gulliver's Travels", "year": "1939", "file": "gullivers_travels1939_512kb.mp4", "duration": 4359, "description": "A 1939 animated adventure based on Jonathan Swift's story of a sailor on an island of tiny people." },
-      { "id": "tarzans_revenge", "title": "Tarzan's Revenge", "year": "1938", "file": "tarzans_revenge_512kb.mp4", "duration": 4201, "description": "A 1938 adventure about Tarzan protecting his home from hunters and a greedy traitor." },
-      { "id": "royal_wedding", "title": "Royal Wedding", "year": "1951", "file": "royal_wedding_512kb.mp4", "duration": 5497, "description": "A 1951 musical comedy about a brother and sister who find romance while performing in London." },
-      { "id": "Cyrano_DeBergerac", "title": "Cyrano de Bergerac", "year": "1950", "file": "Cyrano_De_Bergerac_512kb.mp4", "duration": 6772, "description": "A 1950 drama about a poet and swordsman who helps another man win the woman he loves." }
+      { "id": "ThePhantomoftheOpera", "title": "The Phantom of the Opera", "year": "1925", "file": "Phantom_of_the_Opera_512kb.mp4", "duration": 6389, "description": "The 1925 silent horror classic about a masked figure who haunts the Paris Opera House." },
+      { "id": "lost_world", "title": "The Lost World", "year": "1925", "file": "lost_world_512kb.mp4", "duration": 4085, "description": "The 1925 silent adventure about an expedition that finds living dinosaurs on a remote plateau." },
+      { "id": "doomsday_1928", "title": "Doomsday", "year": "1928", "file": "doomsday_1928.mp4", "duration": 3700, "description": "A 1928 silent drama about a woman who loses her fortune and marries a farmer, then faces a stormy marriage." },
+      { "id": "DoomsdayMachine1972", "title": "The Doomsday Machine", "year": "1972", "file": "DoomsdayMachine1972_512kb.mp4", "duration": 4946, "description": "A 1972 science-fiction film about astronauts who escape a doomed Earth and try to start over on another planet." }
     ]
   },
   "social": {
@@ -202,7 +226,7 @@
     "playerBase": "https://www.youtube-nocookie.com/embed/",
     "referrerPolicy": "strict-origin-when-cross-origin",
     "searchApis": {
-      "invidious": ["https://invidious.materialio.us"],
+      "invidious": ["https://invidious.materialio.us", "https://yt.chocolatemoo53.com"],
       "piped": ["https://pipedapi.ducks.party", "https://api.piped.private.coffee"]
     },
     "mirrors": [
@@ -217,6 +241,7 @@
     "embedBase": "https://www.tiktok.com/embed/v2/",
     "watchBase": "https://www.tiktok.com/video/",
     "apiBase": "https://www.tikwm.com/api/?url=",
+    "apiBases": ["https://www.tikwm.com/api/?url="],
     "mirrors": [
       { "id": "tikvideo", "name": "TikVideo", "type": "viewer", "healthUrl": "https://tikvideo.app/" },
       { "id": "snapany", "name": "SnapAny", "type": "viewer", "healthUrl": "https://snapany.com/" },
@@ -249,6 +274,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Roblox games browser, steadier TikTok mirror, more popular movies, and extra free relays",
+      "items": [
+        "The Roblox hub now has an All Roblox games box with search, five chart sorts, Load more games, and Roblox game icons. Games come from Roblox's public explore and search APIs, with memory-only 60-second caches. Every card still opens a real roblox.com/games link inside Nexus; all now.gg and cloud-player text is gone.",
+        "TikTok now tries oEmbed and every resolver in tiktok.apiBases in parallel with 4500 ms timeouts, validates https media URLs, merges title, author and cover from the first good source, and caches ids in memory for 2 minutes. If no media is returned Mirror mode says so and offers Try Embed and Open in Proxy; login walls show a note instead of a false glitch; the mirror video shows a Reload notice on error.",
+        "The Movies featured list now has 34 entertaining public-domain films (Night of the Living Dead, The Little Shop of Horrors, Nosferatu, The Most Dangerous Game, and more), with Doomsday (1928) and The Doomsday Machine (1972) kept at the end.",
+        "AllOrigins joins the proxy list after the Backup Relay, and Invidious Choco joins YouTube search after Materialio. Health checks now give proxy relays and YouTube/TikTok mirrors separate slots (16 each) so many proxies never push mirrors out."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Movies now plays full public-domain films inside Nexus",

@@ -162,6 +162,7 @@
     browser: { input: "", currentUrl: "", proxyUrl: "", stack: [], index: -1, pendingUrl: "", pendingDirect: false, nodeId: "" },
     proxySearch: { query: "", lucky: false, loading: false, error: "", source: "", results: [], active: false, seq: 0 },
     movies: { query: "", items: [], loading: false, error: "", searched: false, page: 1, hasMore: false, total: 0, current: null, playLoading: false, playError: "", pending: "" },
+    roblox: { query: "", sort: "top-trending", items: [], loading: false, error: "", searched: false, nextToken: "", source: "" },
     panic: { active: false, preset: "", previousTitle: "", previousFavicon: "" },
     view: { route: "home", params: new URLSearchParams() },
     search: { query: "", results: [], open: false, activeIndex: -1 },
@@ -640,7 +641,7 @@
         flashcards: Array.isArray(data.quiz?.flashcards) ? data.quiz.flashcards : []
       },
       youtube: { ...base.youtube, ...(data.youtube || {}), searchApis: { invidious: Array.isArray(data.youtube?.searchApis?.invidious) ? data.youtube.searchApis.invidious : [], piped: Array.isArray(data.youtube?.searchApis?.piped) ? data.youtube.searchApis.piped : [] }, mirrors: Array.isArray(data.youtube?.mirrors) ? data.youtube.mirrors : [] },
-      tiktok: { ...base.tiktok, ...(data.tiktok || {}), mirrors: Array.isArray(data.tiktok?.mirrors) ? data.tiktok.mirrors : [] },
+      tiktok: { ...base.tiktok, ...(data.tiktok || {}), apiBases: Array.isArray(data.tiktok?.apiBases) ? data.tiktok.apiBases.filter(b => typeof b === "string" && /^https:\/\//i.test(b)) : [], mirrors: Array.isArray(data.tiktok?.mirrors) ? data.tiktok.mirrors : [] },
       ai: { models: Array.isArray(data.ai?.models) && data.ai.models.length ? data.ai.models : base.ai.models },
       music: { featured: Array.isArray(data.music?.featured) ? data.music.featured : [] },
       changelog: Array.isArray(data.changelog) ? data.changelog : []
@@ -2730,7 +2731,7 @@
   function moviesViewHtml() {
     return `
       ${pageHeadHtml("Movies", "Full public-domain films play right here inside Nexus. No redirects, no new tabs, no trailers: press Play and the whole film starts in this page.", `<button type="button" class="btn btn-primary" data-movie-action="browse">${icon("film")} Browse all public domain films</button>`, "film")}
-      <div class="notice is-info">${icon("shield")}<div>Every film is a full public-domain film (mostly 1920s–1970s classics), streamed from the Internet Archive through the Worker. New or copyrighted films such as the 2026 “Avengers: Doomsday” are not included, while the 1928 “Doomsday” and “The Doomsday Machine” (1972) are included.</div></div>
+      <div class="notice is-info">${icon("shield")}<div>Every film is a full public-domain film, with cult horror, sci-fi, comedy, adventure and noir favorites from the 1920s–1970s, streamed from the Internet Archive through the Worker. New or copyrighted films such as the 2026 “Avengers: Doomsday” are not included, while the 1928 “Doomsday” and “The Doomsday Machine” (1972) are included.</div></div>
       <div id="moviePlayerBlock">${moviePlayerHtml()}</div>
       <section class="card mt-4" id="moviesBrowse" aria-label="Search every public-domain movie">
         <div class="card-title">${icon("search")} Search every public-domain movie</div>
@@ -3185,6 +3186,7 @@
     const notice = $("#ttGlitchNotice");
     if (!frame) return;
     const glitchPattern = /page not available|something went wrong|something is wrong|video currently unavailable|this page (?:isn|is not)|couldn.t find this page|network error|failed to load|try reloading/i;
+    const loginPattern = /log in|log in to tiktok|sign up|login/i;
     const check = () => {
       let text = "";
       try {
@@ -3192,9 +3194,18 @@
         if (!doc || !doc.body) return;
         text = String(doc.body.innerText || "").trim();
       } catch { return; }
+      const loginWall = text.length >= 40 && loginPattern.test(text) && !glitchPattern.test(text);
+      if (loginWall) {
+        if (notice) {
+          notice.hidden = false;
+          notice.dataset.loginWall = "1";
+          notice.innerHTML = `${icon("info")}<div>TikTok wants a login for some search pages. Type the exact username (like <span class="inline-code">@name</span>) in the box above to open that profile in Proxy mode.<div class="cluster mt-1"><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="embed">${icon("play")} Try Embed</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="mirror">${icon("layers")} Mirror player</button></div></div>`;
+        }
+        return;
+      }
       const glitchy = text.length < 40 || glitchPattern.test(text);
-      if (!glitchy) { if (notice) notice.hidden = true; return; }
-      if (notice) notice.hidden = false;
+      if (!glitchy) { if (notice) { notice.hidden = true; notice.dataset.loginWall = ""; } return; }
+      if (notice) { notice.hidden = false; notice.dataset.loginWall = ""; }
       if (!tt.autoRetried) {
         tt.autoRetried = true;
         setTimeout(() => {
@@ -3239,9 +3250,9 @@
     } else if (tt.mode === "mirror") {
       const media = info?.hdUrl || info?.playUrl || "";
       if (id && media) {
-        stage = `<div class="viewer-frame-wrap is-portrait"><video class="tiktok-video" controls playsinline preload="metadata" ${info.cover ? `poster="${attr(info.cover)}"` : ""} src="${attr(media)}">Your browser cannot play this video.</video>${tiktokMetaHtml(info)}</div>`;
+        stage = `<div class="viewer-frame-wrap is-portrait"><video class="tiktok-video" controls playsinline preload="metadata" ${info.cover ? `poster="${attr(info.cover)}"` : ""} src="${attr(media)}" onerror="this.insertAdjacentHTML('afterend','<div class=&quot;notice is-warn mt-2&quot;>This mirror video did not load. Try Embed or open the same video in Proxy.<div class=&quot;cluster mt-2&quot;><button type=&quot;button&quot; class=&quot;btn btn-sm&quot; data-tt-action=&quot;mode&quot; data-mode=&quot;embed&quot;>Try Embed</button><button type=&quot;button&quot; class=&quot;btn btn-sm&quot; data-tt-action=&quot;mode&quot; data-mode=&quot;proxy&quot;>Open in Proxy</button></div></div>')">Your browser cannot play this video.</video>${tiktokMetaHtml(info)}</div>`;
       } else if (id) {
-        stage = `<div class="viewer-placeholder">${icon("layers")}<h3>Mirror player is not resolved yet</h3><p>Load the public mirror metadata for this video. If no direct media URL is returned, fall back to Embed or Proxy.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="resolve-mirror">${icon("refresh-cw")} Load mirror metadata</button><button type="button" class="btn" data-tt-action="mode" data-mode="embed">${icon("play")} Use Embed</button><button type="button" class="btn" data-tt-action="mode" data-mode="proxy">${icon("globe")} Use Proxy</button></div></div>`;
+        stage = `<div class="viewer-placeholder">${icon("layers")}<h3>No direct video link was returned</h3><p>No public resolver returned a direct media URL for this video yet. Try the official Embed player, or open the video in Proxy mode.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="resolve-mirror">${icon("refresh-cw")} Load mirror metadata</button><button type="button" class="btn" data-tt-action="mode" data-mode="embed">${icon("play")} Try Embed</button><button type="button" class="btn" data-tt-action="mode" data-mode="proxy">${icon("globe")} Open in Proxy</button></div></div>`;
       } else {
         stage = `<div class="viewer-placeholder">${icon("layers")}<h3>Mirror mode needs a video link</h3><p>Mirror playback uses public TikTok viewer/mirror APIs for individual videos. Paste a video link, or use Proxy for profiles and searches.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="proxy">${icon("globe")} Use Proxy mode</button></div></div>`;
       }
@@ -5059,29 +5070,133 @@
       return `<div class="quick-card roblox-card">
         <div class="quick-card-head"><span class="row-icon">${icon(game.icon, "icon icon-sm")}</span><div><strong>${esc(game.title)}</strong><small>${esc(game.subtitle)}</small></div></div>
         <div class="cluster mt-2">
-          <button type="button" class="btn btn-sm btn-primary" data-roblox-action="open" data-url="${attr(url)}">${icon("external-link", "icon icon-sm")} Open in Nexus</button>
+          <button type="button" class="btn btn-sm btn-primary" data-roblox-action="open" data-url="${attr(url)}">${icon("play", "icon icon-sm")} Open in Nexus</button>
           <button type="button" class="btn btn-sm" data-roblox-action="copy" data-url="${attr(url)}">${icon("copy", "icon icon-sm")} Copy link</button>
         </div>
       </div>`;
     }).join("");
-    return `${pageHeadHtml("Roblox", "Open Roblox inside Nexus: the home page, charts, discover, and the most-played games all load through the Worker proxy, which now keeps the real roblox.com page path so Roblox's own router works inside the in-app browser.", `<button type="button" class="btn btn-primary" data-roblox-action="open" data-url="https://www.roblox.com/">${icon("play")} Open Roblox</button>`, "box")}
-      <div class="notice is-info">${icon("shield")}<div>Roblox opens in the in-app Browser Sandbox, so nothing leaves Nexus. Sign in inside the frame if you want your avatar and friends. If a game asks to open the Roblox app, close that prompt and play from the game page — or try the cloud player.</div></div>
-      <div class="hero-card mt-3"><div class="eyebrow">${icon("box")} Roblox in Nexus</div><h2>Games that open in the in-app browser</h2><p>Every card below opens the real roblox.com game page through the Worker proxy. The proxy maps the address back to roblox.com, so Roblox's router loads its real page instead of a blank screen.</p><div class="cluster"><button type="button" class="btn" data-roblox-action="open" data-url="https://www.roblox.com/discover">${icon("search")} Discover</button><button type="button" class="btn" data-roblox-action="open" data-url="https://www.roblox.com/charts">${icon("trending-up")} Charts</button><button type="button" class="btn" data-roblox-action="open" data-url="https://now.gg/apps/roblox-corporation/5349/roblox.html">${icon("cloud")} Cloud play (now.gg)</button></div></div>
+    const sortOptions = [
+      ["top-trending", "Top Trending"],
+      ["top-playing-now", "Top Playing Now"],
+      ["up-and-coming", "Up and Coming"],
+      ["fun-with-friends", "Fun With Friends"],
+      ["top-revisited", "Top Revisited"]
+    ].map(([value, label]) => `<option value="${value}" ${state.roblox.sort === value ? "selected" : ""}>${label}</option>`).join("");
+    return `${pageHeadHtml("Roblox", "Open Roblox inside Nexus: the home page, charts, discover, and the most-played games all load through the Worker proxy, which keeps the real roblox.com page path so Roblox's own router works inside the in-app browser.", `<button type="button" class="btn btn-primary" data-roblox-action="open" data-url="https://www.roblox.com/">${icon("play")} Open Roblox</button>`, "box")}
+      <div class="notice is-info">${icon("shield")}<div>Roblox opens in the in-app Browser Sandbox, so nothing leaves Nexus. Sign in inside the frame if you want your avatar and friends. If a game asks to open the Roblox app, close that prompt and play from the game page inside the browser.</div></div>
+      <div class="hero-card mt-3"><div class="eyebrow">${icon("box")} Roblox in Nexus</div><h2>Games that open in the in-app browser</h2><p>Every card below opens the real roblox.com game page through the Worker proxy. The proxy maps the address back to roblox.com, so Roblox's router loads its real page instead of a blank screen.</p><div class="cluster"><button type="button" class="btn" data-roblox-action="open" data-url="https://www.roblox.com/discover">${icon("search")} Discover</button><button type="button" class="btn" data-roblox-action="open" data-url="https://www.roblox.com/charts">${icon("trending-up")} Charts</button></div></div>
       <div class="tool-grid mt-4">${cards}</div>
+      <section class="card mt-4" id="robloxBrowse" aria-label="Search all Roblox games">
+        <div class="card-title">${icon("search")} All Roblox games</div>
+        <p class="field-help">Search by name or browse charts. Every game opens the real roblox.com/games link inside Nexus, with no third-party player.</p>
+        <form class="input-group mt-2" id="robloxSearchForm" autocomplete="off">
+          <input class="field" id="robloxSearchInput" type="search" maxlength="80" placeholder="Search Roblox games, like Blox Fruits or Doors" aria-label="Search Roblox games" value="${attr(state.roblox.query || "")}">
+          <select class="select" id="robloxSortSelect" aria-label="Roblox chart" style="max-width:170px">${sortOptions}</select>
+          <button type="submit" class="btn btn-primary">${icon("search")} Search</button>
+        </form>
+        <div id="robloxResults" class="mt-3">${robloxResultsHtml()}</div>
+      </section>
       <div class="card mt-4"><div class="card-title">${icon("info")} Roblox tips</div>
         <ul class="sim-tips">
           <li><strong>Sign in inside the frame</strong> — Roblox loads its own page inside the in-app browser, so sign in there if you want your avatar, friends, and saved games.</li>
-          <li><strong>If a page says “Open app”</strong> — close that prompt and tap the game card again; the game page still opens at <span class="inline-code">roblox.com/games</span>.</li>
-          <li><strong>Need the link elsewhere?</strong> — use Copy link and paste it into the address bar, or open it inside a simulation.</li>
-          <li><strong>Cloud play</strong> — now.gg streams Roblox from the cloud when the Roblox site asks for the desktop app.</li>
+          <li><strong>If a page says “Open app”</strong> — close that prompt and tap the game card again; the game page still opens at <span class="inline-code">roblox.com/games</span>, and Roblox's own “Play in browser” button can start the game there.</li>
+          <li><strong>Need the link elsewhere?</strong> — use Copy link and paste it into the address bar.</li>
+          <li><strong>All games stay on roblox.com</strong> — every card opens a real <span class="inline-code">https://www.roblox.com/games/&lt;placeId&gt;</span> page.</li>
         </ul>
       </div>`;
   }
+  function robloxResultsHtml() {
+    const r = state.roblox;
+    if (r.loading && !r.items.length) {
+      return `<div class="empty-state">${icon("loader", "icon spinner")}<h3>Loading Roblox games…</h3><p>Asking Roblox for the chart and game icons.</p></div>`;
+    }
+    if (r.error && !r.items.length) {
+      return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Roblox did not load:</strong> ${esc(r.error)} <button type="button" class="text-btn" data-roblox-action="retry">Retry</button></div></div>`;
+    }
+    if (!r.items.length) {
+      return `<p class="small muted">Search for a game or press Search with an empty box to load the ${esc(r.sort.replace(/-/g, " "))} chart.</p>`;
+    }
+    const grid = r.items.map(game => robloxGameCardHtml(game)).join("");
+    const label = r.query ? `Results for “${esc(r.query)}”` : `${esc(r.sort.replace(/-/g, " "))} chart`;
+    return `<div class="row-between" style="flex-wrap:wrap"><div class="eyebrow">${icon("box")} ${label} <span class="muted">• ${r.items.length} game${r.items.length === 1 ? "" : "s"}${r.source ? ` • ${esc(r.source)}` : ""}</span></div></div>
+      ${r.error ? `<div class="notice is-warn mt-2">${icon("alert-triangle")}<div><strong>Roblox did not load:</strong> ${esc(r.error)} <button type="button" class="text-btn" data-roblox-action="retry">Retry</button></div></div>` : ""}
+      <div class="result-grid mt-2">${grid}</div>
+      ${r.nextToken ? `<div class="cluster mt-3"><button type="button" class="btn" data-roblox-action="more" ${r.loading ? "disabled" : ""}>${icon(r.loading ? "loader" : "plus")} ${r.loading ? "Loading…" : "Load more games"}</button></div>` : ""}`;
+  }
+  function robloxGameCardHtml(game) {
+    if (!game || !game.id) return "";
+    const iconHtml = game.icon && /^https:\/\//i.test(game.icon)
+      ? `<img src="${attr(game.icon)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.display='none'">`
+      : icon("box");
+    const bits = [];
+    if (game.players) bits.push(`${Number(game.players).toLocaleString()} playing`);
+    if (game.rating != null) bits.push(`${Number(game.rating)}% liked`);
+    return `<article class="result-card">
+      <span class="result-thumb roblox-thumb">${iconHtml}</span>
+      <span class="result-title">${esc(game.name || "Roblox game")}</span>
+      <span class="result-author">${esc(game.creator || bits.join(" • ") || "Roblox")}</span>
+      ${game.creator && bits.length ? `<span class="result-note">${esc(bits.join(" • "))}</span>` : ""}
+      <span class="cluster" style="justify-content:center;margin-top:auto">
+        <button type="button" class="btn btn-sm btn-primary" data-roblox-action="open" data-url="${attr(game.url)}">${icon("play", "icon icon-sm")} Open in Nexus</button>
+        <button type="button" class="btn btn-sm" data-roblox-action="copy" data-url="${attr(game.url)}" aria-label="Copy link">${icon("copy", "icon icon-sm")}</button>
+      </span>
+    </article>`;
+  }
+  function refreshRobloxResults() {
+    const host = $("#robloxResults");
+    if (host) host.innerHTML = robloxResultsHtml();
+  }
+  async function loadRobloxGames(reset = true) {
+    const r = state.roblox;
+    if (r.loading) return;
+    const isReset = reset !== false;
+    r.loading = true;
+    r.error = "";
+    if (isReset) { r.items = []; r.nextToken = ""; r.searched = true; }
+    refreshRobloxResults();
+    const params = new URLSearchParams();
+    params.set("q", clamp(String(r.query || "").trim(), 80));
+    params.set("sort", r.sort || "top-trending");
+    if (!isReset && r.nextToken) params.set("token", r.nextToken);
+    const res = await apiFetch(`/api/roblox/games?${params.toString()}`, { timeoutMs: 18000, quiet: true });
+    r.loading = false;
+    if (res.ok && res.data && res.data.ok && Array.isArray(res.data.items)) {
+      const merged = isReset ? res.data.items : [...r.items, ...res.data.items];
+      const seen = new Set();
+      r.items = merged.filter(item => {
+        if (!item || !item.id || seen.has(item.id)) return false;
+        seen.add(item.id);
+        return /^https:\/\/www\.roblox\.com\/games\/\d+$/.test(String(item.url || ""));
+      }).slice(0, 120);
+      r.nextToken = clamp(String(res.data.nextToken || ""), 600);
+      r.source = clamp(res.data.source || "", 80);
+      r.error = "";
+    } else {
+      if (isReset) { r.items = []; r.nextToken = ""; }
+      r.error = (res.data && res.data.error) || "Roblox did not answer. Try again in a moment.";
+    }
+    refreshRobloxResults();
+  }
   function handleRobloxAction(action, el) {
     const url = el.dataset.url || "";
-    if (!url) return;
-    if (action === "open") { openInNexusBrowser(url); return; }
-    if (action === "copy") { copyText(url); toast("Copied the Roblox link", "info", 1800); return; }
+    if (action === "scroll-games") {
+      const box = $("#robloxBrowse");
+      if (box) box.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    if (url) {
+      if (!/^https:\/\/www\.roblox\.com(?:\/|$)/i.test(url)) { toast("That is not a roblox.com link.", "warn"); return; }
+      if (action === "open") { openInNexusBrowser(url); return; }
+      if (action === "copy") { copyText(url); toast("Copied the Roblox link", "info", 1800); return; }
+    }
+    if (action === "search") {
+      const input = $("#robloxSearchInput");
+      state.roblox.query = clamp(input ? input.value.trim() : state.roblox.query || "", 80);
+      loadRobloxGames(true);
+      return;
+    }
+    if (action === "retry") { loadRobloxGames(true); return; }
+    if (action === "more") { loadRobloxGames(false); return; }
   }
 
   /* ---------- Nexus calling (ring + voice calls between accounts) ---------- */
@@ -8826,6 +8941,7 @@
     if (id === "loginEmail") { scheduleGateCheck(); return; }
     if (id === "loginCode") { syncGateDevHint(); return; }
     if (id === "browserAddressInput") { state.browser.input = target.value; return; }
+    if (id === "robloxSearchInput") { state.roblox.query = clamp(target.value, 80); return; }
     if (id === "musicSearchInput") { state.music.query = target.value; return; }
     if (id === "musicPlaylistName") { state.music.newPlaylistName = target.value; return; }
     if (id === "musicSeek") {
@@ -8904,6 +9020,15 @@
       toast(state.settings.cloakAlways ? "Internet Cloak is always on — web links open in the cloak" : "Web links open in the Proxy Browser again", "info", 2400);
       return;
     }
+    if (target.id === "robloxSortSelect") {
+      const value = String(target.value || "top-trending");
+      state.roblox.sort = ["top-trending", "top-playing-now", "up-and-coming", "fun-with-friends", "top-revisited"].includes(value) ? value : "top-trending";
+      state.roblox.query = "";
+      const input = $("#robloxSearchInput");
+      if (input) input.value = "";
+      loadRobloxGames(true);
+      return;
+    }
     if (target.id === "showOfflineProxies") {
       state.showOfflineProxies = Boolean(target.checked);
       if (currentRoute() === "proxies") renderRoute({ preserveScroll: true });
@@ -8958,6 +9083,11 @@
     if (target.id === "movieSearchForm") {
       event.preventDefault();
       handleMovieAction("search", null);
+      return;
+    }
+    if (target.id === "robloxSearchForm") {
+      event.preventDefault();
+      handleRobloxAction("search", null);
       return;
     }
     if (target.id === "customSoundForm") {
