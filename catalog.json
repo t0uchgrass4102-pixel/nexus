@@ -1,5 +1,5 @@
 {
-  "version": "2.4.0",
+  "version": "2.4.1",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -292,6 +292,13 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "IXL cloak uses the real IXL icon (2.4.1)",
+      "items": [
+        "The IXL cloak now shows IXL's actual favicon (the official 96×96 IXL app icon: lime bars, blue I, yellow X and L) in the tab and on the IXL cloak page, instead of a redrawn lookalike."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "School-Chromebook ready, IXL cloak, TikTok in the proxy (2.4.0)",
