@@ -276,6 +276,14 @@
   "changelog": [
     {
       "date": "2026-12-23",
+      "title": "Tabs now stack like Safari — no tab limit",
+      "items": [
+        "Tabs now stack like Safari: there is no tab limit any more. Keep opening tabs and they stay in the sideways strip; the counter just shows how many are open.",
+        "The + button, Ctrl+Alt+T and the New Tab page no longer stop at “6 of 6”, and Alt+1 to Alt+9 jump to tabs."
+      ]
+    },
+    {
+      "date": "2026-12-23",
       "title": "Where to watch for new films",
       "items": [
         "Movies now has a Where to watch button on every film card and in the player panel: it opens a small sheet with Apple TV (when the iTunes Store link is there) and a JustWatch search, both in a new tab with rel=noopener, plus the links as text to copy.",

@@ -9522,7 +9522,8 @@
 
   /* ---------- Tabs (up to 6 at once: Nexus pages and proxied websites) ---------- */
 
-  const MAX_TABS = 6;
+  // No cap like Safari: tabs keep stacking. MAX_TABS is only a sanity guard so a broken store can never restore thousands.
+  const MAX_TABS = 200;
   const TAB_STORE = "portal.tabs.v1";
   const TAB_SNAPSHOT_KEYS = ["ai", "yt", "tiktok", "roblox", "movies", "proxySearch", "browser", "music", "quiz", "soundboard", "search"];
 
@@ -9542,7 +9543,6 @@
   function tabStripHtml() {
     const tabs = tabList();
     const active = tabActive();
-    const full = tabs.length >= MAX_TABS;
     const items = tabs.map(tab => {
       const isActive = Boolean(active && tab.id === active.id);
       const label = tab.kind === "web" ? (tab.title || hostLabel(tab.url) || "Web") : tabRouteTitle(tab.route);
@@ -9554,8 +9554,8 @@
     }).join("");
     return `<div class="page-tabs-scroll">${items}</div>
       <div class="page-tabs-end">
-        <button type="button" class="page-tab-add" data-page-tab-new="1" aria-label="New tab" title="${full ? "6 of 6 tabs open. Close one to add another." : `New tab (Ctrl+Alt+T, Alt+1 to Alt+6 switches tabs)`}" ${full ? "disabled" : ""}>${icon("plus", "icon icon-sm")}</button>
-        <span class="page-tab-count${full ? " is-full" : ""}" aria-live="polite">${tabs.length}/${MAX_TABS}</span>
+        <button type="button" class="page-tab-add" data-page-tab-new="1" aria-label="New tab" title="New tab (Ctrl+Alt+T; Alt+1 to Alt+9 switch tabs)">${icon("plus", "icon icon-sm")}</button>
+        <span class="page-tab-count" aria-live="polite" title="Open tabs">${tabs.length}</span>
       </div>`;
   }
   function tabRenderStrip() {
@@ -9803,12 +9803,6 @@
   }
 
   function tabNewStart() {
-    if (tabAtLimit()) {
-      toast("You can have 6 tabs open. Close one first.", "warn", 2400);
-      const strip = document.getElementById("tabStrip");
-      if (strip) { strip.classList.add("is-warn"); setTimeout(() => strip.classList.remove("is-warn"), 900); }
-      return;
-    }
     tabAddApp("newtab");
   }
 
@@ -9982,7 +9976,7 @@
 
   function pageTabKeydown(event) {
     if (!state.tabs.ready || !state.user) return;
-    if (event.altKey && !event.ctrlKey && !event.metaKey && /^[1-6]$/.test(event.key)) {
+    if (event.altKey && !event.ctrlKey && !event.metaKey && /^[1-9]$/.test(event.key)) {
       const tab = tabList()[Number(event.key) - 1];
       if (tab) { event.preventDefault(); tabSwitch(tab.id); }
       return;
@@ -10049,7 +10043,7 @@
       { route: "games", label: "Games", icon: "gamepad" }
     ];
     return `
-      ${pageHeadHtml("New Tab", "Search Nexus and the web, or open a quick tile. Up to 6 tabs can stay open at once.", "", "plus")}
+      ${pageHeadHtml("New Tab", "Search Nexus and the web, or open a quick tile. Keep as many tabs open as you like.", "", "plus")}
       <section class="card" aria-label="New tab search">
         <form class="input-group" id="newTabForm" autocomplete="off">
           <input class="field" id="newTabInput" type="search" maxlength="300" placeholder="Search Nexus, the web, or paste a link" aria-label="Search Nexus, the web, or paste a link">
