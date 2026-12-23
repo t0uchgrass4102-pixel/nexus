@@ -1,5 +1,5 @@
 {
-  "version": "2.1.9",
+  "version": "2.2.0",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -292,6 +292,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Voice typing — a microphone in Nexus (2.2.0)",
+      "items": [
+        "A Voice button (microphone) sits in the Multi-AI composer and next to Ask in the Home AI box: tap it, speak, and your words are typed into the box so you can send them. Tap Voice again or press Send to stop.",
+        "It uses the browser's speech recognition — works in Chrome on a Chromebook (allow the microphone when asked) and in Safari. If the browser has no speech recognition, Nexus says so instead of failing silently."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Princeton ISD cloak preset (2.1.9)",

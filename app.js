@@ -189,7 +189,8 @@
     devtoolsTimer: null,
     ai: {
       model: "fast", messages: [], busy: false, drawerOpen: false, draft: "",
-      pendingImage: "", pendingName: "", lastRequest: null, typingLabel: ""
+      pendingImage: "", pendingName: "", lastRequest: null, typingLabel: "",
+      voice: { active: false, rec: null, input: null, base: "" }
     },
     screen: { stream: null, active: false },
     aiFileInput: null,
@@ -2570,7 +2571,7 @@
         ${canAI ? `
           <form class="home-ai-form" data-home-form="ai" autocomplete="off">
             <textarea id="homeAiInput" class="textarea home-ai-input" rows="3" maxlength="4000" placeholder="Ask a question, or describe an image you want to make…" aria-label="Ask Nexus AI"></textarea>
-            <div class="home-ai-foot"><div class="chip-row">${aiSuggestions}</div><button type="submit" class="btn btn-primary">${icon("send")} Ask</button></div>
+            <div class="home-ai-foot"><div class="chip-row">${aiSuggestions}</div><div class="cluster"><button type="button" class="btn" data-ai-action="mic-home" aria-pressed="false" title="Speak to Nexus AI — voice typing">${icon("mic")} <span class="ai-mic-label">Voice</span></button><button type="submit" class="btn btn-primary">${icon("send")} Ask</button></div></div>
           </form>` : `<p class="field-help">Open <button type="button" class="text-btn" data-route="ai">Multi-AI Hub</button> for details.</p>`}
       </section>
 
@@ -6504,6 +6505,7 @@
       <div class="ai-composer">
         <textarea class="ai-input" data-ai-input rows="1" maxlength="4000" placeholder="${attr(placeholder)}" aria-label="Message Multi-AI">${esc(state.ai.draft)}</textarea>
         <div class="ai-composer-tools">
+          <button type="button" class="ai-tool-btn ai-mic-btn" data-ai-action="mic" aria-pressed="false" title="Speak to Nexus AI — voice typing">${icon("mic")} <span class="ai-mic-label">Voice</span></button>
           <button type="button" class="ai-tool-btn" data-ai-action="attach" title="Attach an image or screenshot">${icon("paperclip")} Image</button>
           <button type="button" class="ai-tool-btn" data-ai-action="share-screen" title="Share a screen, window, or tab">${icon("monitor")} Share Screen</button>
           <button type="button" class="ai-tool-btn" data-ai-action="snap" title="Capture this tab or screen and send to AI">${icon("camera")} Snap Tab</button>
@@ -8603,7 +8605,124 @@
     if (dom.workspaceBtn) dom.workspaceBtn.setAttribute("aria-expanded", "false");
   }
 
+  /* ---------- Voice typing (microphone) ---------- */
+
+  function voiceSpeechCtor() {
+    return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  }
+  function voiceTargetInput(sourceEl) {
+    if (sourceEl) {
+      const surface = sourceEl.closest("[data-ai-surface]");
+      if (surface) {
+        const inSurface = surface.querySelector("[data-ai-input]");
+        if (inSurface) return inSurface;
+      }
+    }
+    if (state.ai.drawerOpen) {
+      const inDrawer = document.querySelector("#aiDrawer [data-ai-input]");
+      if (inDrawer) return inDrawer;
+    }
+    if (currentRoute() === "ai") {
+      const inFull = document.querySelector(".ai-full-view [data-ai-input]");
+      if (inFull) return inFull;
+    }
+    return document.querySelector("#homeAiInput");
+  }
+  function updateVoiceButtons() {
+    const active = Boolean(state.ai.voice && state.ai.voice.active);
+    $$('[data-ai-action="mic"], [data-ai-action="mic-home"]').forEach(btn => {
+      btn.classList.toggle("is-listening", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      const label = btn.querySelector(".ai-mic-label");
+      if (label) label.textContent = active ? "Listening…" : "Voice";
+      btn.setAttribute("title", active ? "Stop listening" : "Speak to Nexus AI — voice typing");
+    });
+  }
+  function stopVoiceInput() {
+    const voice = state.ai.voice;
+    if (!voice) return;
+    try { if (voice.rec) voice.rec.stop(); } catch {}
+  }
+  function applyVoiceText(text) {
+    const voice = state.ai.voice;
+    if (!voice) return;
+    const input = voice.input || voiceTargetInput();
+    if (!input) return;
+    const spoken = String(text || "").trim();
+    const base = voice.base || "";
+    input.value = base ? (spoken ? `${base} ${spoken}` : base) : spoken;
+    if (input.hasAttribute("data-ai-input")) {
+      state.ai.draft = input.value;
+      resizeAIInputs();
+    }
+  }
+  function startVoiceInput(sourceEl) {
+    if (!state.ai.voice) state.ai.voice = { active: false, rec: null, input: null, base: "" };
+    const voice = state.ai.voice;
+    if (voice.active) { stopVoiceInput(); return; }
+    const Ctor = voiceSpeechCtor();
+    if (!Ctor) {
+      toast("Voice typing needs a browser with speech recognition — Chrome on a Chromebook or Safari.", "warn", 4200);
+      return;
+    }
+    const input = voiceTargetInput(sourceEl);
+    if (!input) { toast("Open Multi-AI or the Home AI box, then tap Voice.", "warn", 3000); return; }
+    let rec;
+    try { rec = new Ctor(); }
+    catch { toast("Couldn't start the microphone.", "error", 3200); return; }
+    rec.lang = navigator.language || "en-US";
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    voice.rec = rec;
+    voice.input = input;
+    voice.base = String(input.value || "").replace(/\s+$/, "");
+    let heard = false;
+    rec.onstart = () => {
+      voice.active = true;
+      updateVoiceButtons();
+      toast("Listening… speak now.", "info", 1800);
+    };
+    rec.onresult = (event) => {
+      let interim = "";
+      let finalText = "";
+      try {
+        for (let i = event.resultIndex || 0; i < event.results.length; i++) {
+          const res = event.results[i];
+          const piece = res && res[0] ? String(res[0].transcript || "") : "";
+          if (!piece) continue;
+          if (res.isFinal) finalText += piece; else interim += piece;
+        }
+      } catch {}
+      const spoken = (finalText || interim).trim();
+      if (spoken) { heard = true; applyVoiceText(spoken); }
+    };
+    rec.onerror = (event) => {
+      const code = event && event.error ? String(event.error) : "";
+      let message = "Voice typing stopped.";
+      if (code === "not-allowed" || code === "service-not-allowed") message = "Microphone permission is blocked. Allow the microphone for this site, then tap Voice again.";
+      else if (code === "no-speech") message = "Didn't hear anything — tap Voice and try again.";
+      else if (code === "audio-capture") message = "No microphone was found on this device.";
+      else if (code === "network") message = "Voice typing needs a network connection for speech recognition.";
+      else if (code === "aborted") message = "";
+      if (message) toast(message, "warn", 3800);
+    };
+    rec.onend = () => {
+      voice.active = false;
+      voice.rec = null;
+      updateVoiceButtons();
+      if (heard) { try { input.focus(); } catch {} }
+    };
+    try { rec.start(); }
+    catch {
+      voice.active = false; voice.rec = null;
+      updateVoiceButtons();
+      toast("Couldn't start the microphone. Tap Voice again.", "warn", 3200);
+    }
+  }
+
   function handleAiAction(action, el) {
+    if (action === "mic" || action === "mic-home") { startVoiceInput(el); return; }
     if (action === "fullscreen") {
       const panel = el.closest(".ai-panel");
       const target = panel ? (panel.closest(".ai-drawer") || panel) : null;
@@ -8611,6 +8730,7 @@
       return;
     }
     if (action === "send") {
+      stopVoiceInput();
       const scope = el.closest("[data-ai-surface]");
       const input = scope ? scope.querySelector("[data-ai-input]") : null;
       if (input) state.ai.draft = input.value;
