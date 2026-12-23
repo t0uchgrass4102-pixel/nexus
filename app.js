@@ -630,7 +630,12 @@
       proxies: Array.isArray(data.proxies) ? data.proxies.filter(Boolean) : [],
       games: { items: Array.isArray(data.games?.items) ? data.games.items : [], trendingPool: Array.isArray(data.games?.trendingPool) ? data.games.trendingPool : [] },
       portals: { items: Array.isArray(data.portals?.items) ? data.portals.items : [] },
-      movies: { featured: Array.isArray(data.movies?.featured) ? data.movies.featured : [] },
+      movies: {
+        featured: Array.isArray(data.movies?.featured) ? data.movies.featured : [],
+        curated: Array.isArray(data.movies?.curated) ? data.movies.curated.filter(m => m && m.archiveId) : [],
+        featuredOld: Array.isArray(data.movies?.featured_old) ? data.movies.featured_old : []
+      },
+      arcade: Array.isArray(data.arcade) ? data.arcade : [],
       social: { items: Array.isArray(data.social?.items) ? data.social.items : [] },
       cloud: { items: Array.isArray(data.cloud?.items) ? data.cloud.items : [] },
       soundboard: {
