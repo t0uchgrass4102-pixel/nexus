@@ -1443,3 +1443,39 @@ body.has-mini-player .call-dock { bottom: calc(max(14px, env(safe-area-inset-bot
   .a-connect { grid-template-columns: repeat(7, 34px); }
   .a-hole { width: 24px; height: 24px; }
 }
+
+
+/* ---------- Performance: Lite mode, hidden-tab pause, and paint cost ---------- */
+html.lite { scroll-behavior: auto; --shadow-xs: none; --shadow-sm: none; --shadow-md: none; --shadow-lg: none; }
+html.lite *, html.lite *::before, html.lite *::after {
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  animation: none !important;
+  transition-property: opacity, transform !important;
+  transition-duration: 120ms !important;
+  transition-delay: 0s !important;
+}
+html.lite .topbar { background: #fff; }
+html.lite .modal-root, html.lite .palette-root { background: rgba(17, 24, 39, 0.5); }
+html.lite .dev-unlock, html.lite .guest-unlock { display: none; }
+html.lite .spinner, html.lite .btn-spinner { animation: spin 0.8s linear infinite !important; }
+html.lite .music-play.is-loading .icon { animation: musicSpin 1s linear infinite !important; }
+html.lite .ai-typing i { animation: typing 1.2s infinite ease-in-out !important; }
+html.lite .tool-card:hover, html.lite .result-card:hover { transform: none; }
+
+/* Pause every running animation while the tab is hidden. */
+html.is-hidden *, html.is-hidden *::before, html.is-hidden *::after { animation-play-state: paused !important; }
+
+/* Skip painting off-screen sections and long list items until they scroll near. */
+.view > section, .view > .card { content-visibility: auto; contain-intrinsic-size: auto 220px; }
+.quick-list > .quick-row:nth-child(n+24),
+.movie-strip > *:nth-child(n+16),
+.result-card:nth-child(n+30),
+.dev-user-row:nth-child(n+24) { content-visibility: auto; contain-intrinsic-size: auto 48px; }
+
+/* Isolate cards, panes and modals so a repaint stays inside them. */
+.card, .tool-card, .quick-row, .web-tab-pane, .page-tab-pane, .modal, .palette { contain: layout paint; }
+/* A full-screen child escapes its card's containment (fixed positioning + visibility). */
+.card.fs-ancestor { contain: none; content-visibility: visible; }
+.card:has(.is-fullscreen) { contain: none; content-visibility: visible; }

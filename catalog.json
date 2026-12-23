@@ -1,5 +1,5 @@
 {
-  "version": "2.4.1",
+  "version": "2.5.0",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -292,6 +292,17 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Smoother and faster on school Chromebooks (2.5.0)",
+      "items": [
+        "Lite mode turns on by itself on Chromebooks and low-RAM devices: no blur, no big shadows, no looping animations, and short opacity/transform transitions. Switch it in Settings → Performance, or add ?perf=lite or ?perf=full to the address.",
+        "Animations pause while the tab is hidden, off-screen sections skip painting until they scroll near, and heavy lists and cards stay isolated from the rest of the page.",
+        "The catalog is cached and shown immediately, then refreshed in the background. Setup work (heartbeat, health check, music restore) runs after the first paint, and Instant Play loads its game script only when you open a game.",
+        "The service worker now serves versioned files cache-first, pages network-first, and catalog.json stale-while-revalidate. API calls now time out at 8 seconds instead of 25 and use same-origin /api paths when the app is opened from the Worker.",
+        "Timers pause while the tab is hidden: the heartbeat, the Chromebook simulator clock, call polling and the ring tone."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "IXL cloak uses the real IXL icon (2.4.1)",

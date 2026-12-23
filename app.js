@@ -26,7 +26,9 @@
     musicCache: "portal.music.cache.v2",
     sim: "portal.sim.v1",
     aiCatalog: "portal.aiCatalog.v1",
-    panicKey: "nexusPanicKey"
+    panicKey: "nexusPanicKey",
+    perf: "portal.perf.v1",
+    catalogCache: "portal.catalog.cache.v1"
   };
 
   const MUSIC_STORE = {
@@ -572,10 +574,22 @@
   function apiUrl(path) {
     const base = String(state.apiBase || "").replace(/\/+$/, "");
     const suffix = String(path || "").startsWith("/") ? path : `/${path}`;
+    try {
+      // Same origin can serve /api/* itself (the Worker also serves the app): skip the cross-origin hop.
+      if (base && new URL(base, window.location.href).origin === window.location.origin) return suffix;
+    } catch {}
     return `${base}${suffix}`;
   }
 
-  function fetchWithTimeout(url, options = {}, timeoutMs = 9000) {
+  function afterPaint(fn) {
+    const run = () => { try { fn(); } catch {} };
+    if (typeof requestIdleCallback === "function") {
+      try { requestIdleCallback(run, { timeout: 1500 }); return; } catch {}
+    }
+    setTimeout(run, 180);
+  }
+
+  function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
@@ -598,7 +612,7 @@
     }
     let body = options.body;
     if (body !== undefined && body !== null && typeof body === "object" && !isForm) body = JSON.stringify(body);
-    const timeoutMs = Number(options.timeoutMs) || 25000;
+    const timeoutMs = Number(options.timeoutMs) || 8000;
     const started = performance.now();
     let response;
     try {
@@ -738,6 +752,7 @@
       const data = await res.json();
       const normalized = normalizeCatalog(data);
       if (!normalized) throw new Error(`${source} returned an invalid catalog`);
+      try { localStorage.setItem(LS.catalogCache, JSON.stringify(data)); } catch {}
       return { data: normalized, raw: data, source };
     };
     const workerLoader = async () => {
@@ -773,6 +788,10 @@
       rebuildActionIndex();
       logClient("ok", `Catalog loaded from ${best.source} (v${best.data.version || "?"})`);
       return true;
+    }
+    if (state.catalog && state.catalogSource === "cache") {
+      logClient("warn", `Catalog refresh failed (${errors[0] || "unknown"}). Keeping the cached catalog.`);
+      return false;
     }
     state.catalog = minimalCatalog();
     state.catalogSource = "fallback";
@@ -1689,7 +1708,7 @@
     stopHeartbeat();
     if (!state.token || !state.user || state.user.localPreview) return;
     const tick = async () => {
-      if (!state.token || !state.user || state.user.localPreview) return;
+      if (!state.token || !state.user || state.user.localPreview || document.hidden) return;
       const res = await apiFetch("/api/heartbeat", {
         method: "POST",
         body: { section: currentRoute(), state: document.hidden ? "idle" : "online" },
@@ -1881,14 +1900,31 @@
     initArcade();
     initPageTabs();
     handleRouteChange();
-    startHeartbeat();
-    startCallWatch();
-    maybeDailyHealthCheck();
-    syncMusicRestore();
-    playDevUnlockAnimation();
-    playGuestUnlockAnimation();
-    handleAutoCloakOnBoot();
-    consumeProxyContinue();
+    // Non-critical setup runs after the first paint, never in front of it.
+    afterPaint(() => {
+      startHeartbeat();
+      startCallWatch();
+      maybeDailyHealthCheck();
+      syncMusicRestore();
+      playDevUnlockAnimation();
+      playGuestUnlockAnimation();
+      handleAutoCloakOnBoot();
+      consumeProxyContinue();
+    });
+    if (state.catalogSource === "cache") {
+      const shownVersion = state.catalog ? state.catalog.version : "";
+      afterPaint(async () => {
+        const ok = await loadCatalog({ preferLocal: Boolean(state.user && state.user.localPreview) });
+        if (!ok || !state.user) return;
+        if (state.catalog && state.catalog.version !== shownVersion) {
+          try {
+            rebuildActionIndex();
+            renderSidebar();
+            if (["home", "games", "portals", "cloud", "social", "soundboard", "quiz", "newtab"].includes(state.currentRoute)) renderRoute({ preserveScroll: true });
+          } catch {}
+        }
+      });
+    }
   }
 
   function consumeProxyContinue() {
@@ -5597,6 +5633,7 @@
   function playCallRingTone() {
     stopCallRingTone();
     const beep = () => {
+      if (document.hidden) return;
       try {
         if (!callRingCtx) callRingCtx = new (window.AudioContext || window.webkitAudioContext)();
         if (callRingCtx.state === "suspended") callRingCtx.resume();
@@ -5716,6 +5753,7 @@
   }
   async function callStatusTick() {
     const c = state.call;
+    if (document.hidden) return;
     if (!c.id || !["ringing", "connecting", "active"].includes(c.phase)) return;
     const res = await apiFetch("/api/call", { method: "POST", body: { action: "status", id: c.id }, timeoutMs: 9000, quiet: true, skipAuthHandling: true });
     const call = res.ok && res.data && res.data.ok ? res.data.call : null;
@@ -5824,7 +5862,7 @@
     try { if (navigator.vibrate) navigator.vibrate([180, 120, 180]); } catch {}
   }
   async function callIncomingTick() {
-    if (!state.user || state.user.localPreview || !state.token) return;
+    if (!state.user || state.user.localPreview || !state.token || document.hidden) return;
     if (state.call.incoming) {
       const res = await apiFetch("/api/call", { method: "POST", body: { action: "status", id: state.call.incoming.id }, timeoutMs: 8000, quiet: true, skipAuthHandling: true });
       const call = res.ok && res.data && res.data.ok ? res.data.call : null;
@@ -8329,6 +8367,7 @@
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingAutoHealth" ${s.autoHealth ? "checked" : ""}><span class="switch-track"></span><span>Auto-check proxy health on load and once a day</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingMusicMini" ${s.musicMini ? "checked" : ""}><span class="switch-track"></span><span>Show the mini music player on other pages</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingCloakAlways" ${s.cloakAlways ? "checked" : ""}><span class="switch-track"></span><span>Always use Internet Cloak — open every web link in the full-window cloak</span></label></div>
+          <div class="field-row"><label class="field-label" for="settingPerfMode">Performance</label><select class="select" id="settingPerfMode"><option value="lite" ${perfMode() === "lite" ? "selected" : ""}>Lite — fewer effects for school Chromebooks</option><option value="full" ${perfMode() === "full" ? "selected" : ""}>Full — blur, shadows and animations</option></select><p class="field-help">Lite turns on by itself on Chromebooks, 4 GB-or-less memory or 4-or-fewer cores. Add <span class="inline-code">?perf=lite</span> or <span class="inline-code">?perf=full</span> to the address to force one.</p></div>
           <div class="field-row"><label class="field-label" for="settingSearchEngine">Search engine</label><select class="select" id="settingSearchEngine">${Object.keys(SEARCH_ENGINES).map(key => `<option value="${key}" ${searchEngineKey() === key ? "selected" : ""}>${esc(SEARCH_ENGINES[key].label)}</option>`).join("")}</select><p class="field-help">Used when you type words into the Home box, Internet Cloak, New Tabs, and Simulations. Bing works best through the proxy; Google and DuckDuckGo can show a captcha.</p></div>
           <p class="field-help" style="margin-bottom:10px">Favorites, recents, custom proxy URLs, custom sounds, custom study sets, and generated codes are all stored locally in this browser. Sign out clears the session, not these preferences.</p>
           <div class="cluster"><button type="button" class="btn btn-sm btn-danger" data-settings-action="clear-local-data">${icon("trash-2")} Clear local data</button></div>
@@ -8386,6 +8425,11 @@
     state.settings.musicMini = musicMini ? Boolean(musicMini.checked) : state.settings.musicMini;
     const cloakAlways = $("#settingCloakAlways");
     state.settings.cloakAlways = cloakAlways ? Boolean(cloakAlways.checked) : state.settings.cloakAlways;
+    const perfEl = $("#settingPerfMode");
+    if (perfEl && (perfEl.value === "lite" || perfEl.value === "full")) {
+      try { localStorage.setItem(LS.perf, perfEl.value); } catch {}
+      applyPerfMode();
+    }
     const engineEl = $("#settingSearchEngine");
     state.settings.searchEngine = engineEl && SEARCH_ENGINES[engineEl.value] ? engineEl.value : state.settings.searchEngine;
     saveSettings();
@@ -8819,6 +8863,8 @@
     if (!el) return;
     el.classList.remove("is-fullscreen");
     delete el.dataset.fsActive;
+    const card = el.closest ? el.closest(".card") : null;
+    if (card) card.classList.remove("fs-ancestor");
     const host = el.closest(".ai-drawer");
     if (host) host.classList.remove("fs-host");
     const exit = el.querySelector(".viewer-fs-exit");
@@ -8855,6 +8901,8 @@
     $$("[data-fs-active]").forEach(other => { if (other !== el) exitFullscreenElement(other); });
     el.classList.add("is-fullscreen");
     el.dataset.fsActive = "1";
+    const card = el.closest ? el.closest(".card") : null;
+    if (card) card.classList.add("fs-ancestor");
     document.documentElement.classList.add("viewer-fs-open");
     const host = el.closest(".ai-drawer");
     if (host) host.classList.add("fs-host");
@@ -9437,19 +9485,34 @@
     if (paletteOpt) { executePaletteIndex(Number(paletteOpt.dataset.paletteIndex)); return; }
   }
 
+  const inputDebounces = new Map();
+  function debouncedInput(key, fn, wait = 120) {
+    const prev = inputDebounces.get(key);
+    if (prev) clearTimeout(prev.timer);
+    const timer = setTimeout(() => { inputDebounces.delete(key); fn(); }, wait);
+    inputDebounces.set(key, { timer, fn });
+  }
+  function flushInputDebounce(key) {
+    const entry = inputDebounces.get(key);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    inputDebounces.delete(key);
+    entry.fn();
+  }
+
   function handleGlobalInput(event) {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
     const id = target.id;
     if (id === "heroSearchInput") {
       state.search.query = target.value;
-      updateMainSearchResults();
+      debouncedInput("mainSearch", updateMainSearchResults);
       return;
     }
     if (id === "paletteInput") {
       state.palette.query = target.value;
       state.palette.activeIndex = 0;
-      renderPaletteResults();
+      debouncedInput("palette", renderPaletteResults);
       return;
     }
     if (id === "ytSearchInput") { state.yt.query = target.value; return; }
@@ -9475,7 +9538,7 @@
       scheduleMusicSave();
       return;
     }
-    if (id === "soundSearchInput") { state.soundboard.query = target.value; renderSoundGrid(); return; }
+    if (id === "soundSearchInput") { state.soundboard.query = target.value; debouncedInput("soundSearch", renderSoundGrid); return; }
     if (id === "simVolume") {
       const value = Math.max(0, Math.min(1, Number(target.value) || 0));
       simPostToFrame({ type: "nexus-sim-volume", value, muted: value === 0 });
@@ -9710,15 +9773,16 @@
 
     if (targetEl) {
       if (targetEl.id === "paletteInput") {
-        if (event.key === "ArrowDown") { event.preventDefault(); movePalette(1); return; }
-        if (event.key === "ArrowUp") { event.preventDefault(); movePalette(-1); return; }
-        if (event.key === "Enter") { event.preventDefault(); executePaletteIndex(state.palette.activeIndex); return; }
+        if (event.key === "ArrowDown") { event.preventDefault(); flushInputDebounce("palette"); movePalette(1); return; }
+        if (event.key === "ArrowUp") { event.preventDefault(); flushInputDebounce("palette"); movePalette(-1); return; }
+        if (event.key === "Enter") { event.preventDefault(); flushInputDebounce("palette"); executePaletteIndex(state.palette.activeIndex); return; }
       }
       if (targetEl.id === "heroSearchInput") {
-        if (event.key === "ArrowDown") { event.preventDefault(); if (state.search.results.length) { state.search.activeIndex = (state.search.activeIndex + 1 + state.search.results.length) % state.search.results.length; renderSearchPanel(); } return; }
-        if (event.key === "ArrowUp") { event.preventDefault(); if (state.search.results.length) { state.search.activeIndex = (state.search.activeIndex - 1 + state.search.results.length) % state.search.results.length; renderSearchPanel(); } return; }
+        if (event.key === "ArrowDown") { event.preventDefault(); flushInputDebounce("mainSearch"); if (state.search.results.length) { state.search.activeIndex = (state.search.activeIndex + 1 + state.search.results.length) % state.search.results.length; renderSearchPanel(); } return; }
+        if (event.key === "ArrowUp") { event.preventDefault(); flushInputDebounce("mainSearch"); if (state.search.results.length) { state.search.activeIndex = (state.search.activeIndex - 1 + state.search.results.length) % state.search.results.length; renderSearchPanel(); } return; }
         if (event.key === "Enter") {
           event.preventDefault();
+          flushInputDebounce("mainSearch");
           const result = state.search.results[state.search.activeIndex] || state.search.results[0];
           if (result) executeSearchResult(result);
           return;
@@ -9842,13 +9906,40 @@
   const ARCADE_ONLINE_ROUTES = ["ai", "youtube", "tiktok", "roblox", "movies", "music", "proxies", "social", "portals", "cloud", "ps5", "devtools"];
   let swReloading = false;
 
-  function startArcadeGame(id) {
+  let arcadeLoadPromise = null;
+  function ensureArcadeScript() {
+    if (window.NexusArcade) return Promise.resolve(true);
+    if (arcadeLoadPromise) return arcadeLoadPromise;
+    arcadeLoadPromise = new Promise((resolve) => {
+      const script = document.createElement("script");
+      script.src = new URL("arcade.js", document.baseURI).href;
+      script.async = true;
+      script.onload = () => resolve(Boolean(window.NexusArcade));
+      script.onerror = () => { arcadeLoadPromise = null; resolve(false); };
+      document.head.appendChild(script);
+    });
+    return arcadeLoadPromise;
+  }
+  async function startArcadeGame(id) {
     const stage = document.getElementById("arcadeStage");
     if (!stage) return;
-    if (!window.NexusArcade) { toast("The arcade script did not load. Reload Nexus.", "warn"); return; }
-    stage.hidden = false;
-    window.NexusArcade.mount(stage, id, { back() { stopArcadeGame(); } });
-    try { stage.scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}
+    if (!window.NexusArcade) {
+      stage.hidden = false;
+      stage.innerHTML = `<div class="empty-state">${icon("loader", "icon spinner")}<p>Loading Instant Play…</p></div>`;
+      const ok = await ensureArcadeScript();
+      if (!ok) {
+        stage.innerHTML = `<div class="empty-state">${icon("alert-triangle")}<h3>Instant Play did not load</h3><p>Check your connection and try again.</p><div class="cluster"><button type="button" class="btn btn-primary" data-arcade-game="${attr(id)}">${icon("refresh-cw")} Retry</button></div></div>`;
+        return;
+      }
+      const liveStage = document.getElementById("arcadeStage");
+      if (!liveStage) return;
+      liveStage.textContent = "";
+    }
+    const mountStage = document.getElementById("arcadeStage");
+    if (!mountStage || !window.NexusArcade) return;
+    mountStage.hidden = false;
+    window.NexusArcade.mount(mountStage, id, { back() { stopArcadeGame(); } });
+    try { mountStage.scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}
   }
   function stopArcadeGame() {
     if (window.NexusArcade) window.NexusArcade.stop();
@@ -9896,28 +9987,35 @@
     }
   }
   function initOffline() {
-    try {
-      if ("serviceWorker" in navigator && window.location.protocol === "https:") {
-        navigator.serviceWorker.register("/sw.js", { scope: "/" }).then((reg) => {
-          if (reg.waiting) { try { reg.waiting.postMessage("SKIP_WAITING"); } catch {} }
-          reg.addEventListener("updatefound", () => {
-            const sw = reg.installing;
-            if (!sw) return;
-            sw.addEventListener("statechange", () => {
-              if (sw.state === "installed" && navigator.serviceWorker.controller) {
-                toast("New Nexus version ready — reload to update.", "info", 6000);
-                try { sw.postMessage("SKIP_WAITING"); } catch {}
-              }
+    const registerServiceWorker = () => {
+      try {
+        if ("serviceWorker" in navigator && window.location.protocol === "https:") {
+          const swUrl = new URL("sw.js", document.baseURI).href;
+          const swScope = new URL("./", document.baseURI).pathname;
+          navigator.serviceWorker.register(swUrl, { scope: swScope }).then((reg) => {
+            if (reg.waiting) { try { reg.waiting.postMessage("SKIP_WAITING"); } catch {} }
+            reg.addEventListener("updatefound", () => {
+              const sw = reg.installing;
+              if (!sw) return;
+              sw.addEventListener("statechange", () => {
+                if (sw.state === "installed" && navigator.serviceWorker.controller) {
+                  toast("New Nexus version ready — reload to update.", "info", 6000);
+                  try { sw.postMessage("SKIP_WAITING"); } catch {}
+                }
+              });
             });
+          }).catch(() => {});
+          navigator.serviceWorker.addEventListener("controllerchange", () => {
+            if (swReloading) return;
+            swReloading = true;
+            try { window.location.reload(); } catch {}
           });
-        }).catch(() => {});
-        navigator.serviceWorker.addEventListener("controllerchange", () => {
-          if (swReloading) return;
-          swReloading = true;
-          try { window.location.reload(); } catch {}
-        });
-      }
-    } catch {}
+        }
+      } catch {}
+    };
+    // Registration waits for the load event so it never competes with the first paint.
+    if (document.readyState === "complete") afterPaint(registerServiceWorker);
+    else window.addEventListener("load", () => afterPaint(registerServiceWorker), { once: true });
     window.addEventListener("offline", updateOfflineBar);
     window.addEventListener("online", updateOfflineBar);
     window.addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); state.installPrompt = event; });
@@ -10227,7 +10325,25 @@
     const isWeb = Boolean(tab && tab.kind === "web");
     host.hidden = !isWeb;
     if (dom.view) dom.view.hidden = isWeb;
-    host.querySelectorAll(".web-tab-pane").forEach(p => { p.hidden = !isWeb || p.dataset.webTab !== tab.id; });
+    host.querySelectorAll(".web-tab-pane").forEach(p => {
+      const visible = isWeb && p.dataset.webTab === tab.id;
+      p.hidden = !visible;
+      const frame = p.querySelector("iframe");
+      if (!frame) return;
+      if (visible) {
+        if (frame.dataset.unloaded === "1") {
+          delete frame.dataset.unloaded;
+          const restore = frame.dataset.src || "";
+          if (restore && frame.getAttribute("src") !== restore) frame.src = restore;
+        }
+      } else if (frame.dataset.unloaded !== "1") {
+        // Keep at most one heavy page live: unload hidden tabs and rebuild on return.
+        const current = frame.getAttribute("src") || "";
+        if (current && current !== "about:blank") frame.dataset.src = current;
+        frame.dataset.unloaded = "1";
+        try { frame.src = "about:blank"; } catch {}
+      }
+    });
   }
 
   function tabDepart() {
@@ -10244,7 +10360,12 @@
       const pane = tabEnsureWebPane(tab);
       if (pane) {
         const frame = pane.querySelector("iframe");
-        if (frame && frame.getAttribute("src") !== tab.proxyUrl) frame.setAttribute("src", tab.proxyUrl);
+        if (frame && frame.dataset.unloaded === "1") {
+          delete frame.dataset.unloaded;
+          if (tab.proxyUrl) frame.src = tab.proxyUrl;
+        } else if (frame && frame.getAttribute("src") !== tab.proxyUrl) {
+          frame.setAttribute("src", tab.proxyUrl);
+        }
         tabWebSyncBar(tab);
       }
       tabApplyWebView(tab);
@@ -10740,15 +10861,52 @@
     });
   }
 
+  /* ---------- Performance mode (Lite / Full) ---------- */
+
+  function perfDetectLite() {
+    try {
+      if (/CrOS/i.test(navigator.userAgent || "")) return true;
+      if (navigator.deviceMemory && Number(navigator.deviceMemory) <= 4) return true;
+      if (navigator.hardwareConcurrency && Number(navigator.hardwareConcurrency) <= 4) return true;
+    } catch {}
+    return false;
+  }
+  function perfSaved() {
+    try { const v = localStorage.getItem(LS.perf); return v === "lite" || v === "full" ? v : ""; } catch { return ""; }
+  }
+  function perfMode() {
+    try {
+      const q = new URLSearchParams(location.search).get("perf");
+      if (q === "lite" || q === "full") return q;
+    } catch {}
+    return perfSaved() || (perfDetectLite() ? "lite" : "full");
+  }
+  function applyPerfMode() {
+    const lite = perfMode() === "lite";
+    document.documentElement.classList.toggle("lite", lite);
+    document.documentElement.classList.toggle("perf-full", !lite);
+    return lite;
+  }
+
   function init() {
+    applyPerfMode();
+    document.documentElement.classList.toggle("is-hidden", document.hidden);
+    document.addEventListener("visibilitychange", () => {
+      document.documentElement.classList.toggle("is-hidden", document.hidden);
+    });
     loadLocalState();
+    try {
+      const cached = lsGet(LS.catalogCache, null);
+      const normalized = cached ? normalizeCatalog(cached) : null;
+      if (normalized) { state.catalog = normalized; state.catalogSource = "cache"; }
+    } catch {}
     cacheDom();
     initIconsAndPlaceholders();
     bindStaticEvents();
     initOffline();
     aiFileInput();
     updateTopbarScroll();
-    setInterval(() => { if (currentRoute() === "chromebook") updateSimClocks(); }, 15000);
+    setInterval(() => { if (document.hidden) return; if (currentRoute() === "chromebook") updateSimClocks(); }, 15000);
     if (state.settings.cloakMethod === "tab") {
       try { applyTabDisguise(); } catch {}
     }
