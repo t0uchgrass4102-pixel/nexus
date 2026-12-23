@@ -693,7 +693,10 @@
       }
       return result;
     };
-    const localLoader = async () => tryFetch(`./catalog.json?v=${Date.now()}`, "local");
+    const localLoader = async () => {
+      try { return await tryFetch(`${apiUrl("/catalog.json")}?v=${Date.now()}`, "worker-file"); }
+      catch (err) { return tryFetch(`./catalog.json?v=${Date.now()}`, "local"); }
+    };
     // Try both the Worker daily feed and this site's catalog.json, and keep the newer version.
     // (A Worker that has not been redeployed still serves an older bundled catalog.)
     const loaders = preferLocal ? [localLoader, workerLoader] : [workerLoader, localLoader];
