@@ -5178,7 +5178,7 @@
     refreshRobloxResults();
   }
   function handleRobloxAction(action, el) {
-    const url = el.dataset.url || "";
+    const url = el && el.dataset ? el.dataset.url || "" : "";
     if (action === "scroll-games") {
       const box = $("#robloxBrowse");
       if (box) box.scrollIntoView({ behavior: "smooth", block: "start" });

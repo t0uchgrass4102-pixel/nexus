@@ -1,5 +1,5 @@
 {
-  "version": "1.9.0",
+  "version": "1.9.1",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -274,6 +274,13 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Fix the Roblox Search button",
+      "items": [
+        "The Roblox all-games Search button now submits correctly instead of hitting a script error when it has no clicked element."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Roblox games browser, steadier TikTok mirror, more popular movies, and extra free relays",
