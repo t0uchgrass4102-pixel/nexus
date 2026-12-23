@@ -737,7 +737,7 @@
       return result;
     };
     const localLoader = async () => {
-      try { return await tryFetch(`${apiUrl("/catalog.json")}?v=${Date.now()}`, "worker-file"); }
+      try { return await tryFetch(`${apiUrl("/nx/catalog.json")}?v=${Date.now()}`, "worker-file"); }
       catch (err) { return tryFetch(`./catalog.json?v=${Date.now()}`, "local"); }
     };
     // Try both the Worker daily feed and this site's catalog.json, and keep the newer version.

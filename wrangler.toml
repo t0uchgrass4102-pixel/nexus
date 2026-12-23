@@ -12,9 +12,9 @@ crons = ["17 6 * * *"]
 # accounts that receive Admin / Dev Tools. Add or remove Dev emails here.
 ADMIN_EMAILS = "mymythosss@gmail.com, rb386401@princetonisd.net, sj320624@princetonisd.net, t0uchgrass.4102@gmail.com"
 
-# Optional HMAC fallback secret. Admin sign-in does not require this value.
-# Strongly recommended: run `npx wrangler secret put TOKEN_SECRET` instead.
-ADMIN_DEV_CODE = "nexus-admin"
+# ADMIN_DEV_CODE is stored as a Worker secret, not in this file:
+#   npx wrangler secret put ADMIN_DEV_CODE
+# (The deployed Worker already has it; the repo contains no admin codes.)
 
 # Strongly recommended (free): hide the default fallback secret.
 # Run: npx wrangler secret put TOKEN_SECRET

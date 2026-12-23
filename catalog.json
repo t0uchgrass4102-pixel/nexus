@@ -1,5 +1,5 @@
 {
-  "version": "2.2.0",
+  "version": "2.3.0",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -292,6 +292,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Private source: bundled frontend, no source files on the Worker (2.3.0)",
+      "items": [
+        "The frontend is bundled into the Worker deploy (site.js) and served under /nx/ only — the Worker no longer fetches files from GitHub at runtime, so the repo can be private.",
+        "Source files no longer have routes on the Worker origin: /worker.js, /README.md, /app.js, /styles.css, /index.html, /catalog.json, /wrangler.toml, /sw.js, /arcade.js, /manifest.webmanifest and dotfiles return 404. The app keeps working on the site domain.",
+        "All rights reserved — see LICENSE. Copies or re-hosting must be reported."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Voice typing — a microphone in Nexus (2.2.0)",

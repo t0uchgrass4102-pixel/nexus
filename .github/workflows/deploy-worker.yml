@@ -24,6 +24,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Build the frontend bundle
+        run: node scripts/build-site-bundle.mjs
+
       - name: Check Cloudflare credentials
         id: cloudflare
         env:
