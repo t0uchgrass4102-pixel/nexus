@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "2.0.1";
+const VERSION = "2.1.0";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -32,6 +32,10 @@ const STATIC_FILES = {
   "/index.html": { file: "index.html", type: "text/html; charset=utf-8" },
   "/styles.css": { file: "styles.css", type: "text/css; charset=utf-8" },
   "/app.js": { file: "app.js", type: "application/javascript; charset=utf-8" },
+  "/arcade.js": { file: "arcade.js", type: "application/javascript; charset=utf-8" },
+  "/sw.js": { file: "sw.js", type: "application/javascript; charset=utf-8" },
+  "/manifest.webmanifest": { file: "manifest.webmanifest", type: "application/manifest+json; charset=utf-8" },
+  "/icons/icon.svg": { file: "icons/icon.svg", type: "image/svg+xml" },
   "/catalog.json": { file: "catalog.json", type: "application/json; charset=utf-8" },
   "/worker.js": { file: "worker.js", type: "text/plain; charset=utf-8" },
   "/README.md": { file: "README.md", type: "text/plain; charset=utf-8" }

@@ -1,5 +1,5 @@
 {
-  "version": "2.0.1",
+  "version": "2.1.0",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -47,6 +47,16 @@
     }
   ],
   "proxyHelp": "Built-in search, ad hiding, and a panic key are included.",
+  "arcade": [
+    { "id": "2048", "title": "2048", "blurb": "Slide tiles and reach 2048.", "controls": "Arrows / WASD or swipe", "icon": "layout-grid" },
+    { "id": "snake", "title": "Snake", "blurb": "Eat, grow, don't bite yourself.", "controls": "Arrows / WASD or swipe", "icon": "activity" },
+    { "id": "breakout", "title": "Breakout", "blurb": "Clear every brick with the paddle.", "controls": "Arrows or drag the paddle", "icon": "box" },
+    { "id": "flappy", "title": "Flappy Jet", "blurb": "Tap to fly through the gaps.", "controls": "Space or tap", "icon": "send" },
+    { "id": "memory", "title": "Memory Match", "blurb": "Find every pair of cards.", "controls": "Tap cards", "icon": "layers" },
+    { "id": "tictactoe", "title": "Tic-Tac-Toe", "blurb": "Beat the computer or a friend.", "controls": "Tap a square", "icon": "x" },
+    { "id": "connect4", "title": "Connect Four", "blurb": "Four in a row wins.", "controls": "Tap a column", "icon": "circle" },
+    { "id": "minesweeper", "title": "Minesweeper", "blurb": "Clear the 9×9 board, mind the mines.", "controls": "Tap to clear · Flag mode", "icon": "alert-triangle" }
+  ],
   "games": {
     "items": [
       { "id": "fnaf", "title": "Five Nights at Freddy's", "subtitle": "Survival horror • FNAF", "icon": "eye", "url": "https://fnaf.gg/", "keywords": "fnaf five nights freddy horror scott cawthon animatronic" },
@@ -282,6 +292,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Nexus Offline + 8 Instant Play games (2.1.0)",
+      "items": [
+        "Nexus Offline: 8 Instant Play games that work with no internet, install to your home screen, and an offline bar that tells you what still works.",
+        "Instant Play on Games: 2048, Snake, Breakout, Flappy Jet, Memory Match, Tic-Tac-Toe, Connect Four and Minesweeper — plain local JavaScript, no iframes, keyboard and touch, best scores saved on this device.",
+        "Install Nexus and run the Check-up from the What's New page (iPad: Share → Add to Home Screen). A service worker keeps the app shell for offline use, and online-only pages show a clean offline card with Retry. Version 2.1.0."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Nexus 2.0.1: the catalog now follows the site, not the old Worker",

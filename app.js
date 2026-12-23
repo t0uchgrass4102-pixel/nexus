@@ -1814,6 +1814,7 @@
     if (!window.location.hash || window.location.hash === "#" || window.location.hash === "#/") {
       try { history.replaceState(null, "", "#/home"); } catch { window.location.hash = "#/home"; }
     }
+    initArcade();
     initPageTabs();
     handleRouteChange();
     startHeartbeat();
@@ -2183,6 +2184,7 @@
     const previousScroll = options.preserveScroll ? window.scrollY : null;
     cleanupFullscreenIn(dom.view);
     if (route !== "devtools") stopDevToolsPolling();
+    if (route !== "games") stopArcadeGame();
     if (options.applyParams) applyRouteParams(route, params);
 
     if (!state.catalog) {
@@ -2191,6 +2193,12 @@
       return;
     }
 
+    if (navigator.onLine === false && ARCADE_ONLINE_ROUTES.indexOf(route) !== -1) {
+      dom.view.innerHTML = offlineViewHtml(route);
+      decorateFullscreenTargets(dom.view);
+      renderMiniPlayer();
+      return;
+    }
     if (route === "home") dom.view.innerHTML = homeViewHtml();
     else if (route === "newtab") dom.view.innerHTML = newTabStartHtml();
     else if (route === "recents") dom.view.innerHTML = recentsViewHtml();
@@ -2215,6 +2223,7 @@
     else if (route === "ps5") dom.view.innerHTML = ps5PortViewHtml();
     else dom.view.innerHTML = homeViewHtml();
     decorateFullscreenTargets(dom.view);
+    if (route === "whats-new") setTimeout(injectWhatsNewTools, 0);
 
     if (route === "youtube" && state.yt.autoSearch != null) {
       const q = state.yt.autoSearch;
@@ -2618,8 +2627,23 @@
       <div class="changelog-list mt-4">${items || `<div class="empty-state">${icon("inbox")}<h3>No changelog entries yet</h3><p>The daily catalog is still loading its update notes.</p></div>`}</div>`;
   }
 
+  function arcadeListView() {
+    const list = Array.isArray(state.catalog?.arcade) ? state.catalog.arcade.filter(g => g && g.id) : [];
+    if (list.length) return list;
+    return [
+      { id: "2048", title: "2048", blurb: "Slide tiles and reach 2048.", controls: "Arrows / WASD or swipe", icon: "layout-grid" },
+      { id: "snake", title: "Snake", blurb: "Eat, grow, don't bite yourself.", controls: "Arrows / WASD or swipe", icon: "activity" },
+      { id: "breakout", title: "Breakout", blurb: "Clear every brick with the paddle.", controls: "Arrows or drag the paddle", icon: "box" },
+      { id: "flappy", title: "Flappy Jet", blurb: "Tap to fly through the gaps.", controls: "Space or tap", icon: "send" },
+      { id: "memory", title: "Memory Match", blurb: "Find every pair of cards.", controls: "Tap cards", icon: "layers" },
+      { id: "tictactoe", title: "Tic-Tac-Toe", blurb: "Beat the computer or a friend.", controls: "Tap a square", icon: "x" },
+      { id: "connect4", title: "Connect Four", blurb: "Four in a row wins.", controls: "Tap a column", icon: "circle" },
+      { id: "minesweeper", title: "Minesweeper", blurb: "Clear the 9×9 board, mind the mines.", controls: "Tap to clear · Flag mode", icon: "alert-triangle" }
+    ];
+  }
   function gamesViewHtml() {
     const cat = state.catalog;
+    const arcade = arcadeListView();
     const featured = dailyFeaturedGame();
     const actionId = featured ? `trending-game:${featured.id}` : "";
     const allActions = [
@@ -2627,9 +2651,16 @@
       ...(cat.games?.trendingPool || []).map(i => `trending-game:${i.id}`)
     ];
     return `
-      ${pageHeadHtml("Arcade Games", "Quick browser games and a daily featured pick. Games open inside the built-in proxy browser; every tier gets unlimited launches.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
+      ${pageHeadHtml("Arcade Games", "Instant Play games run right here with no internet. Open online games open inside the proxy browser or a new tab.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
+      <section class="card mt-2" id="arcadeSection" aria-label="Instant Play">
+        <div class="card-title">${icon("zap")} Instant Play — works offline <span class="spacer"></span><span class="badge badge-green">Instant · no loading</span></div>
+        <p class="field-help">Eight local games written in plain JavaScript. No iframes, no network. Best scores stay on this device.</p>
+        <div class="tool-grid arcade-grid mt-3">${arcade.map(g => `<button type="button" class="tool-card is-featured arcade-card" data-arcade-game="${attr(g.id)}" aria-label="Play ${attr(g.title)}"><span class="tool-icon">${icon(g.icon || "gamepad")}</span><span class="tool-title">${esc(g.title)}</span><span class="tool-sub">${esc(g.blurb || "Instant Play")}</span><span class="tool-reason">${icon("zap", "icon icon-sm")} Instant · no loading</span></button>`).join("")}</div>
+        <div id="arcadeStage" class="arcade-stage" hidden></div>
+      </section>
       ${featured && actionId ? `<div class="hero-card"><div class="eyebrow">${icon("trending-up")} Daily Featured</div><h2>${esc(featured.title)}</h2><p>${esc(featured.subtitle || "Today's rotating pick from the trending pool.")}</p><div class="cluster"><button type="button" class="btn btn-primary" data-open-item="${attr(actionId)}">${icon("play")} Play today's pick</button><button type="button" class="btn" data-route="games">${icon("refresh-cw")} View full arcade</button></div></div>` : ""}
-      <div class="tool-grid mt-4">${allActions.map(id => toolCardHtml(id, { featured: id === actionId })).join("") || `<div class="empty-state">${icon("gamepad")}<h3>No games in the catalog</h3><p>Add entries to <span class="inline-code">catalog.json</span> and redeploy to refresh this launch grid.</p></div>`}</div>`;
+      <h2 class="card-title mt-4">${icon("globe")} Open online games</h2>
+      <div class="tool-grid mt-2">${allActions.map(id => toolCardHtml(id, { featured: id === actionId })).join("") || `<div class="empty-state">${icon("gamepad")}<h3>No games in the catalog</h3><p>Add entries to <span class="inline-code">catalog.json</span> and redeploy to refresh this launch grid.</p></div>`}</div>`;
   }
 
   function portalsViewHtml() {
@@ -9570,6 +9601,122 @@
     await enterApp({ catalogLoaded: loaded });
   }
 
+  /* ---------- Instant Play arcade, offline mode, and the Check-up ---------- */
+
+  const ARCADE_ONLINE_ROUTES = ["ai", "youtube", "tiktok", "roblox", "movies", "music", "proxies", "social", "portals", "cloud", "ps5", "devtools"];
+  let swReloading = false;
+
+  function startArcadeGame(id) {
+    const stage = document.getElementById("arcadeStage");
+    if (!stage) return;
+    if (!window.NexusArcade) { toast("The arcade script did not load. Reload Nexus.", "warn"); return; }
+    stage.hidden = false;
+    window.NexusArcade.mount(stage, id, { back() { stopArcadeGame(); } });
+    try { stage.scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}
+  }
+  function stopArcadeGame() {
+    if (window.NexusArcade) window.NexusArcade.stop();
+    const stage = document.getElementById("arcadeStage");
+    if (stage && !stage.hidden) { stage.hidden = true; stage.textContent = ""; }
+  }
+  function initArcade() {
+    if (state.arcadeReady) return;
+    state.arcadeReady = true;
+    document.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      const card = target.closest("[data-arcade-game]");
+      if (card) { startArcadeGame(card.dataset.arcadeGame || ""); return; }
+      const retry = target.closest("[data-offline-retry]");
+      if (retry) { renderRoute({ preserveScroll: true }); return; }
+      const cup = target.closest("[data-checkup-run]");
+      if (cup) { runCheckup(); return; }
+      const inst = target.closest("[data-install-nexus]");
+      if (inst) {
+        if (state.installPrompt) { try { state.installPrompt.prompt(); } catch {} state.installPrompt = null; }
+        else toast("On iPad: tap Share, then Add to Home Screen.", "info", 4000);
+      }
+    });
+  }
+
+  function offlineViewHtml(route) {
+    return `<div class="empty-state offline-card">${icon("wifi")}<h3>You need internet for this</h3><p><strong>${esc(ROUTE_TITLES[route] || "This page")}</strong> needs a connection. Instant Play games, Quiz, Soundboard and your saved tabs still work offline.</p><div class="cluster"><button type="button" class="btn btn-primary" data-route="games">${icon("zap")} Instant Play</button><button type="button" class="btn" data-route="quiz">${icon("book-open")} Quiz</button><button type="button" class="btn" data-offline-retry="1">${icon("refresh-cw")} Retry</button></div></div>`;
+  }
+  function updateOfflineBar() {
+    const offline = navigator.onLine === false;
+    let bar = document.getElementById("offlineBar");
+    if (!offline) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "offlineBar";
+      bar.className = "offline-bar";
+      bar.setAttribute("role", "status");
+      bar.textContent = "Offline — Instant Play, Quiz, Soundboard, and your saved tabs still work.";
+      document.body.appendChild(bar);
+    }
+  }
+  function initOffline() {
+    try {
+      if ("serviceWorker" in navigator && window.location.protocol === "https:") {
+        navigator.serviceWorker.register("/sw.js", { scope: "/" }).then((reg) => {
+          if (reg.waiting) { try { reg.waiting.postMessage("SKIP_WAITING"); } catch {} }
+          reg.addEventListener("updatefound", () => {
+            const sw = reg.installing;
+            if (!sw) return;
+            sw.addEventListener("statechange", () => {
+              if (sw.state === "installed" && navigator.serviceWorker.controller) {
+                toast("New Nexus version ready — reload to update.", "info", 6000);
+                try { sw.postMessage("SKIP_WAITING"); } catch {}
+              }
+            });
+          });
+        }).catch(() => {});
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (swReloading) return;
+          swReloading = true;
+          try { window.location.reload(); } catch {}
+        });
+      }
+    } catch {}
+    window.addEventListener("offline", updateOfflineBar);
+    window.addEventListener("online", updateOfflineBar);
+    window.addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); state.installPrompt = event; });
+    updateOfflineBar();
+  }
+  function injectWhatsNewTools() {
+    const view = dom.view;
+    if (!view || view.querySelector("#whatsNewTools")) return;
+    const box = document.createElement("section");
+    box.id = "whatsNewTools";
+    box.className = "card mt-3";
+    box.innerHTML = `<div class="card-title">${icon("activity")} Check-up <span class="spacer"></span><button type="button" class="btn btn-sm" data-install-nexus="1">${icon("download")} Install Nexus</button><button type="button" class="btn btn-sm btn-primary" data-checkup-run="1">${icon("refresh-cw")} Run check-up</button></div>
+      <p class="field-help">Checks the Worker, catalog feed, AI models, movies, Roblox and the proxy live. Install Nexus to your home screen (on iPad: Share → Add to Home Screen).</p>
+      <div class="checkup-list" id="checkupList"><div class="checkup-row"><span>Not checked yet</span><span>—</span></div></div>`;
+    view.insertBefore(box, view.firstChild);
+  }
+  async function runCheckup() {
+    const list = document.getElementById("checkupList");
+    if (!list) return;
+    const probes = [
+      { name: "Worker health", run: async () => { const r = await apiFetch("/api/health", { timeoutMs: 10000, quiet: true, noAuth: true, noKeys: true }); return r.ok && r.data && r.data.ok ? "v" + (r.data.version || "") : ""; } },
+      { name: "Catalog feed", run: async () => { const r = await apiFetch("/api/daily-feed", { timeoutMs: 12000, quiet: true, noAuth: true, noKeys: true }); return r.ok && r.data && r.data.version ? "v" + r.data.version : ""; } },
+      { name: "AI models", run: async () => { const r = await apiFetch("/api/ai/models", { timeoutMs: 12000, quiet: true }); return r.ok && r.data && r.data.ok ? String(r.data.total || (r.data.models || []).length) + " models" : ""; } },
+      { name: "Movies", run: async () => { const r = await apiFetch("/api/movies/featured", { timeoutMs: 12000, quiet: true }); return r.ok && r.data && r.data.ok ? String(r.data.total || (r.data.items || []).length) + " films" : ""; } },
+      { name: "Roblox", run: async () => { const r = await apiFetch("/api/roblox/games?sort=top-trending", { timeoutMs: 14000, quiet: true }); return r.ok && r.data && r.data.ok ? String((r.data.items || []).length) + " games" : ""; } },
+      { name: "Proxy", run: async () => { const picked = getProxyUrl("https://example.com/", {}); if (!picked || !picked.url) return ""; const r = await fetchWithTimeout(picked.url, { cache: "no-store" }, 10000); return r && r.ok ? "HTTP " + r.status : ""; } }
+    ];
+    list.innerHTML = `<div class="checkup-row"><span>Running the check-up…</span><span>…</span></div>`;
+    const rows = [];
+    for (const probe of probes) {
+      const started = performance.now();
+      let ok = false, detail = "";
+      try { detail = await probe.run(); ok = Boolean(detail); } catch (err) { detail = (err && err.message) || "failed"; }
+      const ms = Math.round(performance.now() - started);
+      rows.push(`<div class="checkup-row ${ok ? "is-ok" : "is-bad"}"><span>${esc(probe.name)}</span><span>${ok ? esc(detail) + " · " : ""}${ms} ms ${ok ? "✓" : "✗"}</span></div>`);
+    }
+    list.innerHTML = rows.join("");
+  }
+
   /* ---------- Tabs (up to 6 at once: Nexus pages and proxied websites) ---------- */
 
   // No cap like Safari: tabs keep stacking. MAX_TABS is only a sanity guard so a broken store can never restore thousands.
@@ -10234,6 +10381,7 @@
     cacheDom();
     initIconsAndPlaceholders();
     bindStaticEvents();
+    initOffline();
     aiFileInput();
     updateTopbarScroll();
     setInterval(() => { if (currentRoute() === "chromebook") updateSimClocks(); }, 15000);

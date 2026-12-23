@@ -1380,3 +1380,52 @@ body.has-mini-player .call-dock { bottom: calc(max(14px, env(safe-area-inset-bot
   .dev-unlock, .guest-unlock { display: none; }
   .music-play.is-loading .icon { animation: none; }
 }
+/* Nexus Arcade (Instant Play) and Nexus Offline */
+.arcade-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.arcade-stage { margin-top: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--sidebar); padding: 12px; }
+.arcade-shell { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.arcade-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; }
+.arcade-title { font-size: 13px; font-weight: 650; margin-right: auto; }
+.arcade-score, .arcade-best { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.arcade-board { position: relative; display: flex; justify-content: center; width: 100%; }
+.arcade-canvas { width: min(100%, 360px); height: auto; border-radius: 12px; background: #0f172a; touch-action: none; }
+.arcade-help { text-align: center; }
+.arcade-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(15, 23, 42, 0.82); color: #fff; border-radius: 12px; font-size: 14px; font-weight: 650; text-align: center; padding: 12px; }
+.arcade-stack { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.a-grid { display: grid; gap: 6px; }
+.a-2048 { grid-template-columns: repeat(4, 62px); }
+.a-memory { grid-template-columns: repeat(4, 58px); }
+.a-three { grid-template-columns: repeat(3, 66px); }
+.a-mines { grid-template-columns: repeat(9, 32px); }
+.a-connect { grid-template-columns: repeat(7, 38px); }
+.a-cell { width: 62px; height: 62px; border-radius: 9px; background: #fff; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 700; color: var(--text); }
+.a-cell[data-v="2"], .a-cell[data-v="4"] { background: var(--orange-soft); }
+.a-cell[data-v="8"], .a-cell[data-v="16"] { background: #fed7aa; }
+.a-cell[data-v="32"], .a-cell[data-v="64"] { background: #fdba74; color: #fff; }
+.a-cell[data-v="128"], .a-cell[data-v="256"], .a-cell[data-v="512"] { background: #fb923c; color: #fff; }
+.a-cell[data-v="1024"], .a-cell[data-v="2048"], .a-cell[data-v="4096"] { background: #ea580c; color: #fff; }
+.a-card { width: 58px; height: 58px; border-radius: 9px; background: #fff; border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 650; color: var(--text); cursor: pointer; }
+.a-three .a-card { width: 66px; height: 66px; font-size: 26px; }
+.a-memory .a-card { width: 58px; height: 58px; font-size: 22px; }
+.a-mines .a-card { width: 32px; height: 32px; font-size: 12px; padding: 0; }
+.a-mines .a-card.is-open { background: var(--hover); }
+.a-col { display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: #fff; cursor: pointer; }
+.a-hole { width: 28px; height: 28px; border-radius: 50%; background: var(--hover); display: block; }
+.a-hole.is-R { background: #ef4444; }
+.a-hole.is-Y { background: #f59e0b; }
+.offline-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; padding: 8px 14px; background: #111827; color: #fff; font-size: 11.5px; font-weight: 600; text-align: center; }
+.offline-card { margin-top: 18px; }
+.offline-tools { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.checkup-list { display: grid; gap: 6px; margin-top: 8px; }
+.checkup-row { display: flex; justify-content: space-between; gap: 10px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; font-size: 11.5px; }
+.checkup-row.is-ok { border-color: #a7f3d0; background: var(--green-soft); }
+.checkup-row.is-bad { border-color: #fecaca; background: var(--red-soft); }
+@media (max-width: 640px) {
+  .arcade-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .a-2048 { grid-template-columns: repeat(4, 54px); }
+  .a-cell { width: 54px; height: 54px; }
+  .a-mines { grid-template-columns: repeat(9, 30px); }
+  .a-mines .a-card { width: 30px; height: 30px; }
+  .a-connect { grid-template-columns: repeat(7, 34px); }
+  .a-hole { width: 24px; height: 24px; }
+}
