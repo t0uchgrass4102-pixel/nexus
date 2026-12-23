@@ -1,5 +1,5 @@
 {
-  "version": "2.1.4",
+  "version": "2.1.5",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -294,9 +294,9 @@
   "changelog": [
     {
       "date": "2026-12-23",
-      "title": "Real logos for every tab cloak (2.1.3)",
+      "title": "Real logos for every tab cloak (2.1.5)",
       "items": [
-        "Every cloak preset now uses its real logo: Google Docs, Google Drive, Google Slides, Google Classroom, Khan Academy, Wikipedia, Calculator, and the Chrome logo for New Tab — in the tab favicon and on the quick cloak pages."
+        "Every cloak preset now uses the official brand logo: Google Docs, Google Drive, Google Slides, Google Classroom, Khan Academy, Wikipedia, Calculator, and the Chrome logo for New Tab — in the tab favicon and on the quick cloak pages."
       ]
     },
     {
