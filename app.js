@@ -68,6 +68,30 @@
     newtab: { label: "New Tab", title: "New Tab", color: "#e8eaed", letter: "N", decoy: "https://www.google.com/" }
   };
 
+  const SEARCH_ENGINES = {
+    bing: { label: "Bing", url: q => `https://www.bing.com/search?q=${encodeURIComponent(q)}` },
+    google: { label: "Google", url: q => `https://www.google.com/search?q=${encodeURIComponent(q)}` },
+    duckduckgo: { label: "DuckDuckGo", url: q => `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}` },
+    startpage: { label: "Startpage", url: q => `https://www.startpage.com/sp/search?query=${encodeURIComponent(q)}` },
+    brave: { label: "Brave Search", url: q => `https://search.brave.com/search?q=${encodeURIComponent(q)}` },
+    ecosia: { label: "Ecosia", url: q => `https://www.ecosia.org/search?q=${encodeURIComponent(q)}` }
+  };
+
+  function searchEngineKey() {
+    const key = String((state.settings && state.settings.searchEngine) || "bing");
+    return SEARCH_ENGINES[key] ? key : "bing";
+  }
+  function searchEngineUrl(query) {
+    return SEARCH_ENGINES[searchEngineKey()].url(String(query || "").trim());
+  }
+
+  const DISGUISE_LOGOS = {
+    docs: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M16 4h22l14 14v38a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4Z" fill="#1a73e8"/><path d="M38 4l14 14H42a4 4 0 0 1-4-4V4Z" fill="#a1c2fa"/><rect x="20" y="29" width="24" height="4" rx="2" fill="#fff"/><rect x="20" y="38" width="24" height="4" rx="2" fill="#fff"/><rect x="20" y="47" width="16" height="4" rx="2" fill="#fff"/></svg>`,
+    drive: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 87.3 78"><path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/><path d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0-1.2 4.5h27.5z" fill="#00ac47"/><path d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z" fill="#ea4335"/><path d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d"/><path d="m59.8 53.4h-32.15l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h18.5c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc"/><path d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00"/></svg>`,
+    slides: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="8" y="10" width="48" height="44" rx="4" fill="#f9ab00"/><rect x="15" y="19" width="34" height="21" rx="2" fill="#fff"/><rect x="15" y="45" width="22" height="4" rx="2" fill="#fff" fill-opacity=".85"/></svg>`,
+    classroom: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="6" y="10" width="52" height="44" rx="6" fill="#0f9d58"/><rect x="12" y="16" width="40" height="32" rx="3" fill="#fff"/><circle cx="22" cy="27" r="4" fill="#0f9d58"/><path d="M15 41c1-4.5 4-7 7-7s6 2.5 7 7Z" fill="#0f9d58"/><rect x="32" y="24" width="15" height="3" rx="1.5" fill="#0f9d58"/><rect x="32" y="31" width="15" height="3" rx="1.5" fill="#0f9d58"/><rect x="32" y="38" width="9" height="3" rx="1.5" fill="#0f9d58"/></svg>`
+  };
+
   const PANIC_PRESETS = {
     classroom: {
       title: "Classroom", brand: "Classroom", heading: "Classes", sub: "Upcoming",
@@ -82,12 +106,12 @@
     },
     docs: {
       title: "Google Docs", brand: "Docs", heading: "Recent documents", sub: "Owned by me",
-      favicon: disguiseFavicon("docs"),
+      favicon: disguiseFavicon("docs"), logo: "docs", classLink: "https://classroom.google.com/",
       rows: [
-        { name: "Untitled document", meta: "Last opened today" },
-        { name: "Essay draft", meta: "Last opened yesterday" },
-        { name: "Class notes", meta: "Last opened Monday" },
-        { name: "Lab write-up", meta: "Last opened last week" }
+        { name: "Untitled document", meta: "Opened today • Owned by me" },
+        { name: "Essay draft", meta: "Opened yesterday • Owned by me" },
+        { name: "Class notes", meta: "Opened Monday • Owned by me" },
+        { name: "Lab write-up", meta: "Opened last week • Owned by me" }
       ]
     },
     khan: {
@@ -130,7 +154,7 @@
       disguise: "docs", cloakPreset: "docs", cloakMethod: "off",
       cloakCustomTitle: "", cloakCustomFavicon: "", cloakSafeUrl: "https://www.google.com/",
       panicKey: "Ctrl+Shift+X", panicUrl: "https://www.google.com/",
-      autoBlank: false, autoHealth: true, musicMini: true, cloakAlways: true
+      autoBlank: false, autoHealth: true, musicMini: true, cloakAlways: true, searchEngine: "bing"
     },
     customProxies: [],
     activeProxyId: "primary",
@@ -340,7 +364,8 @@
       autoBlank: Boolean(savedSettings.autoBlank),
       autoHealth: savedSettings.autoHealth !== false,
       musicMini: savedSettings.musicMini !== false,
-      cloakAlways: savedSettings.cloakAlways !== false
+      cloakAlways: savedSettings.cloakAlways !== false,
+      searchEngine: SEARCH_ENGINES[savedSettings.searchEngine] ? savedSettings.searchEngine : "bing"
     };
     const savedFav = lsGet(LS.favorites, []);
     state.favorites = new Set(Array.isArray(savedFav) ? savedFav.filter(x => typeof x === "string") : []);
@@ -1701,6 +1726,7 @@
   /* ---------- Disguise and about:blank wrapper ---------- */
 
   function disguiseFavicon(key) {
+    if (DISGUISE_LOGOS[key]) return `data:image/svg+xml,${encodeURIComponent(DISGUISE_LOGOS[key])}`;
     const d = DISGUISES[key] || DISGUISES.docs;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${d.color}"/><text x="32" y="44" font-family="Arial,Helvetica,sans-serif" font-size="36" font-weight="700" text-anchor="middle" fill="#ffffff">${d.letter}</text></svg>`;
     return `data:image/svg+xml,${encodeURIComponent(svg)}`;
@@ -2401,10 +2427,11 @@
     let href = apiUrl("/cloak") + suffix;
     try {
       const cloakUrl = new URL(href, window.location.href);
+      cloakUrl.searchParams.set("se", searchEngineKey());
       if (cloakUrl.origin !== window.location.origin && state.proxyToken) {
         cloakUrl.searchParams.set("pt", state.proxyToken);
-        href = cloakUrl.toString();
       }
+      href = cloakUrl.toString();
     } catch {}
     try {
       const win = window.open(href, "_blank", "noopener");
@@ -2418,7 +2445,7 @@
     if (!text) return;
     if (/^https?:\/\//i.test(text)) { openInNexusBrowser(text); return; }
     if (/^[a-z0-9-]+(\.[a-z]{2,})(\/[^\s]*)?$/i.test(text) && !/\s/.test(text)) { openInNexusBrowser(`https://${text}`); return; }
-    openInNexusBrowser(`https://www.google.com/search?q=${encodeURIComponent(text)}`);
+    openInNexusBrowser(searchEngineUrl(text));
   }
   function homeToolTilesHtml() {
     const tools = [
@@ -5184,7 +5211,7 @@
     }
     if (/^https?:\/\//i.test(text)) return { type: "url", url: text };
     if (/^[a-z0-9-]+(\.[a-z]{2,})(\/[^\s]*)?$/i.test(text) && !/\s/.test(text)) return { type: "url", url: `https://${text}` };
-    return { type: "url", url: `https://www.google.com/search?q=${encodeURIComponent(text)}` };
+    return { type: "url", url: searchEngineUrl(text) };
   }
   function submitSimOmnibox(form) {
     const input = form.querySelector("[data-sim-address]");
@@ -8181,8 +8208,11 @@
     state.panic.previousFavicon = dom.appFavicon ? (dom.appFavicon.getAttribute("href") || state.defaultFavicon) : state.defaultFavicon;
     document.title = preset.title;
     if (dom.appFavicon) dom.appFavicon.href = preset.favicon;
+    const logoHtml = preset.logo && DISGUISE_LOGOS[preset.logo] ? `<span class="panic-logo" aria-hidden="true">${DISGUISE_LOGOS[preset.logo]}</span>` : "";
+    const classHtml = preset.classLink ? `<a class="panic-class-link" href="${attr(preset.classLink)}" data-panic-open="${attr(preset.classLink)}" target="_blank" rel="noopener">${icon("users", "icon icon-sm")} Class</a>` : "";
+    const rowIcon = preset.logo && DISGUISE_LOGOS[preset.logo] ? DISGUISE_LOGOS[preset.logo] : "";
     const rows = preset.rows.map(row => `<div class="panic-row">
-      <span class="panic-dot" aria-hidden="true"></span>
+      <span class="panic-dot ${rowIcon ? "is-logo" : ""}" aria-hidden="true">${rowIcon}</span>
       <div class="panic-info"><strong>${esc(row.name)}</strong><span>${esc(row.meta)}</span></div>
       <a href="#" data-panic-restore>Open</a>
     </div>`).join("");
@@ -8191,7 +8221,7 @@
     overlay.className = "panic-page";
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-label", preset.heading);
-    overlay.innerHTML = `<header class="panic-head">${preset.brand ? `<span class="panic-brand">${esc(preset.brand)}</span>` : ""}</header>
+    overlay.innerHTML = `<header class="panic-head ${logoHtml ? "has-logo" : ""}">${logoHtml}${preset.brand ? `<span class="panic-brand">${esc(preset.brand)}</span>` : ""}${preset.logo ? `<span class="panic-search" aria-hidden="true">${icon("search", "icon icon-sm")} Search</span>` : ""}<span class="spacer"></span>${classHtml}</header>
       <main class="panic-main">
         <h1>${esc(preset.heading)}</h1>
         ${preset.sub ? `<p class="panic-sub">${esc(preset.sub)}</p>` : ""}
@@ -8246,11 +8276,11 @@
     const s = state.settings, k = state.keys;
     const body = `
       <div class="settings-grid">
-        <section class="settings-section">
+        ${fromGate ? `<section class="settings-section">
           <h3>${icon("server")} Worker connection</h3>
           <div class="field-row"><label class="field-label" for="settingApiBase">Worker API Base URL</label><input class="field" id="settingApiBase" type="url" inputmode="url" value="${attr(state.apiBase)}" placeholder="https://nexus-api.yourname.workers.dev" autocomplete="off"><p class="field-help">Use your free Cloudflare Worker URL (no trailing slash). Leave blank only when the site and API share the same origin or when using local preview.</p></div>
           <div class="cluster"><button type="button" class="btn btn-sm" data-settings-action="test-connection">${icon("wifi")} Test connection</button><span id="settingsTestResult" class="field-help"></span></div>
-        </section>
+        </section>` : ""}
         <section class="settings-section">
           <h3>${icon("sparkles")} Optional AI keys</h3>
           <p class="field-help" style="margin-bottom:10px">No login required for the free fallbacks. Keys are stored in this browser's localStorage and sent only to your Worker via headers — never committed. Leave blank to use the free chain.</p>
@@ -8266,6 +8296,7 @@
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingAutoHealth" ${s.autoHealth ? "checked" : ""}><span class="switch-track"></span><span>Auto-check proxy health on load and once a day</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingMusicMini" ${s.musicMini ? "checked" : ""}><span class="switch-track"></span><span>Show the mini music player on other pages</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingCloakAlways" ${s.cloakAlways ? "checked" : ""}><span class="switch-track"></span><span>Always use Internet Cloak — open every web link in the full-window cloak</span></label></div>
+          <div class="field-row"><label class="field-label" for="settingSearchEngine">Search engine</label><select class="select" id="settingSearchEngine">${Object.keys(SEARCH_ENGINES).map(key => `<option value="${key}" ${searchEngineKey() === key ? "selected" : ""}>${esc(SEARCH_ENGINES[key].label)}</option>`).join("")}</select><p class="field-help">Used when you type words into the Home box, Internet Cloak, New Tabs, and Simulations. Bing works best through the proxy; Google and DuckDuckGo can show a captcha.</p></div>
           <p class="field-help" style="margin-bottom:10px">Favorites, recents, custom proxy URLs, custom sounds, custom study sets, and generated codes are all stored locally in this browser. Sign out clears the session, not these preferences.</p>
           <div class="cluster"><button type="button" class="btn btn-sm btn-danger" data-settings-action="clear-local-data">${icon("trash-2")} Clear local data</button></div>
         </section>
@@ -8322,6 +8353,8 @@
     state.settings.musicMini = musicMini ? Boolean(musicMini.checked) : state.settings.musicMini;
     const cloakAlways = $("#settingCloakAlways");
     state.settings.cloakAlways = cloakAlways ? Boolean(cloakAlways.checked) : state.settings.cloakAlways;
+    const engineEl = $("#settingSearchEngine");
+    state.settings.searchEngine = engineEl && SEARCH_ENGINES[engineEl.value] ? engineEl.value : state.settings.searchEngine;
     saveSettings();
     renderMiniPlayer();
     let cloakRead = null;
@@ -8520,7 +8553,7 @@
     }
     if (result.kind === "url") { openBrowserWithUrl(query, {}); return; }
     if (result.kind === "web") {
-      openBrowserWithUrl(`https://www.bing.com/search?q=${encodeURIComponent(query)}`, {});
+      openBrowserWithUrl(searchEngineUrl(query), {});
       return;
     }
     if (result.kind === "yt") { navigate("youtube", { q: query }); return; }
@@ -9111,8 +9144,30 @@
     const target = event.target;
     if (!(target instanceof Element)) return;
     if (state.panic.active) {
+      const panicOpen = target.closest("[data-panic-open]");
+      if (panicOpen) {
+        event.preventDefault();
+        const openUrl = panicOpen.getAttribute("data-panic-open") || "";
+        restorePanicPage();
+        if (/^https?:\/\//i.test(openUrl)) openInNexusBrowser(openUrl);
+        return;
+      }
       const panicLink = target.closest("[data-panic-restore]") || target.closest("#nexusPanicPage a[href]");
       if (panicLink) { event.preventDefault(); restorePanicPage(); return; }
+    }
+    const externalBlank = target.closest('a[href][target="_blank"]:not([download])');
+    if (externalBlank && !state.panic.active) {
+      const blankHref = externalBlank.getAttribute("href") || "";
+      if (/^https?:\/\//i.test(blankHref)) {
+        let blankHost = "";
+        try { blankHost = new URL(blankHref).hostname.toLowerCase(); } catch {}
+        const nexusOwned = blankHost === location.hostname || blankHost.endsWith(".freemilk.app") || blankHost.endsWith(".workers.dev");
+        if (blankHost && !nexusOwned) {
+          event.preventDefault();
+          openInNexusBrowser(blankHref);
+          return;
+        }
+      }
     }
     if (!target.closest(".hero-search-wrap")) closeSearchPanel();
     if (!target.closest(".workspace-switcher") && !target.closest(".workspace-menu")) closeWorkspaceMenu();
@@ -9328,6 +9383,15 @@
       state.settings.cloakAlways = Boolean(target.checked);
       saveSettings();
       toast(state.settings.cloakAlways ? "Internet Cloak is always on — web links open in the cloak" : "Web links open in the Proxy Browser again", "info", 2400);
+      return;
+    }
+    if (target.id === "settingSearchEngine") {
+      const value = String(target.value || "");
+      if (SEARCH_ENGINES[value]) {
+        state.settings.searchEngine = value;
+        saveSettings();
+        toast(`Search engine set to ${SEARCH_ENGINES[value].label}`, "success", 2000);
+      }
       return;
     }
     if (target.id === "robloxSortSelect") {
@@ -10213,7 +10277,7 @@
       const raw = input ? input.value.trim() : "";
       if (!raw) return;
       if (looksLikeUrl(raw)) tabWebNavigate(tab, raw);
-      else tabWebNavigate(tab, `https://duckduckgo.com/html/?q=${encodeURIComponent(raw)}`);
+      else tabWebNavigate(tab, searchEngineUrl(raw));
       return;
     }
     if (action === "direct") { tabWebLoad(tab, tab.url, { direct: !tab.direct }); return; }

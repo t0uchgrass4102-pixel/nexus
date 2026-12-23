@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "2.1.1";
+const VERSION = "2.1.2";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -2474,6 +2474,9 @@ function fixLinks(root){try{var doc=root||document;var as=doc.querySelectorAll?d
 try{document.addEventListener("click",function(ev){try{if(ev.defaultPrevented||ev.button===1||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey)return;var a=ev.target&&ev.target.closest?ev.target.closest("a[href]"):null;if(!a)return;var raw=a.getAttribute("href");if(!raw)return;if(/^(javascript:|mailto:|tel:|#)/i.test(raw))return;var abs;try{abs=new URL(raw,document.baseURI).href;}catch(e){return;}if(!/^https?:/i.test(abs))return;if(adHost(abs)){ev.preventDefault();return;}var tgt=(a.getAttribute("target")||"").toLowerCase();var rel=(a.getAttribute("rel")||"").toLowerCase();var same=CLOAK||tgt==="_blank"||tgt==="_new"||tgt==="_top"||tgt==="_parent"||/(^|\\s)noopener(\\s|$)/.test(rel);if(!same)return;ev.preventDefault();window.location.href=toProxy(abs,document.baseURI);}catch(e){}},true);}catch(e){}
 try{document.addEventListener("submit",function(ev){try{var f=ev.target;if(!f||String(f.tagName||"").toLowerCase()!=="form")return;if(String(f.getAttribute("method")||"get").toLowerCase()!=="get")return;var act=f.getAttribute("action"),ups="";if(act){var au=new URL(act,document.baseURI);if(String(au.pathname).indexOf("/api/proxy")===0&&au.searchParams&&au.searchParams.get("url"))ups=au.searchParams.get("url");else if(au.protocol==="http:"||au.protocol==="https:")ups=au.href;}if(!ups)ups=PAGE;var params=new URLSearchParams();try{new FormData(f).forEach(function(v,k){if(typeof v==="string")params.append(k,v);});}catch(e2){}var clean=ups.split("#")[0];var q=params.toString();if(q)clean+=(clean.indexOf("?")>=0?"&":"?")+q;ev.preventDefault();window.location.href=toProxy(clean,document.baseURI);}catch(e){}},true);}catch(e){}
 var oa=window.HTMLAnchorElement&&HTMLAnchorElement.prototype;if(oa){var oc=oa.click;oa.click=function(){try{var href=this.getAttribute("href");if(href&&!/^(javascript:|mailto:|tel:|#)/i.test(href))this.setAttribute("href",toProxy(href,document.baseURI));}catch(e){}return oc.apply(this,arguments);};}
+var navBusy=false;function cloakLeave(){try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:"nexus-cloak-leave",url:String(window.location.href)},window.location.origin);}catch(e){}}try{window.addEventListener("beforeunload",cloakLeave);window.addEventListener("pagehide",cloakLeave);}catch(e){}
+try{if(window.navigation&&window.navigation.addEventListener){window.navigation.addEventListener("navigate",function(nv){try{if(navBusy)return;if(nv.hashChange||nv.downloadRequest)return;if(nv.formData&&(!nv.formData.method||String(nv.formData.method).toLowerCase()!=="get"))return;if(!nv.cancelable)return;var dest=nv.destination&&nv.destination.url?String(nv.destination.url):"";if(!dest||dest.indexOf(PX)===0||!/^https?:/i.test(dest))return;if(adHost(dest)){nv.preventDefault();return;}navBusy=true;nv.preventDefault();window.location.href=toProxy(dest,document.baseURI);setTimeout(function(){navBusy=false;},900);}catch(err){}});}}catch(e){}
+try{var LP=window.Location&&Location.prototype;if(LP){if(typeof LP.assign==="function"&&!LP.assign.__nx){var oAs=LP.assign;var nAs=function(u){try{if(!navBusy&&u!=null){var absA=new URL(String(u),document.baseURI).href;if(/^https?:/i.test(absA)&&absA.indexOf(PX)!==0&&!adHost(absA))return oAs.call(window.location,toProxy(absA,document.baseURI));}}catch(e2){}return oAs.apply(this,arguments);};nAs.__nx=true;LP.assign=nAs;}if(typeof LP.replace==="function"&&!LP.replace.__nx){var oRp=LP.replace;var nRp=function(u){try{if(!navBusy&&u!=null){var absR=new URL(String(u),document.baseURI).href;if(/^https?:/i.test(absR)&&absR.indexOf(PX)!==0&&!adHost(absR))return oRp.call(window.location,toProxy(absR,document.baseURI));}}catch(e2){}return oRp.apply(this,arguments);};nRp.__nx=true;LP.replace=nRp;}}}catch(e){}
 function boot(){fixLinks();setTimeout(fixLinks,600);setTimeout(fixLinks,2000);}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();
 tell();
@@ -2704,7 +2707,7 @@ var KEY="portal.cloak.v1",SESSION="portal.session.v2";
 var frame=document.getElementById("cloakFrame"),empty=document.getElementById("cloakEmpty"),input=document.getElementById("cloakInput"),form=document.getElementById("cloakForm"),back=document.getElementById("cloakBack"),forward=document.getElementById("cloakForward"),reloadBtn=document.getElementById("cloakReload"),original=document.getElementById("cloakOriginal");
 var emptyTextEl=document.getElementById("cloakEmptyText");
 var defaultText=emptyTextEl?emptyTextEl.textContent:"";
-var state={stack:[],index:-1,pt:"",ptAt:0};
+var state={stack:[],index:-1,pt:"",ptAt:0,se:""};
 var errorText="",retryFor="";
 function isHttp(u){var s=String(u||"").toLowerCase();return s.indexOf("http://")===0||s.indexOf("https://")===0;}
 try{
@@ -2714,13 +2717,20 @@ try{
     state.index=Math.min(state.stack.length-1,Math.max(-1,Number(saved.index)));
     state.pt=typeof saved.pt==="string"?saved.pt:"";
     state.ptAt=Number(saved.ptAt)||0;
+    state.se=typeof saved.se==="string"?saved.se:"";
   }
 }catch(e){}
 try{
   var qpt=new URLSearchParams(location.search).get("pt");
   if(qpt&&!state.pt){state.pt=String(qpt).slice(0,1024);state.ptAt=Date.now();}
 }catch(e){}
-function save(){try{localStorage.setItem(KEY,JSON.stringify({stack:state.stack,index:state.index,pt:state.pt,ptAt:state.ptAt}));}catch(e){}}
+try{
+  var qse=new URLSearchParams(location.search).get("se");
+  if(qse&&/^[a-z0-9_-]+$/.test(qse)){state.se=qse;}
+}catch(e){}
+var SEARCHES={bing:"https://www.bing.com/search?q=",google:"https://www.google.com/search?q=",duckduckgo:"https://html.duckduckgo.com/html/?q=",startpage:"https://www.startpage.com/sp/search?query=",brave:"https://search.brave.com/search?q=",ecosia:"https://www.ecosia.org/search?q="};
+function searchUrl(q){var e=SEARCHES[state.se]?state.se:"bing";return SEARCHES[e]+encodeURIComponent(q);}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({stack:state.stack,index:state.index,pt:state.pt,ptAt:state.ptAt,se:state.se}));}catch(e){}}
 function current(){return state.index>=0&&state.index<state.stack.length?state.stack[state.index]:"";}
 function normalize(raw){
   var text=String(raw||"").trim();
@@ -2735,7 +2745,7 @@ function normalize(raw){
   if(text.indexOf(" ")<0&&text.indexOf(":")>=0&&/^[0-9a-f:]+$/i.test(text))return "https://["+text+"]";
   if(text.indexOf(" ")<0&&/^[a-z0-9-]+(\\.[a-z0-9-]+)+(:[0-9]+)?(\\/[^\\s]*)?$/i.test(text))return "https://"+text;
   if(text.indexOf(" ")<0&&/^(localhost|([0-9]{1,3}\\.){3}[0-9]{1,3})(:[0-9]+)?(\\/[^\\s]*)?$/i.test(text))return "https://"+text;
-  return "https://www.google.com/search?q="+encodeURIComponent(text);
+  return searchUrl(text);
 }
 function proxyUrl(target,nonce){
   return "/api/proxy?url="+encodeURIComponent(target)+"&pt="+encodeURIComponent(state.pt)+"&ua=desktop&cloak=1"+(nonce?"&r="+nonce:"");
@@ -2743,7 +2753,7 @@ function proxyUrl(target,nonce){
 function updateChrome(){
   var t=current();
   if(document.activeElement!==input)input.value=t;
-  if(t){original.hidden=false;original.href=t;}else{original.hidden=true;original.removeAttribute("href");}
+  if(t){original.hidden=false;original.href="/cloak?pt="+encodeURIComponent(state.pt)+"&se="+encodeURIComponent(state.se||"bing")+"#"+encodeURIComponent(t);}else{original.hidden=true;original.removeAttribute("href");}
   back.disabled=state.index<=0;
   if(forward)forward.disabled=state.index>=state.stack.length-1;
   var showEmpty=!t||Boolean(errorText);
@@ -2819,12 +2829,36 @@ reloadBtn.addEventListener("click",function(){
     load(t,{push:false,reload:true});
   });
 });
+var leaving="",recoverAt=0;
+function recoverCloak(){
+  try{
+    var now=Date.now();
+    if(now-recoverAt<1800)return;
+    recoverAt=now;
+    var t=leaving||current();
+    leaving="";
+    if(!t||!isHttp(t))return;
+    if(current()!==t){
+      state.stack=state.stack.slice(0,state.index+1);
+      state.stack.push(t);
+      if(state.stack.length>40)state.stack.shift();
+      state.index=state.stack.length-1;
+    }
+    errorText="";
+    try{history.replaceState(null,"","#"+encodeURIComponent(t));}catch(e){}
+    save();
+    frame.src=proxyUrl(t,String(Date.now()));
+    updateChrome();
+  }catch(e){}
+}
 window.addEventListener("message",function(ev){
   try{
     if(ev.origin!==location.origin)return;
-    if(ev.source!==frame.contentWindow)return;
     var d=ev.data;
-    if(!d||d.type!=="nexus-cloak"||typeof d.url!=="string"||!isHttp(d.url))return;
+    if(!d||typeof d!=="object")return;
+    if(d.type==="nexus-cloak-leave"&&typeof d.url==="string"&&isHttp(d.url)){leaving=d.url;return;}
+    if(ev.source!==frame.contentWindow)return;
+    if(d.type!=="nexus-cloak"||typeof d.url!=="string"||!isHttp(d.url))return;
     var url=d.url;
     if(current()===url){updateChrome();return;}
     var ahead=state.stack.indexOf(url,state.index+1);
@@ -2837,8 +2871,14 @@ window.addEventListener("message",function(ev){
   }catch(e){}
 });
 frame.addEventListener("load",function(){
+  var doc=null,cross=false;
+  try{doc=frame.contentDocument;}catch(e){cross=true;}
+  if(cross){
+    setTimeout(function(){try{frame.contentDocument;}catch(e2){recoverCloak();}},140);
+    return;
+  }
+  if(!doc)return;
   try{
-    var doc=frame.contentDocument;
     var text=doc&&doc.body?String(doc.body.innerText||doc.body.textContent||""):"";
     if(text.indexOf("Proxy session expired")>=0&&retryFor!==current()){
       retryFor=current();
@@ -2850,6 +2890,7 @@ frame.addEventListener("load",function(){
     }
   }catch(e){}
 });
+setInterval(function(){try{frame.contentDocument;}catch(e){recoverCloak();}},900);
 function begin(){
   var start=pending||current();
   if(!start){updateChrome();return;}
@@ -2869,7 +2910,7 @@ begin();
     <input class="cloak-input" id="cloakInput" type="text" inputmode="url" enterkeyhint="go" spellcheck="false" autocapitalize="off" placeholder="Paste a public web address or search" aria-label="Website address or search">
     <button type="submit" class="cloak-go">Go</button>
   </form>
-  <a class="cloak-btn" id="cloakOriginal" target="_blank" rel="noopener noreferrer" hidden>Open original</a>
+  <a class="cloak-btn" id="cloakOriginal" target="_blank" rel="noopener noreferrer" hidden>New cloak tab</a>
   <a class="cloak-btn" id="cloakExit" href="/#/home" title="Exit Internet Cloak — back to Nexus">Exit</a>
 </header>
 <p class="cloak-notice">Public pages only. Do not enter passwords or payment details. This is not a VPN.</p>

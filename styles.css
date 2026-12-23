@@ -1292,6 +1292,17 @@ body.has-mini-player .call-dock { bottom: calc(max(14px, env(safe-area-inset-bot
 .panic-row a { flex: none; font-size: 12.5px; color: #1a73e8; text-decoration: none; padding: 5px 10px; border: 1px solid #dadce0; border-radius: 6px; }
 .panic-row a:hover { background: #f1f3f4; }
 .panic-foot { margin: 18px 0 0; font-size: 11.5px; color: #80868b; text-align: center; }
+.panic-head.has-logo { gap: 8px; }
+.panic-logo { display: inline-flex; width: 26px; height: 26px; flex: none; }
+.panic-logo svg { width: 100%; height: 100%; display: block; }
+.panic-head.has-logo .panic-brand { color: #202124; font-size: 19px; font-weight: 500; }
+.panic-search { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; padding: 5px 14px; border-radius: 999px; background: #f1f3f4; color: #5f6368; font-size: 12.5px; min-width: 96px; }
+.panic-search svg { width: 14px; height: 14px; }
+.panic-class-link { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 500; color: #1a73e8; text-decoration: none; padding: 5px 11px; border: 1px solid #dadce0; border-radius: 999px; background: #fff; }
+.panic-class-link:hover { background: #f1f3f4; }
+.panic-class-link svg { width: 14px; height: 14px; }
+.panic-dot.is-logo { background: transparent; border-radius: 0; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; }
+.panic-dot.is-logo svg { width: 22px; height: 22px; display: block; }
 /* Movies page (public-domain films) */
 .result-grid.movie-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .movie-card { padding: 7px; gap: 5px; }

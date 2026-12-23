@@ -1,5 +1,5 @@
 {
-  "version": "2.1.1",
+  "version": "2.1.2",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -292,6 +292,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Cloak fixes + search engine choice (2.1.2)",
+      "items": [
+        "Internet Cloak keeps links and page redirects inside the proxy, so TikTok and other sites no longer land on “refused to connect”, and New cloak tab opens the same page in another cloaked tab.",
+        "Settings has a Search engine chooser (Bing default, plus Google, DuckDuckGo, Startpage, Brave and Ecosia). Bing works through the proxy; Google can show a captcha.",
+        "Settings no longer shows the Worker API Base URL — it only appears in the login gate's Connection settings.",
+        "The Google Docs tab cloak uses the Google Docs logo, looks like Docs, and has a Class link that opens Google Classroom in the cloak. Links that used to open in a new tab now open cloaked."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Movies page removed",
