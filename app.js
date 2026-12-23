@@ -9313,6 +9313,12 @@
     }
     if (dom.gateSettingsBtn) dom.gateSettingsBtn.addEventListener("click", () => openSettingsModal({ fromGate: true }));
     if (dom.gatePreviewBtn) dom.gatePreviewBtn.addEventListener("click", enterLocalPreview);
+    const gateCloakLink = $('.gate-footer a[href="/cloak"]');
+    if (gateCloakLink) gateCloakLink.addEventListener("click", (event) => {
+      if (!state.apiBase) return;
+      event.preventDefault();
+      window.location.href = apiUrl("/cloak");
+    });
     if (dom.menuBtn) dom.menuBtn.addEventListener("click", () => toggleSidebar());
     if (dom.sidebarScrim) dom.sidebarScrim.addEventListener("click", closeSidebar);
     if (dom.quickSearchBtn) dom.quickSearchBtn.addEventListener("click", () => openPalette());
