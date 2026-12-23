@@ -3540,7 +3540,8 @@ const MOVIE_TITLE_SKIP = /trailer|teaser|clip|interview|scene|review|behind the 
 const MOVIE_LICENSE_RULES = [
   /publicdomain/i,
   /creativecommons\.org\/licenses\/by\//i,
-  /creativecommons\.org\/licenses\/by-sa\//i
+  /creativecommons\.org\/licenses\/by-sa\//i,
+  /creativecommons\.org\/licenses\/by-nd\//i
 ];
 function movieLicenseOk(licenseRaw) {
   const license = String(licenseRaw || "").trim();
@@ -3571,9 +3572,52 @@ const MOVIE_META_CACHE_MS = 5 * 60 * 1000;
 const movieHomeCache = new Map();
 const movieArchiveCache = new Map();
 
+function movieCuratedList() {
+  const list = catalog && catalog.movies && Array.isArray(catalog.movies.curated) ? catalog.movies.curated : [];
+  return list.filter(item => item && typeof item.archiveId === "string" && item.archiveId);
+}
+
 function movieFeaturedList() {
+  const curated = movieCuratedList();
+  if (curated.length) {
+    return curated.map(item => ({
+      id: item.archiveId,
+      title: item.title || item.archiveId,
+      year: item.year || "",
+      description: item.blurb || "",
+      poster: item.poster || `https://archive.org/services/img/${encodeURIComponent(item.archiveId)}`,
+      genre: item.genre || "",
+      license: item.license || "",
+      trailerUrl: item.trailerUrl || "",
+      appleUrl: item.appleUrl || ""
+    }));
+  }
   const list = catalog && catalog.movies && Array.isArray(catalog.movies.featured) ? catalog.movies.featured : [];
   return list.filter(item => item && typeof item.id === "string");
+}
+
+function handleMovieFeatured(request, env) {
+  return requireUser(request, env).then(auth => {
+    if (!auth.ok) return auth.response;
+    const items = movieCuratedList().map(item => ({
+      id: item.archiveId,
+      archiveId: item.archiveId,
+      title: item.title || item.archiveId,
+      year: item.year || "",
+      genre: item.genre || "",
+      blurb: item.blurb || "",
+      description: item.blurb || "",
+      license: item.license || "",
+      poster: item.poster || moviePosterFor(item.archiveId),
+      trailerUrl: item.trailerUrl || "",
+      trailer: item.trailerUrl || "",
+      appleUrl: item.appleUrl || "",
+      watchUrl: item.appleUrl || "",
+      justWatchUrl: movieJustWatchUrl(item.title || "", item.year || ""),
+      freeFull: true
+    }));
+    return json({ ok: true, source: "Internet Archive • curated", total: items.length, items });
+  });
 }
 
 function movieFeaturedHas(id) {
@@ -3740,7 +3784,7 @@ function moviePlayableFor(id, data) {
 async function handleMoviePlay(request, env, url) {
   const auth = await requireUser(request, env);
   if (!auth.ok) return auth.response;
-  let id = clampString(url.searchParams.get("id") || "", 120).trim();
+  let id = clampString(url.searchParams.get("id") || url.searchParams.get("archiveId") || "", 120).trim();
   if (id === "bad") id = "";
   const titleParam = clampString(url.searchParams.get("title") || "", 90).trim();
   const yearParam = clampString(url.searchParams.get("year") || "", 4).trim();
@@ -5056,7 +5100,7 @@ async function routeRequest(request, env, ctx) {
         "GET /api/health", "GET /api/daily-feed", "POST /api/auth/guest-check", "POST /api/auth/guest-session", "POST /api/auth/login", "GET /api/auth/me",
         "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck", "POST /api/call",
         "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "GET /api/roblox/games?q=&sort=&token=", "GET /api/music/search?q=", "GET /api/music/tracks?id=", "GET|HEAD /api/music/stream?src=&pt=", "POST /api/ai/chat", "GET /api/ai/models", "GET /cloak",
-        "GET /api/movies/home?genre=", "GET /api/movies/find?q=", "GET /api/movies/search?q=&collection=&page=", "GET /api/movies/play?id=&title=&year=",
+        "GET /api/movies/featured", "GET /api/movies/home?genre=", "GET /api/movies/find?q=", "GET /api/movies/search?q=&collection=&page=", "GET /api/movies/play?id=&archiveId=&title=&year=",
         "GET /api/search?q=&lucky=", "GET|HEAD|POST /api/proxy?url=&pt=", "GET /api/admin/overview", "POST /api/admin/action",
         "POST /api/admin/codes", "POST /api/admin/guest-mode", "POST /api/admin/refresh"
       ]
@@ -5125,6 +5169,10 @@ async function routeRequest(request, env, ctx) {
   if (pathname === "/api/music/stream") {
     if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD, OPTIONS");
     return handleMusicStream(request, env, url);
+  }
+  if (pathname === "/api/movies/featured") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleMovieFeatured(request, env);
   }
   if (pathname === "/api/movies/home") {
     if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");

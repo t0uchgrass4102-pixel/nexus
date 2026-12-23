@@ -2687,7 +2687,22 @@
     ["Romance", "romance"], ["Sci-Fi", "scifi"], ["Western", "western"]
   ];
 
+  function movieCuratedList() {
+    return Array.isArray(state.catalog?.movies?.curated) ? state.catalog.movies.curated.filter(item => item && item.archiveId) : [];
+  }
   function movieFeaturedList() {
+    const curated = movieCuratedList();
+    if (curated.length) {
+      return curated.map(item => ({
+        id: item.archiveId,
+        title: item.title || item.archiveId,
+        year: item.year || "",
+        description: item.blurb || "",
+        poster: item.poster || moviePosterUrl(item.archiveId),
+        genre: item.genre || "",
+        justWatchUrl: movieJustWatchUrl(item.title || "", item.year || "")
+      }));
+    }
     return Array.isArray(state.catalog?.movies?.featured) ? state.catalog.movies.featured : [];
   }
   function movieGenreLabel(code) {
