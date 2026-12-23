@@ -24,7 +24,7 @@ const BUILTIN_ADMIN_EMAILS = [
   "t0uchgrass.4102@gmail.com"
 ];
 
-const VERSION = "1.7.0";
+const VERSION = "1.8.0";
 const NEXUS_REPO = "t0uchgrass4102-pixel/nexus";
 const NEXUS_BRANCH = "main";
 const STATIC_FILES = {
@@ -4238,9 +4238,10 @@ async function handleAiChat(request, env, ctx) {
 /* ---------- Daily feed, routing, and Worker entry points ---------- */
 
 async function handleDailyFeed(request, env, ctx) {
-  const feedUrl = new URL("/api/daily-feed", request.url).toString();
+  const feedUrl = new URL("/api/daily-feed", request.url);
+  feedUrl.searchParams.set("v", VERSION);
   const cache = (typeof caches !== "undefined" && caches.default) ? caches.default : null;
-  const cacheKey = new Request(feedUrl, { method: "GET" });
+  const cacheKey = new Request(feedUrl.toString(), { method: "GET" });
   if (request.method === "GET" && cache) {
     try {
       const cached = await cache.match(cacheKey);
@@ -4279,7 +4280,7 @@ function methodNotAllowed(allow) {
 async function serveNexusAsset(pathname, headOnly = false) {
   const meta = STATIC_FILES[pathname];
   if (!meta) return textResponse("Not found.", 404, "text/plain; charset=utf-8");
-  const rawUrl = `https://raw.githubusercontent.com/${NEXUS_REPO}/${NEXUS_BRANCH}/${meta.file}`;
+  const rawUrl = `https://raw.githubusercontent.com/${NEXUS_REPO}/${NEXUS_BRANCH}/${meta.file}?v=${encodeURIComponent(VERSION)}`;
   let upstream;
   try {
     upstream = await fetchWithTimeout(rawUrl, {

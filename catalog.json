@@ -1,6 +1,6 @@
 {
-  "version": "1.7.0",
-  "updated": "2026-12-22",
+  "version": "1.8.0",
+  "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
     "badge": "Auto-Updated Daily • Free • All-in-One Media, Proxy & Multi-AI Hub",
@@ -249,6 +249,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Movies now plays full public-domain films inside Nexus",
+      "items": [
+        "Entertainment → Movies now plays full public-domain films right inside Nexus instead of opening external streaming platforms. Press Play full movie and the whole film starts in the page, with no redirects, no new tabs and no trailers.",
+        "The 20 featured films are Doomsday (1928), The Doomsday Machine (1972), His Girl Friday (1940), House on Haunted Hill (1959), Jungle Book (1942), The Phantom of the Opera (1925), The Lost World (1925), Carnival of Souls (1962), Scarlet Street (1945), Meet John Doe (1941), McLintock! (1963), My Favorite Brunette (1947), The Stranger (1946), Suddenly (1954), Dressed to Kill (1946), Abraham Lincoln (1930), Gulliver's Travels (1939), Tarzan's Revenge (1938), Royal Wedding (1951), and Cyrano de Bergerac (1950).",
+        "New Worker endpoints GET /api/movies/search?q=&page= and GET /api/movies/play?id= search and check the Internet Archive. Playback uses the signed stream route /api/music/stream?src=archive with Range support, now accepting video too.",
+        "Old Tubi, Pluto TV, Plex and YouTube Movies links were removed from the catalog. The page says new or copyrighted films such as the 2026 Avengers: Doomsday are not included, while the 1928 Doomsday and The Doomsday Machine (1972) are included."
+      ]
+    },
     {
       "date": "2026-12-22",
       "title": "A stronger proxy, built-in web search, ad hiding, and a Classroom panic key",
