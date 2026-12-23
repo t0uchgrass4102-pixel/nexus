@@ -89,12 +89,17 @@
     docs: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M16 4h22l14 14v38a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4Z" fill="#1a73e8"/><path d="M38 4l14 14H42a4 4 0 0 1-4-4V4Z" fill="#a1c2fa"/><rect x="20" y="29" width="24" height="4" rx="2" fill="#fff"/><rect x="20" y="38" width="24" height="4" rx="2" fill="#fff"/><rect x="20" y="47" width="16" height="4" rx="2" fill="#fff"/></svg>`,
     drive: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 87.3 78"><path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/><path d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0-1.2 4.5h27.5z" fill="#00ac47"/><path d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z" fill="#ea4335"/><path d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d"/><path d="m59.8 53.4h-32.15l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h18.5c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc"/><path d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00"/></svg>`,
     slides: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="8" y="10" width="48" height="44" rx="4" fill="#f9ab00"/><rect x="15" y="19" width="34" height="21" rx="2" fill="#fff"/><rect x="15" y="45" width="22" height="4" rx="2" fill="#fff" fill-opacity=".85"/></svg>`,
-    classroom: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="6" y="10" width="52" height="44" rx="6" fill="#0f9d58"/><rect x="12" y="16" width="40" height="32" rx="3" fill="#fff"/><circle cx="22" cy="27" r="4" fill="#0f9d58"/><path d="M15 41c1-4.5 4-7 7-7s6 2.5 7 7Z" fill="#0f9d58"/><rect x="32" y="24" width="15" height="3" rx="1.5" fill="#0f9d58"/><rect x="32" y="31" width="15" height="3" rx="1.5" fill="#0f9d58"/><rect x="32" y="38" width="9" height="3" rx="1.5" fill="#0f9d58"/></svg>`
+    classroom: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="6" y="10" width="52" height="44" rx="6" fill="#0f9d58"/><rect x="12" y="16" width="40" height="32" rx="3" fill="#fff"/><circle cx="22" cy="27" r="4" fill="#0f9d58"/><path d="M15 41c1-4.5 4-7 7-7s6 2.5 7 7Z" fill="#0f9d58"/><rect x="32" y="24" width="15" height="3" rx="1.5" fill="#0f9d58"/><rect x="32" y="31" width="15" height="3" rx="1.5" fill="#0f9d58"/><rect x="32" y="38" width="9" height="3" rx="1.5" fill="#0f9d58"/></svg>`,
+    calculator: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="8" y="4" width="48" height="56" rx="9" fill="#3c4043"/><rect x="14" y="10" width="36" height="14" rx="3" fill="#e8eaed"/><rect x="14" y="30" width="10" height="8" rx="2" fill="#9aa0a6"/><rect x="27" y="30" width="10" height="8" rx="2" fill="#9aa0a6"/><rect x="40" y="30" width="10" height="8" rx="2" fill="#f9ab00"/><rect x="14" y="42" width="10" height="8" rx="2" fill="#9aa0a6"/><rect x="27" y="42" width="10" height="8" rx="2" fill="#9aa0a6"/><rect x="40" y="42" width="10" height="8" rx="2" fill="#f9ab00"/></svg>`,
+    wikipedia: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#fff"/><circle cx="32" cy="32" r="23" fill="#f8f9fa" stroke="#54595d" stroke-width="3"/><path d="M9 32h46M32 9v46M15 19c10 5 24 5 34 0M15 45c10-5 24-5 34 0" stroke="#54595d" stroke-width="2.4" fill="none"/><text x="32" y="42" font-family="Georgia,'Times New Roman',serif" font-size="28" font-weight="700" text-anchor="middle" fill="#202122">W</text></svg>`,
+    khan: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#fff"/><path d="M32 5c12 6 18 16 18 28 0 10-8 18-18 26C22 51 14 43 14 33 14 21 20 11 32 5Z" fill="#14bf96"/><path d="M32 12v39" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M32 26c4-4 8-6 12-7M32 38c-4-4-8-6-12-7M32 30c-4-4-7-5-10-6" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none"/></svg>`,
+    newtab: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="10" fill="#fff"/><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`
   };
 
   const PANIC_PRESETS = {
     classroom: {
       title: "Classroom", brand: "Classroom", heading: "Classes", sub: "Upcoming",
+      logo: "classroom",
       favicon: "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#ffffff" stroke="#dadce0" stroke-width="2"/><rect x="17" y="12" width="30" height="40" rx="3" fill="#34a853"/><rect x="23" y="22" width="18" height="3" rx="1.5" fill="#ffffff"/><rect x="23" y="30" width="18" height="3" rx="1.5" fill="#ffffff"/><rect x="23" y="38" width="11" height="3" rx="1.5" fill="#ffffff"/></svg>`),
       rows: [
         { name: "Algebra II", meta: "Assignment • Due tomorrow, 11:59 PM" },
@@ -106,7 +111,7 @@
     },
     docs: {
       title: "Google Docs", brand: "Docs", heading: "Recent documents", sub: "Owned by me",
-      favicon: disguiseFavicon("docs"), logo: "docs", classLink: "https://classroom.google.com/",
+      favicon: disguiseFavicon("docs"), logo: "docs", rowLogo: "docs", classLink: "https://classroom.google.com/",
       rows: [
         { name: "Untitled document", meta: "Opened today • Owned by me" },
         { name: "Essay draft", meta: "Opened yesterday • Owned by me" },
@@ -116,7 +121,7 @@
     },
     khan: {
       title: "Khan Academy", brand: "Khan Academy", heading: "Assignments", sub: "Due soon",
-      favicon: disguiseFavicon("khan"),
+      favicon: disguiseFavicon("khan"), logo: "khan",
       rows: [
         { name: "Quadratic equations", meta: "Practice • Due tomorrow" },
         { name: "Cell structure", meta: "Video + quiz • Due Friday" },
@@ -125,8 +130,8 @@
       ]
     },
     newtab: {
-      title: "New Tab", brand: "", heading: "Shortcuts", sub: "",
-      favicon: disguiseFavicon("newtab"),
+      title: "New Tab", brand: "Google", heading: "Shortcuts", sub: "",
+      favicon: disguiseFavicon("newtab"), logo: "newtab",
       rows: [
         { name: "Search", meta: "Type a word or web address" },
         { name: "School portal", meta: "Quick link" },
@@ -8210,7 +8215,7 @@
     if (dom.appFavicon) dom.appFavicon.href = preset.favicon;
     const logoHtml = preset.logo && DISGUISE_LOGOS[preset.logo] ? `<span class="panic-logo" aria-hidden="true">${DISGUISE_LOGOS[preset.logo]}</span>` : "";
     const classHtml = preset.classLink ? `<a class="panic-class-link" href="${attr(preset.classLink)}" data-panic-open="${attr(preset.classLink)}" target="_blank" rel="noopener">${icon("users", "icon icon-sm")} Class</a>` : "";
-    const rowIcon = preset.logo && DISGUISE_LOGOS[preset.logo] ? DISGUISE_LOGOS[preset.logo] : "";
+    const rowIcon = preset.rowLogo && DISGUISE_LOGOS[preset.rowLogo] ? DISGUISE_LOGOS[preset.rowLogo] : "";
     const rows = preset.rows.map(row => `<div class="panic-row">
       <span class="panic-dot ${rowIcon ? "is-logo" : ""}" aria-hidden="true">${rowIcon}</span>
       <div class="panic-info"><strong>${esc(row.name)}</strong><span>${esc(row.meta)}</span></div>
