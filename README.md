@@ -14,6 +14,8 @@ Nexus is a free-tier Cloudflare portal: a static frontend (served by the Worker 
 
 The code is also readable straight from the live Worker: `https://nexus-api.t0uchgrass-4102.workers.dev/worker.js`, `/README.md`, `/app.js`, `/styles.css`, `/index.html`, and `/catalog.json`. The GitHub repository is `https://github.com/t0uchgrass4102-pixel/nexus` (branch `main`).
 
+**Official live link:** `https://nexus-z5gt.freemilk.app` — the same files in this folder, served as a plain static site by FreeMilk (published from the FreeMilk app). It serves `index.html`, `app.js`, `styles.css`, `catalog.json`, `worker.js` and `README.md` only; `/api/*` runs on the Worker, and `index.html`'s `<meta name="portal-api-base">` points the app at `https://nexus-api.t0uchgrass-4102.workers.dev` (no trailing slash). A Worker URL saved in Settings (`portal.apiBase.v2`) still wins. The Worker's own address keeps serving the same frontend, and the two are the same code, so keep the Worker deploy and the FreeMilk Publish in step when you change files.
+
 ## 1. Free Cloudflare servers (about 2 minutes)
 
 Everything runs on Cloudflare's free tiers: Pages (static hosting), Workers (100k requests/day), Workers KV (optional free namespace), Workers AI (optional free daily allocation), and Cron Triggers (free).
