@@ -1,5 +1,5 @@
 {
-  "version": "2.1.8",
+  "version": "2.1.9",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -294,9 +294,9 @@
   "changelog": [
     {
       "date": "2026-12-23",
-      "title": "Princeton ISD cloak preset (2.1.8)",
+      "title": "Princeton ISD cloak preset (2.1.9)",
       "items": [
-        "Added a Princeton ISD cloak: the tab shows Princeton ISD with the Princeton ISD cloud logo, and the quick cloak page looks like a school shared drive with English 10, Chemistry, World History and Counselor folders."
+        "The Princeton ISD cloak uses the exact cloud logo: the official ClassLink cloud SVG path in its teal (#35ACCF) — same shape and colour as the Princeton ISD ClassLink tab icon — in the tab favicon and on the quick cloak page, with folder icons in the rows."
       ]
     },
     {
