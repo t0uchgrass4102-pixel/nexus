@@ -1,5 +1,5 @@
 {
-  "version": "1.5.1",
+  "version": "1.6.1",
   "updated": "2026-12-22",
   "site": {
     "name": "Nexus",
@@ -238,6 +238,28 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-22",
+      "title": "Internet Cloak is always on",
+      "items": [
+        "Internet Cloak is now always on: web addresses you open from Home, movies, portals, recents, AI answers, YouTube, TikTok, Roblox, or the address bar open in the full-window cloak instead of the in-app frame. Turn it off any time in Settings → Preferences → “Always use Internet Cloak”.",
+        "Internet Cloak is in the sidebar under Main on every page and its buttons are never disabled — with no page yet it opens the cloak start page.",
+        "The cloak remembers its own pages, Back/Reload position and last address in this browser (localStorage), so opening /cloak again comes back to the page you were on."
+      ]
+    },
+    {
+      "date": "2026-12-22",
+      "title": "Internet Cloak, a stronger proxy, a simpler home, cached AI, and How Nexus Works",
+      "items": [
+        "Internet Cloak: open /cloak (or the Internet Cloak button on Home and Web Proxies) for a full-window browser inside Nexus with a small top bar — address box, Go, Back, Reload, and Open original. Links, forms, redirects and images stay routed through the Nexus proxy, target=\"_blank\" links stay in the frame, and Back/Reload work with a small saved session.",
+        "The proxy now handles more pages: it keeps the page's own <base>, rewrites formaction, background, data, cite, manifest, lazy-load and srcset attributes, meta refresh URLs, and HTML-escaped (&amp;) links. It rewrites against the final address after redirects and refuses a redirect that lands on a private or unsafe address.",
+        "Private and unsafe addresses are blocked before fetching: localhost, .local, .internal, .lan, .home.arpa, single-word hostnames, 10.x, 127.x, 172.16–31.x, 192.168.x, link-local, multicast, documentation and NAT64 ranges, IPv4-mapped IPv6, 6to4, and file:// links.",
+        "The Web Proxies page now says plainly: “For public pages only. Do not enter passwords or payment details. This is not a VPN.”",
+        "A simpler home page: the proxy box and the AI chat are the first things a visitor sees, with every other Nexus tool one tap away in a small tool grid. Less clutter, same tools.",
+        "Better AI: answers to the same question are reused from a 12-hour answer cache, and when every free provider is busy the message says so clearly with a retry time. Free-provider failover is unchanged.",
+        "New How Nexus Works page (sidebar → How It Works, also linked from Home and the proxy page): explains what Nexus does with a link and what it does not do, with the public-pages and not-a-VPN notice."
+      ]
+    },
     {
       "date": "2026-12-22",
       "title": "Nexus Calling and TikTok that recovers when it glitches",
