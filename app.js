@@ -664,6 +664,11 @@
     if (changed) saveHealth();
   }
 
+  function catalogVersionScore(version) {
+    return String(version || "").split(/[^0-9]+/).filter(Boolean).slice(0, 4)
+      .map(n => Math.min(999, Number(n) || 0))
+      .reduce((acc, n) => acc * 1000 + n, 0);
+  }
   async function loadCatalog(options = {}) {
     const preferLocal = Boolean(options.preferLocal);
     const errors = [];
@@ -675,33 +680,36 @@
       if (!normalized) throw new Error(`${source} returned an invalid catalog`);
       return { data: normalized, raw: data, source };
     };
-    const loaders = [];
-    if (!preferLocal) {
-      loaders.push(async () => {
-        const result = await tryFetch(apiUrl("/api/daily-feed"), "worker");
-        if (result.raw.health) {
-          mergeHealthResults(result.raw.health.results);
-          if (result.raw.health.checkedAt) state.health.lastCheckedAt = Math.max(state.health.lastCheckedAt, Number(result.raw.health.checkedAt) || 0);
-        }
-        return result;
-      });
-    }
-    loaders.push(async () => tryFetch(`./catalog.json?v=${Date.now()}`, "local"));
-    if (preferLocal) {
-      loaders.push(async () => tryFetch(apiUrl("/api/daily-feed"), "worker"));
-    }
-    for (const loader of loaders) {
-      try {
-        const result = await loader();
-        state.catalog = result.data;
-        state.catalogSource = result.source;
-        state.catalogLoadedAt = Date.now();
-        rebuildActionIndex();
-        logClient("ok", `Catalog loaded from ${result.source} (v${result.data.version || "?"})`);
-        return true;
-      } catch (err) {
-        errors.push(err && err.message || "catalog failed");
+    const workerLoader = async () => {
+      const result = await tryFetch(apiUrl("/api/daily-feed"), "worker");
+      if (result.raw.health) {
+        mergeHealthResults(result.raw.health.results);
+        if (result.raw.health.checkedAt) state.health.lastCheckedAt = Math.max(state.health.lastCheckedAt, Number(result.raw.health.checkedAt) || 0);
       }
+      return result;
+    };
+    const localLoader = async () => tryFetch(`./catalog.json?v=${Date.now()}`, "local");
+    // Try both the Worker daily feed and this site's catalog.json, and keep the newer version.
+    // (A Worker that has not been redeployed still serves an older bundled catalog.)
+    const loaders = preferLocal ? [localLoader, workerLoader] : [workerLoader, localLoader];
+    const settled = await Promise.allSettled(loaders.map(loader => loader()));
+    let best = null;
+    for (const item of settled) {
+      if (item.status === "fulfilled" && item.value && item.value.data) {
+        const score = catalogVersionScore(item.value.data.version);
+        const bestScore = best ? catalogVersionScore(best.data.version) : -1;
+        if (!best || score > bestScore || (score === bestScore && item.value.source === "local")) best = item.value;
+      } else {
+        errors.push(item.reason && item.reason.message || "catalog failed");
+      }
+    }
+    if (best) {
+      state.catalog = best.data;
+      state.catalogSource = best.source;
+      state.catalogLoadedAt = Date.now();
+      rebuildActionIndex();
+      logClient("ok", `Catalog loaded from ${best.source} (v${best.data.version || "?"})`);
+      return true;
     }
     state.catalog = minimalCatalog();
     state.catalogSource = "fallback";
