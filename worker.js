@@ -3574,7 +3574,7 @@ const movieArchiveCache = new Map();
 
 function movieCuratedList() {
   const list = catalog && catalog.movies && Array.isArray(catalog.movies.curated) ? catalog.movies.curated : [];
-  return list.filter(item => item && typeof item.archiveId === "string" && item.archiveId);
+  return list.filter(item => item && typeof item.archiveId === "string" && item.archiveId && Number(item.year || 0) >= 2000);
 }
 
 function movieFeaturedList() {

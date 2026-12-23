@@ -113,23 +113,6 @@
     ],
     "featured": [],
     "curated": [
-      { "title": "His Girl Friday", "year": "1940", "archiveId": "his_girl_friday", "genre": "Comedy", "blurb": "A fast-talking reporter and her editor chase one last big story.", "license": "publicdomain", "poster": "https://archive.org/services/img/his_girl_friday", "trailerUrl": "", "appleUrl": "" },
-      { "title": "Charade", "year": "1963", "archiveId": "charade-1963-cary-grant-audrey-hepburn-comedy-mystery-romance-thriller-full-movie", "genre": "Mystery", "blurb": "Cary Grant and Audrey Hepburn hunt a stolen fortune through Paris.", "license": "publicdomain", "poster": "https://archive.org/services/img/charade-1963-cary-grant-audrey-hepburn-comedy-mystery-romance-thriller-full-movie", "trailerUrl": "", "appleUrl": "" },
-      { "title": "Detour", "year": "1945", "archiveId": "Detour", "genre": "Noir", "blurb": "A hitchhiker's bad luck turns into a dark ride across the desert.", "license": "publicdomain", "poster": "https://archive.org/services/img/Detour", "trailerUrl": "", "appleUrl": "" },
-      { "title": "Carnival of Souls", "year": "1962", "archiveId": "CarnivalofSouls", "genre": "Horror", "blurb": "A woman haunts an old pavilion after surviving a car crash.", "license": "publicdomain", "poster": "https://archive.org/services/img/CarnivalofSouls", "trailerUrl": "", "appleUrl": "" },
-      { "title": "The Little Shop of Horrors", "year": "1960", "archiveId": "The_Little_Shop_of_Horrors.mpeg", "genre": "Comedy", "blurb": "Roger Corman's comedy about a florist and a plant that eats people.", "license": "publicdomain", "poster": "https://archive.org/services/img/The_Little_Shop_of_Horrors.mpeg", "trailerUrl": "", "appleUrl": "" },
-      { "title": "Night of the Living Dead", "year": "1968", "archiveId": "Night.Of.The.Living.Dead_1080p", "genre": "Horror", "blurb": "Romero's classic: strangers trapped in a farmhouse fight off the dead.", "license": "publicdomain", "poster": "https://archive.org/services/img/Night.Of.The.Living.Dead_1080p", "trailerUrl": "", "appleUrl": "" },
-      { "title": "D.O.A.", "year": "1949", "archiveId": "d.-o.-a.-1950", "genre": "Noir", "blurb": "A man has one day to find out who poisoned him.", "license": "publicdomain", "poster": "https://archive.org/services/img/d.-o.-a.-1950", "trailerUrl": "", "appleUrl": "" },
-      { "title": "The Stranger", "year": "1946", "archiveId": "TheStranger_0", "genre": "Noir", "blurb": "A war crimes investigator tracks a Nazi to a quiet small town.", "license": "publicdomain", "poster": "https://archive.org/services/img/TheStranger_0", "trailerUrl": "", "appleUrl": "" },
-      { "title": "Scarlet Street", "year": "1945", "archiveId": "ScarletStreet", "genre": "Noir", "blurb": "A quiet cashier falls for a woman and gets pulled into a crime.", "license": "publicdomain", "poster": "https://archive.org/services/img/ScarletStreet", "trailerUrl": "", "appleUrl": "" },
-      { "title": "The Hitch-Hiker", "year": "1953", "archiveId": "Hitch_Hiker", "genre": "Noir", "blurb": "Two friends on a fishing trip pick up the wrong hitchhiker.", "license": "publicdomain", "poster": "https://archive.org/services/img/Hitch_Hiker", "trailerUrl": "", "appleUrl": "" },
-      { "title": "Beat the Devil", "year": "1953", "archiveId": "beat-the-devil-1953_202406", "genre": "Comedy", "blurb": "Bogart and a crew of schemers chase African uranium.", "license": "publicdomain", "poster": "https://archive.org/services/img/beat-the-devil-1953_202406", "trailerUrl": "", "appleUrl": "" },
-      { "title": "My Man Godfrey", "year": "1936", "archiveId": "MyManGodfrey1936", "genre": "Comedy", "blurb": "A spoiled heiress hires a hobo as the family butler.", "license": "publicdomain", "poster": "https://archive.org/services/img/MyManGodfrey1936", "trailerUrl": "", "appleUrl": "" },
-      { "title": "Meet John Doe", "year": "1941", "archiveId": "meet_john_doe", "genre": "Drama", "blurb": "A reporter invents an everyman and starts a national movement.", "license": "publicdomain", "poster": "https://archive.org/services/img/meet_john_doe", "trailerUrl": "", "appleUrl": "" },
-      { "title": "The General", "year": "1926", "archiveId": "The_General_Buster_Keaton", "genre": "Silent", "blurb": "Buster Keaton's train engineer chases his hijacked locomotive.", "license": "publicdomain", "poster": "https://archive.org/services/img/The_General_Buster_Keaton", "trailerUrl": "", "appleUrl": "" },
-      { "title": "Sherlock Jr.", "year": "1924", "archiveId": "sherlockjr1924_201909", "genre": "Silent", "blurb": "Keaton's projectionist dreams of stepping into the film.", "license": "publicdomain", "poster": "https://archive.org/services/img/sherlockjr1924_201909", "trailerUrl": "", "appleUrl": "" },
-      { "title": "Nosferatu", "year": "1922", "archiveId": "nosferatu_201508", "genre": "Horror", "blurb": "The silent vampire classic: Count Orlok and a real estate agent.", "license": "publicdomain", "poster": "https://archive.org/services/img/nosferatu_201508", "trailerUrl": "", "appleUrl": "" },
-      { "title": "Metropolis", "year": "1927", "archiveId": "metropolis-1927-english-titles", "genre": "Sci-Fi", "blurb": "Fritz Lang's future city, split between masters and workers.", "license": "publicdomain", "poster": "https://archive.org/services/img/metropolis-1927-english-titles", "trailerUrl": "", "appleUrl": "" },
       { "title": "Big Buck Bunny", "year": "2008", "archiveId": "BigBuckBunny_124", "genre": "Animation", "blurb": "Blender's short about a big rabbit and three bully rodents.", "license": "CC-BY", "poster": "https://archive.org/services/img/BigBuckBunny_124", "trailerUrl": "", "appleUrl": "" },
       { "title": "Sintel", "year": "2010", "archiveId": "Sintel", "genre": "Animation", "blurb": "Blender's open film: a girl and her dragon search for a lost friend.", "license": "CC-BY", "poster": "https://archive.org/services/img/Sintel", "trailerUrl": "", "appleUrl": "" },
       { "title": "Tears of Steel", "year": "2012", "archiveId": "Tears-of-Steel", "genre": "Sci-Fi", "blurb": "Blender's short about rebels in a future Amsterdam.", "license": "CC-BY", "poster": "https://archive.org/services/img/Tears-of-Steel", "trailerUrl": "", "appleUrl": "" },
@@ -299,6 +282,13 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Movies made before 2000 are gone",
+      "items": [
+        "Every film made before 2000 is removed from Movies. The curated list now keeps only the five Blender open films (Big Buck Bunny 2008, Sintel 2010, Tears of Steel 2012, Cosmos Laundromat 2015, Spring 2019), and the app and Worker also drop any curated film with a year under 2000."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Movies popular rows show only 2026 films",

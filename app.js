@@ -2688,7 +2688,8 @@
   ];
 
   function movieCuratedList() {
-    return Array.isArray(state.catalog?.movies?.curated) ? state.catalog.movies.curated.filter(item => item && item.archiveId) : [];
+    if (!Array.isArray(state.catalog?.movies?.curated)) return [];
+    return state.catalog.movies.curated.filter(item => item && item.archiveId && Number(item.year || 0) >= 2000);
   }
   function movieFeaturedList() {
     const curated = movieCuratedList();
