@@ -5180,7 +5180,7 @@ async function routeRequest(request, env, ctx) {
   if (SOURCE_PATHS.has(pathname)) {
     if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD, OPTIONS");
     const referer = request.headers.get("Referer") || "";
-    const fromSite = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*freemilk\.app(\/|$)/i.test(referer);
+    const fromSite = /^https:\/\/[^/]+\.freemilk\.app(?::\d+)?(?:\/|$)/i.test(referer);
     if (fromSite && LEGACY_SITE_ASSETS.has(pathname)) return serveBundledAsset(pathname.slice(1), request.method === "HEAD");
     return textResponse("Not found.", 404, "text/plain; charset=utf-8");
   }
