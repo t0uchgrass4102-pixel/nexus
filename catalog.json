@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "2.0.1",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -282,6 +282,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Nexus 2.0.1: the catalog now follows the site, not the old Worker",
+      "items": [
+        "Nexus now loads whichever catalog is newer — this site's catalog.json or the Worker's daily feed — so Movies and What's New update as soon as the site is published, even before the Worker is redeployed.",
+        "Fresh app.js and styles.css links (v=2.0.1) so phones stop using the old cached files after a publish."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Movies made before 2000 are gone",
