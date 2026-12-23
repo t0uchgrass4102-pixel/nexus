@@ -1335,6 +1335,15 @@ body.has-mini-player .call-dock { bottom: calc(max(14px, env(safe-area-inset-bot
 @media (max-width: 640px) {
   .guest-bar-slot { padding: 8px 12px 0; }
 }
+.movie-row-item { flex: none; display: flex; flex-direction: column; gap: 3px; width: 116px; }
+.movie-row-item .movie-row-card { width: 100%; }
+.movie-row-watch { display: block; width: 100%; padding: 3px 4px; border: 1px solid var(--border); border-radius: 7px; background: #fff; color: var(--muted); font-size: 10px; font-weight: 600; line-height: 1.2; text-align: center; cursor: pointer; }
+.movie-row-watch:hover { color: var(--text); border-color: var(--border-strong); }
+.movie-btn-row { flex-wrap: wrap; gap: 6px; }
+.movie-btn-row .btn { width: auto; flex: 1 1 auto; min-width: 0; }
+@media (max-width: 640px) {
+  .movie-row-item { width: 100px; }
+}
 /* Tabs (up to 6 at once: Nexus pages and proxied websites) */
 .tabstrip { display: flex; align-items: center; gap: 8px; padding: 6px 18px 0 24px; background: var(--bg); border-bottom: 1px solid var(--border); position: sticky; top: var(--topbar-h); z-index: 30; min-height: 40px; }
 .page-tabs-scroll { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }

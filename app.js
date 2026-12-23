@@ -161,7 +161,7 @@
     tiktok: { query: "", mode: "embed", id: null, currentUrl: "", info: null, loading: false, error: "", consumedLaunch: "", consumedProxy: "", pendingAuto: false },
     browser: { input: "", currentUrl: "", proxyUrl: "", stack: [], index: -1, pendingUrl: "", pendingDirect: false, nodeId: "" },
     proxySearch: { query: "", lucky: false, loading: false, error: "", source: "", results: [], active: false, seq: 0 },
-    movies: { query: "", genre: "", items: [], loading: false, error: "", searched: false, page: 1, hasMore: false, total: 0, current: null, playLoading: false, playError: "", pending: "", pendingTitle: "", pendingYear: "", popular: { rows: [], loading: false, error: "" } },
+    movies: { query: "", genre: "", items: [], loading: false, error: "", searched: false, page: 1, hasMore: false, total: 0, current: null, playLoading: false, playError: "", pending: "", pendingTitle: "", pendingYear: "", watchFallback: null, popular: { rows: [], loading: false, error: "" } },
     roblox: { query: "", sort: "top-trending", items: [], loading: false, error: "", searched: false, nextToken: "", source: "" },
     tabs: { list: [], activeId: "", ready: false, pending: null },
     panic: { active: false, preset: "", previousTitle: "", previousFavicon: "" },
@@ -2642,6 +2642,45 @@
 
   /* ---------- Movies (the Internet Archive film collections Xies Movies uses) ---------- */
 
+  function movieJustWatchUrl(title, year) {
+    const text = `${String(title || "").trim()}${year ? ` ${year}` : ""}`.trim();
+    if (!text) return "";
+    return `https://www.justwatch.com/us/search?q=${encodeURIComponent(text)}`;
+  }
+  function movieIsNewFilm(year) {
+    const y = Number(year) || 0;
+    return y > 0 && y >= new Date().getFullYear();
+  }
+  function openMovieWatchSheet(source) {
+    const src = source || {};
+    const title = clamp(String(src.title || "").trim(), 90);
+    const year = clamp(String(src.year || "").trim(), 10);
+    if (!title) { toast("Search a movie first.", "warn"); return; }
+    const watchUrl = /^https?:\/\//i.test(String(src.watchUrl || src.apple || src.appleUrl || "")) ? String(src.watchUrl || src.apple || src.appleUrl) : "";
+    const justWatchUrl = /^https:\/\/www\.justwatch\.com\//i.test(String(src.justWatchUrl || "")) ? String(src.justWatchUrl) : movieJustWatchUrl(title, year);
+    const label = `${title}${year ? ` (${year})` : ""}`;
+    const links = [];
+    if (watchUrl) links.push(`<a class="btn btn-primary" href="${attr(watchUrl)}" target="_blank" rel="noopener">${icon("play")} Apple TV</a>`);
+    links.push(`<a class="btn ${watchUrl ? "" : "btn-primary"}" href="${attr(justWatchUrl)}" target="_blank" rel="noopener">${icon("search")} JustWatch</a>`);
+    const note = movieIsNewFilm(year) || src.freeFull === false
+      ? `<div class="notice is-info mt-3">${icon("info")}<div><strong>Full film is not free yet.</strong> Use Where to watch for official options.</div></div>`
+      : "";
+    openModal(modalShell({
+      title: "Where to watch",
+      subtitle: label,
+      iconName: "film", size: "",
+      body: `<p class="field-help">Official options for <strong>${esc(label)}</strong>. Each button opens in a new browser tab.</p>
+        <div class="cluster mt-3">${links.join("")}</div>
+        ${note}
+        <p class="field-help mt-3">If your browser blocks a new tab, copy the link:</p>
+        <div class="stack mt-2">
+          ${watchUrl ? `<code class="inline-code">${esc(watchUrl)}</code>` : ""}
+          <code class="inline-code">${esc(justWatchUrl)}</code>
+        </div>`,
+      footer: `<button type="button" class="btn" data-modal-close>Close</button>`
+    }));
+  }
+
   const MOVIE_GENRES = [
     ["All", ""], ["Action", "action"], ["Animation", "animation"], ["Classic", "classic"], ["Comedy", "comedy"],
     ["Documentary", "documentary"], ["Drama", "drama"], ["Horror", "horror"], ["Mystery", "mystery"],
@@ -2690,7 +2729,7 @@
       <span class="result-title">${esc(title)}</span>
       <span class="result-author movie-author">${esc(movieMetaText(movie))}</span>
       ${desc ? `<span class="movie-desc">${esc(desc)}</span>` : ""}
-      <span class="movie-btn-row"><button type="button" class="btn btn-sm btn-primary" data-movie-action="play" data-id="${attr(movie.id)}">${icon("play", "icon icon-sm")} Play full movie</button></span>
+      <span class="movie-btn-row"><button type="button" class="btn btn-sm btn-primary" data-movie-action="play" data-id="${attr(movie.id)}">${icon("play", "icon icon-sm")} Play full movie</button><button type="button" class="btn btn-sm" data-movie-action="watch" data-title="${attr(title)}" data-year="${attr(movie.year || "")}" data-watch-url="" data-justwatch-url="${attr(movie.justWatchUrl || movieJustWatchUrl(title, movie.year || ""))}">${icon("search", "icon icon-sm")} Where to watch</button></span>
     </article>`;
   }
   function moviePlayerErrorHtml() {
@@ -2704,7 +2743,9 @@
       return `<div class="card mt-4" id="moviePlayerCard"><div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Loading the movie…</h3><p>Getting the full film from the Internet Archive.</p></div></div>`;
     }
     if (m.playError && !m.current) {
-      return `<div class="card mt-4" id="moviePlayerCard"><div class="notice is-warn">${icon("alert-triangle")}<div><strong>That movie could not play.</strong> ${esc(m.playError)}<div class="cluster mt-2"><button type="button" class="btn btn-sm" data-movie-action="retry">${icon("refresh-cw")} Retry</button><button type="button" class="btn btn-sm" data-movie-action="close">${icon("x")} Close</button></div></div></div></div>`;
+      const watchItem = m.watchFallback;
+      const watchBtn = watchItem && watchItem.title ? `<button type="button" class="btn btn-sm" data-movie-action="watch" data-title="${attr(watchItem.title || "")}" data-year="${attr(watchItem.year || "")}" data-watch-url="${attr(watchItem.watchUrl || "")}" data-justwatch-url="${attr(watchItem.justWatchUrl || "")}">${icon("search")} Where to watch</button>` : "";
+      return `<div class="card mt-4" id="moviePlayerCard"><div class="notice is-warn">${icon("alert-triangle")}<div><strong>That movie could not play.</strong> ${esc(m.playError)}<div class="cluster mt-2">${watchBtn}<button type="button" class="btn btn-sm" data-movie-action="retry">${icon("refresh-cw")} Retry</button><button type="button" class="btn btn-sm" data-movie-action="close">${icon("x")} Close</button></div></div></div></div>`;
     }
     if (!m.current) return "";
     const movie = m.current;
@@ -2776,11 +2817,18 @@
       return `<div class="empty-state movie-state">${icon("flame")}<h3>No popular movies loaded yet</h3><p>Press Refresh to load the Xies Movies rows.</p></div>`;
     }
     return p.rows.map(row => {
-      const cards = (row.items || []).map(item => `<button type="button" class="movie-row-card" data-movie-action="play-title" data-title="${attr(item.title || "")}" data-year="${attr(item.year || "")}" aria-label="Find and play ${attr(item.title || "movie")}">
-          <span class="movie-thumb"><img src="${attr(item.poster || "")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="movie-thumb-fallback" aria-hidden="true">${icon("film")}</span></span>
-          <span class="movie-row-title">${esc(clamp(item.title || "", 64))}</span>
-          <span class="movie-row-sub">${esc([item.year, item.genre].filter(Boolean).join(" • ") || "Movie")}</span>
-        </button>`).join("");
+      const cards = (row.items || []).map(item => {
+        const watchUrl = String(item.watchUrl || item.appleUrl || item.apple || "");
+        const justWatchUrl = String(item.justWatchUrl || movieJustWatchUrl(item.title || "", item.year || ""));
+        return `<span class="movie-row-item">
+          <button type="button" class="movie-row-card" data-movie-action="play-title" data-title="${attr(item.title || "")}" data-year="${attr(item.year || "")}" data-watch-url="${attr(watchUrl)}" data-justwatch-url="${attr(justWatchUrl)}" aria-label="Find and play ${attr(item.title || "movie")}">
+            <span class="movie-thumb"><img src="${attr(item.poster || "")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="movie-thumb-fallback" aria-hidden="true">${icon("film")}</span></span>
+            <span class="movie-row-title">${esc(clamp(item.title || "", 64))}</span>
+            <span class="movie-row-sub">${esc([item.year, item.genre].filter(Boolean).join(" • ") || "Movie")}</span>
+          </button>
+          <button type="button" class="movie-row-watch" data-movie-action="watch" data-title="${attr(item.title || "")}" data-year="${attr(item.year || "")}" data-watch-url="${attr(watchUrl)}" data-justwatch-url="${attr(justWatchUrl)}" aria-label="Where to watch ${attr(item.title || "movie")}">Where to watch</button>
+        </span>`;
+      }).join("");
       return `<div class="movie-row-group"><h3 class="movie-row-head">${esc(row.title || "Movies")}</h3><div class="movie-strip">${cards}</div></div>`;
     }).join("");
   }
@@ -2825,6 +2873,7 @@
           <input class="field" id="movieSearchInput" type="search" maxlength="80" placeholder="Search full movies: Nosferatu, Night of the Living Dead, noir, western..." aria-label="Search movies" value="${attr(m.query || "")}">
           <button type="submit" class="btn btn-primary" data-movie-action="search">${icon("search")} Search</button>
         </form>
+        <div class="cluster mt-2"><button type="button" class="btn btn-sm" data-movie-action="watch-search">${icon("search", "icon icon-sm")} Where to watch a title</button></div>
         <div id="moviesResults" class="mt-3">${moviesResultsHtml()}</div>
       </section>`;
   }
@@ -2930,7 +2979,14 @@
       state.movies.playError = "";
     } else {
       state.movies.current = null;
-      state.movies.playError = (res.data && res.data.error) || "No free full movie came back for that film from the Internet Archive.";
+      const code = res.data && res.data.code;
+      if (code === "MOVIE_NO_FREE_COPY" || code === "MOVIE_NOT_PUBLIC_DOMAIN" || code === "MOVIE_NO_FILE" || code === "MOVIE_NOT_FOUND") {
+        state.movies.playError = "Full film is not free yet. Use Where to watch for official options.";
+        const watchItem = state.movies.watchFallback;
+        if (!watchItem || !watchItem.title) state.movies.watchFallback = { title: cleanTitle, year: cleanYear, watchUrl: "", justWatchUrl: movieJustWatchUrl(cleanTitle, cleanYear) };
+      } else {
+        state.movies.playError = (res.data && res.data.error) || "No free full movie came back for that film from the Internet Archive.";
+      }
     }
     if (currentRoute() === "movies") {
       renderRoute({ preserveScroll: true });
@@ -2962,7 +3018,30 @@
       return;
     }
     if (action === "refresh-popular") { loadMoviePopular(); return; }
-    if (action === "play-title") { playMovieByTitle(el && el.dataset ? el.dataset.title || "" : "", el && el.dataset ? el.dataset.year || "" : ""); return; }
+    if (action === "play-title") {
+      const title = el && el.dataset ? el.dataset.title || "" : "";
+      const year = el && el.dataset ? el.dataset.year || "" : "";
+      const watchUrl = el && el.dataset ? el.dataset.watchUrl || "" : "";
+      const justWatchUrl = el && el.dataset ? el.dataset.justwatchUrl || "" : "";
+      if (movieIsNewFilm(year)) {
+        openMovieWatchSheet({ title, year, watchUrl, justWatchUrl });
+        return;
+      }
+      state.movies.watchFallback = { title, year, watchUrl, justWatchUrl };
+      playMovieByTitle(title, year);
+      return;
+    }
+    if (action === "watch") {
+      openMovieWatchSheet({ title: el && el.dataset ? el.dataset.title || "" : "", year: el && el.dataset ? el.dataset.year || "" : "", watchUrl: el && el.dataset ? el.dataset.watchUrl || "" : "", justWatchUrl: el && el.dataset ? el.dataset.justwatchUrl || "" : "" });
+      return;
+    }
+    if (action === "watch-search") {
+      const input = $("#movieSearchInput");
+      const q = clamp(String(input ? input.value : m.query || "").trim(), 90);
+      if (!q) { toast("Type a film title first, then press Where to watch.", "warn"); return; }
+      openMovieWatchSheet({ title: q });
+      return;
+    }
     if (action === "clear") {
       m.query = "";
       m.genre = "";

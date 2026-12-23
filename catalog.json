@@ -276,6 +276,15 @@
   "changelog": [
     {
       "date": "2026-12-23",
+      "title": "Where to watch for new films",
+      "items": [
+        "Movies now has a Where to watch button on every film card and in the player panel: it opens a small sheet with Apple TV (when the iTunes Store link is there) and a JustWatch search, both in a new tab with rel=noopener, plus the links as text to copy.",
+        "For new or unreleased films (this year or later, or when /api/movies/play finds no free copy) Nexus says “Full film is not free yet. Use Where to watch for official options.” instead of a broken player. Free full films still play inside Nexus with the same strict license check.",
+        "New fields on Movies home and search items: appleUrl, watchUrl, trailerUrl, justWatchUrl and freeFull (true only when /api/movies/play can return a free film)."
+      ]
+    },
+    {
+      "date": "2026-12-23",
       "title": "Guest mode now gives you everything B-Tier has",
       "items": [
         "Guest mode now gives you everything B-Tier has — no email, no code, no daily limits. Press “Continue as Guest” on the sign-in screen and use AI, proxies, YouTube, TikTok, Roblox, Movies, Music, Games, tabs and the rest. Dev Tools stays for Dev emails only.",

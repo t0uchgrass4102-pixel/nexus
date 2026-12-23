@@ -3653,7 +3653,9 @@ async function handleMovieSearch(request, env, url) {
       year: cleanMovieYear(doc.year),
       description: cleanMovieDescription(doc.description, 160),
       downloads: Math.max(0, Number(doc.downloads) || 0),
-      poster: moviePosterFor(id)
+      poster: moviePosterFor(id),
+      justWatchUrl: movieJustWatchUrl(cleanMovieTitle(doc.title, id), cleanMovieYear(doc.year)),
+      freeFull: !scopeAll
     });
   }
   return json({
@@ -3813,6 +3815,22 @@ function movieItunesTrailer(links) {
   return "";
 }
 
+function movieItunesStoreLink(links) {
+  for (const link of (Array.isArray(links) ? links : [])) {
+    const attrs = link && link.attributes ? link.attributes : null;
+    if (!attrs) continue;
+    const href = String(attrs.href || "");
+    if (/^https:\/\/(?:itunes|music|tv)\.apple\.com\//i.test(href)) return href;
+  }
+  return "";
+}
+
+function movieJustWatchUrl(title, year) {
+  const text = `${String(title || "").trim()}${year ? ` ${year}` : ""}`.trim();
+  if (!text) return "";
+  return `https://www.justwatch.com/us/search?q=${encodeURIComponent(text)}`;
+}
+
 function movieItunesRssItem(entry) {
   if (!entry || typeof entry !== "object") return null;
   const title = entry["im:name"] && entry["im:name"].label ? String(entry["im:name"].label) : "";
@@ -3823,16 +3841,24 @@ function movieItunesRssItem(entry) {
   const appleUrl = entry.id && entry.id.label && /^https:\/\//i.test(String(entry.id.label)) ? String(entry.id.label) : "";
   const genre = entry.category && entry.category.attributes && entry.category.attributes.label ? String(entry.category.attributes.label).slice(0, 40) : "";
   const desc = entry.summary && entry.summary.label ? stripHtmlText(entry.summary.label).replace(/\s+/g, " ").trim().slice(0, 220) : "";
+  const year = movieItunesYear(entry["im:releaseDate"] && entry["im:releaseDate"].label);
+  const trailerUrl = movieItunesTrailer(entry.link);
+  const watchUrl = appleUrl || movieItunesStoreLink(entry.link);
   return {
     id: appleId || clampString(title, 90),
     title: clampString(title, 90),
-    year: movieItunesYear(entry["im:releaseDate"] && entry["im:releaseDate"].label),
+    year,
     description: desc,
     genre,
     rating: "",
     poster: movieItunesPoster(artwork),
-    trailer: movieItunesTrailer(entry.link),
-    apple: appleUrl
+    trailer: trailerUrl,
+    trailerUrl,
+    apple: watchUrl,
+    appleUrl: watchUrl,
+    watchUrl,
+    justWatchUrl: movieJustWatchUrl(title, year),
+    freeFull: false
   };
 }
 
@@ -3920,16 +3946,24 @@ async function movieItunesSearchItems(q) {
     seen.add(id);
     const preview = String(r.previewUrl || "");
     const desc = stripHtmlText(r.longDescription || r.shortDescription || r.description || "").replace(/\s+/g, " ").trim().slice(0, 220);
+    const year = movieItunesYear(r.releaseDate);
+    const trailerUrl = /^https:\/\//i.test(preview) && /(?:video|m4v|mp4)/i.test(preview) ? preview : "";
+    const watchUrl = /^https:\/\//i.test(String(r.trackViewUrl || "")) ? String(r.trackViewUrl) : "";
     items.push({
       id,
       title: clampString(title, 90),
-      year: movieItunesYear(r.releaseDate),
+      year,
       description: desc,
       genre: clampString(r.primaryGenreName || "", 40),
       rating: clampString(r.contentAdvisoryRating || "", 12),
       poster: movieItunesPoster(r.artworkUrl100 || r.artworkUrl60 || ""),
-      trailer: /^https:\/\//i.test(preview) && /(?:video|m4v|mp4)/i.test(preview) ? preview : "",
-      apple: /^https:\/\//i.test(String(r.trackViewUrl || "")) ? String(r.trackViewUrl) : "",
+      trailer: trailerUrl,
+      trailerUrl,
+      apple: watchUrl,
+      appleUrl: watchUrl,
+      watchUrl,
+      justWatchUrl: movieJustWatchUrl(title, year),
+      freeFull: false,
       source: "itunes"
     });
   }
@@ -3955,16 +3989,24 @@ function movieWikiItems(data) {
     const yearTitle = raw.match(/\((\d{4})/);
     const yearIntro = intro.match(/\b(19\d{2}|20\d{2})\b/);
     const poster = page.thumbnail && page.thumbnail.source && /^https:\/\//i.test(String(page.thumbnail.source)) ? String(page.thumbnail.source) : "";
+    const pageUrl = typeof page.fullurl === "string" && /^https:\/\//i.test(page.fullurl) ? page.fullurl : "";
+    const filmYear = yearTitle ? yearTitle[1] : (yearIntro ? yearIntro[1] : "");
+    const filmTitle = clampString(raw.replace(/\s*\([^)]*\)\s*$/, "").trim() || raw, 90);
     items.push({
       id: `wiki:${page.pageid}`,
-      title: clampString(raw.replace(/\s*\([^)]*\)\s*$/, "").trim() || raw, 90),
-      year: yearTitle ? yearTitle[1] : (yearIntro ? yearIntro[1] : ""),
+      title: filmTitle,
+      year: filmYear,
       description: intro.slice(0, 230),
       genre: "",
       rating: "",
       poster,
       trailer: "",
-      apple: typeof page.fullurl === "string" && /^https:\/\//i.test(page.fullurl) ? page.fullurl : "",
+      trailerUrl: "",
+      apple: pageUrl,
+      appleUrl: pageUrl,
+      watchUrl: pageUrl,
+      justWatchUrl: movieJustWatchUrl(filmTitle, filmYear),
+      freeFull: false,
       source: "wikipedia"
     });
   }
@@ -4000,13 +4042,18 @@ function movieFillFromItunes(item, itunesItems) {
     return true;
   });
   if (!match) return item;
+  const year = item.year || match.year || "";
   return {
     ...item,
     trailer: item.trailer || match.trailer || "",
+    trailerUrl: item.trailer || match.trailer || "",
     poster: item.poster || match.poster || "",
-    year: item.year || match.year || "",
+    year,
     rating: item.rating || match.rating || "",
-    genre: item.genre || match.genre || ""
+    genre: item.genre || match.genre || "",
+    watchUrl: item.watchUrl || match.watchUrl || "",
+    appleUrl: item.appleUrl || match.appleUrl || "",
+    justWatchUrl: movieJustWatchUrl(item.title, year)
   };
 }
 
