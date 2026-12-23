@@ -42,7 +42,7 @@
   };
 
   const ROUTE_TITLES = {
-    home: "Home", recents: "Recents", favorites: "Favorites", "whats-new": "What's New",
+    home: "Home", newtab: "New Tab", recents: "Recents", favorites: "Favorites", "whats-new": "What's New",
     games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox", movies: "Movies",
     soundboard: "Meme Soundboard", social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
     music: "Music", chromebook: "Simulations",
@@ -50,7 +50,7 @@
   };
 
   const ROUTE_ICONS = {
-    home: "home", recents: "clock", favorites: "star", "whats-new": "sparkles",
+    home: "home", newtab: "plus", recents: "clock", favorites: "star", "whats-new": "sparkles",
     games: "gamepad", portals: "layout-grid", cloud: "cloud", movies: "film",
     soundboard: "volume-2", social: "share-2", youtube: "play", tiktok: "music",
     music: "headphones", chromebook: "laptop",
@@ -163,6 +163,7 @@
     proxySearch: { query: "", lucky: false, loading: false, error: "", source: "", results: [], active: false, seq: 0 },
     movies: { query: "", genre: "", items: [], loading: false, error: "", searched: false, page: 1, hasMore: false, total: 0, current: null, playLoading: false, playError: "", pending: "", pendingTitle: "", pendingYear: "", popular: { rows: [], loading: false, error: "" } },
     roblox: { query: "", sort: "top-trending", items: [], loading: false, error: "", searched: false, nextToken: "", source: "" },
+    tabs: { list: [], activeId: "", ready: false, pending: null },
     panic: { active: false, preset: "", previousTitle: "", previousFavicon: "" },
     view: { route: "home", params: new URLSearchParams() },
     search: { query: "", results: [], open: false, activeIndex: -1 },
@@ -1637,6 +1638,7 @@
   }
 
   function signOut(reason = "", options = {}) {
+    resetPageTabs();
     if (!options.skipRemote && state.token) {
       apiFetch("/api/auth/logout", { method: "POST", timeoutMs: 6000, skipAuthHandling: true, quiet: true });
     }
@@ -1801,6 +1803,7 @@
     if (!window.location.hash || window.location.hash === "#" || window.location.hash === "#/") {
       try { history.replaceState(null, "", "#/home"); } catch { window.location.hash = "#/home"; }
     }
+    initPageTabs();
     handleRouteChange();
     startHeartbeat();
     startCallWatch();
@@ -2041,6 +2044,7 @@
     state.currentRoute = parsed.route;
     state.currentParams = parsed.params;
     state.view = { route: parsed.route, params: parsed.params };
+    tabRouteArrived(parsed.route);
     closeSidebar();
     closeSearchPanel();
     if (!state.user) return;
@@ -2177,6 +2181,7 @@
     }
 
     if (route === "home") dom.view.innerHTML = homeViewHtml();
+    else if (route === "newtab") dom.view.innerHTML = newTabStartHtml();
     else if (route === "recents") dom.view.innerHTML = recentsViewHtml();
     else if (route === "favorites") dom.view.innerHTML = favoritesViewHtml();
     else if (route === "whats-new") dom.view.innerHTML = whatsNewViewHtml();
@@ -9032,7 +9037,12 @@
     if (actionEl) { handleGenericAction(actionEl.dataset.action || ""); return; }
 
     const routeEl = target.closest("[data-route]");
-    if (routeEl) { navigate(routeEl.dataset.route || "home"); return; }
+    if (routeEl) {
+      const route = routeEl.dataset.route || "home";
+      if (state.tabs.ready && routeEl.closest("#sidebarNav, #sidebarBottom")) tabOpenApp(route);
+      else navigate(route);
+      return;
+    }
     const openItem = target.closest("[data-open-item]");
     if (openItem) { triggerAction(openItem.dataset.openItem || ""); return; }
     const recentEl = target.closest("[data-open-recent]");
@@ -9200,6 +9210,11 @@
       state.ai.pendingName = "";
       navigate("ai");
       setTimeout(() => sendAIMessage(prompt), 40);
+      return;
+    }
+    if (target.id === "newTabForm") {
+      event.preventDefault();
+      submitNewTabSearch();
       return;
     }
     if (target.id === "movieSearchForm") {
@@ -9372,6 +9387,560 @@
     event.preventDefault();
     if (state.ai.busy) return;
     if (event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files.length) handleAIFiles(event.dataTransfer.files);
+  }
+
+  /* ---------- Tabs (up to 6 at once: Nexus pages and proxied websites) ---------- */
+
+  const MAX_TABS = 6;
+  const TAB_STORE = "portal.tabs.v1";
+  const TAB_SNAPSHOT_KEYS = ["ai", "yt", "tiktok", "roblox", "movies", "proxySearch", "browser", "music", "quiz", "soundboard", "search"];
+
+  function tabList() { return state.tabs.list; }
+  function tabById(id) { return tabList().find(t => t.id === String(id || "")) || null; }
+  function tabActive() { return tabById(state.tabs.activeId) || tabList()[0] || null; }
+  function tabCount() { return tabList().length; }
+  function tabAtLimit() { return tabCount() >= MAX_TABS; }
+  function tabRouteTitle(route) { return ROUTE_TITLES[route] || "Nexus"; }
+  function tabId() { return `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`; }
+  function tabWebHost() { return document.getElementById("webTabHost"); }
+  function tabWebPane(tab) {
+    if (!tab || !tab.id) return null;
+    return document.querySelector(`.web-tab-pane[data-web-tab="${tab.id}"]`);
+  }
+
+  function tabStripHtml() {
+    const tabs = tabList();
+    const active = tabActive();
+    const full = tabs.length >= MAX_TABS;
+    const items = tabs.map(tab => {
+      const isActive = Boolean(active && tab.id === active.id);
+      const label = tab.kind === "web" ? (tab.title || hostLabel(tab.url) || "Web") : tabRouteTitle(tab.route);
+      const iconName = tab.kind === "web" ? "globe" : (ROUTE_ICONS[tab.route] || "layout-grid");
+      return `<span class="page-tab ${isActive ? "is-active" : ""}${tab.kind === "web" ? " is-web" : ""}" role="tab" aria-selected="${isActive ? "true" : "false"}">
+        <button type="button" class="page-tab-main" data-page-tab="${attr(tab.id)}" title="${attr(label)}" aria-label="${attr(label)} tab"${isActive ? ' aria-current="page"' : ""}>${icon(iconName, "icon icon-sm")}<span class="page-tab-title">${esc(clamp(label, 26))}</span></button>
+        <button type="button" class="page-tab-close" data-page-tab-close="${attr(tab.id)}" aria-label="Close ${attr(label)} tab" title="Close tab">${icon("x", "icon icon-sm")}</button>
+      </span>`;
+    }).join("");
+    return `<div class="page-tabs-scroll">${items}</div>
+      <div class="page-tabs-end">
+        <button type="button" class="page-tab-add" data-page-tab-new="1" aria-label="New tab" title="${full ? "6 of 6 tabs open. Close one to add another." : `New tab (Ctrl+Alt+T, Alt+1 to Alt+6 switches tabs)`}" ${full ? "disabled" : ""}>${icon("plus", "icon icon-sm")}</button>
+        <span class="page-tab-count${full ? " is-full" : ""}" aria-live="polite">${tabs.length}/${MAX_TABS}</span>
+      </div>`;
+  }
+  function tabRenderStrip() {
+    const host = document.getElementById("tabStrip");
+    if (!host) return;
+    host.innerHTML = tabStripHtml();
+  }
+
+  function tabSave() {
+    try {
+      const tabs = tabList().map(t => ({
+        id: t.id, kind: t.kind, route: t.route || "", title: t.title || "",
+        url: t.url || "", nodeId: t.nodeId || "", direct: Boolean(t.direct),
+        stack: Array.isArray(t.stack) ? t.stack.slice(-40) : [],
+        index: Number.isInteger(t.index) ? t.index : -1
+      }));
+      localStorage.setItem(TAB_STORE, JSON.stringify({ v: 1, activeId: state.tabs.activeId, tabs: tabs.slice(0, MAX_TABS) }));
+    } catch {}
+  }
+  function tabLoadSaved() {
+    try {
+      const raw = localStorage.getItem(TAB_STORE);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.tabs)) return null;
+      const tabs = [];
+      for (const t of data.tabs) {
+        if (!t || typeof t.id !== "string" || tabs.length >= MAX_TABS) continue;
+        if (t.kind === "web") {
+          if (!/^https?:\/\//i.test(String(t.url || ""))) continue;
+          tabs.push({
+            id: t.id, kind: "web", route: "", title: clamp(String(t.title || hostLabel(t.url) || "Web"), 80),
+            url: String(t.url), proxyUrl: "", nodeId: String(t.nodeId || ""), direct: Boolean(t.direct),
+            stack: Array.isArray(t.stack) ? t.stack.filter(u => /^https?:\/\//i.test(String(u))).slice(-40) : [String(t.url)],
+            index: Number.isInteger(t.index) ? Math.min(Math.max(0, t.index), 39) : 0,
+            snapshot: null, scroll: 0
+          });
+        } else if (ROUTE_TITLES[t.route]) {
+          tabs.push({
+            id: t.id, kind: "app", route: String(t.route), title: tabRouteTitle(t.route),
+            url: "", proxyUrl: "", nodeId: "", direct: false, stack: [], index: -1, snapshot: null, scroll: 0
+          });
+        }
+      }
+      if (!tabs.length) return null;
+      tabs.forEach(t => {
+        if (t.kind === "web" && t.index >= t.stack.length) t.index = t.stack.length - 1;
+        if (t.kind === "web" && !t.stack.length) { t.stack = [t.url]; t.index = 0; }
+      });
+      const activeId = tabs.some(t => t.id === data.activeId) ? data.activeId : tabs[0].id;
+      return { tabs, activeId };
+    } catch { return null; }
+  }
+
+  function tabSnapshotSave(tab) {
+    if (!tab || tab.kind !== "app") return;
+    const shot = {};
+    for (const key of TAB_SNAPSHOT_KEYS) {
+      try { shot[key] = key in state ? JSON.parse(JSON.stringify(state[key])) : null; } catch { shot[key] = null; }
+    }
+    tab.snapshot = shot;
+    tab.scroll = window.scrollY || 0;
+  }
+  function tabSnapshotLoad(tab) {
+    if (!tab || tab.kind !== "app" || !tab.snapshot) return;
+    for (const key of TAB_SNAPSHOT_KEYS) {
+      if (tab.snapshot[key] != null) {
+        try { state[key] = JSON.parse(JSON.stringify(tab.snapshot[key])); } catch {}
+      }
+    }
+    const top = Number(tab.scroll) || 0;
+    setTimeout(() => { try { window.scrollTo(0, top); } catch {} }, 0);
+  }
+
+  function tabWebBarInnerHtml(tab) {
+    const node = tab.nodeId ? getProxyNodes().find(n => n.id === tab.nodeId) : null;
+    const badge = tab.direct ? "Direct" : (node ? node.name : "Proxy");
+    const latency = node && !tab.direct ? nodeLatencyLabel(node).text : "";
+    return `<button type="button" class="icon-btn" data-page-tab-action="back" aria-label="Back" title="Back" ${tab.index > 0 ? "" : "disabled"}>${icon("arrow-left")}</button>
+      <button type="button" class="icon-btn" data-page-tab-action="forward" aria-label="Forward" title="Forward" ${tab.index < tab.stack.length - 1 ? "" : "disabled"}>${icon("arrow-right")}</button>
+      <button type="button" class="icon-btn" data-page-tab-action="reload" aria-label="Reload page" title="Reload page">${icon("refresh-cw")}</button>
+      <div class="viewer-address">${icon("globe-2", "icon icon-sm")}<input class="web-tab-input" type="text" inputmode="url" value="${attr(tab.url || "")}" aria-label="Web tab address" autocomplete="off" spellcheck="false"></div>
+      <button type="button" class="btn btn-sm btn-primary" data-page-tab-action="go">Go</button>
+      <button type="button" class="btn btn-sm" data-page-tab-action="direct">${icon("external-link")} ${tab.direct ? "Proxy" : "Direct"}</button>
+      <button type="button" class="btn btn-sm" data-page-tab-action="fullscreen">${icon("maximize")} Full screen</button>
+      <span class="badge ${tab.direct ? "badge-yellow" : "badge-green"}" title="${attr(latency ? `Latency ${latency}` : "")}">${esc(clamp(badge, 24))}</span>`;
+  }
+  function tabWebSyncBar(tab) {
+    const pane = tabWebPane(tab);
+    if (!pane) return;
+    const bar = pane.querySelector(".web-tab-bar");
+    if (bar) bar.innerHTML = tabWebBarInnerHtml(tab);
+  }
+  function tabEnsureWebPane(tab) {
+    const host = tabWebHost();
+    if (!host || !tab || tab.kind !== "web") return null;
+    let pane = tabWebPane(tab);
+    if (pane) return pane;
+    if (!tab.proxyUrl) {
+      const picked = getProxyUrl(tab.url, { nodeId: tab.nodeId || "" });
+      tab.proxyUrl = (picked && picked.url) || tab.url;
+      tab.direct = Boolean(picked && picked.direct);
+      tab.nodeId = picked && picked.node ? picked.node.id : "";
+    }
+    pane = document.createElement("div");
+    pane.className = "web-tab-pane";
+    pane.dataset.webTab = tab.id;
+    pane.hidden = true;
+    pane.innerHTML = `<div class="web-tab-bar">${tabWebBarInnerHtml(tab)}</div><iframe class="web-tab-frame" src="${attr(tab.proxyUrl || tab.url)}" title="${attr(tab.title || "Web page")}" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share; geolocation" allowfullscreen></iframe>`;
+    host.appendChild(pane);
+    return pane;
+  }
+  function removeWebPane(tab) {
+    if (!tab) return;
+    const pane = tabWebPane(tab);
+    if (pane) pane.remove();
+    const host = tabWebHost();
+    if (host && !host.querySelector(".web-tab-pane")) host.hidden = true;
+  }
+
+  function tabApplyWebView(tab) {
+    const host = tabWebHost();
+    if (!host) return;
+    const isWeb = Boolean(tab && tab.kind === "web");
+    host.hidden = !isWeb;
+    if (dom.view) dom.view.hidden = isWeb;
+    host.querySelectorAll(".web-tab-pane").forEach(p => { p.hidden = !isWeb || p.dataset.webTab !== tab.id; });
+  }
+
+  function tabDepart() {
+    const active = tabActive();
+    if (active && active.kind === "app") tabSnapshotSave(active);
+    const host = tabWebHost();
+    if (host) host.querySelectorAll(".web-tab-pane").forEach(p => { p.hidden = true; });
+  }
+
+  function tabEnter(tab) {
+    if (!tab) return;
+    state.tabs.activeId = tab.id;
+    if (tab.kind === "web") {
+      const pane = tabEnsureWebPane(tab);
+      if (pane) {
+        const frame = pane.querySelector("iframe");
+        if (frame && frame.getAttribute("src") !== tab.proxyUrl) frame.setAttribute("src", tab.proxyUrl);
+        tabWebSyncBar(tab);
+      }
+      tabApplyWebView(tab);
+      if (dom.topbarTitle) dom.topbarTitle.textContent = tab.title || "Web";
+      if (!state.disguiseApplied) document.title = `${tab.title || "Web"} — Nexus`;
+    } else {
+      tabApplyWebView(tab);
+      tabSnapshotLoad(tab);
+      const route = ROUTE_TITLES[tab.route] ? tab.route : "home";
+      const hash = buildHash(route, new URLSearchParams());
+      if (window.location.hash !== hash) {
+        window.location.hash = hash;
+      } else {
+        state.currentRoute = route;
+        state.currentParams = new URLSearchParams();
+        state.view = { route, params: state.currentParams };
+        renderRoute({ applyParams: true });
+      }
+    }
+    tabRenderStrip();
+    tabSave();
+    updateActiveNav();
+  }
+
+  function tabSwitch(id) {
+    const next = tabById(id);
+    if (!next) return;
+    const active = tabActive();
+    if (active && active.id === next.id) { tabRenderStrip(); return; }
+    tabDepart();
+    tabEnter(next);
+  }
+
+  function tabAdd(tab) {
+    if (tabAtLimit()) return null;
+    const record = Object.assign({
+      id: tabId(), kind: "app", route: "home", title: "", url: "", proxyUrl: "", nodeId: "",
+      direct: false, stack: [], index: -1, snapshot: null, scroll: 0
+    }, tab || {});
+    if (record.kind === "app") { record.title = tabRouteTitle(record.route); record.url = ""; record.proxyUrl = ""; record.direct = false; }
+    else {
+      record.title = clamp(record.title || hostLabel(record.url) || "Web", 80);
+      if (!record.stack.length) { record.stack = [record.url]; record.index = 0; }
+    }
+    state.tabs.list.push(record);
+    return record;
+  }
+  function tabAddApp(route) {
+    if (!ROUTE_TITLES[route]) route = "home";
+    if (tabAtLimit()) return null;
+    tabDepart();
+    const tab = tabAdd({ kind: "app", route });
+    if (!tab) return null;
+    tabEnter(tab);
+    return tab;
+  }
+  function tabAddWeb(href) {
+    if (tabAtLimit()) return null;
+    tabDepart();
+    const picked = getProxyUrl(href, {});
+    const tab = tabAdd({
+      kind: "web", url: href, title: hostLabel(href) || "Web",
+      nodeId: picked && picked.node ? picked.node.id : "",
+      direct: Boolean(picked && picked.direct),
+      proxyUrl: (picked && picked.url) || href,
+      stack: [href], index: 0
+    });
+    if (!tab) return null;
+    tabEnter(tab);
+    return tab;
+  }
+
+  function openTabLimitDialog(pending) {
+    state.tabs.pending = pending || null;
+    const what = pending && pending.kind === "web" ? (hostLabel(pending.value) || "that website") : tabRouteTitle(pending ? pending.value : "home");
+    openModal(modalShell({
+      title: "Tab limit reached (6 of 6)",
+      subtitle: "Close a tab first, or replace the current tab.",
+      iconName: "layers", size: "",
+      body: `<p class="field-help">Nexus keeps up to ${MAX_TABS} tabs open at once. <strong>Replace this tab</strong> turns the tab you are on into ${esc(what)}. Nothing is dropped without your say.</p>`,
+      footer: `<button type="button" class="btn" data-page-tab-action="cancel-replace">Cancel</button><button type="button" class="btn btn-primary" data-page-tab-action="replace-tab">Replace this tab</button>`
+    }));
+  }
+
+  function tabOpenApp(route) {
+    if (!ROUTE_TITLES[route]) route = "home";
+    const existing = tabList().find(t => t.kind === "app" && t.route === route);
+    if (existing) { tabSwitch(existing.id); return true; }
+    if (tabAtLimit()) { openTabLimitDialog({ kind: "app", value: route }); return false; }
+    return Boolean(tabAddApp(route));
+  }
+  function tabOpenWeb(input) {
+    const clean = normalizeUrl(input);
+    let target;
+    try { target = new URL(clean); if (!/^https?:$/.test(target.protocol)) throw new Error("bad"); } catch { toast("Enter a valid http(s) address.", "warn"); return null; }
+    const href = target.href;
+    const existing = tabList().find(t => t.kind === "web" && t.url === href);
+    if (existing) { tabSwitch(existing.id); return existing; }
+    if (tabAtLimit()) { openTabLimitDialog({ kind: "web", value: href }); return null; }
+    return tabAddWeb(href);
+  }
+
+  function tabNewStart() {
+    if (tabAtLimit()) {
+      toast("You can have 6 tabs open. Close one first.", "warn", 2400);
+      const strip = document.getElementById("tabStrip");
+      if (strip) { strip.classList.add("is-warn"); setTimeout(() => strip.classList.remove("is-warn"), 900); }
+      return;
+    }
+    tabAddApp("newtab");
+  }
+
+  function tabReplaceActiveApp(route) {
+    if (!ROUTE_TITLES[route]) route = "home";
+    const active = tabActive();
+    if (!active) return;
+    if (active.kind === "web") removeWebPane(active);
+    active.kind = "app";
+    active.route = route;
+    active.title = tabRouteTitle(route);
+    active.url = ""; active.proxyUrl = ""; active.nodeId = ""; active.direct = false;
+    active.stack = []; active.index = -1; active.snapshot = null; active.scroll = 0;
+    tabEnter(active);
+  }
+  function tabReplaceActiveWeb(href) {
+    const active = tabActive();
+    if (!active) return;
+    if (active.kind === "web") removeWebPane(active);
+    const picked = getProxyUrl(href, {});
+    active.kind = "web";
+    active.url = href;
+    active.title = hostLabel(href) || "Web";
+    active.nodeId = picked && picked.node ? picked.node.id : "";
+    active.direct = Boolean(picked && picked.direct);
+    active.proxyUrl = (picked && picked.url) || href;
+    active.stack = [href];
+    active.index = 0;
+    active.snapshot = null;
+    active.scroll = 0;
+    tabEnter(active);
+  }
+
+  function closePageTab(id) {
+    const list = tabList();
+    const index = list.findIndex(t => t.id === String(id || ""));
+    if (index < 0) return;
+    const tab = list[index];
+    const wasActive = tab.id === state.tabs.activeId;
+    if (tab.kind === "web") removeWebPane(tab);
+    state.tabs.list = list.filter(t => t.id !== tab.id);
+    if (!state.tabs.list.length) {
+      const fresh = tabAdd({ kind: "app", route: "newtab" });
+      if (fresh) tabEnter(fresh);
+      tabRenderStrip(); tabSave();
+      return;
+    }
+    if (wasActive) {
+      const next = state.tabs.list[Math.min(index, state.tabs.list.length - 1)];
+      tabEnter(next);
+    } else {
+      tabRenderStrip();
+      tabSave();
+    }
+  }
+
+  function tabRouteArrived(route) {
+    if (!state.tabs.ready || !state.user) return;
+    const active = tabActive();
+    if (active && active.kind === "app") {
+      const next = ROUTE_TITLES[route] ? route : "home";
+      if (active.route !== next) { active.route = next; active.title = tabRouteTitle(next); }
+      tabRenderStrip();
+      tabSave();
+      return;
+    }
+    if (!ROUTE_TITLES[route]) return;
+    const existing = tabList().find(t => t.kind === "app" && t.route === route);
+    if (existing) { tabSwitch(existing.id); return; }
+    if (tabAtLimit() && active) {
+      removeWebPane(active);
+      state.tabs.list = tabList().filter(t => t.id !== active.id);
+    }
+    const tab = tabAdd({ kind: "app", route });
+    if (tab) tabEnter(tab);
+  }
+
+  function tabWebLoad(tab, url, options = {}) {
+    if (!tab || !/^https?:\/\//i.test(String(url || ""))) return;
+    tab.url = url;
+    tab.title = hostLabel(url) || "Web";
+    if (options.direct != null) tab.direct = Boolean(options.direct);
+    const picked = tab.direct ? { url, node: null, direct: true } : getProxyUrl(url, { nodeId: tab.nodeId || "" });
+    tab.proxyUrl = (picked && picked.url) || url;
+    if (!tab.direct) tab.nodeId = picked && picked.node ? picked.node.id : tab.nodeId;
+    const pane = tabEnsureWebPane(tab);
+    if (pane) {
+      const frame = pane.querySelector("iframe");
+      if (frame) frame.setAttribute("src", tab.proxyUrl);
+      tabWebSyncBar(tab);
+    }
+    if (tab.kind === "web" && tab.id === state.tabs.activeId) {
+      if (dom.topbarTitle) dom.topbarTitle.textContent = tab.title;
+      if (!state.disguiseApplied) document.title = `${tab.title} — Nexus`;
+    }
+    tabRenderStrip();
+    tabSave();
+  }
+  function tabWebNavigate(tab, raw) {
+    if (!tab) return;
+    const clean = normalizeUrl(raw);
+    let target;
+    try { target = new URL(clean); if (!/^https?:$/.test(target.protocol)) throw new Error("bad"); } catch { toast("Enter a valid http(s) address.", "warn"); return; }
+    const href = target.href;
+    const stack = tab.stack.slice(0, Math.max(0, tab.index + 1));
+    stack.push(href);
+    while (stack.length > 40) stack.shift();
+    tab.stack = stack;
+    tab.index = stack.length - 1;
+    tabWebLoad(tab, href, { direct: false });
+  }
+  function tabWebBack(tab) {
+    if (!tab || tab.index <= 0) return;
+    tab.index -= 1;
+    tabWebLoad(tab, tab.stack[tab.index], { direct: false });
+  }
+  function tabWebForward(tab) {
+    if (!tab || tab.index >= tab.stack.length - 1) return;
+    tab.index += 1;
+    tabWebLoad(tab, tab.stack[tab.index], { direct: false });
+  }
+
+  function handlePageTabAction(action, el) {
+    if (action === "replace-tab") {
+      const pending = state.tabs.pending;
+      state.tabs.pending = null;
+      closeModal();
+      if (!pending) return;
+      if (pending.kind === "app") tabReplaceActiveApp(pending.value);
+      else tabReplaceActiveWeb(pending.value);
+      return;
+    }
+    if (action === "cancel-replace") { state.tabs.pending = null; closeModal(); return; }
+    const pane = el instanceof Element ? el.closest(".web-tab-pane") : null;
+    if (!pane) return;
+    const tab = tabById(pane.dataset.webTab || "");
+    if (!tab || tab.kind !== "web") return;
+    if (action === "back") { tabWebBack(tab); return; }
+    if (action === "forward") { tabWebForward(tab); return; }
+    if (action === "reload") { tabWebLoad(tab, tab.url); return; }
+    if (action === "go") {
+      const input = pane.querySelector(".web-tab-input");
+      const raw = input ? input.value.trim() : "";
+      if (!raw) return;
+      if (looksLikeUrl(raw)) tabWebNavigate(tab, raw);
+      else tabWebNavigate(tab, `https://duckduckgo.com/html/?q=${encodeURIComponent(raw)}`);
+      return;
+    }
+    if (action === "direct") { tabWebLoad(tab, tab.url, { direct: !tab.direct }); return; }
+    if (action === "fullscreen") {
+      const frame = pane.querySelector("iframe");
+      if (frame) toggleFullscreenElement(frame);
+      return;
+    }
+  }
+
+  function pageTabActionClick(event) {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    const actionEl = target.closest("[data-page-tab-action]");
+    if (actionEl) { handlePageTabAction(actionEl.dataset.pageTabAction || "", actionEl); return; }
+    const closeEl = target.closest("[data-page-tab-close]");
+    if (closeEl) { event.preventDefault(); closePageTab(closeEl.dataset.pageTabClose || ""); return; }
+    const tabEl = target.closest("[data-page-tab]");
+    if (tabEl) { tabSwitch(tabEl.dataset.pageTab || ""); return; }
+    const addEl = target.closest("[data-page-tab-new]");
+    if (addEl) { tabNewStart(); return; }
+    const webEl = target.closest("[data-page-tab-web]");
+    if (webEl) { tabOpenWeb(webEl.dataset.pageTabWeb || ""); return; }
+  }
+
+  function pageTabKeydown(event) {
+    if (!state.tabs.ready || !state.user) return;
+    if (event.altKey && !event.ctrlKey && !event.metaKey && /^[1-6]$/.test(event.key)) {
+      const tab = tabList()[Number(event.key) - 1];
+      if (tab) { event.preventDefault(); tabSwitch(tab.id); }
+      return;
+    }
+    if (event.ctrlKey && event.altKey && !event.metaKey && String(event.key).toLowerCase() === "t") {
+      event.preventDefault();
+      tabNewStart();
+    }
+  }
+
+  function initPageTabs() {
+    if (state.tabs.ready) return;
+    state.tabs.ready = true;
+    document.addEventListener("click", pageTabActionClick);
+    document.addEventListener("keydown", pageTabKeydown);
+    const saved = tabLoadSaved();
+    const startRoute = ROUTE_TITLES[state.currentRoute] ? state.currentRoute : "home";
+    if (saved) {
+      state.tabs.list = saved.tabs;
+      state.tabs.activeId = saved.activeId;
+      const deep = saved.tabs.find(t => t.kind === "app" && t.route === startRoute);
+      if (deep) state.tabs.activeId = deep.id;
+      else if (startRoute !== "home" && !tabAtLimit()) {
+        const tab = tabAdd({ kind: "app", route: startRoute });
+        if (tab) state.tabs.activeId = tab.id;
+      }
+    } else {
+      const tab = tabAdd({ kind: "app", route: startRoute });
+      if (tab) state.tabs.activeId = tab.id;
+    }
+    if (!tabList().length) {
+      const tab = tabAdd({ kind: "app", route: startRoute });
+      if (tab) state.tabs.activeId = tab.id;
+    }
+    const active = tabActive();
+    if (active) {
+      if (active.kind === "web") tabEnter(active);
+      else { tabApplyWebView(active); tabRenderStrip(); tabSave(); }
+    } else {
+      tabRenderStrip();
+    }
+  }
+
+  function resetPageTabs() {
+    try { localStorage.removeItem(TAB_STORE); } catch {}
+    const host = tabWebHost();
+    if (host) { host.innerHTML = ""; host.hidden = true; }
+    if (dom.view) dom.view.hidden = false;
+    state.tabs = { list: [], activeId: "", ready: false, pending: null };
+    const strip = document.getElementById("tabStrip");
+    if (strip) strip.innerHTML = "";
+  }
+
+  function newTabStartHtml() {
+    const recents = (state.recents || []).filter(r => r && r.kind === "browser" && /^https?:\/\//i.test(String(r.url || ""))).slice(0, 8);
+    const tiles = [
+      { route: "ai", label: "AI", icon: "bot" },
+      { route: "proxies", label: "Browser", icon: "globe" },
+      { route: "youtube", label: "YouTube", icon: "play" },
+      { route: "tiktok", label: "TikTok", icon: "music" },
+      { route: "roblox", label: "Roblox", icon: "box" },
+      { route: "movies", label: "Movies", icon: "film" },
+      { route: "music", label: "Music", icon: "headphones" },
+      { route: "games", label: "Games", icon: "gamepad" }
+    ];
+    return `
+      ${pageHeadHtml("New Tab", "Search Nexus and the web, or open a quick tile. Up to 6 tabs can stay open at once.", "", "plus")}
+      <section class="card" aria-label="New tab search">
+        <form class="input-group" id="newTabForm" autocomplete="off">
+          <input class="field" id="newTabInput" type="search" maxlength="300" placeholder="Search Nexus, the web, or paste a link" aria-label="Search Nexus, the web, or paste a link">
+          <button type="submit" class="btn btn-primary">${icon("search")} Go</button>
+        </form>
+        <div class="tool-grid tool-grid-2 mt-3">
+          ${tiles.map(t => `<button type="button" class="tool-card" data-route="${attr(t.route)}"><span class="tool-icon">${icon(t.icon)}</span><span class="tool-title">${esc(t.label)}</span></button>`).join("")}
+        </div>
+        ${recents.length ? `<div class="card-title mt-4">${icon("clock")} Recent sites</div><div class="chip-row">${recents.map(r => `<button type="button" class="chip" data-page-tab-web="${attr(r.url || "")}">${icon("globe", "icon icon-sm")} ${esc(clamp(hostLabel(r.url) || r.title || "Site", 30))}</button>`).join("")}</div>` : ""}
+      </section>`;
+  }
+
+  function submitNewTabSearch() {
+    const input = document.getElementById("newTabInput");
+    const raw = clamp(String(input ? input.value : "").trim(), 300);
+    if (!raw) return;
+    if (looksLikeUrl(raw)) {
+      if (!tabOpenWeb(raw)) return;
+      return;
+    }
+    if (!state.token) { toast("Sign in to search the web.", "warn"); return; }
+    runProxySearch(raw, false);
   }
 
   /* ---------- Bootstrap ---------- */

@@ -1,5 +1,5 @@
 {
-  "version": "1.10.0",
+  "version": "2.0.0",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -274,6 +274,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Tabs: keep up to 6 things open at once",
+      "items": [
+        "Tabs: keep up to 6 things open at once — switch without losing your work. A tab strip sits under the top bar with a + button and a 3/6 counter; each tab is a Nexus page or a proxied website.",
+        "An app tab keeps its own work (AI chat, YouTube search, Roblox lists, Movies, and more) and a web tab keeps its own page, history, Back and Forward. Closing a tab frees its slot right away, and closing the last tab opens a fresh New Tab page.",
+        "Tabs come back after a reload with the active tab. Alt+1 to Alt+6 switch tabs, Ctrl+Alt+T opens a new tab, and a 7th tab shows the Tab limit reached dialog with Replace this tab and Cancel.",
+        "New movie routes: GET /api/movies/home?genre= (iTunes rows, hero and official trailers) and GET /api/movies/find?q= (iTunes + Wikipedia film search), and GET /api/movies/play now takes ?title=&year= with a public-domain / CC0 / CC-BY / CC-BY-SA license check."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Xies Movies comes to Nexus",
