@@ -43,7 +43,7 @@
 
   const ROUTE_TITLES = {
     home: "Home", recents: "Recents", favorites: "Favorites", "whats-new": "What's New",
-    games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox", movies: "Movies & Streaming",
+    games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox", movies: "Movies",
     soundboard: "Meme Soundboard", social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
     music: "Music", chromebook: "Simulations",
     quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Dev Tools", ps5: "PS5 Port", roblox: "Roblox", trust: "How Nexus Works"
@@ -161,6 +161,7 @@
     tiktok: { query: "", mode: "embed", id: null, currentUrl: "", info: null, loading: false, error: "", consumedLaunch: "", consumedProxy: "", pendingAuto: false },
     browser: { input: "", currentUrl: "", proxyUrl: "", stack: [], index: -1, pendingUrl: "", pendingDirect: false, nodeId: "" },
     proxySearch: { query: "", lucky: false, loading: false, error: "", source: "", results: [], active: false, seq: 0 },
+    movies: { query: "", items: [], loading: false, error: "", searched: false, page: 1, hasMore: false, total: 0, current: null, playLoading: false, playError: "", pending: "" },
     panic: { active: false, preset: "", previousTitle: "", previousFavicon: "" },
     view: { route: "home", params: new URLSearchParams() },
     search: { query: "", results: [], open: false, activeIndex: -1 },
@@ -596,7 +597,7 @@
       proxies: [],
       games: { items: [], trendingPool: [] },
       portals: { items: [] },
-      movies: { platforms: [], trendingPool: [] },
+      movies: { featured: [] },
       social: { items: [] },
       cloud: { items: [] },
       soundboard: { categories: ["All"], sounds: [] },
@@ -627,7 +628,7 @@
       proxies: Array.isArray(data.proxies) ? data.proxies.filter(Boolean) : [],
       games: { items: Array.isArray(data.games?.items) ? data.games.items : [], trendingPool: Array.isArray(data.games?.trendingPool) ? data.games.trendingPool : [] },
       portals: { items: Array.isArray(data.portals?.items) ? data.portals.items : [] },
-      movies: { platforms: Array.isArray(data.movies?.platforms) ? data.movies.platforms : [], trendingPool: Array.isArray(data.movies?.trendingPool) ? data.movies.trendingPool : [] },
+      movies: { featured: Array.isArray(data.movies?.featured) ? data.movies.featured : [] },
       social: { items: Array.isArray(data.social?.items) ? data.social.items : [] },
       cloud: { items: Array.isArray(data.cloud?.items) ? data.cloud.items : [] },
       soundboard: {
@@ -725,7 +726,8 @@
       keywords: String(action.keywords || "").toLowerCase(),
       soundId: action.soundId || "",
       aiModel: action.aiModel || "",
-      songKey: action.songKey || ""
+      songKey: action.songKey || "",
+      movieId: action.movieId || ""
     };
     state.actionList.push(normalized);
     state.actionsById.set(normalized.id, normalized);
@@ -750,7 +752,6 @@
     addNavAction("games", "All arcade games", "Entertainment", "gamepad");
     addNavAction("portals", "Game portals and classroom games", "Entertainment", "layout-grid");
     addNavAction("cloud", "Cloud gaming and sandbox", "Entertainment", "cloud");
-    addNavAction("movies", "Free legal streaming platforms", "Entertainment", "film");
     addNavAction("soundboard", "Meme sound buttons and custom MP3s", "Entertainment", "volume-2");
     addNavAction("social", "Social apps and media launchers", "Apps & Tools", "share-2");
     addNavAction("youtube", "Search and embed YouTube without Error 153", "Apps & Tools", "play");
@@ -778,15 +779,10 @@
       group: "Game Portals & Classroom", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
       open: item.open || "proxy", keywords: `${item.keywords || ""} game portal classroom`
     }));
-    (cat.movies?.platforms || []).forEach(item => addAction({
-      id: `movie:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "film",
-      group: "Movies & Streaming", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
-      open: item.open || "proxy", keywords: `${item.keywords || ""} free movies streaming legal`
-    }));
-    (cat.movies?.trendingPool || []).forEach(item => addAction({
-      id: `trending-movie:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "trending-up",
-      group: "Trending Movies", kind: item.route ? "route" : "url", route: item.route || "", url: item.url || "",
-      open: item.open || "proxy", keywords: `${item.keywords || ""} trending movies free streaming`
+    (cat.movies?.featured || []).forEach(item => addAction({
+      id: `movie:${item.id}`, title: item.title, subtitle: `${item.year ? `${item.year} • ` : ""}Public domain film`, icon: "film",
+      group: "Movies", kind: "movie", movieId: item.id,
+      keywords: `${item.title || ""} ${item.year || ""} ${item.description || ""} movie film public domain full movie`
     }));
     (cat.social?.items || []).forEach(item => addAction({
       id: `social:${item.id}`, title: item.title, subtitle: item.subtitle, icon: item.icon || "share-2",
@@ -817,7 +813,7 @@
       });
     });
     state.actionList.sort((a, b) => {
-      const order = ["Main", "Entertainment", "Arcade Games", "Daily Featured Games", "Game Portals & Classroom", "Movies & Streaming", "Trending Movies", "Cloud & Social Apps", "Cloud & Sandbox", "Meme Soundboard", "Apps & Tools", "Music", "Multi-AI Hub", "Dev Tools"];
+      const order = ["Main", "Entertainment", "Arcade Games", "Daily Featured Games", "Game Portals & Classroom", "Movies", "Cloud & Social Apps", "Cloud & Sandbox", "Meme Soundboard", "Apps & Tools", "Music", "Multi-AI Hub", "Dev Tools"];
       const diff = order.indexOf(a.group) - order.indexOf(b.group);
       return diff || a.title.localeCompare(b.title);
     });
@@ -828,7 +824,6 @@
     return pool[((dayNumber() % pool.length) + pool.length) % pool.length];
   }
   function dailyFeaturedGame() { return dailyPick(state.catalog?.games?.trendingPool || []); }
-  function dailyFeaturedMovie() { return dailyPick(state.catalog?.movies?.trendingPool || []); }
 
   function searchActions(query, limit = 30) {
     const q = String(query || "").trim().toLowerCase();
@@ -1147,7 +1142,7 @@
           const replacement = getActiveProxyNode();
           if (replacement) toast(`Active proxy switched to ${replacement.name}`, "info", 2800);
         }
-        if (["home", "proxies", "whats-new", "movies"].includes(currentRoute())) renderRoute({ preserveScroll: true });
+        if (["home", "proxies", "whats-new"].includes(currentRoute())) renderRoute({ preserveScroll: true });
         if (currentRoute() === "devtools" && state.devtools.data) refreshDevToolsDynamic();
       } catch (err) {
         state.health.checking = false;
@@ -1897,7 +1892,7 @@
         { route: "games", label: "Arcade Games", icon: "gamepad" },
         { route: "portals", label: "Game Portals", icon: "layout-grid" },
         { route: "cloud", label: "Cloud & Sandbox", icon: "cloud" },
-        { route: "movies", label: "Movies & Streaming", icon: "film" },
+        { route: "movies", label: "Movies", icon: "film" },
         { route: "soundboard", label: "Meme Soundboard", icon: "volume-2" }
       ]},
       { label: "Apps & Tools", items: [
@@ -2220,6 +2215,15 @@
       state.browser.pendingUrl = "";
       state.browser.pendingDirect = false;
       setTimeout(() => openBrowserWithUrl(pending, { skipNavigate: true, direct: pendingDirect }), 0);
+    }
+    if (route === "movies") {
+      if (state.movies.pending) {
+        const pendingMovie = state.movies.pending;
+        state.movies.pending = "";
+        setTimeout(() => playMovie(pendingMovie), 0);
+      } else {
+        bindMoviePlayer();
+      }
     }
     if (route === "devtools" && isAdminUser()) {
       if (!state.devtools.data && !state.devtools.loading) loadAdminOverview();
@@ -2607,7 +2611,7 @@
   function portalsViewHtml() {
     const ids = (state.catalog.portals?.items || []).map(i => `portal:${i.id}`);
     return `
-      ${pageHeadHtml("Game Portals & Classroom", "Poki, CrazyGames, Blooket, Gimkit, Kahoot, and a local Solo Trivia & Flashcard Trainer. Classroom portals may ask you to sign in.", `<button type="button" class="btn btn-primary" data-route="quiz">${icon("book-open")} Study trainer</button>`, "layout-grid")}
+      ${pageHeadHtml("Game Portals & Classroom", "CrazyGames, Blooket, Gimkit, Kahoot, and a local Solo Trivia & Flashcard Trainer. Classroom portals may ask you to sign in.", `<button type="button" class="btn btn-primary" data-route="quiz">${icon("book-open")} Study trainer</button>`, "layout-grid")}
       <div class="notice is-info">${icon("info")}<div><strong>Classroom tip:</strong> Blooket, Gimkit, and Kahoot open inside the built-in proxy browser so you stay on Nexus — tap <strong>Full screen</strong> for the biggest view. The Solo Trivia &amp; Flashcard Trainer runs entirely in this browser.</div></div>
       <div class="tool-grid mt-4">${ids.map(id => toolCardHtml(id)).join("") || `<div class="empty-state">${icon("layout-grid")}<h3>No portals loaded</h3><p>Add portal launch cards in <span class="inline-code">catalog.json</span>.</p></div>`}</div>`;
   }
@@ -2620,17 +2624,250 @@
       <div class="tool-grid mt-4">${ids.map(id => toolCardHtml(id)).join("") || `<div class="empty-state">${icon("cloud")}<h3>No cloud apps loaded</h3><p>Add entries to the cloud section of <span class="inline-code">catalog.json</span>.</p></div>`}</div>`;
   }
 
+  /* ---------- Movies (full public-domain films) ---------- */
+
+  function movieFeaturedList() {
+    return Array.isArray(state.catalog?.movies?.featured) ? state.catalog.movies.featured : [];
+  }
+  function moviePosterUrl(id) {
+    return `https://archive.org/services/img/${encodeURIComponent(id)}`;
+  }
+  function movieStreamUrl(movie) {
+    const id = String(movie && movie.id || "");
+    const file = String(movie && movie.file || "");
+    if (!id || !file) return "";
+    const encodedFile = file.split("/").map(encodeURIComponent).join("/");
+    if (state.proxyToken) {
+      return apiUrl(`/api/music/stream?src=archive&item=${encodeURIComponent(id)}&file=${encodedFile}&pt=${encodeURIComponent(state.proxyToken)}`);
+    }
+    return `https://archive.org/download/${encodeURIComponent(id)}/${encodedFile}`;
+  }
+  function movieDurationText(seconds) {
+    const total = Math.max(0, Math.round(Number(seconds) || 0));
+    const hr = Math.floor(total / 3600);
+    const min = Math.round((total % 3600) / 60);
+    return hr > 0 ? `${hr} hr ${min} min` : `${min} min`;
+  }
+  function movieMetaText(movie) {
+    const year = clamp(movie && movie.year || "", 10);
+    const duration = Number(movie && movie.duration);
+    if (Number.isFinite(duration) && duration > 0) return `${year ? `${year} • ` : ""}${movieDurationText(duration)}`;
+    return year ? `${year} • Public domain film` : "Public domain film";
+  }
+  function movieCardHtml(movie) {
+    if (!movie || !movie.id) return "";
+    const poster = moviePosterUrl(movie.id);
+    const title = movie.title || movie.id;
+    const desc = clamp(movie.description || "", 300);
+    return `<article class="result-card movie-card">
+      <span class="movie-thumb"><img src="${attr(poster)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="movie-thumb-fallback" aria-hidden="true">${icon("film")}</span></span>
+      <span class="result-title">${esc(title)}</span>
+      <span class="result-author movie-author">${esc(movieMetaText(movie))}</span>
+      ${desc ? `<span class="movie-desc">${esc(desc)}</span>` : ""}
+      <span class="movie-btn-row"><button type="button" class="btn btn-sm btn-primary" data-movie-action="play" data-id="${attr(movie.id)}">${icon("play", "icon icon-sm")} Play full movie</button></span>
+    </article>`;
+  }
+  function moviePlayerErrorHtml() {
+    const error = state.movies.playError;
+    if (!error) return "";
+    return `<div class="notice is-warn mt-2">${icon("alert-triangle")}<div><strong>Player problem.</strong> ${esc(error)} <button type="button" class="text-btn" data-movie-action="reload">Reload player</button></div></div>`;
+  }
+  function moviePlayerHtml() {
+    const m = state.movies;
+    if (m.playLoading) {
+      return `<div class="card mt-4" id="moviePlayerCard"><div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Loading the movie…</h3><p>Getting the full public-domain film from the Internet Archive.</p></div></div>`;
+    }
+    if (m.playError && !m.current) {
+      return `<div class="card mt-4" id="moviePlayerCard"><div class="notice is-warn">${icon("alert-triangle")}<div><strong>That movie could not play.</strong> ${esc(m.playError)}<div class="cluster mt-2"><button type="button" class="btn btn-sm" data-movie-action="retry">${icon("refresh-cw")} Retry</button><button type="button" class="btn btn-sm" data-movie-action="close">${icon("x")} Close</button></div></div></div></div>`;
+    }
+    if (!m.current) return "";
+    const movie = m.current;
+    const stream = movieStreamUrl(movie);
+    const bits = [
+      movie.year || "Public domain film",
+      movieDurationText(movie.duration),
+      `${Math.max(0, Math.round(Number(movie.sizeMB) || 0))} MB`,
+      "playing inside Nexus"
+    ];
+    return `<section class="card mt-4" id="moviePlayerCard" aria-label="Movie player">
+      <div class="card-title">${icon("film")} ${esc(movie.title || "Movie")} <span class="spacer"></span><button type="button" class="btn btn-sm" data-movie-action="close">${icon("x")} Close player</button></div>
+      <div class="movie-meta">${esc(bits.join(" • "))}</div>
+      <div class="movie-stage"><video id="moviePlayer" class="movie-player" controls playsinline preload="metadata" src="${attr(stream)}"></video></div>
+      <div id="moviePlayError">${moviePlayerErrorHtml()}</div>
+      ${movie.description ? `<p class="field-help mt-2 movie-player-desc">${esc(clamp(movie.description, 400))}</p>` : ""}
+      <div class="cluster mt-2"><button type="button" class="btn btn-sm" data-movie-action="reload">${icon("refresh-cw")} Reload player</button><button type="button" class="btn btn-sm" data-movie-action="close">${icon("film")} All movies</button></div>
+    </section>`;
+  }
+  function moviesResultsHtml() {
+    const m = state.movies;
+    if (m.loading && !m.items.length) {
+      return `<div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Loading movies…</h3><p>Looking through the Internet Archive for full public-domain films.</p></div>`;
+    }
+    if (m.error && !m.items.length) {
+      return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Movies did not load:</strong> ${esc(m.error)} <button type="button" class="text-btn" data-movie-action="retry">Retry</button></div></div>`;
+    }
+    if (!m.searched) {
+      const featured = movieFeaturedList();
+      const cards = featured.map(movieCardHtml).join("");
+      return `<div class="row-between movie-results-head" style="flex-wrap:wrap"><div class="eyebrow">${icon("film")} Featured public domain films • ${featured.length}</div><button type="button" class="text-btn" data-movie-action="browse">Browse all</button></div>
+        <div class="result-grid movie-grid">${cards || `<div class="empty-state">${icon("film")}<h3>No featured films loaded</h3><p>Add public-domain films to <span class="inline-code">catalog.json</span>.</p></div>`}</div>`;
+    }
+    if (!m.items.length) {
+      return `<div class="empty-state movie-state">${icon("film")}<h3>No movies found</h3><p>Try a different movie title, or clear the search to see the featured films.</p><button type="button" class="btn" data-movie-action="clear">${icon("x")} Clear search</button></div>`;
+    }
+    const label = m.query ? `Results for “${esc(m.query)}”` : "All public domain films";
+    const found = Number(m.total) || m.items.length;
+    return `<div class="row-between movie-results-head" style="flex-wrap:wrap"><div class="eyebrow">${icon("film")} ${label} <span class="muted">• ${found} found</span></div></div>
+      ${m.error ? `<div class="notice is-warn mt-2">${icon("alert-triangle")}<div><strong>Movies did not load:</strong> ${esc(m.error)} <button type="button" class="text-btn" data-movie-action="retry">Retry</button></div></div>` : ""}
+      <div class="result-grid movie-grid">${m.items.map(movieCardHtml).join("")}</div>
+      ${m.hasMore ? `<div class="cluster mt-3"><button type="button" class="btn" data-movie-action="more" ${m.loading ? "disabled" : ""}>${icon("plus")} ${m.loading ? "Loading…" : "Load more movies"}</button></div>` : ""}`;
+  }
+  function refreshMoviesResults() {
+    const host = $("#moviesResults");
+    if (!host) return;
+    host.innerHTML = moviesResultsHtml();
+  }
   function moviesViewHtml() {
-    const movies = state.catalog.movies || {};
-    const platformIds = (movies.platforms || []).map(i => `movie:${i.id}`);
-    const trendingIds = (movies.trendingPool || []).map(i => `trending-movie:${i.id}`);
-    const featured = dailyFeaturedMovie();
     return `
-      ${pageHeadHtml("Movies & Streaming", "Free, legal, ad-supported streaming platforms and a daily trending shelf pick. Availability varies by region and changes over time.", `<button type="button" class="btn" data-route="youtube">${icon("play")} YouTube player</button>`, "film")}
-      <div class="notice is-info">${icon("shield")}<div>Only free and ad-supported services are listed: Tubi, Pluto TV, Plex, and YouTube Movies. Tubi and Pluto TV open <strong>directly</strong> in the in-app frame so their full sites run; Plex and YouTube Movies open through the Worker proxy. If a page is blocked, tap <strong>Direct</strong> in the Browser Sandbox toolbar.</div></div>
-      ${featured ? `<div class="hero-card mt-3"><div class="eyebrow">${icon("trending-up")} Trending today</div><h2>${esc(featured.title)}</h2><p>${esc(featured.subtitle || "A legal streaming shelf picked by today's catalog rotation.")}</p><div class="cluster"><button type="button" class="btn btn-primary" data-open-item="trending-movie:${attr(featured.id)}">${icon("external-link")} Open today's pick</button></div></div>` : ""}
-      <div class="tool-grid mt-4">${platformIds.map(id => toolCardHtml(id)).join("") || `<div class="empty-state">${icon("film")}<h3>No streaming platforms loaded</h3><p>Add legal platforms in <span class="inline-code">catalog.json</span>.</p></div>`}</div>
-      <div class="card mt-4"><div class="card-title">${icon("trending-up")} Daily trending shelf <span class="spacer"></span><span class="badge">Rotates daily</span></div><div class="quick-list">${trendingIds.map(id => quickRow(id)).join("") || `<p class="small muted">Trending picks will appear after the next catalog update.</p>`}</div></div>`;
+      ${pageHeadHtml("Movies", "Full public-domain films play right here inside Nexus. No redirects, no new tabs, no trailers: press Play and the whole film starts in this page.", `<button type="button" class="btn btn-primary" data-movie-action="browse">${icon("film")} Browse all public domain films</button>`, "film")}
+      <div class="notice is-info">${icon("shield")}<div>Every film is a full public-domain film (mostly 1920s–1970s classics), streamed from the Internet Archive through the Worker. New or copyrighted films such as the 2026 “Avengers: Doomsday” are not included, while the 1928 “Doomsday” and “The Doomsday Machine” (1972) are included.</div></div>
+      <div id="moviePlayerBlock">${moviePlayerHtml()}</div>
+      <section class="card mt-4" id="moviesBrowse" aria-label="Search every public-domain movie">
+        <div class="card-title">${icon("search")} Search every public-domain movie</div>
+        <p class="field-help">Search titles and descriptions from the Internet Archive's public-domain feature films. Leave the box empty and press Search to browse all.</p>
+        <form class="input-group mt-2" id="movieSearchForm" autocomplete="off">
+          <input class="field" id="movieSearchInput" type="search" maxlength="80" placeholder="Search full movies: Night of the Living Dead, Doomsday, Western, noir..." aria-label="Search movies" value="${attr(state.movies.query || "")}">
+          <button type="submit" class="btn btn-primary" data-movie-action="search">${icon("search")} Search</button>
+        </form>
+        <div id="moviesResults" class="mt-3">${moviesResultsHtml()}</div>
+      </section>`;
+  }
+  async function loadMovies(reset = true) {
+    const m = state.movies;
+    if (m.loading) return;
+    const isReset = reset !== false;
+    m.loading = true;
+    m.error = "";
+    if (isReset) {
+      m.page = 1;
+      m.items = [];
+      m.hasMore = false;
+      m.total = 0;
+    } else {
+      m.page = Math.max(1, Number(m.page) || 1) + 1;
+    }
+    m.searched = true;
+    refreshMoviesResults();
+    const q = clamp(String(m.query || "").trim(), 80);
+    const res = await apiFetch(`/api/movies/search?q=${encodeURIComponent(q)}&page=${encodeURIComponent(String(m.page))}`, { timeoutMs: 22000, quiet: true });
+    m.loading = false;
+    if (res.ok && res.data && res.data.ok && Array.isArray(res.data.items)) {
+      m.items = isReset ? res.data.items : [...m.items, ...res.data.items];
+      m.hasMore = Boolean(res.data.hasMore);
+      m.total = Math.max(0, Number(res.data.total) || 0);
+      m.error = "";
+    } else {
+      if (isReset) m.items = [];
+      m.error = (res.data && res.data.error) || "Movies did not load. Check the Worker and try again.";
+    }
+    refreshMoviesResults();
+  }
+  function bindMoviePlayer() {
+    const video = document.getElementById("moviePlayer");
+    if (!video || video.dataset.movieBound === "1") return;
+    video.dataset.movieBound = "1";
+    video.addEventListener("error", () => {
+      state.movies.playError = "The film could not play. Press Reload player to try again.";
+      const box = document.getElementById("moviePlayError");
+      if (box) box.innerHTML = moviePlayerErrorHtml();
+    });
+    video.addEventListener("playing", () => {
+      if (!state.movies.playError) return;
+      state.movies.playError = "";
+      const box = document.getElementById("moviePlayError");
+      if (box) box.innerHTML = "";
+    });
+    try {
+      const started = video.play();
+      if (started && typeof started.catch === "function") started.catch(() => {});
+    } catch {}
+  }
+  async function playMovie(id) {
+    const movieId = clamp(String(id || "").trim(), 120);
+    if (!movieId) return;
+    if (currentRoute() !== "movies") {
+      state.movies.pending = movieId;
+      navigate("movies");
+      return;
+    }
+    state.movies.current = null;
+    state.movies.playLoading = true;
+    state.movies.playError = "";
+    state.movies.pending = "";
+    renderRoute({ preserveScroll: true });
+    const res = await apiFetch(`/api/movies/play?id=${encodeURIComponent(movieId)}`, { timeoutMs: 20000, quiet: true });
+    state.movies.playLoading = false;
+    if (res.ok && res.data && res.data.ok && res.data.movie) {
+      state.movies.current = res.data.movie;
+      state.movies.playError = "";
+    } else {
+      state.movies.current = null;
+      state.movies.playError = (res.data && res.data.error) || "That movie could not be loaded.";
+    }
+    if (currentRoute() === "movies") {
+      renderRoute({ preserveScroll: true });
+      bindMoviePlayer();
+    }
+  }
+  function handleMovieAction(action, el) {
+    const m = state.movies;
+    if (action === "search") {
+      const input = $("#movieSearchInput");
+      m.query = clamp(input ? input.value.trim() : m.query || "", 80);
+      loadMovies(true);
+      return;
+    }
+    if (action === "browse") {
+      m.query = "";
+      const input = $("#movieSearchInput");
+      if (input) input.value = "";
+      loadMovies(true);
+      return;
+    }
+    if (action === "clear") {
+      m.query = "";
+      m.searched = false;
+      m.items = [];
+      m.error = "";
+      m.hasMore = false;
+      m.total = 0;
+      m.page = 1;
+      const input = $("#movieSearchInput");
+      if (input) input.value = "";
+      refreshMoviesResults();
+      return;
+    }
+    if (action === "more") { loadMovies(false); return; }
+    if (action === "play") { playMovie(el && el.dataset ? el.dataset.id || "" : ""); return; }
+    if (action === "close") {
+      m.current = null;
+      m.playError = "";
+      m.playLoading = false;
+      if (currentRoute() === "movies") renderRoute({ preserveScroll: true });
+      return;
+    }
+    if (action === "reload") {
+      const current = m.current;
+      if (current && current.id) playMovie(current.id);
+      else loadMovies(true);
+      return;
+    }
+    if (action === "retry") {
+      const current = m.current;
+      if (current && current.id) playMovie(current.id);
+      else loadMovies(true);
+      return;
+    }
   }
 
   function socialViewHtml() {
@@ -7274,6 +7511,12 @@
       if (options.recordRecent !== false) addRecentAction(action);
       return true;
     }
+    if (action.kind === "movie") {
+      state.movies.pending = action.movieId || (String(action.id || "").startsWith("movie:") ? String(action.id).slice(6) : "");
+      navigate("movies");
+      if (options.recordRecent !== false) addRecentAction(action);
+      return true;
+    }
     if (action.kind === "route") {
       if (action.route === "ps5") {
         if (!consumeLaunch("proxy")) return false;
@@ -8532,6 +8775,12 @@
     if (ytEl) { handleYtAction(ytEl.dataset.ytAction || "", ytEl); return; }
     const ttEl = target.closest("[data-tt-action]");
     if (ttEl) { handleTtAction(ttEl.dataset.ttAction || "", ttEl); return; }
+    const movieEl = target.closest("[data-movie-action]");
+    if (movieEl) {
+      if (movieEl.closest("form")) event.preventDefault();
+      handleMovieAction(movieEl.dataset.movieAction || "", movieEl);
+      return;
+    }
     const browserEl = target.closest("[data-browser-action]");
     if (browserEl) {
       if (browserEl.tagName === "A") event.preventDefault();
@@ -8704,6 +8953,11 @@
       state.ai.pendingName = "";
       navigate("ai");
       setTimeout(() => sendAIMessage(prompt), 40);
+      return;
+    }
+    if (target.id === "movieSearchForm") {
+      event.preventDefault();
+      handleMovieAction("search", null);
       return;
     }
     if (target.id === "customSoundForm") {

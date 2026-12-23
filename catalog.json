@@ -65,17 +65,27 @@
     ]
   },
   "movies": {
-    "platforms": [
-      { "id": "tubi", "title": "Tubi", "subtitle": "Free movies & TV • Ad-supported", "icon": "tv", "url": "https://tubitv.com/", "open": "direct", "keywords": "tubi free movies streaming tv" },
-      { "id": "pluto", "title": "Pluto TV", "subtitle": "Free live TV & on-demand", "icon": "radio", "url": "https://pluto.tv/", "open": "direct", "keywords": "pluto tv live free streaming" },
-      { "id": "plex", "title": "Plex", "subtitle": "Free movies & shows", "icon": "play-circle", "url": "https://watch.plex.tv/", "keywords": "plex free movies streaming" },
-      { "id": "youtube-movies", "title": "YouTube Movies", "subtitle": "Free movies with ads", "icon": "film", "url": "https://www.youtube.com/feed/storefront", "keywords": "youtube movies free streaming" }
-    ],
-    "trendingPool": [
-      { "id": "trend-tubi", "title": "Tubi free movie spotlight", "subtitle": "Ad-supported picks refreshed in the app", "icon": "tv", "url": "https://tubitv.com/movies", "keywords": "tubi free movies trending" },
-      { "id": "trend-pluto", "title": "Pluto TV live channels", "subtitle": "Always-on free channels", "icon": "radio", "url": "https://pluto.tv/live-tv", "keywords": "pluto live tv free channels" },
-      { "id": "trend-plex", "title": "Plex free movie collection", "subtitle": "Legal free films and shows", "icon": "play-circle", "url": "https://watch.plex.tv/", "keywords": "plex free movies collection" },
-      { "id": "trend-yt", "title": "YouTube free movies", "subtitle": "Ad-supported movie shelf", "icon": "film", "url": "https://www.youtube.com/feed/storefront", "keywords": "youtube free movies with ads" }
+    "featured": [
+      { "id": "doomsday_1928", "title": "Doomsday", "year": "1928", "file": "doomsday_1928.mp4", "duration": 3700, "description": "A 1928 silent drama about a woman who loses her fortune and marries a farmer, then faces a stormy marriage." },
+      { "id": "DoomsdayMachine1972", "title": "The Doomsday Machine", "year": "1972", "file": "DoomsdayMachine1972_512kb.mp4", "duration": 4946, "description": "A 1972 science-fiction film about astronauts who escape a doomed Earth and try to start over on another planet." },
+      { "id": "his_girl_friday", "title": "His Girl Friday", "year": "1940", "file": "his_girl_friday_512kb.mp4", "duration": 5504, "description": "A fast-talking 1940 newspaper comedy about a reporter, her editor and one last big story." },
+      { "id": "house_on_haunted_hill_ipod", "title": "House on Haunted Hill", "year": "1959", "file": "house_on_haunted_hill_512kb.mp4", "duration": 4483, "description": "A 1959 horror film about a wealthy host who offers guests money to spend the night in a haunted house." },
+      { "id": "JungleBook", "title": "Jungle Book", "year": "1942", "file": "Jungle_Book_512kb.mp4", "duration": 6294, "description": "A 1942 Technicolor adventure based on Rudyard Kipling's stories of Mowgli and the jungle." },
+      { "id": "ThePhantomoftheOpera", "title": "The Phantom of the Opera", "year": "1925", "file": "Phantom_of_the_Opera_512kb.mp4", "duration": 6388, "description": "The 1925 silent horror classic about a masked figure who haunts the Paris Opera House." },
+      { "id": "lost_world", "title": "The Lost World", "year": "1925", "file": "lost_world_512kb.mp4", "duration": 4085, "description": "The 1925 silent adventure about an expedition that finds living dinosaurs on a remote plateau." },
+      { "id": "CarnivalofSouls", "title": "Carnival of Souls", "year": "1962", "file": "CarnivalOfSouls_512kb.mp4", "duration": 4979, "description": "A 1962 horror film about a woman haunted by strange visions after surviving a car crash." },
+      { "id": "ScarletStreet", "title": "Scarlet Street", "year": "1945", "file": "Scarlet_Street_512kb.mp4", "duration": 6086, "description": "A 1945 film noir about a quiet cashier who falls for a woman and gets pulled into a crime." },
+      { "id": "meet_john_doe", "title": "Meet John Doe", "year": "1941", "file": "meet_john_doe_512kb.mp4", "duration": 7371, "description": "A 1941 drama about a reporter who invents an everyman and starts a national movement." },
+      { "id": "mclintok_widescreen", "title": "McLintock!", "year": "1963", "file": "McLintock_512kb.mp4", "duration": 7607, "description": "A 1963 Western comedy about a cattle baron, his estranged wife and a town full of trouble." },
+      { "id": "my_favorite_brunette", "title": "My Favorite Brunette", "year": "1947", "file": "my_favorite_brunette_512kb.mp4", "duration": 5212, "description": "A 1947 comedy about a baby photographer who dreams of being a detective and gets mixed up in a mystery." },
+      { "id": "TheStranger_0", "title": "The Stranger", "year": "1946", "file": "The_Stranger_512kb.mp4", "duration": 5472, "description": "A 1946 thriller about a war crimes investigator who tracks a Nazi fugitive to a small town." },
+      { "id": "suddenly", "title": "Suddenly", "year": "1954", "file": "suddenly_512kb.mp4", "duration": 4533, "description": "A 1954 thriller about a small-town sheriff and a family held hostage by gunmen." },
+      { "id": "dressed_to_kill", "title": "Dressed to Kill", "year": "1946", "file": "dressed_to_kill_512kb.mp4", "duration": 4290, "description": "A 1946 Sherlock Holmes mystery about stolen bank plates and a trail of music boxes." },
+      { "id": "abraham_lincoln", "title": "Abraham Lincoln", "year": "1930", "file": "abraham_lincoln_512kb.mp4", "duration": 5079, "description": "A 1930 biographical drama about the life of Abraham Lincoln from his early days to the White House." },
+      { "id": "gullivers_travels1939", "title": "Gulliver's Travels", "year": "1939", "file": "gullivers_travels1939_512kb.mp4", "duration": 4359, "description": "A 1939 animated adventure based on Jonathan Swift's story of a sailor on an island of tiny people." },
+      { "id": "tarzans_revenge", "title": "Tarzan's Revenge", "year": "1938", "file": "tarzans_revenge_512kb.mp4", "duration": 4201, "description": "A 1938 adventure about Tarzan protecting his home from hunters and a greedy traitor." },
+      { "id": "royal_wedding", "title": "Royal Wedding", "year": "1951", "file": "royal_wedding_512kb.mp4", "duration": 5497, "description": "A 1951 musical comedy about a brother and sister who find romance while performing in London." },
+      { "id": "Cyrano_DeBergerac", "title": "Cyrano de Bergerac", "year": "1950", "file": "Cyrano_De_Bergerac_512kb.mp4", "duration": 6772, "description": "A 1950 drama about a poet and swordsman who helps another man win the woman he loves." }
     ]
   },
   "social": {

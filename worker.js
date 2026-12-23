@@ -263,7 +263,7 @@ async function verifySignedToken(env, token, expectedScope) {
     const payload = safeJsonParse(decoder.decode(b64urlDecode(parts[1])), null);
     if (!payload || payload.v !== 1 || payload.scope !== expectedScope) return null;
     if (!payload.sub || !payload.exp || payload.exp <= Math.floor(Date.now() / 1000)) return null;
-    if (!["admin", "B", "C", "F", "guest"].includes(payload.tier)) return null;
+    if (!["admin", "dev", "B", "C", "F", "guest"].includes(payload.tier)) return null;
     return payload;
   } catch {
     return null;
@@ -1497,6 +1497,7 @@ async function handleMusicStream(request, env, url) {
   if (!proxyAuth) return errorJson("Proxy session expired. Reload Nexus and try again.", 401, "PROXY_TOKEN");
   const src = url.searchParams.get("src") === "archive" ? "archive" : "audius";
   let target = "";
+  let defaultType = "audio/mpeg";
   if (src === "audius") {
     const id = clampString(url.searchParams.get("id") || "", 40).trim();
     if (!/^[A-Za-z0-9]{4,40}$/.test(id)) return errorJson("Bad track id.", 400, "BAD_TRACK");
@@ -1506,9 +1507,10 @@ async function handleMusicStream(request, env, url) {
     const file = clampString(url.searchParams.get("file") || "", 300).trim();
     if (!/^[A-Za-z0-9._-]{1,120}$/.test(item) || !file || /^https?:/i.test(file) || file.includes("..")) return errorJson("Bad archive track.", 400, "BAD_TRACK");
     target = `https://archive.org/download/${encodeURIComponent(item)}/${file.split("/").map(encodeURIComponent).join("/")}`;
+    if (/\.mp4$/i.test(file)) defaultType = "video/mp4";
   }
   const headers = new Headers({
-    "User-Agent": DESKTOP_UA, "Accept": "audio/*,*/*;q=0.8",
+    "User-Agent": DESKTOP_UA, "Accept": "audio/*,video/*,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9", "Referer": target
   });
   const range = request.headers.get("Range");
@@ -1523,7 +1525,7 @@ async function handleMusicStream(request, env, url) {
     return textResponse("The music source could not play that song.", upstream.status === 404 ? 404 : 502, "text/plain; charset=utf-8");
   }
   const out = new Headers();
-  out.set("Content-Type", upstream.headers.get("content-type") || "audio/mpeg");
+  out.set("Content-Type", upstream.headers.get("content-type") || defaultType);
   const length = upstream.headers.get("content-length");
   if (length) out.set("Content-Length", length);
   const contentRange = upstream.headers.get("content-range");
@@ -3221,6 +3223,146 @@ async function handleSearch(request, env, url) {
 }
 
 
+/* ---------- Public-domain movies (Internet Archive) ---------- */
+
+const MOVIE_PAGE_SIZE = 24;
+const MOVIE_PUBLIC_DOMAIN_MARK = "https://creativecommons.org/publicdomain/mark/1.0/";
+
+function movieFeaturedList() {
+  const list = catalog && catalog.movies && Array.isArray(catalog.movies.featured) ? catalog.movies.featured : [];
+  return list.filter(item => item && typeof item.id === "string");
+}
+
+function movieFeaturedHas(id) {
+  return movieFeaturedList().some(item => item.id === id);
+}
+
+function cleanMovieTitle(raw, fallbackId) {
+  let title = stripHtmlText(raw || "").replace(/\s+/g, " ").trim();
+  title = title.replace(/\s*\(\d{4}\)\s*/g, " ").replace(/\s+/g, " ").trim();
+  if (!title) title = String(fallbackId || "").trim();
+  return title.slice(0, 90);
+}
+
+function cleanMovieYear(raw) {
+  return String(raw == null ? "" : raw).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 10);
+}
+
+function cleanMovieDescription(raw, max = 160) {
+  return stripHtmlText(raw || "").slice(0, max);
+}
+
+function moviePosterFor(id) {
+  return `https://archive.org/services/img/${encodeURIComponent(id)}`;
+}
+
+async function handleMovieSearch(request, env, url) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  let q = String(url.searchParams.get("q") || "").trim().slice(0, 80);
+  q = q.replace(/[^A-Za-z0-9\s'-]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const pageRaw = Number.parseInt(url.searchParams.get("page") || "1", 10);
+  const page = Math.min(20, Math.max(1, Number.isFinite(pageRaw) ? pageRaw : 1));
+  let searchQuery = "collection:feature_films AND mediatype:movies AND licenseurl:*publicdomain*";
+  if (q) searchQuery += ` AND (title:(${q}) OR description:(${q}))`;
+  const endpoint = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(searchQuery)}&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=year&fl%5B%5D=description&fl%5B%5D=downloads&sort%5B%5D=downloads+desc&rows=${MOVIE_PAGE_SIZE}&page=${page}&output=json`;
+  let res;
+  try {
+    res = await fetchWithTimeout(endpoint, {
+      method: "GET",
+      redirect: "follow",
+      headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+    }, 12000);
+  } catch (err) {
+    const timedOut = Boolean(err && (err.name === "AbortError" || /abort|timeout/i.test(String(err.message || ""))));
+    return errorJson(`Movies did not load (${timedOut ? "timeout" : "network"}). Try again in a moment.`, 502, "MOVIES_UNAVAILABLE");
+  }
+  if (!res.ok) return errorJson(`Movies did not load (Archive HTTP ${res.status}). Try again in a moment.`, 502, "MOVIES_UNAVAILABLE");
+  let data;
+  try { data = await res.json(); } catch {
+    return errorJson("Movies did not load (bad Archive reply). Try again in a moment.", 502, "MOVIES_UNAVAILABLE");
+  }
+  const response = data && data.response ? data.response : {};
+  const docs = Array.isArray(response.docs) ? response.docs : [];
+  const total = Math.max(0, Number(response.numFound) || 0);
+  const items = [];
+  for (const doc of docs) {
+    if (!doc) continue;
+    const id = String(doc.identifier || "").trim();
+    if (!/^[A-Za-z0-9._-]{1,120}$/.test(id)) continue;
+    items.push({
+      id,
+      title: cleanMovieTitle(doc.title, id),
+      year: cleanMovieYear(doc.year),
+      description: cleanMovieDescription(doc.description, 160),
+      downloads: Math.max(0, Number(doc.downloads) || 0),
+      poster: moviePosterFor(id)
+    });
+  }
+  return json({
+    ok: true,
+    query: q,
+    source: "Internet Archive • public domain",
+    page,
+    total,
+    hasMore: page * MOVIE_PAGE_SIZE < total,
+    items
+  });
+}
+
+async function handleMoviePlay(request, env, url) {
+  const auth = await requireUser(request, env);
+  if (!auth.ok) return auth.response;
+  const id = clampString(url.searchParams.get("id") || "", 120).trim();
+  if (!id || id === "bad" || !/^[A-Za-z0-9._-]{1,120}$/.test(id)) {
+    return errorJson("Choose a movie first.", 400, "BAD_ID");
+  }
+  let res;
+  try {
+    res = await fetchWithTimeout(`https://archive.org/metadata/${encodeURIComponent(id)}`, {
+      method: "GET",
+      redirect: "follow",
+      headers: { "Accept": "application/json", "User-Agent": DESKTOP_UA }
+    }, 10000);
+  } catch {
+    return errorJson("That movie could not be loaded.", 404, "MOVIE_NOT_FOUND");
+  }
+  if (!res.ok) return errorJson("That movie could not be loaded. Try again in a moment.", 502, "MOVIE_ERROR");
+  let data;
+  try { data = await res.json(); } catch {
+    return errorJson("That movie could not be loaded. Try again in a moment.", 502, "MOVIE_ERROR");
+  }
+  const md = data && data.metadata && typeof data.metadata === "object" ? data.metadata : {};
+  const licenseRaw = md.licenseurl == null ? "" : String(md.licenseurl).trim();
+  if (licenseRaw) {
+    if (!/publicdomain/i.test(licenseRaw)) {
+      return errorJson("That movie is not marked public domain on the Archive.", 403, "MOVIE_NOT_PUBLIC_DOMAIN");
+    }
+  } else if (!movieFeaturedHas(id)) {
+    return errorJson("That movie is not marked public domain on the Archive.", 403, "MOVIE_NOT_PUBLIC_DOMAIN");
+  }
+  let files = (Array.isArray(data.files) ? data.files : []).filter(file => file && typeof file.name === "string" && /\.mp4$/i.test(file.name) && Number(file.size) > 1000000);
+  const nonIa = files.filter(file => !/\.ia\.mp4$/i.test(file.name));
+  if (nonIa.length) files = nonIa;
+  if (!files.length) return errorJson("That movie has no MP4 file to play.", 404, "MOVIE_NO_FILE");
+  files.sort((a, b) => Number(a.size) - Number(b.size));
+  const file = files[0];
+  return json({
+    ok: true,
+    movie: {
+      id,
+      title: cleanMovieTitle(md.title, id),
+      year: cleanMovieYear(md.year || (md.date ? String(md.date).slice(0, 4) : "")),
+      description: cleanMovieDescription(md.description, 400),
+      file: file.name,
+      duration: Math.round(Number(file.length) || 0),
+      sizeMB: Math.round(Number(file.size) / 1048576),
+      licenseurl: licenseRaw || MOVIE_PUBLIC_DOMAIN_MARK,
+      poster: moviePosterFor(id)
+    }
+  });
+}
+
 /* ---------- Multi-AI (free endpoints, optional user keys, automatic failover) ---------- */
 
 const MODEL_SYSTEM_PROMPTS = {
@@ -4190,6 +4332,7 @@ async function routeRequest(request, env, ctx) {
         "GET /api/health", "GET /api/daily-feed", "POST /api/auth/guest-check", "POST /api/auth/login", "GET /api/auth/me",
         "POST /api/auth/logout", "POST /api/heartbeat", "GET /api/healthcheck", "POST /api/call",
         "GET /api/youtube/search?q=", "GET /api/tiktok/resolve?url=", "GET /api/music/search?q=", "GET /api/music/tracks?id=", "GET|HEAD /api/music/stream?src=&pt=", "POST /api/ai/chat", "GET /api/ai/models", "GET /cloak",
+        "GET /api/movies/search?q=&page=", "GET /api/movies/play?id=",
         "GET /api/search?q=&lucky=", "GET|HEAD|POST /api/proxy?url=&pt=", "GET /api/admin/overview", "POST /api/admin/action",
         "POST /api/admin/codes", "POST /api/admin/guest-mode", "POST /api/admin/refresh"
       ]
@@ -4254,6 +4397,14 @@ async function routeRequest(request, env, ctx) {
   if (pathname === "/api/music/stream") {
     if (request.method !== "GET" && request.method !== "HEAD") return methodNotAllowed("GET, HEAD, OPTIONS");
     return handleMusicStream(request, env, url);
+  }
+  if (pathname === "/api/movies/search") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleMovieSearch(request, env, url);
+  }
+  if (pathname === "/api/movies/play") {
+    if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");
+    return handleMoviePlay(request, env, url);
   }
   if (pathname === "/api/youtube/search") {
     if (request.method !== "GET") return methodNotAllowed("GET, OPTIONS");

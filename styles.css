@@ -1292,6 +1292,25 @@ body.has-mini-player .call-dock { bottom: calc(max(14px, env(safe-area-inset-bot
 .panic-row a { flex: none; font-size: 12.5px; color: #1a73e8; text-decoration: none; padding: 5px 10px; border: 1px solid #dadce0; border-radius: 6px; }
 .panic-row a:hover { background: #f1f3f4; }
 .panic-foot { margin: 18px 0 0; font-size: 11.5px; color: #80868b; text-align: center; }
+/* Movies page (public-domain films) */
+.result-grid.movie-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.movie-card { padding: 7px; gap: 5px; }
+.movie-thumb { position: relative; display: block; width: 100%; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; background: #111827; }
+.movie-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.movie-thumb img.is-broken { display: none; }
+.movie-thumb-fallback { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: #9ca3af; pointer-events: none; }
+.movie-thumb-fallback.is-shown { display: flex; }
+.movie-thumb-fallback .icon { width: 28px; height: 28px; }
+.movie-card .result-title { font-size: 12px; }
+.movie-author { font-size: 10.5px; }
+.movie-desc { font-size: 10.5px; color: var(--muted); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.movie-btn-row { display: flex; justify-content: center; margin-top: auto; padding-top: 2px; }
+.movie-btn-row .btn { width: 100%; justify-content: center; }
+.movie-meta { font-size: 11.5px; color: var(--muted); margin: -2px 0 8px; }
+.movie-stage { background: #000; border-radius: 12px; overflow: hidden; margin-top: 8px; }
+.movie-player { display: block; width: 100%; max-height: min(78vh, 720px); background: #000; }
+.movie-results-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.movie-state { padding: 22px 10px; }
 @media (prefers-reduced-motion: reduce) {
   .dev-unlock, .guest-unlock { display: none; }
   .music-play.is-loading .icon { animation: none; }

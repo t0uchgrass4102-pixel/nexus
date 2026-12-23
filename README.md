@@ -238,13 +238,20 @@ Screen tools:
 
 - **Social & Media → Roblox** (or `#/roblox`) opens the Roblox hub: **Open Roblox**, Discover, Charts, the now.gg cloud player, and 12 popular games — Blox Fruits, Adopt Me!, Brookhaven RP, Murder Mystery 2, Grow a Garden, Doors, Piggy, Tower of Hell, Arsenal, Work at a Pizza Place, Natural Disaster Survival, and Pet Simulator 99.
 - Every game card opens the real `https://www.roblox.com/games/<placeId>` page inside the in-app Browser Sandbox (nothing leaves Nexus), with a Copy link button for pasting elsewhere.
-- The proxy now keeps the real page address for proxied sites (see Movies below), so Roblox's own router loads its real page instead of a blank screen.
+- The proxy now keeps the real page address for proxied sites, so Roblox's own router loads its real page instead of a blank screen.
 
-### Movies & streaming
+### Movies (public-domain films)
 
-- **Entertainment → Movies & Streaming** lists legal free platforms (Tubi, Pluto TV, Plex, YouTube Movies) and a daily trending pick. Each card opens inside the in-app Browser Sandbox.
-- **Tubi** and **Pluto TV** open **directly** in the in-app frame (`"open": "direct"` in `catalog.json`) — they allow framing, so their full sites run with no proxy in between.
-- **Plex** and **YouTube Movies** open through the Worker proxy. The proxy now calls `history.replaceState` so the frame's address matches the real site path and query (for example `/` instead of `/api/proxy?url=…`), and its fetch/XHR hook maps same-origin requests made against the Worker origin back to the real site — so SPA sites that check their own path load their real pages. If a proxied page is still blocked, tap **Direct** in the Browser Sandbox toolbar to load the real URL in the frame.
+- **Entertainment → Movies** plays full public-domain films right inside Nexus, with no redirects, no new tabs and no trailers: press **Play full movie** and the whole film starts in the page.
+- The old external streaming platform links were removed. The page only streams films from the Internet Archive.
+- Every film is a full public-domain film, mostly 1920s–1970s classics. New or copyrighted films are not included — for example the 2026 “Avengers: Doomsday” is not playable — while the 1928 “Doomsday” and “The Doomsday Machine” (1972) are included.
+- **Featured films** (20, in this order): Doomsday (1928), The Doomsday Machine (1972), His Girl Friday (1940), House on Haunted Hill (1959), Jungle Book (1942), The Phantom of the Opera (1925), The Lost World (1925), Carnival of Souls (1962), Scarlet Street (1945), Meet John Doe (1941), McLintock! (1963), My Favorite Brunette (1947), The Stranger (1946), Suddenly (1954), Dressed to Kill (1946), Abraham Lincoln (1930), Gulliver's Travels (1939), Tarzan's Revenge (1938), Royal Wedding (1951), and Cyrano de Bergerac (1950). They live in `catalog.json` under `movies.featured` with `id`, `title`, `year`, `file`, `duration` and `description`.
+- Search uses the Internet Archive's public-domain feature films (about 7,600 films, mostly older titles, some with low picture quality). Leave the search box empty to browse all public-domain films.
+- **Worker endpoints**:
+  - `GET /api/movies/search?q=&page=` (signed-in users) searches `collection:feature_films AND mediatype:movies AND licenseurl:*publicdomain*` on the Internet Archive, 24 rows per page (page 1–20), and returns `{ ok, query, source, page, total, hasMore, items: [{ id, title, year, description, downloads, poster }] }`. Errors return status 502 with code `MOVIES_UNAVAILABLE` and the message “Movies did not load (…). Try again in a moment.”
+  - `GET /api/movies/play?id=` (signed-in users) checks the Archive metadata and the public-domain license first: a film with a non-public-domain license, or with no license that is not in `catalog.movies.featured`, returns 403 `MOVIE_NOT_PUBLIC_DOMAIN`. It picks the smallest MP4 over 1 MB (preferring names without `.ia.mp4`) and returns `{ ok, movie: { id, title, year, description, file, duration, sizeMB, licenseurl, poster } }`. Bad id → 400 `BAD_ID`; missing MP4 → 404 `MOVIE_NO_FILE`; missing film → 404 `MOVIE_NOT_FOUND`; other errors → 502 `MOVIE_ERROR`.
+  - Playback uses the existing signed stream route `GET /api/music/stream?src=archive&item=<id>&file=<encoded filename>&pt=<proxyToken>` with Range support (206 and `Accept-Ranges: bytes`), now accepting both audio and video. Without a proxy token the page falls back to `https://archive.org/download/<id>/<file>`.
+- The only network calls on the Movies page are `/api/movies/search`, `/api/movies/play`, and the stream route (or the direct archive.org fallback when there is no proxy token).
 
 ### Device Simulations
 
@@ -307,7 +314,7 @@ Nexus is a static, dependency-free web app. On a Chromebook it runs in Chrome wi
 ## 11. Free-tier notes and limitations
 
 - No-login AI, proxy, and YouTube/TikTok services are best-effort and rate-limited. Optional keys (Gemini, Hugging Face, Pollinations, LLM7, Freebuff) and binding Workers AI / `PORTAL_KV` make them much more reliable.
-- The worker-side proxy is a stateless renderer: it strips frame headers, and most cookies, so authenticated sites that require login inside the iframe may not work (TikTok cookies are kept in `PORTAL_KV` so TikTok.com works). It rewrites the frame's address to the real site path and maps same-origin requests back to the real site, so SPA sites such as Tubi, Pluto TV, Plex, YouTube Movies, and Roblox load their real pages. Most games, portals, movies, social apps, and search results open inside the built-in proxy browser, with a **Full screen** button for YouTube, TikTok, the proxy browser, PS5 Port, and generated images.
+- The worker-side proxy is a stateless renderer: it strips frame headers, and most cookies, so authenticated sites that require login inside the iframe may not work (TikTok cookies are kept in `PORTAL_KV` so TikTok.com works). It rewrites the frame's address to the real site path and maps same-origin requests back to the real site, so SPA sites such as Roblox load their real pages. Most games, portals, social apps, and search results open inside the built-in proxy browser, with a **Full screen** button for YouTube, TikTok, the proxy browser, PS5 Port, and generated images.
 - In-memory fallbacks reset when the Worker isolate recycles. Bind `PORTAL_KV` if you need global persistence.
 - Keep the Dev email list limited to people you trust; set `TOKEN_SECRET` before sharing the site.
 
