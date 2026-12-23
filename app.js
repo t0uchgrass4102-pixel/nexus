@@ -64,6 +64,7 @@
     wikipedia: { label: "Wikipedia", title: "Wikipedia", color: "#111827", letter: "W", decoy: "https://en.wikipedia.org/wiki/Main_Page" },
     slides: { label: "Google Slides", title: "Untitled presentation - Google Slides", color: "#f9ab00", letter: "S", decoy: "https://docs.google.com/presentation/u/0/" },
     classroom: { label: "Google Classroom", title: "Classroom", color: "#34a853", letter: "C", decoy: "https://classroom.google.com/" },
+    school: { label: "Princeton ISD", title: "Princeton ISD", color: "#1a73e8", letter: "P", decoy: "https://drive.google.com/drive/home" },
     khan: { label: "Khan Academy", title: "Khan Academy", color: "#14bf96", letter: "K", decoy: "https://www.khanacademy.org/" },
     newtab: { label: "New Tab", title: "New Tab", color: "#e8eaed", letter: "N", decoy: "https://www.google.com/" }
   };
@@ -95,6 +96,7 @@
     khan: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#14BF96" d="M21.724 4.973L13.418.328a3.214 3.214 0 0 0-2.828 0L2.276 4.973A3.05 3.05 0 0 0 .862 7.371v9.256a3.05 3.05 0 0 0 1.414 2.4l8.306 4.645a3.214 3.214 0 0 0 2.828 0l8.314-4.645a3.05 3.05 0 0 0 1.414-2.4V7.373a3.05 3.05 0 0 0-1.414-2.4zM12 4.921a2.571 2.571 0 1 1 .001 5.143A2.571 2.571 0 0 1 12 4.92zm3.094 13.627a9.119 9.119 0 0 1-3.103.549 8.972 8.972 0 0 1-3.076-.55 8.493 8.493 0 0 1-5.486-7.987v-.857c4.646.017 8.074 3.823 8.074 8.51v.198h.926v-.197c0-4.688 3.445-8.51 8.056-8.51.026.29.043.582.086.856a8.502 8.502 0 0 1-5.477 7.988z"/></svg>`,
     newtab: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#fff"/><path fill="#EA4335" d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0z"/><path fill="#34A853" d="M1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29z"/><path fill="#FBBC05" d="M15.273 7.636a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364z"/><circle cx="12" cy="12" r="4.364" fill="#4285F4"/></svg>`
   };
+  DISGUISE_LOGOS.school = DISGUISE_LOGOS.drive;
 
   const PANIC_PRESETS = {
     classroom: {
@@ -137,6 +139,16 @@
         { name: "School portal", meta: "Quick link" },
         { name: "Calendar", meta: "Quick link" },
         { name: "Email", meta: "Quick link" }
+      ]
+    },
+    school: {
+      title: "Princeton ISD", brand: "Drive", heading: "Princeton ISD", sub: "Shared drive",
+      favicon: disguiseFavicon("school"), logo: "school",
+      rows: [
+        { name: "English 10", meta: "Folder • Updated today" },
+        { name: "Chemistry", meta: "Folder • Updated yesterday" },
+        { name: "World History", meta: "Folder • Updated Monday" },
+        { name: "Counselor", meta: "Folder • Updated last week" }
       ]
     }
   };
@@ -8043,6 +8055,7 @@
     const presetLabels = [
       ["docs", "Google Docs"], ["drive", "Google Drive"], ["calculator", "Calculator"],
       ["wikipedia", "Wikipedia"], ["classroom", "Google Classroom"], ["khan", "Khan Academy"], ["newtab", "New Tab"],
+      ["school", "Princeton ISD (Drive)"],
       ["custom", "Custom title + favicon"]
     ];
     return `<section class="settings-section" aria-label="Website cloak settings">
@@ -8065,7 +8078,7 @@
       <div class="field-row"><label class="field-label" for="cloakSafeUrl">Safe URL for about:blank redirect</label><input class="field" id="cloakSafeUrl" type="url" inputmode="url" value="${attr(s.cloakSafeUrl)}" placeholder="https://www.google.com/" autocomplete="off"><p class="field-help">The original tab is sent here after the cloaked about:blank tab opens. Default: Google.</p></div>
       <div class="field-row"><label class="field-label" for="cloakPanicKey">Panic key shortcut</label><input class="field" id="cloakPanicKey" type="text" maxlength="40" value="${attr(s.panicKey)}" placeholder="Ctrl+Shift+X" autocomplete="off"><p class="field-help">Press this key anywhere on Nexus to instantly show a plain white Classroom-style page with the tab title <strong>Classroom</strong> and a green document favicon. Press <span class="inline-code">Escape</span> or click any fake link to restore the page. Default: <span class="inline-code">Ctrl+Shift+X</span>; <span class="inline-code">Alt+X</span> also works on Chromebooks. Saved in this browser as <span class="inline-code">nexusPanicKey</span>.</p></div>
       <div class="field-row"><label class="field-label" for="cloakPanicUrl">Panic safe URL (optional)</label><input class="field" id="cloakPanicUrl" type="url" inputmode="url" value="${attr(s.panicUrl)}" placeholder="https://www.google.com/" autocomplete="off"><p class="field-help">Saved with your cloak settings for your own reference; the panic page stays on Nexus until you close it.</p></div>
-      <div class="field-row"><label class="field-label">Quick cloak pages</label><div class="chip-row"><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="classroom">Classroom</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="docs">Docs</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="khan">Khan Academy</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="newtab">New Tab</button></div><p class="field-help">Opens a simple fake page (with its own title and favicon) over Nexus. Press Escape or click any fake link to come back.</p></div>
+      <div class="field-row"><label class="field-label">Quick cloak pages</label><div class="chip-row"><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="classroom">Classroom</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="docs">Docs</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="school">Princeton ISD</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="khan">Khan Academy</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="newtab">New Tab</button></div><p class="field-help">Opens a simple fake page (with its own title and favicon) over Nexus. Press Escape or click any fake link to come back.</p></div>
       <label class="switch" style="margin-top:4px"><input type="checkbox" id="cloakAutoBlank" ${s.autoBlank ? "checked" : ""}><span class="switch-track"></span><span>Auto-launch about:blank when opening a <span class="inline-code">?cloak=1</span> link</span></label>
       <div class="cluster mt-3"><button type="button" class="btn btn-sm" data-settings-action="apply-cloak-now">${icon("wand-2")} Apply cloak now</button><button type="button" class="btn btn-sm" data-settings-action="open-blank-from-modal">${icon("external-link")} Open about:blank now</button></div>
     </section>`;

@@ -1,5 +1,5 @@
 {
-  "version": "2.1.5",
+  "version": "2.1.6",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -292,6 +292,13 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Princeton ISD cloak preset (2.1.6)",
+      "items": [
+        "Added a Princeton ISD cloak: the tab shows Princeton ISD with the Drive logo, and the quick cloak page looks like a school shared drive with English 10, Chemistry, World History and Counselor folders."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Real logos for every tab cloak (2.1.5)",
