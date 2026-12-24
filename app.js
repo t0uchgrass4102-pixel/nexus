@@ -32,7 +32,7 @@
     aiDcUrl: "portal.aiDcUrl",
     aiDcKey: "portal.aiDcKey",
     accent: "portal.accent.v1",
-    soundboardCache: "portal.soundboard.cache.v2",
+    soundboardCache: "portal.soundboard.cache.v4",
     msgInbox: "portal.msg.inbox.v1",
     msgThreads: "portal.msg.threads.v1"
   };
@@ -234,7 +234,7 @@
     screen: { stream: null, active: false },
     aiFileInput: null,
     usage: { date: "", launches: 0, proxyOpens: 0 },
-    soundboard: { query: "", category: "All", playingId: "", audioCtx: null, noiseBuffer: null, activeAudios: new Set(), playTimer: null },
+    soundboard: { query: "", activeQuery: "", results: [], resultPage: 0, resultHasMore: false, pages: {}, loading: false, loadingMore: false, error: "", items: [], volume: 0.8, custom: [], customLoaded: false, category: "All", playingId: "", audioCtx: null, noiseBuffer: null, activeAudios: new Set(), playTimer: null },
     customSounds: [],
     customQuiz: [],
     quiz: { tab: "trivia", session: null, flashIndex: 0, flashFlipped: false, flashOrder: [] },
@@ -2781,7 +2781,8 @@
       { id: "memory", title: "Memory Match", blurb: "Find every pair of cards.", controls: "Tap cards", icon: "layers" },
       { id: "tictactoe", title: "Tic-Tac-Toe", blurb: "Beat the computer or a friend.", controls: "Tap a square", icon: "x" },
       { id: "connect4", title: "Connect Four", blurb: "Four in a row wins.", controls: "Tap a column", icon: "circle" },
-      { id: "minesweeper", title: "Minesweeper", blurb: "Clear the 9×9 board, mind the mines.", controls: "Tap to clear · Flag mode", icon: "alert-triangle" }
+      { id: "minesweeper", title: "Minesweeper", blurb: "Clear the 9×9 board, mind the mines.", controls: "Tap to clear · Flag mode", icon: "alert-triangle" },
+      { id: "jungletag", title: "Jungle Tag", blurb: "Tag the bots by pushing off the world. Play in VR with hand tracking or on this screen.", controls: "VR: push off surfaces · Screen: WASD + mouse", icon: "gamepad", badge: "VR" }
     ];
   }
   function gamesViewHtml() {
@@ -2797,7 +2798,7 @@
       ${pageHeadHtml("Arcade Games", "Instant Play games run right here with no internet. Open online games open inside the proxy browser or a new tab.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
       <section class="card mt-2" id="arcadeSection" aria-label="Instant Play">
         <div class="card-title">${icon("zap")} Instant Play — works offline <span class="spacer"></span><span class="badge badge-green">Instant · no loading</span></div>
-        <p class="field-help">Eight local games written in plain JavaScript. No iframes, no network. Best scores stay on this device.</p>
+        <p class="field-help">Nine local games written in plain JavaScript — one of them, Jungle Tag, is a VR game that also plays on this screen. No iframes, no network. Best scores stay on this device.</p>
         <div class="tool-grid arcade-grid mt-3">${arcade.map(g => `<button type="button" class="tool-card is-featured arcade-card" data-arcade-game="${attr(g.id)}" aria-label="Play ${attr(g.title)}"><span class="tool-icon">${icon(g.icon || "gamepad")}</span><span class="tool-title">${esc(g.title)}</span><span class="tool-sub">${esc(g.blurb || "Instant Play")}</span><span class="tool-reason">${icon("zap", "icon icon-sm")} Instant · no loading</span></button>`).join("")}</div>
         <div id="arcadeStage" class="arcade-stage" hidden></div>
       </section>
@@ -6728,79 +6729,312 @@
     }
   }
 
-  /* ---------- Soundboard (real MyInstants sounds, Nexus original dark skin) ---------- */
+  /* ---------- Soundboard (live MyInstants sounds, own sounds, Nexus original dark skin) ---------- */
 
   let sbAudio = null;
-  const SB_TERMS = ["vine boom", "fart", "among us", "bruh", "boom", "spongebob", "rizz", "metal pipe", "bonk", "scream"];
+  const SB_TERMS = ["vine boom", "fart", "among us", "bruh", "boom", "spongebob", "rizz", "metal pipe", "bonk", "scream", "mommy asmr", "how to french kiss", "french kiss", "kissing"];
+  const SB_QUICK = ["mommy asmr", "how to french kiss", "vine boom", "fart", "among us", "bruh", "rizz", "kissing"];
+  const SB_LABELS = { "mommy asmr": "Mommy ASMR", "how to french kiss": "How to French Kiss", "french kiss": "French Kiss", "kissing": "Kissing", "vine boom": "Vine Boom", "among us": "Among Us", "metal pipe": "Metal Pipe" };
+  let sbDbPromise = null;
 
+  function sbTermLabel(term) {
+    const key = String(term || "").toLowerCase();
+    if (SB_LABELS[key]) return SB_LABELS[key];
+    return String(term || "").replace(/\b\w/g, c => c.toUpperCase());
+  }
+  function sbCleanTitle(raw) {
+    let t = String(raw == null ? "" : raw).replace(/\s+/g, " ").trim();
+    t = t.replace(/^play\s+/i, "");
+    t = t.replace(/\s+sound$/i, "").trim();
+    if ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'"))) t = t.slice(1, -1).trim();
+    return clamp(t || "Sound", 80);
+  }
   function sbItems() { return Array.isArray(state.soundboard.items) ? state.soundboard.items : []; }
+  function sbCustomList() { return Array.isArray(state.soundboard.custom) ? state.soundboard.custom : []; }
   function sbLoadCache() {
+    const sb = state.soundboard;
+    if (!(typeof sb.volume === "number" && sb.volume >= 0 && sb.volume <= 1)) sb.volume = 0.8;
     if (sbItems().length) return;
     try {
       const raw = localStorage.getItem(LS.soundboardCache);
       const data = raw ? JSON.parse(raw) : null;
-      if (data && Array.isArray(data.items) && data.items.length) state.soundboard.items = data.items.slice(0, 120);
+      if (data && Array.isArray(data.items)) {
+        const list = [];
+        const seen = new Set();
+        for (const item of data.items) {
+          if (!item || !item.id || !item.url || seen.has(item.id)) continue;
+          seen.add(item.id);
+          list.push({ id: String(item.id), title: sbCleanTitle(item.title), url: String(item.url) });
+        }
+        if (list.length) sb.items = list;
+      }
     } catch {}
   }
-  function sbSaveCache() { try { localStorage.setItem(LS.soundboardCache, JSON.stringify({ at: Date.now(), items: sbItems().slice(0, 120) })); } catch {} }
+  function sbSaveCache() {
+    const items = sbItems();
+    try { localStorage.setItem(LS.soundboardCache, JSON.stringify({ at: Date.now(), items })); }
+    catch { try { localStorage.setItem(LS.soundboardCache, JSON.stringify({ at: Date.now(), items: items.slice(-1200) })); } catch {} }
+  }
   function sbMerge(items) {
     const list = sbItems().slice();
     const seen = new Set(list.map(i => i.id));
-    for (const item of items) {
+    for (const item of items || []) {
       if (!item || !item.id || !item.url || seen.has(item.id)) continue;
       seen.add(item.id);
-      list.push({ id: String(item.id), title: clamp(String(item.title || "Sound"), 80), url: String(item.url) });
+      list.push({ id: String(item.id), title: sbCleanTitle(item.title), url: String(item.url) });
     }
-    state.soundboard.items = list.slice(0, 120);
+    state.soundboard.items = list;
   }
-  function sbFiltered() {
-    const q = String(state.soundboard.query || "").trim().toLowerCase();
-    const items = sbItems();
-    return q ? items.filter(i => i.title.toLowerCase().includes(q)) : items;
+  function sbVisibleItems() {
+    const sb = state.soundboard;
+    const q = String(sb.query || "").trim().toLowerCase();
+    const custom = sbCustomList();
+    const active = String(sb.activeQuery || "").trim();
+    const out = [];
+    const seen = new Set();
+    if (active) {
+      for (const item of custom) {
+        if (q && !item.title.toLowerCase().includes(q)) continue;
+        seen.add(item.id);
+        out.push(item);
+      }
+      for (const item of Array.isArray(sb.results) ? sb.results : []) {
+        if (!item || !item.id || seen.has(item.id)) continue;
+        seen.add(item.id);
+        out.push(item);
+      }
+      return out;
+    }
+    for (const item of custom) { seen.add(item.id); out.push(item); }
+    for (const item of sbItems()) {
+      if (!seen.has(item.id)) { seen.add(item.id); out.push(item); }
+    }
+    return q ? out.filter(i => i.title.toLowerCase().includes(q)) : out;
+  }
+  function sbFindItem(id) {
+    return sbCustomList().find(i => i.id === id) ||
+      sbItems().find(i => i.id === id) ||
+      (Array.isArray(state.soundboard.results) ? state.soundboard.results.find(i => i.id === id) : null);
+  }
+  function sbCustomSrc(item) {
+    if (!item) return "";
+    if (item.kind === "blob") {
+      if (!item.objectUrl && item.blob) { try { item.objectUrl = URL.createObjectURL(item.blob); } catch {} }
+      return item.objectUrl || "";
+    }
+    return item.url || "";
   }
   function sbTileHtml(item) {
     const active = state.soundboard.activeId === item.id;
-    return `<button type="button" class="sb-tile ${active ? "is-active" : ""}" data-sb-id="${attr(item.id)}" aria-label="Play ${attr(item.title)}"><span class="sb-ico">${icon("volume-2")}</span><span class="sb-name">${esc(item.title)}</span></button>`;
+    const custom = Boolean(item.custom);
+    const button = `<button type="button" class="sb-tile ${active ? "is-active" : ""}" data-sb-id="${attr(item.id)}" aria-label="Play ${attr(item.title)}"><span class="sb-ico">${icon(custom ? "music" : "volume-2")}</span><span class="sb-name">${esc(item.title)}</span>${custom ? `<span class="sb-badge">Yours</span>` : ""}</button>`;
+    if (!custom) return button;
+    return `<div class="sb-tile-wrap">${button}<button type="button" class="sb-remove" data-sb-remove="${attr(item.id)}" aria-label="Remove ${attr(item.title)}" title="Remove your sound">${icon("x", "icon icon-sm")}</button></div>`;
+  }
+  function sbLoadMoreHtml() {
+    const sb = state.soundboard;
+    if (sb.loadingMore) return `<div class="sb-status">Loading more sounds…</div>`;
+    if (sb.activeQuery && !sb.resultHasMore && Array.isArray(sb.results) && sb.results.length) {
+      return `<div class="sb-status">All results loaded. Search something else for more sounds.</div>`;
+    }
+    return `<div class="sb-status"><button type="button" class="sb-retry" data-sb-more="1">Load more sounds</button></div>`;
   }
   function renderSbGrid() {
     const grid = document.getElementById("sbGrid");
     if (!grid) return;
-    const items = sbFiltered();
-    if (state.soundboard.loading && !items.length) { grid.innerHTML = `<div class="sb-status">Loading sounds…</div>`; return; }
-    if (state.soundboard.error && !items.length) { grid.innerHTML = `<div class="sb-status">${esc(state.soundboard.error)} <button type="button" class="sb-retry" data-sb-retry="1">Retry</button></div>`; return; }
-    if (!items.length) { grid.innerHTML = `<div class="sb-status">No sounds found. Try another search above.</div>`; return; }
-    grid.innerHTML = items.map(sbTileHtml).join("");
+    const sb = state.soundboard;
+    const items = sbVisibleItems();
+    if (sb.loading && !items.length) { grid.innerHTML = `<div class="sb-status">Loading sounds…</div>`; return; }
+    if (sb.error && !items.length) { grid.innerHTML = `<div class="sb-status">${esc(sb.error)} <button type="button" class="sb-retry" data-sb-retry="1">Retry</button></div>`; return; }
+    if (!items.length) {
+      const showMore = !sb.activeQuery || sb.resultHasMore || sb.loadingMore || (Array.isArray(sb.results) && sb.results.length > 0);
+      grid.innerHTML = `<div class="sb-status">No sounds found. Try another search above.</div>` + (showMore ? sbLoadMoreHtml() : "");
+      return;
+    }
+    grid.innerHTML = items.map(sbTileHtml).join("") + sbLoadMoreHtml();
   }
   function soundboardPageHtml() {
     sbLoadCache();
-    return `${pageHeadHtml("Soundboard", "Real sound buttons from MyInstants — tap a tile to play, and use the volume bar below. No generated sounds.", "", "volume-2")}
+    const sb = state.soundboard;
+    const quick = SB_QUICK.map(term => `<button type="button" class="sb-chip" data-sb-term="${attr(term)}">${esc(sbTermLabel(term))}</button>`).join("");
+    return `${pageHeadHtml("Soundboard", "Real sound buttons searched live from MyInstants — tap a tile to play, use the volume bar below, or add your own sound. No generated sounds.", "", "volume-2")}
       <div class="sb-wrap">
         <div class="sb-head"><span class="sb-brand">NEXUS</span><span class="sb-mark">${icon("volume-2")}</span></div>
         <form class="sb-search" id="sbSearchForm" autocomplete="off">
           <span class="sb-search-ico">${icon("search")}</span>
-          <input id="sbSearchInput" type="search" maxlength="60" placeholder="Search soundboard…" value="${attr(state.soundboard.query || "")}" aria-label="Search soundboard">
+          <input id="sbSearchInput" type="search" maxlength="60" placeholder="Search MyInstants for any sound…" value="${attr(sb.query || "")}" aria-label="Search soundboard">
           <button type="submit" class="sb-search-btn">Search</button>
         </form>
-        <div class="sb-grid" id="sbGrid">${sbFiltered().map(sbTileHtml).join("") || `<div class="sb-status">Loading sounds…</div>`}</div>
-        <div class="sb-volume"><span class="sb-vol-ico">${icon("volume-2", "icon icon-sm")}</span><input id="sbVolume" type="range" min="0" max="1" step="0.01" value="${attr(String(state.soundboard.volume))}" aria-label="Soundboard volume"></div>
+        <div class="sb-quick"><span class="sb-quick-label">Quick sounds</span>${quick}</div>
+        <div class="sb-grid" id="sbGrid">${sbVisibleItems().map(sbTileHtml).join("") || `<div class="sb-status">Loading sounds…</div>`}</div>
+        <details class="sb-add" id="sbAddBox">
+          <summary>+ Add your own sound</summary>
+          <form class="sb-add-form" id="sbAddForm" autocomplete="off">
+            <input id="sbAddName" type="text" maxlength="60" placeholder="Sound name" aria-label="Sound name">
+            <label class="sb-file-label">Audio file <input id="sbAddFile" type="file" accept="audio/*"></label>
+            <input id="sbAddUrl" type="url" maxlength="500" placeholder="…or paste an audio link (https://…mp3)" aria-label="Audio link">
+            <button type="submit" class="sb-search-btn">Add sound</button>
+          </form>
+          <p class="sb-add-help">Upload an audio file from this device or paste a direct audio link. Your sounds stay in this browser and play right from the board.</p>
+        </details>
+        <div class="sb-volume"><span class="sb-vol-ico">${icon("volume-2", "icon icon-sm")}</span><input id="sbVolume" type="range" min="0" max="1" step="0.01" value="${attr(String(typeof sb.volume === "number" ? sb.volume : 0.8))}" aria-label="Soundboard volume"></div>
       </div>`;
   }
-  async function sbFetchQuery(q) {
-    const res = await apiFetch(`/api/sounds/search?q=${encodeURIComponent(q)}`, { timeoutMs: 15000, quiet: true });
-    if (res.ok && res.data && Array.isArray(res.data.items)) return res.data.items;
-    return [];
+  function sbOpenDb() {
+    if (sbDbPromise) return sbDbPromise;
+    sbDbPromise = new Promise((resolve, reject) => {
+      if (typeof indexedDB === "undefined") { reject(new Error("no-indexeddb")); return; }
+      let req;
+      try { req = indexedDB.open("nexus-soundboard-v1", 1); } catch (err) { reject(err); return; }
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("sounds")) db.createObjectStore("sounds", { keyPath: "id" });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error("idb"));
+      req.onblocked = () => reject(new Error("idb-blocked"));
+    }).catch(err => { sbDbPromise = null; throw err; });
+    return sbDbPromise;
+  }
+  function sbIdbGetAll() {
+    return sbOpenDb().then(db => new Promise((resolve, reject) => {
+      let tx;
+      try { tx = db.transaction("sounds", "readonly"); } catch (err) { reject(err); return; }
+      const req = tx.objectStore("sounds").getAll();
+      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+      req.onerror = () => reject(req.error || new Error("idb"));
+      tx.onabort = () => reject(tx.error || new Error("idb"));
+    }));
+  }
+  function sbIdbPut(record) {
+    return sbOpenDb().then(db => new Promise((resolve, reject) => {
+      let tx;
+      try { tx = db.transaction("sounds", "readwrite"); } catch (err) { reject(err); return; }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error("idb"));
+      tx.onabort = () => reject(tx.error || new Error("idb"));
+      try { tx.objectStore("sounds").put(record); } catch (err) { reject(err); }
+    }));
+  }
+  function sbIdbDelete(id) {
+    return sbOpenDb().then(db => new Promise((resolve, reject) => {
+      let tx;
+      try { tx = db.transaction("sounds", "readwrite"); } catch (err) { reject(err); return; }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error("idb"));
+      tx.onabort = () => reject(tx.error || new Error("idb"));
+      try { tx.objectStore("sounds").delete(id); } catch (err) { reject(err); }
+    }));
+  }
+  async function sbLoadCustom() {
+    const sb = state.soundboard;
+    if (sb.customLoaded) return;
+    sb.customLoaded = true;
+    try {
+      const rows = await sbIdbGetAll();
+      const list = [];
+      for (const row of rows) {
+        if (!row || !row.id || !row.title) continue;
+        const title = sbCleanTitle(row.title);
+        if (row.kind === "blob" && row.blob) list.push({ id: String(row.id), title, custom: true, kind: "blob", blob: row.blob, createdAt: Number(row.createdAt) || 0 });
+        else if (row.kind === "url" && row.url) list.push({ id: String(row.id), title, custom: true, kind: "url", url: String(row.url), createdAt: Number(row.createdAt) || 0 });
+      }
+      list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      sb.custom = list;
+    } catch { sb.custom = []; }
+    if (currentRoute() === "soundboard") renderSbGrid();
+  }
+  async function sbAddCustomFromForm() {
+    const nameEl = $("#sbAddName"), fileEl = $("#sbAddFile"), urlEl = $("#sbAddUrl");
+    const title = clamp(String(nameEl && nameEl.value || "").replace(/\s+/g, " ").trim(), 60);
+    const file = fileEl && fileEl.files && fileEl.files[0] ? fileEl.files[0] : null;
+    const rawUrl = String(urlEl && urlEl.value || "").trim();
+    if (!title) { toast("Give your sound a name.", "warn"); return; }
+    if (!file && !rawUrl) { toast("Choose an audio file or paste an audio link.", "warn"); return; }
+    if (file && file.size > 25 * 1024 * 1024) { toast("That audio file is over 25 MB. Try a smaller one.", "warn"); return; }
+    const id = `cs-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    let record;
+    if (file) {
+      const type = String(file.type || "");
+      if (type && !/^audio\//i.test(type) && !/\.(mp3|wav|ogg|m4a|aac|flac|webm|opus)$/i.test(file.name || "")) {
+        toast("Choose an audio file (MP3, WAV, M4A…).", "warn");
+        return;
+      }
+      record = { id, title, kind: "blob", blob: file, type: type || "audio/mpeg", createdAt: Date.now() };
+    } else {
+      let url = rawUrl;
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url;
+      let parsed = null;
+      try { parsed = new URL(url); } catch { parsed = null; }
+      if (!parsed || !/^https?:$/.test(parsed.protocol)) { toast("Enter a valid audio link (https://…).", "warn"); return; }
+      record = { id, title, kind: "url", url: parsed.href, createdAt: Date.now() };
+    }
+    try {
+      await sbIdbPut(record);
+    } catch {
+      toast("Could not save that sound in this browser.", "warn");
+      return;
+    }
+    const item = record.kind === "blob"
+      ? { id, title, custom: true, kind: "blob", blob: record.blob, createdAt: record.createdAt }
+      : { id, title, custom: true, kind: "url", url: record.url, createdAt: record.createdAt };
+    state.soundboard.customLoaded = true;
+    state.soundboard.custom = [...sbCustomList(), item];
+    if (nameEl) nameEl.value = "";
+    if (urlEl) urlEl.value = "";
+    if (fileEl) { try { fileEl.value = ""; } catch {} }
+    toast(`Added "${title}" to your sounds`, "success", 2200);
+    renderSbGrid();
+  }
+  async function sbRemoveCustom(id) {
+    const item = sbCustomList().find(i => i.id === id);
+    if (!item) return;
+    if (state.soundboard.activeId === id) {
+      if (sbAudio) { try { sbAudio.pause(); } catch {} sbAudio = null; }
+      state.soundboard.activeId = "";
+    }
+    try { await sbIdbDelete(id); } catch {}
+    if (item.objectUrl) { try { URL.revokeObjectURL(item.objectUrl); } catch {} }
+    state.soundboard.custom = sbCustomList().filter(i => i.id !== id);
+    toast(`Removed "${item.title}"`, "info", 1800);
+    renderSbGrid();
+  }
+  async function sbFetchQuery(q, page = 1) {
+    const p = Math.max(1, Math.floor(Number(page) || 1));
+    const res = await apiFetch(`/api/sounds/search?q=${encodeURIComponent(q)}&page=${p}`, { timeoutMs: 15000, quiet: true });
+    if (res.ok && res.data && Array.isArray(res.data.items)) {
+      const items = [];
+      for (const raw of res.data.items) {
+        if (!raw || !raw.id || !raw.url) continue;
+        items.push({ id: String(raw.id), title: sbCleanTitle(raw.title), url: String(raw.url) });
+      }
+      const hasMore = res.data.hasMore === true || (res.data.hasMore === undefined && items.length >= 20);
+      return { items, hasMore, page: Number(res.data.page) || p };
+    }
+    return { items: [], hasMore: false, page: p };
   }
   async function initSoundboardPage() {
     const sb = state.soundboard;
+    sbLoadCache();
+    if (!(typeof sb.volume === "number" && sb.volume >= 0 && sb.volume <= 1)) sb.volume = 0.8;
     renderSbGrid();
+    sbLoadCustom();
     if (sbItems().length || sb.loading) return;
     sb.loading = true;
     sb.error = "";
     renderSbGrid();
     try {
-      const batches = await Promise.all(SB_TERMS.map(term => sbFetchQuery(term).catch(() => [])));
+      const results = await Promise.all(SB_TERMS.map(async term => {
+        try { return { term, res: await sbFetchQuery(term, 1) }; }
+        catch { return { term, res: { items: [], hasMore: false, page: 1 } }; }
+      }));
       const merged = [];
-      for (const batch of batches) for (const item of batch) merged.push(item);
+      const pages = {};
+      for (const { term, res } of results) {
+        pages[term] = 1;
+        for (const item of res.items) merged.push(item);
+      }
+      state.soundboard.pages = pages;
       sbMerge(merged);
       if (!sbItems().length) throw new Error("The sound service did not answer. Check your connection and try again.");
       sbSaveCache();
@@ -6812,18 +7046,85 @@
     renderSbGrid();
   }
   async function sbSearch(query) {
+    const sb = state.soundboard;
     const q = clamp(String(query || "").trim(), 60);
-    state.soundboard.query = q;
-    if (!q) { renderSbGrid(); return; }
-    state.soundboard.loading = true;
-    state.soundboard.error = "";
+    sb.query = q;
+    const input = document.getElementById("sbSearchInput");
+    if (input && input.value !== q) input.value = q;
+    if (!q) {
+      sb.activeQuery = "";
+      sb.results = [];
+      sb.resultPage = 0;
+      sb.resultHasMore = false;
+      sb.loading = false;
+      sb.error = "";
+      renderSbGrid();
+      return;
+    }
+    sb.activeQuery = q;
+    sb.results = [];
+    sb.resultPage = 0;
+    sb.resultHasMore = false;
+    sb.loading = true;
+    sb.error = "";
     renderSbGrid();
     try {
-      const items = await sbFetchQuery(q);
-      if (items.length) { sbMerge(items); sbSaveCache(); }
-    } catch {}
-    state.soundboard.loading = false;
+      const res = await sbFetchQuery(q, 1);
+      if (sb.activeQuery !== q) return;
+      sb.results = res.items;
+      sb.resultPage = 1;
+      sb.resultHasMore = res.hasMore;
+      if (res.items.length) { sbMerge(res.items); sbSaveCache(); }
+    } catch (err) {
+      if (sb.activeQuery === q) sb.error = "The search could not be completed. Check your connection and try again.";
+    }
+    if (sb.activeQuery === q) {
+      sb.loading = false;
+      renderSbGrid();
+    }
+  }
+  async function sbLoadMore() {
+    const sb = state.soundboard;
+    if (sb.loadingMore) return;
+    sb.loadingMore = true;
     renderSbGrid();
+    try {
+      if (sb.activeQuery) {
+        const active = sb.activeQuery;
+        const next = (Number(sb.resultPage) || 1) + 1;
+        const res = await sbFetchQuery(active, next);
+        if (sb.activeQuery === active) {
+          const merged = Array.isArray(sb.results) ? sb.results.slice() : [];
+          const seen = new Set(merged.map(i => i.id));
+          for (const item of res.items) {
+            if (!item || !item.id || seen.has(item.id)) continue;
+            seen.add(item.id);
+            merged.push(item);
+          }
+          sb.results = merged;
+          sb.resultPage = next;
+          sb.resultHasMore = res.hasMore;
+          if (res.items.length) { sbMerge(res.items); sbSaveCache(); }
+        }
+      } else {
+        const pages = sb.pages && typeof sb.pages === "object" ? { ...sb.pages } : {};
+        const results = await Promise.all(SB_TERMS.map(async term => {
+          const next = (Number(pages[term]) || 1) + 1;
+          try { return { term, next, res: await sbFetchQuery(term, next) }; }
+          catch { return { term, next, res: { items: [], hasMore: false, page: next } }; }
+        }));
+        const all = [];
+        for (const r of results) {
+          pages[r.term] = r.next;
+          for (const item of r.res.items) all.push(item);
+        }
+        sb.pages = pages;
+        sbMerge(all);
+        sbSaveCache();
+      }
+    } catch {}
+    sb.loadingMore = false;
+    if (currentRoute() === "soundboard") renderSbGrid();
   }
   function stopSoundboardAudio() {
     if (sbAudio) { try { sbAudio.pause(); } catch {} sbAudio = null; }
@@ -6831,12 +7132,15 @@
     if (currentRoute() === "soundboard") renderSbGrid();
   }
   function playSbSound(id) {
-    const item = sbItems().find(i => i.id === id);
+    const item = sbFindItem(id);
     if (!item) return;
     try {
       if (sbAudio) { try { sbAudio.pause(); } catch {} }
-      sbAudio = new Audio(item.url);
-      sbAudio.volume = Math.max(0, Math.min(1, Number(state.soundboard.volume) || 0.8));
+      const src = item.custom ? sbCustomSrc(item) : item.url;
+      if (!src) { toast("That sound could not play.", "warn"); return; }
+      sbAudio = new Audio(src);
+      const vol = Number(state.soundboard.volume);
+      sbAudio.volume = Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : 0.8;
       const p = sbAudio.play();
       if (p && p.catch) p.catch(() => toast("That sound could not play. Tap again or try another.", "warn"));
       sbAudio.addEventListener("ended", () => {
@@ -10450,10 +10754,21 @@
     const favEl = target.closest("[data-fav-id]");
     if (favEl) { toggleFavorite(favEl.dataset.favId || ""); return; }
 
+    const sbTerm = target.closest("[data-sb-term]");
+    if (sbTerm) { sbSearch(sbTerm.dataset.sbTerm || ""); return; }
+    const sbMore = target.closest("[data-sb-more]");
+    if (sbMore) { sbLoadMore(); return; }
+    const sbRemove = target.closest("[data-sb-remove]");
+    if (sbRemove) { sbRemoveCustom(sbRemove.dataset.sbRemove || ""); return; }
     const sbEl = target.closest("[data-sb-id]");
     if (sbEl) { playSbSound(sbEl.dataset.sbId || ""); return; }
     const sbRetry = target.closest("[data-sb-retry]");
-    if (sbRetry) { state.soundboard.loading = false; state.soundboard.error = ""; state.soundboard.items = []; initSoundboardPage(); return; }
+    if (sbRetry) {
+      const sb = state.soundboard;
+      if (sb.activeQuery) sbSearch(sb.activeQuery);
+      else { sb.loading = false; sb.error = ""; sb.loadingMore = false; sb.items = []; initSoundboardPage(); }
+      return;
+    }
     const openMsgEl = target.closest("[data-open-msg]");
     if (openMsgEl) { openAiDcMessagePanel(openMsgEl.dataset.openMsg || ""); return; }
 
@@ -10602,7 +10917,17 @@
       return;
     }
     if (id === "soundSearchInput") { state.soundboard.query = target.value; debouncedInput("soundSearch", renderSoundGrid); return; }
-    if (id === "sbSearchInput") { state.soundboard.query = target.value; debouncedInput("sbSearch", renderSbGrid); return; }
+    if (id === "sbSearchInput") {
+      const value = target.value;
+      state.soundboard.query = value;
+      state.soundboard.activeQuery = "";
+      state.soundboard.results = [];
+      state.soundboard.resultHasMore = false;
+      state.soundboard.resultPage = 0;
+      state.soundboard.loading = false;
+      debouncedInput("sbSearch", renderSbGrid);
+      return;
+    }
     if (id === "sbVolume") {
       const value = Math.max(0, Math.min(1, Number(target.value) || 0));
       state.soundboard.volume = value;
@@ -10759,6 +11084,11 @@
       event.preventDefault();
       const input = $("#sbSearchInput");
       sbSearch(input ? input.value : "");
+      return;
+    }
+    if (target.id === "sbAddForm") {
+      event.preventDefault();
+      sbAddCustomFromForm();
       return;
     }
     if (target.id === "messagesStartForm") {
@@ -11025,7 +11355,45 @@
     });
     return arcadeLoadPromise;
   }
+  let vrLoadPromise = null;
+  function ensureVrScript() {
+    if (window.NexusVR) return Promise.resolve(true);
+    if (vrLoadPromise) return vrLoadPromise;
+    vrLoadPromise = new Promise((resolve) => {
+      const script = document.createElement("script");
+      script.src = new URL("vr.js", document.baseURI).href;
+      script.async = true;
+      script.onload = () => resolve(Boolean(window.NexusVR));
+      script.onerror = () => { vrLoadPromise = null; resolve(false); };
+      document.head.appendChild(script);
+    });
+    return vrLoadPromise;
+  }
+  async function startVrGame() {
+    if (window.NexusArcade) window.NexusArcade.stop();
+    const stage = document.getElementById("arcadeStage");
+    if (!stage) return;
+    if (!window.NexusVR) {
+      stage.hidden = false;
+      stage.innerHTML = `<div class="empty-state">${icon("loader", "icon spinner")}<p>Loading Jungle Tag…</p></div>`;
+      const ok = await ensureVrScript();
+      if (!ok) {
+        stage.innerHTML = `<div class="empty-state">${icon("alert-triangle")}<h3>Jungle Tag did not load</h3><p>Check your connection and try again.</p><div class="cluster"><button type="button" class="btn btn-primary" data-arcade-game="jungletag">${icon("refresh-cw")} Retry</button></div></div>`;
+        return;
+      }
+      const liveStage = document.getElementById("arcadeStage");
+      if (!liveStage) return;
+      liveStage.textContent = "";
+    }
+    const mountStage = document.getElementById("arcadeStage");
+    if (!mountStage || !window.NexusVR) return;
+    mountStage.hidden = false;
+    window.NexusVR.mount(mountStage, { back() { stopArcadeGame(); } });
+    try { mountStage.scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}
+  }
   async function startArcadeGame(id) {
+    if (id === "jungletag") { return startVrGame(); }
+    if (window.NexusVR) window.NexusVR.stop();
     const stage = document.getElementById("arcadeStage");
     if (!stage) return;
     if (!window.NexusArcade) {
@@ -11048,6 +11416,7 @@
   }
   function stopArcadeGame() {
     if (window.NexusArcade) window.NexusArcade.stop();
+    if (window.NexusVR) window.NexusVR.stop();
     const stage = document.getElementById("arcadeStage");
     if (stage && !stage.hidden) { stage.hidden = true; stage.textContent = ""; }
   }

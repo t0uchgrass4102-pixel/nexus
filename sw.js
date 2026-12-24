@@ -1,13 +1,13 @@
 /* Nexus service worker — keeps the app shell for offline use. Never caches /api/* or proxy pages. */
-const VERSION = "2.5.9";
+const VERSION = "2.6.0";
 const CACHE = "nexus-shell-" + VERSION;
 const PRECACHE = [
   "./", "./styles.css?v=" + VERSION, "./app.js?v=" + VERSION,
   "./catalog.json", "./arcade.js?v=" + VERSION, "./manifest.webmanifest", "./icons/icon.svg"
 ];
 const SWR_PATHS = ["/catalog.json"];
-const CACHE_FIRST_FILES = ["/styles.css", "/app.js", "/arcade.js", "/manifest.webmanifest"];
-const CACHE_FIRST_PREFIXES = ["/icons/"];
+const CACHE_FIRST_FILES = ["/styles.css", "/app.js", "/arcade.js", "/vr.js", "/manifest.webmanifest"];
+const CACHE_FIRST_PREFIXES = ["/icons/", "/vendor/"];
 
 function cleanPath(pathname) {
   // The Worker serves the same app under /nx/; treat those as the same files.
