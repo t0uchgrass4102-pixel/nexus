@@ -3201,7 +3201,7 @@ async function handleProxy(request, env, ctx, url) {
   // Try the alternate www/bare host and the Backup Relay, then explain it clearly instead of showing that raw page.
   if ((method === "GET" || method === "HEAD") && upstream.status >= 500) {
     const earlyType = (upstream.headers.get("content-type") || "").toLowerCase();
-    const earlyHtml = !earlyType || earlyType.includes("text/html") || earlyType.includes("application/xhtml+xml");
+    const earlyHtml = !earlyType || earlyType.includes("text/html") || earlyType.includes("application/xhtml+xml") || earlyType.startsWith("text/") || (upstream.status >= 520 && upstream.status <= 530);
     if (earlyHtml) {
       let earlyText = "";
       try { earlyText = await upstream.text(); } catch { earlyText = ""; }
