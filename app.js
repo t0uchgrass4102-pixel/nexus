@@ -7073,7 +7073,7 @@
       if (sb.activeQuery !== q) return;
       sb.results = res.items;
       sb.resultPage = 1;
-      sb.resultHasMore = res.hasMore;
+      sb.resultHasMore = res.items.length > 0;
       if (res.items.length) { sbMerge(res.items); sbSaveCache(); }
     } catch (err) {
       if (sb.activeQuery === q) sb.error = "The search could not be completed. Check your connection and try again.";
@@ -7103,7 +7103,7 @@
           }
           sb.results = merged;
           sb.resultPage = next;
-          sb.resultHasMore = res.hasMore;
+          sb.resultHasMore = res.items.length > 0;
           if (res.items.length) { sbMerge(res.items); sbSaveCache(); }
         }
       } else {
