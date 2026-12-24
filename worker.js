@@ -3670,7 +3670,7 @@ async function handleSoundSearch(request, env, url) {
     const title = cleanSoundTitle(titleRaw, id);
     items.push({ id, title, url: "https://www.myinstants.com" + path });
   }
-  const nextPageRe = new RegExp(`[?&]page=${page + 1}(?:[&=#"']|$)`);
+  const nextPageRe = new RegExp(`page=${page + 1}(?!\\d)`);
   const hasMore = items.length > 0 && (nextPageRe.test(html) || /rel=["']next["']/i.test(html));
   return json({ ok: true, query: q, page, source: "MyInstants", total: items.length, hasMore, items });
 }
