@@ -31,7 +31,10 @@
     catalogCache: "portal.catalog.cache.v1",
     aiDcUrl: "portal.aiDcUrl",
     aiDcKey: "portal.aiDcKey",
-    accent: "portal.accent.v1"
+    accent: "portal.accent.v1",
+    soundboardCache: "portal.soundboard.cache.v2",
+    msgInbox: "portal.msg.inbox.v1",
+    msgThreads: "portal.msg.threads.v1"
   };
 
   const MUSIC_STORE = {
@@ -47,7 +50,7 @@
   };
 
   const ROUTE_TITLES = {
-    home: "Home", newtab: "New Tab", recents: "Recents", favorites: "Favorites", calls: "Calls", "whats-new": "What's New",
+    home: "Home", newtab: "New Tab", recents: "Recents", favorites: "Favorites", calls: "Calls", messages: "Messages", soundboard: "Soundboard", "whats-new": "What's New",
     games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox",
     social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
     music: "Music", chromebook: "Simulations",
@@ -55,7 +58,7 @@
   };
 
   const ROUTE_ICONS = {
-    home: "home", newtab: "plus", recents: "clock", favorites: "star", calls: "mic", "whats-new": "sparkles",
+    home: "home", newtab: "plus", recents: "clock", favorites: "star", calls: "mic", messages: "message-circle", soundboard: "volume-2", "whats-new": "sparkles",
     games: "gamepad", portals: "layout-grid", cloud: "cloud", movies: "film",
     social: "share-2", youtube: "play", tiktok: "music",
     music: "headphones", chromebook: "laptop",
@@ -97,15 +100,15 @@
   const SEARCH_ENGINES = {
     bing: { label: "Bing", url: q => `https://www.bing.com/search?q=${encodeURIComponent(q)}` },
     google: { label: "Google", url: q => `https://www.google.com/search?q=${encodeURIComponent(q)}` },
-    duckduckgo: { label: "DuckDuckGo", url: q => `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}` },
+    duckduckgo: { label: "DuckDuckGo", url: q => `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(q)}` },
     startpage: { label: "Startpage", url: q => `https://www.startpage.com/sp/search?query=${encodeURIComponent(q)}` },
     brave: { label: "Brave Search", url: q => `https://search.brave.com/search?q=${encodeURIComponent(q)}` },
     ecosia: { label: "Ecosia", url: q => `https://www.ecosia.org/search?q=${encodeURIComponent(q)}` }
   };
 
   function searchEngineKey() {
-    const key = String((state.settings && state.settings.searchEngine) || "bing");
-    return SEARCH_ENGINES[key] ? key : "bing";
+    const key = String((state.settings && state.settings.searchEngine) || "duckduckgo");
+    return SEARCH_ENGINES[key] ? key : "duckduckgo";
   }
   function searchEngineUrl(query) {
     return SEARCH_ENGINES[searchEngineKey()].url(String(query || "").trim());
@@ -207,7 +210,7 @@
       disguise: "docs", cloakPreset: "docs", cloakMethod: "off",
       cloakCustomTitle: "", cloakCustomFavicon: "", cloakSafeUrl: "https://www.google.com/",
       panicKey: "Ctrl+Shift+X", panicUrl: "https://www.google.com/",
-      autoBlank: false, autoHealth: true, musicMini: true, cloakAlways: true, searchEngine: "bing"
+      autoBlank: false, autoHealth: true, musicMini: true, cloakAlways: true, searchEngine: "duckduckgo"
     },
     customProxies: [],
     activeProxyId: "primary",
@@ -421,7 +424,7 @@
       autoHealth: savedSettings.autoHealth !== false,
       musicMini: savedSettings.musicMini !== false,
       cloakAlways: savedSettings.cloakAlways !== false,
-      searchEngine: SEARCH_ENGINES[savedSettings.searchEngine] ? savedSettings.searchEngine : "bing"
+      searchEngine: SEARCH_ENGINES[savedSettings.searchEngine] ? savedSettings.searchEngine : "duckduckgo"
     };
     const savedFav = lsGet(LS.favorites, []);
     state.favorites = new Set(Array.isArray(savedFav) ? savedFav.filter(x => typeof x === "string") : []);
@@ -865,6 +868,8 @@
     addNavAction("recents", "Recently opened tools", "Main", "clock");
     addNavAction("favorites", "Starred quick links", "Main", "star");
     addNavAction("calls", "Call history and dialer", "Main", "mic");
+    addNavAction("messages", "Message other Nexus users", "Main", "message-circle");
+    addNavAction("soundboard", "Real soundboard sounds", "Entertainment", "volume-2");
     addNavAction("whats-new", "Daily changelog and update status", "Main", "sparkles");
     addNavAction("games", "All arcade games", "Entertainment", "gamepad");
     addNavAction("portals", "Game portals and classroom games", "Entertainment", "layout-grid");
@@ -2028,6 +2033,7 @@
         { route: "recents", label: "Recents", icon: "clock" },
         { route: "favorites", label: "Favorites", icon: "star" },
         { route: "calls", label: "Calls", icon: "mic" },
+        { route: "messages", label: "Messages", icon: "message-circle" },
         { cloak: true, label: "Internet Cloak", icon: "layers" },
         { route: "trust", label: "How It Works", icon: "shield" },
         { route: "whats-new", label: "What's New", icon: "sparkles", badge: "New", badgeClass: "nav-badge" }
@@ -2036,7 +2042,7 @@
         { route: "games", label: "Arcade Games", icon: "gamepad" },
         { route: "portals", label: "Game Portals", icon: "layout-grid" },
         { route: "cloud", label: "Cloud & Sandbox", icon: "cloud" },
-        
+        { route: "soundboard", label: "Soundboard", icon: "volume-2" }
       ]},
       { label: "Apps & Tools", items: [
         { route: "social", label: "Social & Media", icon: "share-2", subs: [
@@ -2314,6 +2320,7 @@
     cleanupFullscreenIn(dom.view);
     if (route !== "devtools") stopDevToolsPolling();
     if (route !== "games") stopArcadeGame();
+    if (route !== "soundboard") stopSoundboardAudio();
     if (options.applyParams) applyRouteParams(route, params);
 
     if (!state.catalog) {
@@ -2333,6 +2340,8 @@
     else if (route === "recents") dom.view.innerHTML = recentsViewHtml();
     else if (route === "favorites") dom.view.innerHTML = favoritesViewHtml();
     else if (route === "calls") dom.view.innerHTML = callsViewHtml();
+    else if (route === "messages") dom.view.innerHTML = messagesViewHtml();
+    else if (route === "soundboard") dom.view.innerHTML = soundboardPageHtml();
     else if (route === "whats-new") dom.view.innerHTML = whatsNewViewHtml();
     else if (route === "games") dom.view.innerHTML = gamesViewHtml();
     else if (route === "portals") dom.view.innerHTML = portalsViewHtml();
@@ -2352,6 +2361,8 @@
     else dom.view.innerHTML = homeViewHtml();
     decorateFullscreenTargets(dom.view);
     if (route === "calls") { markCallsSeen(); loadCallHistory(); }
+    if (route === "messages") renderMessagesPage();
+    if (route === "soundboard") initSoundboardPage();
     if (route === "whats-new") setTimeout(injectWhatsNewTools, 0);
 
     if (route === "youtube" && state.yt.autoSearch != null) {
@@ -2549,6 +2560,8 @@
       { route: "portals", label: "Portals", icon: "layout-grid" },
       
       { route: "music", label: "Music", icon: "headphones" },
+      { route: "soundboard", label: "Soundboard", icon: "volume-2" },
+      { route: "messages", label: "Messages", icon: "message-circle" },
       { route: "youtube", label: "YouTube", icon: "play" },
       { route: "tiktok", label: "TikTok", icon: "music" },
       { route: "roblox", label: "Roblox", icon: "box" },
@@ -6048,20 +6061,28 @@
       thread.scrollTop = thread.scrollHeight;
     }
   }
-  async function loadAiDcThread(email) {
+  async function loadAiDcThread(email, silent = false) {
     const ai = state.aiDc;
-    ai.panelLoading = true;
-    ai.panelError = "";
-    renderAiMsgPanel();
+    if (!silent) { ai.panelLoading = true; ai.panelError = ""; renderAiMsgPanel(); }
     try {
-      const data = await aiDcFetch(`/api/messages?with=${encodeURIComponent(email)}`);
+      let data = null;
+      try {
+        const ok = await Promise.race([aiDcConnect(), new Promise(r => setTimeout(() => r(false), 2500))]);
+        if (ok) data = await aiDcFetch(`/api/messages?with=${encodeURIComponent(email)}`);
+      } catch {}
+      if (!data) data = await workerMessageApi(`/api/messages?with=${encodeURIComponent(email)}`);
       if (ai.panelEmail !== email) return;
-      ai.panelMessages = Array.isArray(data.messages) ? data.messages : [];
+      const list = Array.isArray(data.messages) ? data.messages : [];
+      if (!ai.seenMsgIds) ai.seenMsgIds = new Set();
+      for (const m of list) if (m && m.id != null) ai.seenMsgIds.add(String(m.id));
+      ai.panelMessages = list;
+      ai.panelError = "";
+      msgRemember(email, (list[list.length - 1] || {}).body || "");
     } catch (err) {
-      if (ai.panelEmail === email) ai.panelError = aiDcErrorText(err);
+      if (!silent && ai.panelEmail === email) ai.panelError = (err && err.message) || "Messages could not be loaded.";
     }
     ai.panelLoading = false;
-    renderAiMsgPanel();
+    if (ai.panelEmail === email) renderAiMsgPanel();
   }
   async function openAiDcMessagePanel(email) {
     const peer = String(email || "").trim().toLowerCase();
@@ -6077,11 +6098,11 @@
     renderAiMsgPanel();
     const ok = await aiDcConnect();
     if (!ok) {
-      ai.panelLoading = false;
-      ai.panelError = ai.error || "The AI Data Center is unreachable.";
+      ai.panelLoading = true;
+      ai.panelError = "";
       renderAiMsgPanel();
-      return;
     }
+    msgRemember(peer, "");
     await loadAiDcThread(peer);
     const input = aiMsgPanelEl && aiMsgPanelEl.querySelector("#msgInput");
     if (input && !ai.panelError) { try { input.focus(); } catch {} }
@@ -6103,10 +6124,17 @@
   }
   function handleAiDcMessage(msg) {
     if (!msg || !msg.from) return;
+    const ai = state.aiDc;
+    const msgId = String(msg.id != null ? msg.id : `${msg.from}|${msg.to}|${msg.body}|${msg.createdAt || ""}`);
+    if (!ai.seenMsgIds) ai.seenMsgIds = new Set();
+    if (ai.seenMsgIds.has(msgId)) return;
+    ai.seenMsgIds.add(msgId);
     const mine = String(msg.from).toLowerCase() === aiDcEmail();
     const peer = mine ? String(msg.to || "").toLowerCase() : String(msg.from || "").toLowerCase();
+    msgRemember(peer, msg.body || "");
+    if (currentRoute() === "messages") renderMessagesPage();
     appendAiDcMessage(msg);
-    if (!mine && state.aiDc.panelEmail !== peer) {
+    if (!mine && ai.panelEmail !== peer) {
       toast(`New message from ${msg.from}: ${clamp(msg.body || "", 90)}`, "info", 4800);
     }
   }
@@ -6120,9 +6148,21 @@
     ai.panelError = "";
     renderAiMsgPanel();
     try {
-      const data = await aiDcFetch("/api/messages", { method: "POST", body: { to, body: text } });
+      let data = null;
+      try {
+        const ok = await Promise.race([aiDcConnect(), new Promise(r => setTimeout(() => r(false), 2500))]);
+        if (ok) data = await aiDcFetch("/api/messages", { method: "POST", body: { to, body: text } });
+      } catch {}
+      if (!data) data = await workerMessageApi("/api/messages", { method: "POST", body: { to, body: text } });
       if (input) input.value = "";
-      if (data && data.message) appendAiDcMessage(data.message);
+      const msg = data && data.message;
+      if (msg) {
+        if (!ai.seenMsgIds) ai.seenMsgIds = new Set();
+        ai.seenMsgIds.add(String(msg.id));
+        msgRemember(to, text);
+        appendAiDcMessage(msg);
+        if (currentRoute() === "messages") renderMessagesPage();
+      }
     } catch (err) {
       ai.panelError = aiDcErrorText(err);
     }
@@ -6686,6 +6726,199 @@
       toast(message, "error", 3600);
       await nexusCallEnd(true);
     }
+  }
+
+  /* ---------- Soundboard (real MyInstants sounds, Nexus original dark skin) ---------- */
+
+  let sbAudio = null;
+  const SB_TERMS = ["vine boom", "fart", "among us", "bruh", "boom", "spongebob", "rizz", "metal pipe", "bonk", "scream"];
+
+  function sbItems() { return Array.isArray(state.soundboard.items) ? state.soundboard.items : []; }
+  function sbLoadCache() {
+    if (sbItems().length) return;
+    try {
+      const raw = localStorage.getItem(LS.soundboardCache);
+      const data = raw ? JSON.parse(raw) : null;
+      if (data && Array.isArray(data.items) && data.items.length) state.soundboard.items = data.items.slice(0, 120);
+    } catch {}
+  }
+  function sbSaveCache() { try { localStorage.setItem(LS.soundboardCache, JSON.stringify({ at: Date.now(), items: sbItems().slice(0, 120) })); } catch {} }
+  function sbMerge(items) {
+    const list = sbItems().slice();
+    const seen = new Set(list.map(i => i.id));
+    for (const item of items) {
+      if (!item || !item.id || !item.url || seen.has(item.id)) continue;
+      seen.add(item.id);
+      list.push({ id: String(item.id), title: clamp(String(item.title || "Sound"), 80), url: String(item.url) });
+    }
+    state.soundboard.items = list.slice(0, 120);
+  }
+  function sbFiltered() {
+    const q = String(state.soundboard.query || "").trim().toLowerCase();
+    const items = sbItems();
+    return q ? items.filter(i => i.title.toLowerCase().includes(q)) : items;
+  }
+  function sbTileHtml(item) {
+    const active = state.soundboard.activeId === item.id;
+    return `<button type="button" class="sb-tile ${active ? "is-active" : ""}" data-sb-id="${attr(item.id)}" aria-label="Play ${attr(item.title)}"><span class="sb-ico">${icon("volume-2")}</span><span class="sb-name">${esc(item.title)}</span></button>`;
+  }
+  function renderSbGrid() {
+    const grid = document.getElementById("sbGrid");
+    if (!grid) return;
+    const items = sbFiltered();
+    if (state.soundboard.loading && !items.length) { grid.innerHTML = `<div class="sb-status">Loading sounds…</div>`; return; }
+    if (state.soundboard.error && !items.length) { grid.innerHTML = `<div class="sb-status">${esc(state.soundboard.error)} <button type="button" class="sb-retry" data-sb-retry="1">Retry</button></div>`; return; }
+    if (!items.length) { grid.innerHTML = `<div class="sb-status">No sounds found. Try another search above.</div>`; return; }
+    grid.innerHTML = items.map(sbTileHtml).join("");
+  }
+  function soundboardPageHtml() {
+    sbLoadCache();
+    return `${pageHeadHtml("Soundboard", "Real sound buttons from MyInstants — tap a tile to play, and use the volume bar below. No generated sounds.", "", "volume-2")}
+      <div class="sb-wrap">
+        <div class="sb-head"><span class="sb-brand">NEXUS</span><span class="sb-mark">${icon("volume-2")}</span></div>
+        <form class="sb-search" id="sbSearchForm" autocomplete="off">
+          <span class="sb-search-ico">${icon("search")}</span>
+          <input id="sbSearchInput" type="search" maxlength="60" placeholder="Search soundboard…" value="${attr(state.soundboard.query || "")}" aria-label="Search soundboard">
+          <button type="submit" class="sb-search-btn">Search</button>
+        </form>
+        <div class="sb-grid" id="sbGrid">${sbFiltered().map(sbTileHtml).join("") || `<div class="sb-status">Loading sounds…</div>`}</div>
+        <div class="sb-volume"><span class="sb-vol-ico">${icon("volume-2", "icon icon-sm")}</span><input id="sbVolume" type="range" min="0" max="1" step="0.01" value="${attr(String(state.soundboard.volume))}" aria-label="Soundboard volume"></div>
+      </div>`;
+  }
+  async function sbFetchQuery(q) {
+    const res = await apiFetch(`/api/sounds/search?q=${encodeURIComponent(q)}`, { timeoutMs: 15000, quiet: true });
+    if (res.ok && res.data && Array.isArray(res.data.items)) return res.data.items;
+    return [];
+  }
+  async function initSoundboardPage() {
+    const sb = state.soundboard;
+    renderSbGrid();
+    if (sbItems().length || sb.loading) return;
+    sb.loading = true;
+    sb.error = "";
+    renderSbGrid();
+    try {
+      const batches = await Promise.all(SB_TERMS.map(term => sbFetchQuery(term).catch(() => [])));
+      const merged = [];
+      for (const batch of batches) for (const item of batch) merged.push(item);
+      sbMerge(merged);
+      if (!sbItems().length) throw new Error("The sound service did not answer. Check your connection and try again.");
+      sbSaveCache();
+      sb.error = "";
+    } catch (err) {
+      sb.error = (err && err.message) || "The soundboard could not load. Try again.";
+    }
+    sb.loading = false;
+    renderSbGrid();
+  }
+  async function sbSearch(query) {
+    const q = clamp(String(query || "").trim(), 60);
+    state.soundboard.query = q;
+    if (!q) { renderSbGrid(); return; }
+    state.soundboard.loading = true;
+    state.soundboard.error = "";
+    renderSbGrid();
+    try {
+      const items = await sbFetchQuery(q);
+      if (items.length) { sbMerge(items); sbSaveCache(); }
+    } catch {}
+    state.soundboard.loading = false;
+    renderSbGrid();
+  }
+  function stopSoundboardAudio() {
+    if (sbAudio) { try { sbAudio.pause(); } catch {} sbAudio = null; }
+    state.soundboard.activeId = "";
+    if (currentRoute() === "soundboard") renderSbGrid();
+  }
+  function playSbSound(id) {
+    const item = sbItems().find(i => i.id === id);
+    if (!item) return;
+    try {
+      if (sbAudio) { try { sbAudio.pause(); } catch {} }
+      sbAudio = new Audio(item.url);
+      sbAudio.volume = Math.max(0, Math.min(1, Number(state.soundboard.volume) || 0.8));
+      const p = sbAudio.play();
+      if (p && p.catch) p.catch(() => toast("That sound could not play. Tap again or try another.", "warn"));
+      sbAudio.addEventListener("ended", () => {
+        if (state.soundboard.activeId === id) { state.soundboard.activeId = ""; if (currentRoute() === "soundboard") renderSbGrid(); }
+      }, { once: true });
+      state.soundboard.activeId = id;
+      renderSbGrid();
+    } catch { toast("That sound could not play.", "warn"); }
+  }
+
+  /* ---------- Messages for everyone (AI Data Center + Nexus Worker fallback) ---------- */
+
+  function msgStoreKey(base) { return `${base}.${aiDcEmail()}`; }
+  function msgRecent() {
+    try { const raw = localStorage.getItem(msgStoreKey(LS.msgThreads)); const list = raw ? JSON.parse(raw) : []; return Array.isArray(list) ? list : []; } catch { return []; }
+  }
+  function msgRemember(peer, text) {
+    const email = String(peer || "").trim().toLowerCase();
+    if (!email) return;
+    const list = msgRecent().filter(t => t && t.email !== email);
+    list.unshift({ email, title: text ? clamp(String(text), 80) : "", at: Date.now() });
+    try { localStorage.setItem(msgStoreKey(LS.msgThreads), JSON.stringify(list.slice(0, 30))); } catch {}
+  }
+  function messagesViewHtml() {
+    const recents = msgRecent();
+    const rows = recents.map((t) => `<div class="recent-row" role="listitem">
+      <span class="row-icon">${icon("message-circle")}</span>
+      <span class="row-text"><span class="row-title">${esc(t.email || "")}</span><span class="row-sub">${esc(t.title || "Open conversation")}</span></span>
+      <span class="row-end"><button type="button" class="btn btn-sm btn-primary" data-open-msg="${attr(t.email || "")}">${icon("message-circle", "icon icon-sm")} Open</button></span>
+    </div>`).join("");
+    return `${pageHeadHtml("Messages", "Message anyone who signs in to Nexus. Messages are delivered instantly and work on the Nexus server and the AI Data Center.", "", "message-circle")}
+      <div class="card">
+        <form id="messagesStartForm" class="input-group" autocomplete="off">
+          <input class="field" id="messagesStartEmail" type="email" placeholder="name@example.com — email to message" aria-label="Email address to message" required>
+          <button class="btn btn-primary" type="submit">${icon("message-circle")} Open chat</button>
+        </form>
+        <p class="field-help" style="margin-top:8px">Anyone who signs in to Nexus can be messaged by their email, even while offline — they will see it the next time they open Messages.</p>
+      </div>
+      ${recents.length ? `<div class="card mt-3"><div class="card-title">${icon("message-circle")} Recent conversations</div><div class="recent-list">${rows}</div></div>` : `<div class="empty-state">${icon("message-circle")}<h3>No messages yet</h3><p>Type an email above to start a private conversation.</p></div>`}`;
+  }
+  function renderMessagesPage() {
+    if (!dom.view || currentRoute() !== "messages") return;
+    dom.view.innerHTML = messagesViewHtml();
+    decorateFullscreenTargets(dom.view);
+  }
+  async function workerMessageApi(path, options = {}) {
+    const res = await apiFetch(path, { method: options.method || "GET", body: options.body, timeoutMs: 10000, quiet: true });
+    if (res.ok && res.data && res.data.ok !== false) return res.data;
+    throw new Error((res.data && res.data.error) || "The Nexus message service did not answer.");
+  }
+  async function pollWorkerInbox() {
+    if (!state.user || !state.token || !aiDcEmail()) return;
+    const key = msgStoreKey(LS.msgInbox);
+    let since = 0;
+    try { since = Number(localStorage.getItem(key)) || 0; } catch {}
+    try {
+      const res = await apiFetch(`/api/messages/inbox?since=${since}`, { timeoutMs: 8000, quiet: true });
+      if (!res.ok || !res.data || !Array.isArray(res.data.messages)) return;
+      let latest = since;
+      for (const msg of res.data.messages) {
+        const n = Number(msg.id) || 0;
+        if (n > latest) latest = n;
+        handleAiDcMessage(msg);
+      }
+      if (latest > since) { try { localStorage.setItem(key, String(latest)); } catch {} }
+    } catch {}
+  }
+  async function pollMessages() {
+    if (!state.user || !state.token || document.hidden) return;
+    pollWorkerInbox();
+    const ai = state.aiDc;
+    if (!ai.panelEmail) return;
+    try {
+      let data = null;
+      if (aiReadySafe()) data = await aiDcFetch(`/api/messages?with=${encodeURIComponent(ai.panelEmail)}`);
+      else data = await workerMessageApi(`/api/messages?with=${encodeURIComponent(ai.panelEmail)}`);
+      if (data && Array.isArray(data.messages)) {
+        const list = data.messages;
+        const changed = list.length !== ai.panelMessages.length || list.some((m, i) => String(m.id) !== String((ai.panelMessages[i] || {}).id));
+        if (changed) { ai.panelMessages = list; renderAiMsgPanel(); }
+      }
+    } catch {}
   }
 
   /* ---------- Web proxies + sandbox browser ---------- */
@@ -10217,6 +10450,13 @@
     const favEl = target.closest("[data-fav-id]");
     if (favEl) { toggleFavorite(favEl.dataset.favId || ""); return; }
 
+    const sbEl = target.closest("[data-sb-id]");
+    if (sbEl) { playSbSound(sbEl.dataset.sbId || ""); return; }
+    const sbRetry = target.closest("[data-sb-retry]");
+    if (sbRetry) { state.soundboard.loading = false; state.soundboard.error = ""; state.soundboard.items = []; initSoundboardPage(); return; }
+    const openMsgEl = target.closest("[data-open-msg]");
+    if (openMsgEl) { openAiDcMessagePanel(openMsgEl.dataset.openMsg || ""); return; }
+
     const soundEl = target.closest("[data-sound-id]");
     if (soundEl) { playSound(soundEl.dataset.soundId || ""); return; }
     const soundCat = target.closest("[data-sound-category]");
@@ -10362,6 +10602,13 @@
       return;
     }
     if (id === "soundSearchInput") { state.soundboard.query = target.value; debouncedInput("soundSearch", renderSoundGrid); return; }
+    if (id === "sbSearchInput") { state.soundboard.query = target.value; debouncedInput("sbSearch", renderSbGrid); return; }
+    if (id === "sbVolume") {
+      const value = Math.max(0, Math.min(1, Number(target.value) || 0));
+      state.soundboard.volume = value;
+      if (sbAudio) sbAudio.volume = value;
+      return;
+    }
     if (id === "simVolume") {
       const value = Math.max(0, Math.min(1, Number(target.value) || 0));
       simPostToFrame({ type: "nexus-sim-volume", value, muted: value === 0 });
@@ -10506,6 +10753,24 @@
       state.ai.pendingName = "";
       navigate("ai");
       setTimeout(() => sendAIMessage(prompt), 40);
+      return;
+    }
+    if (target.id === "sbSearchForm") {
+      event.preventDefault();
+      const input = $("#sbSearchInput");
+      sbSearch(input ? input.value : "");
+      return;
+    }
+    if (target.id === "messagesStartForm") {
+      event.preventDefault();
+      const input = $("#messagesStartEmail");
+      const email = String(input ? input.value : "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("Enter a valid email address to message.", "warn"); return; }
+      if (email === aiDcEmail()) { toast("That is your own email address.", "info", 2200); return; }
+      if (input) input.value = "";
+      msgRemember(email, "");
+      renderMessagesPage();
+      openAiDcMessagePanel(email);
       return;
     }
     if (target.id === "memeSoundForm") {
@@ -11748,6 +12013,7 @@
     aiFileInput();
     updateTopbarScroll();
     setInterval(() => { if (document.hidden) return; if (currentRoute() === "chromebook") updateSimClocks(); }, 15000);
+    setInterval(pollMessages, 2500);
     // Hidden-tab exception: one slow incoming-call check so calls can still ring in a background tab.
     setInterval(() => {
       if (!document.hidden || !state.user || !state.token || state.user.localPreview) return;

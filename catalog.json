@@ -1,5 +1,5 @@
 {
-  "version": "2.5.8",
+  "version": "2.5.9",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -280,6 +280,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Real-sound Soundboard and public Messages (2.5.9)",
+      "items": [
+        "The Soundboard is back with real sounds from MyInstants — no generated or synthesized sounds. It has a dark Nexus soundboard panel with a search bar, a grid of sound tiles and a volume slider.",
+        "Messages are now public for every signed-in user: open Messages from the sidebar or home, type anyone's email and chat in a panel with recent conversations, instant delivery and offline storage.",
+        "Messages run on both backends: the AI Data Center when it is reachable and the Nexus Worker relay otherwise, with messages checked every 2.5 seconds so replies arrive right away.",
+        "Internet Cloak searching is fixed: typing a question or words in the cloak bar now opens DuckDuckGo Lite through the Nexus proxy by default (or the search engine chosen in Settings), so search results load inside the cloak instead of hitting heavy search pages that often block proxies."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Cleaner, calmer look and color patterns (2.5.8)",
