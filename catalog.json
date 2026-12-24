@@ -1,5 +1,5 @@
 {
-  "version": "2.5.4",
+  "version": "2.5.5",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -293,6 +293,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Calls always work when the AI Data Center host is offline (2.5.5)",
+      "items": [
+        "Fixed the “Calls could not be loaded” notice: the Calls page now falls back to this device's own call log when the AI Data Center host is not reachable, so the dialer, Call back, Clear history and missed-call badge always load.",
+        "Calls now automatically fall back to the Nexus Worker call relay when the AI Data Center signaling socket cannot connect (for example when a school Wi-Fi blocks it), and go back to the AI Data Center when it is reachable. Both paths keep the same ringing bar, Answer, Decline, Mute and End, inside Nexus and under its cloak.",
+        "Outgoing, incoming, missed and declined calls are recorded locally as a fallback and in the AI Data Center when it is online."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Calls and messages work from every Nexus address (2.5.4)",

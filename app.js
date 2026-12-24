@@ -1723,6 +1723,7 @@
         if (res.data.proxyToken) state.proxyToken = res.data.proxyToken;
         if (res.data.tier) applyRemoteTier(res.data.tier, res.data.tierLabel);
         receiveBroadcast(res.data.broadcast || null);
+        receiveWorkerIncomingCall(res.data.incomingCall || null);
       }
     };
     tick();
@@ -5835,6 +5836,7 @@
     socket.on("call:rejected", (payload) => {
       if (!payload || payload.callId !== state.call.id) return;
       toast(payload.reason === "busy" ? `${state.call.email} is already on a call.` : `${state.call.email} declined the call.`, "info", 2800);
+      recordLocalCall({ peer: state.call.email, direction: "outgoing", status: payload.reason === "busy" ? "busy" : "declined", durationSeconds: 0 });
       nexusCallEnd(false);
     });
     socket.on("call:ended", (payload) => {
@@ -5846,6 +5848,7 @@
         state.call.incoming = null;
         renderCallDock();
         toast(payload.reason === "timeout" ? `Missed call from ${from}` : `Call from ${from} ended`, "info", 2600);
+        recordLocalCall({ peer: from, direction: "incoming", status: "missed", durationSeconds: 0 });
         refreshCallHistorySoon();
         return;
       }
@@ -5857,6 +5860,7 @@
     socket.on("call:timeout", (payload) => {
       if (!payload || payload.callId !== state.call.id) return;
       toast(`${state.call.email} did not answer.`, "info", 2800);
+      recordLocalCall({ peer: state.call.email, direction: "outgoing", status: "missed", durationSeconds: 0 });
       nexusCallEnd(false);
     });
     const failCall = (payload, fallback) => {
@@ -6110,7 +6114,7 @@
   }
 
   function callInitialState() {
-    return { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null };
+    return { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null, transport: "", direction: "" };
   }
   function callSupported() { return Boolean(window.RTCPeerConnection && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
   function formatCallTime(ms) {
@@ -6177,7 +6181,10 @@
   function stopCallPolling() {
     if (state.call.pollTimer) { clearInterval(state.call.pollTimer); state.call.pollTimer = null; }
   }
-  function startCallPolling() {}
+  function startCallPolling() {
+    stopCallPolling();
+    state.call.pollTimer = setInterval(callStatusTick, 2000);
+  }
   function startCallWatch() {}
   function stopCallWatch() {
     if (state.call.watchTimer) { clearInterval(state.call.watchTimer); state.call.watchTimer = null; }
@@ -6247,11 +6254,12 @@
     state.call.email = to;
     state.call.error = "";
     state.call.muted = false;
+    state.call.direction = "outgoing";
     state.aiDc.pendingIce = [];
     renderCallDock();
     try {
-      const ok = await aiDcConnect();
-      if (!ok) throw new Error(state.aiDc.error || "The AI Data Center is unreachable. Calls need it running.");
+      const ok = await Promise.race([aiDcConnect(), new Promise(r => setTimeout(() => r(false), 2500))]);
+      if (!ok) { await workerCallStartFlow(callId, to); return; }
       if (state.call.id !== callId) return;
       const stream = await prepareCallMedia();
       if (state.call.id !== callId || state.call.phase !== "starting") { stream.getTracks().forEach(track => track.stop()); return; }
@@ -6265,6 +6273,7 @@
       await pc.setLocalDescription(offer);
       if (state.call.id !== callId) return;
       state.call.phase = "ringing";
+      state.call.transport = "ai";
       renderCallDock();
       playCallRingTone();
       state.aiDc.socket.emit("call:offer", { callId, to, callType: "audio", offer: { type: pc.localDescription.type, sdp: pc.localDescription.sdp } });
@@ -6274,10 +6283,46 @@
       await nexusCallEnd(false);
     }
   }
-  async function callStatusTick() {}
+  async function callStatusTick() {
+    const c = state.call;
+    if (!c.id || c.transport !== "worker" || !["ringing", "connecting", "active"].includes(c.phase)) return;
+    const res = await apiFetch("/api/call", { method: "POST", body: { action: "status", id: c.id }, timeoutMs: 9000, quiet: true, skipAuthHandling: true });
+    const call = res.ok && res.data && res.data.ok ? res.data.call : null;
+    if (!call) return;
+    if (call.state === "accepted") {
+      if (c.phase === "ringing") {
+        stopCallRingTone();
+        c.phase = "connecting";
+        renderCallDock();
+        try { if (c.pc) await c.pc.setRemoteDescription({ type: "answer", sdp: call.answer }); }
+        catch { toast("The call could not connect.", "error", 3200); await nexusCallEnd(true); }
+      }
+      return;
+    }
+    if (call.state === "declined") {
+      stopCallPolling();
+      toast(`${c.email} declined the call.`, "info", 2600);
+      recordLocalCall({ peer: c.email, direction: "outgoing", status: "declined", durationSeconds: 0 });
+      await nexusCallEnd(false);
+      return;
+    }
+    if (call.state === "missed") {
+      stopCallPolling();
+      toast(`${c.email} did not answer.`, "info", 2600);
+      recordLocalCall({ peer: c.email, direction: "outgoing", status: "missed", durationSeconds: 0 });
+      await nexusCallEnd(false);
+      return;
+    }
+    if (call.state === "ended") {
+      stopCallPolling();
+      toast("Call ended.", "info", 2000);
+      await nexusCallEnd(false);
+    }
+  }
   async function nexusCallAccept() {
     const incoming = state.call.incoming;
     if (!incoming) return;
+    if (incoming.transport === "worker") { await workerCallAcceptFlow(incoming); return; }
     const callId = incoming.id;
     stopCallRingTone();
     state.call.incoming = null;
@@ -6285,6 +6330,8 @@
     state.call.phase = "connecting";
     state.call.id = callId;
     state.call.email = incoming.from;
+    state.call.transport = "ai";
+    state.call.direction = "incoming";
     state.call.startedAt = 0;
     state.call.muted = false;
     renderCallDock();
@@ -6318,13 +6365,23 @@
     state.call.incoming = null;
     renderCallDock();
     if (!incoming) return;
-    if (state.aiDc.socket) state.aiDc.socket.emit("call:reject", { callId: incoming.id, reason: "declined" });
+    if (incoming.transport === "worker") {
+      apiFetch("/api/call", { method: "POST", body: { action: "answer", id: incoming.id, accept: false }, timeoutMs: 9000, quiet: true, skipAuthHandling: true });
+    } else if (state.aiDc.socket) {
+      state.aiDc.socket.emit("call:reject", { callId: incoming.id, reason: "declined" });
+    }
+    recordLocalCall({ peer: incoming.from, direction: "incoming", status: "declined", durationSeconds: 0 });
     toast(`Declined the call from ${incoming.from}.`, "info", 2200);
     refreshCallHistorySoon();
   }
   async function nexusCallEnd(notify) {
     const id = state.call.id;
     const wasBusy = Boolean(id);
+    const transport = state.call.transport;
+    const direction = state.call.direction || "outgoing";
+    const peer = state.call.email || "";
+    const active = state.call.phase === "active" && state.call.startedAt;
+    const durationSeconds = active ? Math.max(1, Math.round((Date.now() - state.call.startedAt) / 1000)) : 0;
     stopCallPolling();
     stopCallRingTone();
     if (state.call.pc) { try { state.call.pc.close(); } catch {} }
@@ -6336,8 +6393,16 @@
     state.call = { ...rest, watchTimer };
     state.aiDc.pendingIce = [];
     renderCallDock();
-    if (notify && wasBusy && id && state.aiDc.socket) {
-      try { state.aiDc.socket.emit("call:hangup", { callId: id }); } catch {}
+    if (notify && wasBusy && id) {
+      if (transport === "worker") {
+        apiFetch("/api/call", { method: "POST", body: { action: "end", id }, timeoutMs: 9000, quiet: true, skipAuthHandling: true });
+      } else if (state.aiDc.socket) {
+        try { state.aiDc.socket.emit("call:hangup", { callId: id }); } catch {}
+      }
+    }
+    if (peer && wasBusy) {
+      const status = active ? "completed" : (direction === "incoming" ? "missed" : "cancelled");
+      recordLocalCall({ peer, direction, status, durationSeconds });
     }
     refreshCallHistorySoon();
   }
@@ -6349,12 +6414,44 @@
       if (state.aiDc.socket) state.aiDc.socket.emit("call:reject", { callId: call.callId, reason: "busy" });
       return;
     }
-    state.call.incoming = { id: call.callId, from: call.from, fromName: call.fromName || "", offer: call.offer, callType: call.callType || "audio" };
+    state.call.incoming = { id: call.callId, from: call.from, fromName: call.fromName || "", offer: call.offer, callType: call.callType || "audio", transport: "ai" };
     playCallRingTone();
     renderCallDock();
     try { if (navigator.vibrate) navigator.vibrate([180, 120, 180]); } catch {}
   }
-  async function callIncomingTick() {}
+  function receiveWorkerIncomingCall(call) {
+    if (!call || call.state !== "ringing" || !call.from || !call.offer) return;
+    if (!state.user || state.user.localPreview || !state.token) return;
+    if (state.call.incoming) return;
+    if (["starting", "ringing", "connecting", "active"].includes(state.call.phase)) return;
+    state.call.incoming = { id: call.id, from: call.from, offer: call.offer, callType: "audio", transport: "worker" };
+    playCallRingTone();
+    renderCallDock();
+    try { if (navigator.vibrate) navigator.vibrate([180, 120, 180]); } catch {}
+  }
+  async function callIncomingTick() {
+    if (!state.user || state.user.localPreview || !state.token) return;
+    if (state.call.incoming) {
+      if (state.call.incoming.transport !== "worker") return;
+      if (document.hidden) return;
+      const res = await apiFetch("/api/call", { method: "POST", body: { action: "status", id: state.call.incoming.id }, timeoutMs: 8000, quiet: true, skipAuthHandling: true });
+      const call = res.ok && res.data && res.data.ok ? res.data.call : null;
+      if (!call || call.state !== "ringing") {
+        const from = state.call.incoming.from;
+        stopCallRingTone();
+        state.call.incoming = null;
+        renderCallDock();
+        if (call && (call.state === "missed" || call.state === "ended")) {
+          toast(`Missed call from ${from}`, "info", 2600);
+          recordLocalCall({ peer: from, direction: "incoming", status: "missed", durationSeconds: 0 });
+        }
+      }
+      return;
+    }
+    if (["starting", "ringing", "connecting", "active"].includes(state.call.phase)) return;
+    const res = await apiFetch("/api/call", { method: "POST", body: { action: "incoming" }, timeoutMs: 8000, quiet: true, skipAuthHandling: true });
+    if (res.ok && res.data && res.data.ok && res.data.call) receiveWorkerIncomingCall(res.data.call);
+  }
   function handleCallAction(action, el) {
     if (action === "call") {
       const email = el.dataset.email || "";
@@ -6446,14 +6543,16 @@
     state.calls.loading = true;
     state.calls.error = "";
     try {
-      const ok = await aiDcConnect();
-      if (!ok) throw new Error(state.aiDc.error || "The Nexus phone service is unavailable right now. Check the connection and try again.");
+      const ok = await Promise.race([aiDcConnect(), new Promise(r => setTimeout(() => r(false), 2500))]);
+      if (!ok) throw new Error("phone offline");
       const data = await aiDcFetch("/api/calls/history");
       state.calls.history = Array.isArray(data.calls) ? data.calls : [];
       state.calls.error = "";
       state.calls.loadedAt = Date.now();
     } catch (err) {
-      state.calls.error = aiDcErrorText(err);
+      state.calls.history = readLocalCallHistory();
+      state.calls.error = "";
+      state.calls.loadedAt = Date.now();
     }
     state.calls.loading = false;
     if (dom.sidebarNav) renderSidebar();
@@ -6463,17 +6562,105 @@
     setTimeout(() => { if (state.user && state.token) loadCallHistory(); }, 800);
   }
   async function clearCallHistory() {
-    if (!state.calls.history.length) { toast("There is no call history to clear.", "info", 2200); return; }
+    const had = state.calls.history.length || readLocalCallHistory().length;
+    if (!had) { toast("There is no call history to clear.", "info", 2200); return; }
     try {
-      const ok = await aiDcConnect();
-      if (!ok) throw new Error(state.aiDc.error || "The Nexus phone service is unavailable right now.");
-      await aiDcFetch("/api/calls/history/clear", { method: "POST", body: {} });
-      state.calls.history = [];
-      renderSidebar();
-      if (currentRoute() === "calls") { dom.view.innerHTML = callsViewHtml(); decorateFullscreenTargets(dom.view); }
-      toast("Call history cleared", "success", 2200);
+      const ok = await Promise.race([aiDcConnect(), new Promise(r => setTimeout(() => r(false), 2500))]);
+      if (ok) await aiDcFetch("/api/calls/history/clear", { method: "POST", body: {} });
+    } catch {}
+    writeLocalCallHistory([]);
+    state.calls.history = [];
+    renderSidebar();
+    if (currentRoute() === "calls") { dom.view.innerHTML = callsViewHtml(); decorateFullscreenTargets(dom.view); }
+    toast("Call history cleared", "success", 2200);
+  }
+
+  function callsStoreKey() { return `portal.calls.v1.${aiDcEmail()}`; }
+  function readLocalCallHistory() {
+    try { const raw = localStorage.getItem(callsStoreKey()); const list = raw ? JSON.parse(raw) : []; return Array.isArray(list) ? list : []; } catch { return []; }
+  }
+  function writeLocalCallHistory(list) {
+    try { localStorage.setItem(callsStoreKey(), JSON.stringify((list || []).slice(0, 50))); } catch {}
+  }
+  function recordLocalCall(entry) {
+    if (!entry || !entry.peer) return;
+    const item = {
+      callId: `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      peer: String(entry.peer).toLowerCase(),
+      direction: entry.direction === "incoming" ? "incoming" : "outgoing",
+      callType: "audio",
+      status: entry.status || "completed",
+      startedAt: new Date().toISOString(),
+      durationSeconds: Number(entry.durationSeconds) || 0
+    };
+    writeLocalCallHistory([item, ...readLocalCallHistory()]);
+  }
+
+  async function callRtcConfigWorker() {
+    return { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
+  }
+  async function workerCallStartFlow(callId, to) {
+    try {
+      const stream = await prepareCallMedia();
+      if (state.call.id !== callId || state.call.phase !== "starting") { stream.getTracks().forEach(t => t.stop()); return; }
+      const pc = new RTCPeerConnection(await callRtcConfigWorker());
+      state.call.localStream = stream;
+      state.call.pc = pc;
+      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      attachCallRemoteAudio(pc);
+      const offer = await pc.createOffer({ offerToReceiveAudio: true });
+      await pc.setLocalDescription(offer);
+      await waitForCallIce(pc);
+      const res = await apiFetch("/api/call", { method: "POST", body: { action: "start", to, sdp: pc.localDescription.sdp }, timeoutMs: 15000, quiet: true });
+      if (!res.ok || !res.data || !res.data.ok || !res.data.call) {
+        throw new Error(res.data && res.data.error ? res.data.error : "Could not start the call.");
+      }
+      state.call.id = res.data.call.id;
+      state.call.transport = "worker";
+      state.call.phase = "ringing";
+      state.call.startedAt = Date.now();
+      playCallRingTone();
+      renderCallDock();
+      startCallPolling();
     } catch (err) {
-      toast(aiDcErrorText(err), "error", 3200);
+      const message = err && err.name === "NotAllowedError" ? "Microphone access is blocked. Allow the microphone and try again." : (err && err.message ? err.message : "Could not start the call.");
+      toast(message, "error", 3600);
+      await nexusCallEnd(false);
+    }
+  }
+  async function workerCallAcceptFlow(incoming) {
+    stopCallRingTone();
+    state.call.incoming = null;
+    if (!callSupported()) { toast("Calling needs a browser with microphone support.", "warn", 3200); apiFetch("/api/call", { method: "POST", body: { action: "answer", id: incoming.id, accept: false }, timeoutMs: 9000, quiet: true, skipAuthHandling: true }); renderCallDock(); return; }
+    state.call.phase = "connecting";
+    state.call.id = incoming.id;
+    state.call.email = incoming.from;
+    state.call.transport = "worker";
+    state.call.direction = "incoming";
+    state.call.startedAt = 0;
+    state.call.muted = false;
+    renderCallDock();
+    try {
+      const stream = await prepareCallMedia();
+      const pc = new RTCPeerConnection(await callRtcConfigWorker());
+      state.call.localStream = stream;
+      state.call.pc = pc;
+      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      attachCallRemoteAudio(pc);
+      await pc.setRemoteDescription(new RTCSessionDescription({ type: "offer", sdp: incoming.offer }));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await waitForCallIce(pc);
+      const res = await apiFetch("/api/call", { method: "POST", body: { action: "answer", id: incoming.id, accept: true, sdp: pc.localDescription.sdp }, timeoutMs: 15000, quiet: true });
+      if (!res.ok || !res.data || !res.data.ok) throw new Error(res.data && res.data.error ? res.data.error : "Could not answer the call.");
+      state.call.phase = "active";
+      state.call.startedAt = Date.now();
+      renderCallDock();
+      startCallPolling();
+    } catch (err) {
+      const message = err && err.name === "NotAllowedError" ? "Microphone access is blocked. Allow the microphone and try again." : (err && err.message ? err.message : "Could not answer the call.");
+      toast(message, "error", 3600);
+      await nexusCallEnd(true);
     }
   }
 
@@ -11518,8 +11705,8 @@
     // Hidden-tab exception: one slow incoming-call check so calls can still ring in a background tab.
     setInterval(() => {
       if (!document.hidden || !state.user || !state.token || state.user.localPreview) return;
-      if (!aiReadySafe()) { aiDcConnect(); return; }
-      try { state.aiDc.socket.emit("directory:request"); } catch {}
+      if (aiReadySafe()) { try { state.aiDc.socket.emit("directory:request"); } catch {} return; }
+      callIncomingTick();
     }, 9000);
     if (state.settings.cloakMethod === "tab") {
       try { applyTabDisguise(); } catch {}
