@@ -11365,6 +11365,12 @@
     aiFileInput();
     updateTopbarScroll();
     setInterval(() => { if (document.hidden) return; if (currentRoute() === "chromebook") updateSimClocks(); }, 15000);
+    // Hidden-tab exception: one slow incoming-call check so calls can still ring in a background tab.
+    setInterval(() => {
+      if (!document.hidden || !state.user || !state.token || state.user.localPreview) return;
+      if (!aiReadySafe()) { aiDcConnect(); return; }
+      try { state.aiDc.socket.emit("directory:request"); } catch {}
+    }, 9000);
     if (state.settings.cloakMethod === "tab") {
       try { applyTabDisguise(); } catch {}
     }

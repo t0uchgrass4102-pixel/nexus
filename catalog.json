@@ -1,5 +1,5 @@
 {
-  "version": "2.5.1",
+  "version": "2.5.2",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -293,6 +293,18 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Lite mode for school Chromebooks (2.5.2)",
+      "items": [
+        "Lite mode turns on by itself on Chromebooks and low-memory or few-core devices: no backdrop blur, no big shadows and no looping decorative animations, only short 120–160 ms fades. Switch it in Settings → Performance, or add ?perf=lite or ?perf=full to the address.",
+        "Animations pause while the tab is hidden, off-screen sections skip painting until they scroll near, and heavy pages load only when you first open them.",
+        "Timers, polling and animations pause while the tab is hidden or a route is closed — with one exception: a slow incoming-call check every 9 seconds while hidden and signed in so calls can still ring.",
+        "Leaving a tab pauses its media and unloads its iframe, and closing a tab cleans up its intervals, listeners and requests. Only one heavy iframe stays live at a time.",
+        "The app calls same-origin /api/* first and falls back to the Worker; the service worker registers after load, serves versioned static files and arcade.js cache-first, pages network-first, and catalog.json stale-while-revalidate.",
+        "The catalog is cached and shown immediately, then refreshed in the background; Instant Play loads its game script only when you open a game; 8 arcade games, Quiz and Soundboard still work offline and the 6-tab limit is unchanged."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Messages & calls now run on your AI Data Center (2.5.1)",
