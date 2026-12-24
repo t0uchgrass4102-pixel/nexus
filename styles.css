@@ -1516,3 +1516,17 @@ body.has-mini-player .msg-card { max-height: min(60vh, 400px); }
 .ai-dc-cloak-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--sidebar); font-size: 12px; }
 .ai-dc-cloak-bar strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-dc-cloak-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+
+
+/* Small-screen and phone fixes for the Calls page and shared input rows */
+.page-head { flex-wrap: wrap; }
+.page-head-actions { flex-wrap: wrap; max-width: 100%; }
+.input-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.input-group > .field, .input-group > input { flex: 1 1 180px; min-width: 0; }
+.input-group > .btn { flex: none; }
+.notice { min-width: 0; overflow-wrap: anywhere; }
+.notice > div { min-width: 0; overflow-wrap: anywhere; }
+.card { min-width: 0; max-width: 100%; }
+.recent-row { min-width: 0; max-width: 100%; }
+.recent-row .row-text { min-width: 0; }
+.recent-row .row-end .btn { white-space: nowrap; }

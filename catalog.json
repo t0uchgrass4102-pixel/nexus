@@ -1,5 +1,5 @@
 {
-  "version": "2.5.3",
+  "version": "2.5.4",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -293,6 +293,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Calls and messages work from every Nexus address (2.5.4)",
+      "items": [
+        "Fixed “Calls could not be loaded” on the Worker address: Nexus now reaches its phone service through a same-origin /api/aidc gateway on the Worker, and the call signaling socket connects through the same gateway. The AI Data Center still hosts calls, messages and call history.",
+        "Calls page, the calls/messages directory and message threads now load reliably from the Worker address, the published site and the preview, even when the browser blocks cross-site requests to the AI Data Center host.",
+        "The Calls page dialer, buttons and notices wrap cleanly on small phone screens with no sideways clipping."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Calls for everyone, hosted by the AI Data Center (2.5.3)",

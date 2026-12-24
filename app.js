@@ -5631,16 +5631,26 @@
     ai.socket = null; ai.connecting = null; ai.status = "idle"; ai.error = "";
     ai.token = ""; ai.email = ""; ai.directory = []; ai.pendingIce = []; ai.ice = null;
   }
+  function aiDcRestBases() {
+    const bases = [];
+    const proxy = String(state.apiBase || "").replace(/\/+$/, "");
+    if (proxy) bases.push({ url: `${proxy}/api/aidc`, proxy: true });
+    const direct = aiDcConfig().url;
+    if (direct) bases.push({ url: direct, proxy: false });
+    return bases;
+  }
   function aiDcLoadClient(url) {
     if (window.io && typeof window.io === "function") return Promise.resolve(true);
-    if (aiDcScriptPromise && aiDcScriptUrl === url) return aiDcScriptPromise;
-    aiDcScriptUrl = url;
+    const apiBase = String(state.apiBase || "").replace(/\/+$/, "");
+    const scriptUrl = apiBase ? `${apiBase}/aidc-socket/socket.io.js` : `${url}/socket.io/socket.io.js`;
+    if (aiDcScriptPromise && aiDcScriptUrl === scriptUrl) return aiDcScriptPromise;
+    aiDcScriptUrl = scriptUrl;
     aiDcScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = `${url}/socket.io/socket.io.js`;
+      script.src = scriptUrl;
       script.async = true;
       script.onload = () => window.io ? resolve(true) : reject(new Error("The AI Data Center signaling script did not load."));
-      script.onerror = () => { aiDcScriptPromise = null; try { script.remove(); } catch {} reject(new Error("Could not load Socket.io from the AI Data Center. Check its address.")); };
+      script.onerror = () => { aiDcScriptPromise = null; try { script.remove(); } catch {} reject(new Error("Could not load the Nexus phone script. Check your connection and try again.")); };
       document.head.appendChild(script);
     });
     return aiDcScriptPromise;
@@ -5649,55 +5659,69 @@
     const ai = state.aiDc;
     const { url, key } = aiDcConfig();
     const email = aiDcEmail();
-    if (!url) throw new Error("No AI Data Center address is set. Open Dev Tools → Messages & Calls and add it.");
+    const bases = aiDcRestBases();
+    if (!bases.length) throw new Error("No AI Data Center address is set. Open Dev Tools → Messages & Calls and add it.");
     if (!email) throw new Error("Sign in to use Nexus messages and calls.");
     const headers = { "Content-Type": "text/plain;charset=UTF-8" };
-    let res;
-    try {
-      const sessionBody = { email, displayName: (state.user && (state.user.name || state.user.displayName)) || email.split("@")[0] };
-      if (key) sessionBody.secret = key;
-      res = await fetchWithTimeout(`${url}/api/nexus/session`, { method: "POST", headers, body: JSON.stringify(sessionBody), credentials: "include" }, 12000);
-    } catch {
-      throw new Error(`The AI Data Center at ${url} is unreachable. Check that it is running.`);
+    const sessionBody = { email, displayName: (state.user && (state.user.name || state.user.displayName)) || email.split("@")[0] };
+    if (key) sessionBody.secret = key;
+    let lastError = null;
+    for (const base of bases) {
+      let res;
+      try {
+        res = await fetchWithTimeout(`${base.url}/api/nexus/session`, { method: "POST", headers, body: JSON.stringify(sessionBody), credentials: base.proxy ? "same-origin" : "include" }, 12000);
+      } catch {
+        lastError = new Error("The Nexus phone service is unreachable. Check your connection and try again.");
+        continue;
+      }
+      const data = await res.json().catch(() => null);
+      if (res.ok && data && data.ok && data.token) {
+        ai.token = data.token;
+        ai.email = email;
+        ai.url = url;
+        ai.user = data.user || null;
+        return data;
+      }
+      if (res.status >= 400 && res.status < 500 && data && data.error) throw new Error(data.error);
+      lastError = new Error((data && data.error) || (res.status === 403 ? "The AI Data Center bridge key did not match." : "The Nexus phone service did not answer."));
     }
-    const data = await res.json().catch(() => null);
-    if (!res.ok || !data || !data.ok || !data.token) {
-      throw new Error((data && data.error) || (res.status === 403 ? "The AI Data Center bridge key did not match." : "The AI Data Center did not answer."));
-    }
-    ai.token = data.token;
-    ai.email = email;
-    ai.url = url;
-    ai.user = data.user || null;
-    return data;
+    throw lastError || new Error("The Nexus phone service is unreachable right now.");
   }
   async function aiDcFetch(path, options = {}) {
     const ai = state.aiDc;
     const { url } = aiDcConfig();
-    if (!url) throw new Error("No AI Data Center address is set. Open Dev Tools → Messages & Calls and add it.");
+    const bases = aiDcRestBases();
+    if (!bases.length) throw new Error("No AI Data Center address is set. Open Dev Tools → Messages & Calls and add it.");
     if (!ai.token || ai.email !== aiDcEmail() || ai.url !== url) await aiDcProvision();
     const method = String(options.method || "GET").toUpperCase();
     const headers = { ...(options.headers || {}) };
     let body = options.body;
     if (body && typeof body === "object" && !(body instanceof Blob)) { headers["Content-Type"] = "text/plain;charset=UTF-8"; body = JSON.stringify(body); }
-    // The token travels in the query string so cross-origin calls are simple requests (no CORS preflight).
-    const urlWithToken = `${url}${path}${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(ai.token)}`;
-    let res;
-    try {
-      res = await fetchWithTimeout(urlWithToken, { method, headers, body, credentials: "include" }, Number(options.timeoutMs) || 12000);
-    } catch {
-      throw new Error(`The AI Data Center at ${url} is unreachable. Check that it is running.`);
+    let lastError = null;
+    for (const base of bases) {
+      const urlWithToken = `${base.url}${path}${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(ai.token)}`;
+      let res;
+      try {
+        res = await fetchWithTimeout(urlWithToken, { method, headers, body, credentials: base.proxy ? "same-origin" : "include" }, Number(options.timeoutMs) || 12000);
+      } catch {
+        lastError = new Error("The Nexus phone service is unreachable. Check your connection and try again.");
+        continue;
+      }
+      const text = await res.text();
+      let data = null; try { data = text ? JSON.parse(text) : null; } catch {}
+      if (res.status === 401 && !options._retried) {
+        ai.token = "";
+        try { await aiDcProvision(); } catch (err) { throw err; }
+        return aiDcFetch(path, { ...options, _retried: true });
+      }
+      if (res.status === 404 && !data) { lastError = new Error("The Nexus phone service route is missing."); continue; }
+      if (res.status >= 500 && !data) { lastError = new Error(`The Nexus phone service returned ${res.status}.`); continue; }
+      if (!res.ok || (data && data.ok === false)) {
+        throw new Error((data && data.error) || `The Nexus phone service returned ${res.status}.`);
+      }
+      return data || { ok: true };
     }
-    const text = await res.text();
-    let data = null; try { data = text ? JSON.parse(text) : null; } catch {}
-    if (res.status === 401 && !options._retried) {
-      ai.token = "";
-      try { await aiDcProvision(); } catch (err) { throw err; }
-      return aiDcFetch(path, { ...options, _retried: true });
-    }
-    if (!res.ok || (data && data.ok === false)) {
-      throw new Error((data && data.error) || `The AI Data Center returned ${res.status}.`);
-    }
-    return data || { ok: true };
+    throw lastError || new Error("The Nexus phone service is unreachable right now.");
   }
   function aiDcErrorText(err) { return (err && err.message) ? err.message : "The AI Data Center is unreachable."; }
 
@@ -5717,7 +5741,10 @@
         await aiDcLoadClient(url);
         if (!ai.token || ai.email !== email || ai.url !== url) await aiDcProvision();
         if (ai.socket) { try { ai.socket.off(); ai.socket.disconnect(); } catch {} ai.socket = null; }
-        const socket = window.io(url, { auth: { token: ai.token }, transports: ["websocket", "polling"], withCredentials: true, reconnection: true, reconnectionDelay: 1500, reconnectionDelayMax: 8000 });
+        const workerBase = String(state.apiBase || "").replace(/\/+$/, "");
+        const socket = workerBase
+          ? window.io(workerBase, { path: "/aidc-socket", auth: { token: ai.token }, transports: ["websocket"], withCredentials: true, reconnection: true, reconnectionDelay: 1500, reconnectionDelayMax: 8000 })
+          : window.io(url, { auth: { token: ai.token }, transports: ["websocket"], withCredentials: true, reconnection: true, reconnectionDelay: 1500, reconnectionDelayMax: 8000 });
         ai.socket = socket;
         attachAiDcSocket(socket);
         await new Promise((resolve) => {
@@ -5849,17 +5876,22 @@
     const key = emails.join(",");
     if (key === aiDcSyncKey && Date.now() - aiDcSyncAt < 60000) return;
     const { url, key: bridgeKey } = aiDcConfig();
-    if (!url) return;
-    try {
-      const headers = { "Content-Type": "text/plain;charset=UTF-8" };
-      const res = await fetchWithTimeout(`${url}/api/nexus/sync`, { method: "POST", headers, body: JSON.stringify(bridgeKey ? { emails, secret: bridgeKey } : { emails }), credentials: "include" }, 12000);
-      const data = await res.json().catch(() => null);
-      if (res.ok && data && data.ok) {
-        aiDcSyncKey = key; aiDcSyncAt = Date.now();
-        if (Array.isArray(data.users) && data.users.length) state.aiDc.directory = data.users;
-        renderAiDcCard();
-      }
-    } catch {}
+    const bases = aiDcRestBases();
+    if (!bases.length) return;
+    const headers = { "Content-Type": "text/plain;charset=UTF-8" };
+    const syncBody = JSON.stringify(bridgeKey ? { emails, secret: bridgeKey } : { emails });
+    for (const base of bases) {
+      try {
+        const res = await fetchWithTimeout(`${base.url}/api/nexus/sync`, { method: "POST", headers, body: syncBody, credentials: base.proxy ? "same-origin" : "include" }, 12000);
+        const data = await res.json().catch(() => null);
+        if (res.ok && data && data.ok) {
+          aiDcSyncKey = key; aiDcSyncAt = Date.now();
+          if (Array.isArray(data.users) && data.users.length) state.aiDc.directory = data.users;
+          renderAiDcCard();
+          return;
+        }
+      } catch {}
+    }
   }
   function saveAiDcConfig() {
     const urlInput = $("#aiDcUrlInput"), keyInput = $("#aiDcKeyInput");
@@ -6415,7 +6447,7 @@
     state.calls.error = "";
     try {
       const ok = await aiDcConnect();
-      if (!ok) throw new Error("The Nexus phone service is unavailable right now. Check the connection and try again.");
+      if (!ok) throw new Error(state.aiDc.error || "The Nexus phone service is unavailable right now. Check the connection and try again.");
       const data = await aiDcFetch("/api/calls/history");
       state.calls.history = Array.isArray(data.calls) ? data.calls : [];
       state.calls.error = "";
