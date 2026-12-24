@@ -1,5 +1,5 @@
 {
-  "version": "2.6.1",
+  "version": "2.6.3",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -56,8 +56,7 @@
     { "id": "memory", "title": "Memory Match", "blurb": "Find every pair of cards.", "controls": "Tap cards", "icon": "layers" },
     { "id": "tictactoe", "title": "Tic-Tac-Toe", "blurb": "Beat the computer or a friend.", "controls": "Tap a square", "icon": "x" },
     { "id": "connect4", "title": "Connect Four", "blurb": "Four in a row wins.", "controls": "Tap a column", "icon": "circle" },
-    { "id": "minesweeper", "title": "Minesweeper", "blurb": "Clear the 9×9 board, mind the mines.", "controls": "Tap to clear · Flag mode", "icon": "alert-triangle" },
-    { "id": "gorillatag", "title": "Gorilla Tag", "blurb": "Tag the bots by pushing off the world. Play in VR with hand tracking or with basic controls on this screen.", "controls": "VR: push off surfaces · Screen: WASD + mouse · Touch controls", "icon": "gamepad", "badge": "VR" }
+    { "id": "minesweeper", "title": "Minesweeper", "blurb": "Clear the 9×9 board, mind the mines.", "controls": "Tap to clear · Flag mode", "icon": "alert-triangle" }
   ],
   "games": {
     "items": [
@@ -283,20 +282,18 @@
   "changelog": [
     {
       "date": "2026-12-23",
-      "title": "Gorilla Tag name and basic controls (2.6.1)",
+      "title": "Gorilla Tag removed and a more reliable Internet Cloak (2.6.3)",
       "items": [
-        "The new VR game is now called Gorilla Tag instead of Jungle Tag. It is still Nexus's own original game built from simple shapes in code — no Gorilla Tag art, sounds or code were copied, and the bright block arena is unchanged.",
-        "Basic controls let you play with no headset and no controllers: keyboard and mouse (WASD to walk, mouse to look, Space to push off the floor, hold left/right mouse to push with a hand), or on-screen touch controls on phones and tablets (joystick, drag to look, PUSH, L/R hands, TAG, respawn and pause buttons).",
-        "VR hand tracking and controllers work the same way as before, and your best time carries over — saved as nexus.arcade.gorillatag.best."
+        "Removed the Gorilla Tag game from Instant Play: its card, its game code (vr.js) and the locally copied Three.js files are deleted, and Arcade Games is back to its eight original local games. Nothing from the game loads on the portal.",
+        "Internet Cloak and the Nexus proxy are more reliable: when a site is down or its own server address is broken (like Cloudflare error 1016), Nexus tries the site's alternate www or bare address and the Backup Relay, then shows a clear page with Try again and Open original instead of a raw Cloudflare error page.",
+        "The cloak now catches upstream error pages and slow loads, offers Try again, Open original site and an automatic DuckDuckGo fallback when a search page is blocked, and refreshes its proxy session automatically.",
+        "Soundboard, Messages, Calls, Study Mode, Music and the other tools are unchanged."
       ]
     },
     {
       "date": "2026-12-23",
-      "title": "Gorilla Tag VR and a Soundboard you can add to (2.6.0)",
+      "title": "Soundboard fixes, your own sounds and an unlimited board (2.6.0)",
       "items": [
-        "Gorilla Tag is a new Instant Play game: push off the floor, blocks, ramps, pillars and walls with your hands or controllers to launch yourself around a bright jungle arena, then tag all 5 bots. Bots that bump into you cost one of your 3 lives.",
-        "Gorilla Tag works in VR on WebXR headsets with hand tracking or controllers (grab and push surfaces, touch bots with your hand) and on this screen with WASD and the mouse. The 3D engine loads only when you start a game, the game works offline after first load, and Guest accounts get the whole game.",
-        "In VR, a small quad shows Tagged / Lives / Time / input as you play; on screen the same text sits in a bar above the canvas. The arena stays inside the existing portal: no new servers, accounts or hosted services.",
         "Soundboard fixes: every sound name is cleaned up (no more trailing “sound”), and the board is unlimited — it searches MyInstants live, loads more pages on demand instead of stopping at a fixed list, and includes Mommy ASMR, How to French Kiss, French Kiss and Kissing quick sounds.",
         "Soundboard now lets you add your own sound: upload an audio file from this device or paste a direct audio link, play it from the grid and remove it later. Your own sounds stay in this browser."
       ]
