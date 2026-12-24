@@ -46,7 +46,7 @@
   };
 
   const ROUTE_TITLES = {
-    home: "Home", newtab: "New Tab", recents: "Recents", favorites: "Favorites", "whats-new": "What's New",
+    home: "Home", newtab: "New Tab", recents: "Recents", favorites: "Favorites", calls: "Calls", "whats-new": "What's New",
     games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox",
     soundboard: "Meme Soundboard", social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
     music: "Music", chromebook: "Simulations",
@@ -54,7 +54,7 @@
   };
 
   const ROUTE_ICONS = {
-    home: "home", newtab: "plus", recents: "clock", favorites: "star", "whats-new": "sparkles",
+    home: "home", newtab: "plus", recents: "clock", favorites: "star", calls: "mic", "whats-new": "sparkles",
     games: "gamepad", portals: "layout-grid", cloud: "cloud", movies: "film",
     soundboard: "volume-2", social: "share-2", youtube: "play", tiktok: "music",
     music: "headphones", chromebook: "laptop",
@@ -238,6 +238,7 @@
     userAction: null,
     guestPreview: null,
     call: { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null },
+    calls: { history: [], loading: false, error: "", loadedAt: 0 },
     aiDc: { url: "", email: "", token: "", user: null, socket: null, status: "idle", error: "", directory: [], connecting: null, pendingIce: [], ice: null, panelEmail: "", panelMessages: [], panelLoading: false, panelSending: false, panelError: "" },
     gateCheck: null,
     gateCheckPending: false,
@@ -843,6 +844,7 @@
     addNavAction("home", "Dashboard and quick launch", "Main", "home");
     addNavAction("recents", "Recently opened tools", "Main", "clock");
     addNavAction("favorites", "Starred quick links", "Main", "star");
+    addNavAction("calls", "Call history and dialer", "Main", "mic");
     addNavAction("whats-new", "Daily changelog and update status", "Main", "sparkles");
     addNavAction("games", "All arcade games", "Entertainment", "gamepad");
     addNavAction("portals", "Game portals and classroom games", "Entertainment", "layout-grid");
@@ -2004,6 +2006,7 @@
         { route: "home", label: "Home", icon: "home" },
         { route: "recents", label: "Recents", icon: "clock" },
         { route: "favorites", label: "Favorites", icon: "star" },
+        { route: "calls", label: "Calls", icon: "mic" },
         { cloak: true, label: "Internet Cloak", icon: "layers" },
         { route: "trust", label: "How It Works", icon: "shield" },
         { route: "whats-new", label: "What's New", icon: "sparkles", badge: "New", badgeClass: "nav-badge" }
@@ -2044,9 +2047,11 @@
     }
     const active = state.currentRoute === item.route || (item.route === "social" && ["youtube", "tiktok"].includes(state.currentRoute));
     const locked = item.lockedWhenPreview && !canUseAI();
+    const missedCalls = item.route === "calls" ? missedCallCount() : 0;
     const end = item.badge
       ? `<span class="nav-badge ${item.badgeClass || ""}">${esc(item.badge)}</span>`
-      : (locked ? `<span class="nav-lock" title="Locked on F-Tier Preview">${icon("lock")}</span>` : `<span class="nav-chevron">${icon("chevron-right")}</span>`);
+      : (missedCalls ? `<span class="nav-badge nav-badge-calls" title="Missed calls">${missedCalls}</span>`
+      : (locked ? `<span class="nav-lock" title="Locked on F-Tier Preview">${icon("lock")}</span>` : `<span class="nav-chevron">${icon("chevron-right")}</span>`));
     return `<button type="button" class="nav-item ${active ? "is-active" : ""}" data-route="${attr(item.route)}" ${active ? 'aria-current="page"' : ""}>
       ${icon(item.icon)}<span class="nav-text">${esc(item.label)}</span>${end}
     </button>`;
@@ -2307,6 +2312,7 @@
     else if (route === "newtab") dom.view.innerHTML = newTabStartHtml();
     else if (route === "recents") dom.view.innerHTML = recentsViewHtml();
     else if (route === "favorites") dom.view.innerHTML = favoritesViewHtml();
+    else if (route === "calls") dom.view.innerHTML = callsViewHtml();
     else if (route === "whats-new") dom.view.innerHTML = whatsNewViewHtml();
     else if (route === "games") dom.view.innerHTML = gamesViewHtml();
     else if (route === "portals") dom.view.innerHTML = portalsViewHtml();
@@ -2326,6 +2332,7 @@
     else if (route === "ps5") dom.view.innerHTML = ps5PortViewHtml();
     else dom.view.innerHTML = homeViewHtml();
     decorateFullscreenTargets(dom.view);
+    if (route === "calls") { markCallsSeen(); loadCallHistory(); }
     if (route === "whats-new") setTimeout(injectWhatsNewTools, 0);
 
     if (route === "youtube" && state.yt.autoSearch != null) {
@@ -5746,6 +5753,7 @@
     socket.on("connect", () => {
       ai.status = "ready"; ai.error = ""; renderAiDcCard();
       try { socket.emit("directory:request"); } catch {}
+      if (state.user && state.token) loadCallHistory();
     });
     socket.on("disconnect", () => {
       ai.status = "offline";
@@ -5811,6 +5819,7 @@
         state.call.incoming = null;
         renderCallDock();
         toast(payload.reason === "timeout" ? `Missed call from ${from}` : `Call from ${from} ended`, "info", 2600);
+        refreshCallHistorySoon();
         return;
       }
       if (payload.callId === state.call.id) {
@@ -6279,6 +6288,7 @@
     if (!incoming) return;
     if (state.aiDc.socket) state.aiDc.socket.emit("call:reject", { callId: incoming.id, reason: "declined" });
     toast(`Declined the call from ${incoming.from}.`, "info", 2200);
+    refreshCallHistorySoon();
   }
   async function nexusCallEnd(notify) {
     const id = state.call.id;
@@ -6297,6 +6307,7 @@
     if (notify && wasBusy && id && state.aiDc.socket) {
       try { state.aiDc.socket.emit("call:hangup", { callId: id }); } catch {}
     }
+    refreshCallHistorySoon();
   }
   function receiveIncomingCall(call) {
     if (!call || !call.callId || !call.from || !call.offer) return;
@@ -6327,11 +6338,110 @@
     }
     if (action === "answer") { nexusCallAccept(); return; }
     if (action === "decline") { nexusCallDecline(); return; }
+    if (action === "clear-history") { clearCallHistory(); return; }
+    if (action === "reload-history") { loadCallHistory(); return; }
     if (action === "end") { nexusCallEnd(true); return; }
     if (action === "mute") {
       state.call.muted = !state.call.muted;
       try { if (state.call.localStream) state.call.localStream.getAudioTracks().forEach(track => { track.enabled = !state.call.muted; }); } catch {}
       renderCallDock();
+    }
+  }
+
+  /* ---------- Calls page: history hosted by the AI Data Center, shown inside Nexus (cloaked) ---------- */
+
+  function parseCallTime(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return 0;
+    if (/^\d{4}-\d{2}-\d{2} \d/.test(raw)) return Date.parse(raw.replace(" ", "T") + "Z") || 0;
+    return Date.parse(raw) || 0;
+  }
+  function callsSeenKey() { return `portal.callsSeen.${aiDcEmail()}`; }
+  function callsSeenAt() {
+    try { return Number(localStorage.getItem(callsSeenKey())) || 0; } catch { return 0; }
+  }
+  function missedCallCount() {
+    const seen = callsSeenAt();
+    return (state.calls.history || []).filter(c => {
+      const inbound = c && c.direction === "incoming";
+      const status = String((c && c.status) || "");
+      return inbound && (status === "missed" || status === "declined") && parseCallTime(c.startedAt) > seen;
+    }).length;
+  }
+  function markCallsSeen() {
+    try { localStorage.setItem(callsSeenKey(), String(Date.now())); } catch {}
+    if (dom.sidebarNav) renderSidebar();
+  }
+  function callsStatusLabel(c) {
+    const inbound = c.direction === "incoming";
+    const status = String(c.status || "");
+    if (status === "missed") return inbound ? "Missed" : "No answer";
+    if (status === "declined") return "Declined";
+    if (status === "busy") return "Busy";
+    if (status === "cancelled") return inbound ? "Missed" : "Cancelled";
+    return inbound ? "Incoming" : "Outgoing";
+  }
+  function callsViewHtml() {
+    const history = state.calls.history || [];
+    const rows = history.map((c) => {
+      const inbound = c.direction === "incoming";
+      const label = callsStatusLabel(c);
+      const missed = label === "Missed" || label === "Declined";
+      const dur = Number(c.durationSeconds) || 0;
+      const when = c.startedAt ? formatRelative(parseCallTime(c.startedAt)) : "—";
+      return `<div class="recent-row" role="listitem">
+        <span class="row-icon">${icon(missed ? "x-circle" : (inbound ? "arrow-left" : "arrow-right"))}</span>
+        <span class="row-text"><span class="row-title">${esc(c.peer || "Unknown")} · ${esc(label)}</span><span class="row-sub">${esc(inbound ? "Incoming" : "Outgoing")} · ${esc(when)}${dur ? ` · ${esc(formatCallTime(dur * 1000))}` : ""}</span></span>
+        <span class="row-end"><button type="button" class="btn btn-sm btn-primary" data-call-action="call" data-email="${attr(c.peer || "")}">${icon("mic", "icon icon-sm")} Call back</button></span>
+      </div>`;
+    }).join("");
+    return `
+      ${pageHeadHtml("Calls", "Call anyone by email and see your recent, missed and declined calls. Calls run through the Nexus phone and stay under Nexus's cloak.", `<button type="button" class="btn" data-call-action="clear-history" ${history.length ? "" : "disabled"}>${icon("trash-2")} Clear history</button>`, "mic")}
+      <div class="card">
+        <form id="callsDialForm" class="input-group" autocomplete="off">
+          <input class="field" id="callsDialEmail" type="email" placeholder="name@example.com — email to call" aria-label="Email address to call" required>
+          <button class="btn btn-primary" type="submit">${icon("mic")} Call</button>
+        </form>
+        <p class="field-help" style="margin-top:8px">Type the email address of anyone who signs in to Nexus. They get a ringing bar with Answer and Decline on any Nexus page.</p>
+      </div>
+      ${state.calls.error ? `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Calls could not be loaded.</strong> ${esc(state.calls.error)} <button type="button" class="text-btn" data-call-action="reload-history">Retry</button></div></div>` : ""}
+      ${state.calls.loading && !history.length ? `<div class="card"><p class="small muted">Loading your call history…</p></div>` : ""}
+      ${!state.calls.loading && !state.calls.error && !history.length ? `<div class="empty-state">${icon("mic")}<h3>No calls yet</h3><p>Start a call above or answer a call and it will show up here with Call back.</p><button type="button" class="btn btn-primary" data-route="home">Back to Home</button></div>` : ""}
+      ${history.length ? `<div class="card"><div class="recent-list">${rows}</div></div>` : ""}`;
+  }
+  async function loadCallHistory() {
+    if (!state.user || !state.token || state.calls.loading) return;
+    state.calls.loading = true;
+    state.calls.error = "";
+    try {
+      const ok = await aiDcConnect();
+      if (!ok) throw new Error("The Nexus phone service is unavailable right now. Check the connection and try again.");
+      const data = await aiDcFetch("/api/calls/history");
+      state.calls.history = Array.isArray(data.calls) ? data.calls : [];
+      state.calls.error = "";
+      state.calls.loadedAt = Date.now();
+    } catch (err) {
+      state.calls.error = aiDcErrorText(err);
+    }
+    state.calls.loading = false;
+    if (dom.sidebarNav) renderSidebar();
+    if (currentRoute() === "calls" && dom.view) { dom.view.innerHTML = callsViewHtml(); decorateFullscreenTargets(dom.view); }
+  }
+  function refreshCallHistorySoon() {
+    setTimeout(() => { if (state.user && state.token) loadCallHistory(); }, 800);
+  }
+  async function clearCallHistory() {
+    if (!state.calls.history.length) { toast("There is no call history to clear.", "info", 2200); return; }
+    try {
+      const ok = await aiDcConnect();
+      if (!ok) throw new Error(state.aiDc.error || "The Nexus phone service is unavailable right now.");
+      await aiDcFetch("/api/calls/history/clear", { method: "POST", body: {} });
+      state.calls.history = [];
+      renderSidebar();
+      if (currentRoute() === "calls") { dom.view.innerHTML = callsViewHtml(); decorateFullscreenTargets(dom.view); }
+      toast("Call history cleared", "success", 2200);
+    } catch (err) {
+      toast(aiDcErrorText(err), "error", 3200);
     }
   }
 
@@ -10099,6 +10209,14 @@
   function handleGlobalSubmit(event) {
     const target = event.target;
     if (!(target instanceof HTMLFormElement)) return;
+    if (target.id === "callsDialForm") {
+      event.preventDefault();
+      const input = $("#callsDialEmail");
+      const email = String(input ? input.value : "").trim();
+      if (!email) { toast("Enter an email address to call.", "warn"); return; }
+      nexusCallStart(email);
+      return;
+    }
     if (target.matches("[data-sim-form='omnibox']")) {
       event.preventDefault();
       submitSimOmnibox(target);

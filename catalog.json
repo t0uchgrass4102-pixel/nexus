@@ -1,5 +1,5 @@
 {
-  "version": "2.5.2",
+  "version": "2.5.3",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -293,6 +293,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Calls for everyone, hosted by the AI Data Center (2.5.3)",
+      "items": [
+        "New Calls page in the sidebar for every signed-in user (not just Devs): call anyone by email with the dialer, and see your recent, incoming, missed and declined calls with Call back.",
+        "Call history is hosted by the AI Data Center, not Nexus servers: the last 50 calls are stored per account, you can Clear history, and a missed-call badge on Calls stays until you open the page.",
+        "Calls are hosted by the AI Data Center over Socket.io and WebRTC with its TURN credentials, while the dialer, call bar, ringing bar and history page stay inside Nexus — so Nexus cloaking (Tab Cloak, panic page, full screen) covers all of it.",
+        "Missed and declined calls refresh the Calls page and badge automatically after a call ends."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Lite mode for school Chromebooks (2.5.2)",
