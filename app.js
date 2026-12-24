@@ -6183,9 +6183,15 @@
   }
   function startCallPolling() {
     stopCallPolling();
-    state.call.pollTimer = setInterval(callStatusTick, 2000);
+    state.call.pollTimer = setInterval(callStatusTick, 1500);
   }
-  function startCallWatch() {}
+  function startCallWatch() {
+    if (state.call.watchTimer) return;
+    state.call.watchTimer = setInterval(() => {
+      if (aiReadySafe() || document.hidden) return;
+      callIncomingTick();
+    }, 4000);
+  }
   function stopCallWatch() {
     if (state.call.watchTimer) { clearInterval(state.call.watchTimer); state.call.watchTimer = null; }
   }

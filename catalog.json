@@ -1,5 +1,5 @@
 {
-  "version": "2.5.5",
+  "version": "2.5.6",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -293,6 +293,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Calls show connected as soon as they are accepted (2.5.6)",
+      "items": [
+        "Fixed the caller's screen staying on “Calling…” after the other person accepted: the Worker call relay was returning a stale in-memory copy on the caller's Cloudflare edge instead of the shared record, so the accept never reached the caller.",
+        "Incoming calls now ring within a few seconds again (4-second check while the tab is visible, 9-second check while hidden), and the caller checks for an accepted call every 1.5 seconds.",
+        "Calls can run on the Nexus Worker relay and the AI Data Center: Nexus uses the AI Data Center when its phone service is reachable and the Worker relay otherwise, with the same ringing bar, Answer/Decline and Call controls either way."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Calls always work when the AI Data Center host is offline (2.5.5)",
