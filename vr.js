@@ -1,4 +1,4 @@
-/* Nexus Jungle Tag — an original WebXR hand-tracking game (2.6.0).
+/* Nexus Gorilla Tag — an original WebXR hand-tracking game (2.6.1).
    Simple shapes built in code, no external art or audio files. Three.js is vendored locally
    and imported only after the player presses Enter VR or Play on this screen. */
 (function () {
@@ -25,7 +25,8 @@
   const BOT_FROZEN_HIT = 1.5;
   const BOT_START = [[-8, 2], [8, 2], [-3, -4.5], [3, -4.5], [0, -4]];
   const BOT_COLORS = [0xe84a5f, 0xf29e4c, 0x5bc0be, 0xf4d35e, 0x9b5de5];
-  const BEST_TIME_KEY = "nexus.arcade.jungletag.best";
+  const BEST_TIME_KEY = "nexus.arcade.gorillatag.best";
+  const OLD_BEST_TIME_KEY = "nexus.arcade.jungletag.best";
 
   let active = null;
   let threePromise = null;
@@ -52,7 +53,7 @@
   }
   function readBest() {
     try {
-      const raw = localStorage.getItem(BEST_TIME_KEY);
+      const raw = localStorage.getItem(BEST_TIME_KEY) ?? localStorage.getItem(OLD_BEST_TIME_KEY);
       if (raw == null) return null;
       const n = Number(raw);
       return Number.isFinite(n) && n > 0 ? n : null;
@@ -108,7 +109,7 @@
 
     const wrap = el("div", "vr-stage");
     const head = el("div", "arcade-head");
-    const title = el("strong", "arcade-title", "Jungle Tag");
+    const title = el("strong", "arcade-title", "Gorilla Tag");
     const backBtn = el("button", "btn btn-sm", "Back");
     backBtn.type = "button";
     head.appendChild(title);
@@ -116,8 +117,8 @@
 
     const start = el("div", "vr-start");
     start.append(
-      el("h3", "", "Jungle Tag"),
-      el("p", "", "Tag the bots by pushing off the world. Play in VR with hand tracking or on this screen."),
+      el("h3", "", "Gorilla Tag"),
+      el("p", "", "Tag the bots by pushing off the world. Play in VR with hand tracking, or use basic controls on this screen with a keyboard, mouse or touch."),
       el("p", "field-help", "VR: push off surfaces · Screen: WASD + mouse · Touch: on-screen controls"),
       el("p", "field-help", "Push your hands off the floor, walls and blocks to launch yourself. Touch a bot with your palm to tag it — a frozen bot can't tag you. Bots that touch you cost a life. You have 3 lives.")
     );
@@ -211,7 +212,7 @@
         ? "Push off surfaces with your hands or controllers. Touch a bot with your palm to tag it. Right stick: snap turn · Y/B: respawn"
         : "WASD: walk · Mouse: look · Space: push floor · Hold left/right mouse: push with left/right hand · R: respawn · P: pause";
       boardWrap.textContent = "";
-      boardWrap.appendChild(el("p", "arcade-help", "Loading Jungle Tag…"));
+      boardWrap.appendChild(el("p", "arcade-help", "Loading Gorilla Tag…"));
       let session = null;
       let nextRuntime = null;
       let canvas = null;
@@ -226,11 +227,11 @@
         try {
           THREE = await loadThree();
         } catch {
-          throw new Error("Jungle Tag could not load its 3D engine. Check your connection and try again.");
+          throw new Error("Gorilla Tag could not load its 3D engine. Check your connection and try again.");
         }
         if (destroyed) { if (session) { try { await session.end(); } catch {} } return; }
         canvas = el("canvas", "vr-canvas");
-        canvas.setAttribute("aria-label", "Jungle Tag game view");
+        canvas.setAttribute("aria-label", "Gorilla Tag game view");
         boardWrap.textContent = "";
         boardWrap.appendChild(canvas);
         nextRuntime = createRuntime(THREE, canvas, {
@@ -253,7 +254,7 @@
         else if (session) { try { await session.end(); } catch {} }
         if (!destroyed) {
           resetStartScreen("");
-          msg.textContent = mode === "vr" ? explainStartError(err) : "Jungle Tag could not start: " + explainStartError(err);
+          msg.textContent = mode === "vr" ? explainStartError(err) : "Gorilla Tag could not start: " + explainStartError(err);
         }
       } finally {
         starting = false;

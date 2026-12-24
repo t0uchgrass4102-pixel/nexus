@@ -2782,7 +2782,7 @@
       { id: "tictactoe", title: "Tic-Tac-Toe", blurb: "Beat the computer or a friend.", controls: "Tap a square", icon: "x" },
       { id: "connect4", title: "Connect Four", blurb: "Four in a row wins.", controls: "Tap a column", icon: "circle" },
       { id: "minesweeper", title: "Minesweeper", blurb: "Clear the 9×9 board, mind the mines.", controls: "Tap to clear · Flag mode", icon: "alert-triangle" },
-      { id: "jungletag", title: "Jungle Tag", blurb: "Tag the bots by pushing off the world. Play in VR with hand tracking or on this screen.", controls: "VR: push off surfaces · Screen: WASD + mouse", icon: "gamepad", badge: "VR" }
+      { id: "gorillatag", title: "Gorilla Tag", blurb: "Tag the bots by pushing off the world. Play in VR with hand tracking or with basic controls on this screen.", controls: "VR: push off surfaces · Screen: WASD + mouse · Touch controls", icon: "gamepad", badge: "VR" }
     ];
   }
   function gamesViewHtml() {
@@ -2798,7 +2798,7 @@
       ${pageHeadHtml("Arcade Games", "Instant Play games run right here with no internet. Open online games open inside the proxy browser or a new tab.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
       <section class="card mt-2" id="arcadeSection" aria-label="Instant Play">
         <div class="card-title">${icon("zap")} Instant Play — works offline <span class="spacer"></span><span class="badge badge-green">Instant · no loading</span></div>
-        <p class="field-help">Nine local games written in plain JavaScript — one of them, Jungle Tag, is a VR game that also plays on this screen. No iframes, no network. Best scores stay on this device.</p>
+        <p class="field-help">Nine local games written in plain JavaScript — one of them, Gorilla Tag, is a VR game that also plays on this screen with keyboard, mouse or touch controls. No iframes, no network. Best scores stay on this device.</p>
         <div class="tool-grid arcade-grid mt-3">${arcade.map(g => `<button type="button" class="tool-card is-featured arcade-card" data-arcade-game="${attr(g.id)}" aria-label="Play ${attr(g.title)}"><span class="tool-icon">${icon(g.icon || "gamepad")}</span><span class="tool-title">${esc(g.title)}</span><span class="tool-sub">${esc(g.blurb || "Instant Play")}</span><span class="tool-reason">${icon("zap", "icon icon-sm")} Instant · no loading</span></button>`).join("")}</div>
         <div id="arcadeStage" class="arcade-stage" hidden></div>
       </section>
@@ -11375,10 +11375,10 @@
     if (!stage) return;
     if (!window.NexusVR) {
       stage.hidden = false;
-      stage.innerHTML = `<div class="empty-state">${icon("loader", "icon spinner")}<p>Loading Jungle Tag…</p></div>`;
+      stage.innerHTML = `<div class="empty-state">${icon("loader", "icon spinner")}<p>Loading Gorilla Tag…</p></div>`;
       const ok = await ensureVrScript();
       if (!ok) {
-        stage.innerHTML = `<div class="empty-state">${icon("alert-triangle")}<h3>Jungle Tag did not load</h3><p>Check your connection and try again.</p><div class="cluster"><button type="button" class="btn btn-primary" data-arcade-game="jungletag">${icon("refresh-cw")} Retry</button></div></div>`;
+        stage.innerHTML = `<div class="empty-state">${icon("alert-triangle")}<h3>Gorilla Tag did not load</h3><p>Check your connection and try again.</p><div class="cluster"><button type="button" class="btn btn-primary" data-arcade-game="gorillatag">${icon("refresh-cw")} Retry</button></div></div>`;
         return;
       }
       const liveStage = document.getElementById("arcadeStage");
@@ -11392,7 +11392,7 @@
     try { mountStage.scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}
   }
   async function startArcadeGame(id) {
-    if (id === "jungletag") { return startVrGame(); }
+    if (id === "gorillatag" || id === "jungletag") { return startVrGame(); }
     if (window.NexusVR) window.NexusVR.stop();
     const stage = document.getElementById("arcadeStage");
     if (!stage) return;
