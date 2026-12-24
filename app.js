@@ -30,7 +30,8 @@
     perf: "portal.perf.v1",
     catalogCache: "portal.catalog.cache.v1",
     aiDcUrl: "portal.aiDcUrl",
-    aiDcKey: "portal.aiDcKey"
+    aiDcKey: "portal.aiDcKey",
+    accent: "portal.accent.v1"
   };
 
   const MUSIC_STORE = {
@@ -60,6 +61,25 @@
     music: "headphones", chromebook: "laptop",
     quiz: "book-open", proxies: "globe", ai: "bot", devtools: "terminal", ps5: "gamepad", roblox: "box", trust: "shield"
   };
+
+  const ACCENT_THEMES = {
+    orange: { label: "Orange (default)" },
+    blue: { label: "Blue" },
+    green: { label: "Green" },
+    purple: { label: "Purple" },
+    pink: { label: "Pink" }
+  };
+  function accentKey() {
+    try {
+      const saved = localStorage.getItem(LS.accent);
+      return ACCENT_THEMES[saved] ? saved : "orange";
+    } catch { return "orange"; }
+  }
+  function applyAccentTheme(key) {
+    const value = ACCENT_THEMES[key] ? key : "orange";
+    try { document.documentElement.dataset.accent = value; } catch {}
+    return value;
+  }
 
   const DISGUISES = {
     docs: { label: "Google Docs", title: "Google Docs", color: "#1a73e8", letter: "D", decoy: "https://docs.google.com/document/u/0/" },
@@ -9161,6 +9181,7 @@
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingAutoHealth" ${s.autoHealth ? "checked" : ""}><span class="switch-track"></span><span>Auto-check proxy health on load and once a day</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingMusicMini" ${s.musicMini ? "checked" : ""}><span class="switch-track"></span><span>Show the mini music player on other pages</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingCloakAlways" ${s.cloakAlways ? "checked" : ""}><span class="switch-track"></span><span>Always use Internet Cloak — open every web link in the full-window cloak</span></label></div>
+                    <div class="field-row"><label class="field-label" for="settingAccent">Color pattern</label><select class="select" id="settingAccent">${Object.keys(ACCENT_THEMES).map(key => `<option value="${key}" ${accentKey() === key ? "selected" : ""}>${esc(ACCENT_THEMES[key].label)}</option>`).join("")}</select><p class="field-help">Changes only the accent color used for primary buttons, links, the active sidebar row and focus rings. Saved in this browser and reset by Clear local data.</p></div>
           <div class="field-row"><label class="field-label" for="settingPerfMode">Performance</label><select class="select" id="settingPerfMode"><option value="lite" ${perfMode() === "lite" ? "selected" : ""}>Lite — fewer effects for school Chromebooks</option><option value="full" ${perfMode() === "full" ? "selected" : ""}>Full — blur, shadows and animations</option></select><p class="field-help">Lite turns on by itself on Chromebooks, 4 GB-or-less memory or 4-or-fewer cores. Add <span class="inline-code">?perf=lite</span> or <span class="inline-code">?perf=full</span> to the address to force one.</p></div>
           <div class="field-row"><label class="field-label" for="settingSearchEngine">Search engine</label><select class="select" id="settingSearchEngine">${Object.keys(SEARCH_ENGINES).map(key => `<option value="${key}" ${searchEngineKey() === key ? "selected" : ""}>${esc(SEARCH_ENGINES[key].label)}</option>`).join("")}</select><p class="field-help">Used when you type words into the Home box, Internet Cloak, New Tabs, and Simulations. Bing works best through the proxy; Google and DuckDuckGo can show a captcha.</p></div>
           <p class="field-help" style="margin-bottom:10px">Favorites, recents, custom proxy URLs, custom sounds, custom study sets, and generated codes are all stored locally in this browser. Sign out clears the session, not these preferences.</p>
@@ -9223,6 +9244,11 @@
     if (perfEl && (perfEl.value === "lite" || perfEl.value === "full")) {
       try { localStorage.setItem(LS.perf, perfEl.value); } catch {}
       applyPerfMode();
+    }
+    const accentEl = $("#settingAccent");
+    if (accentEl && ACCENT_THEMES[accentEl.value]) {
+      try { localStorage.setItem(LS.accent, accentEl.value); } catch {}
+      applyAccentTheme(accentEl.value);
     }
     const engineEl = $("#settingSearchEngine");
     state.settings.searchEngine = engineEl && SEARCH_ENGINES[engineEl.value] ? engineEl.value : state.settings.searchEngine;
@@ -10394,6 +10420,15 @@
       state.settings.cloakAlways = Boolean(target.checked);
       saveSettings();
       toast(state.settings.cloakAlways ? "Internet Cloak is always on — web links open in the cloak" : "Web links open in the Proxy Browser again", "info", 2400);
+      return;
+    }
+    if (target.id === "settingAccent") {
+      const value = String(target.value || "");
+      if (ACCENT_THEMES[value]) {
+        try { localStorage.setItem(LS.accent, value); } catch {}
+        applyAccentTheme(value);
+        toast(`Color pattern set to ${ACCENT_THEMES[value].label}`, "success", 2000);
+      }
       return;
     }
     if (target.id === "settingSearchEngine") {
@@ -11694,6 +11729,7 @@
   }
 
   function init() {
+    applyAccentTheme(accentKey());
     applyPerfMode();
     document.documentElement.classList.toggle("is-hidden", document.hidden);
     document.addEventListener("visibilitychange", () => {

@@ -1,5 +1,5 @@
 {
-  "version": "2.5.7",
+  "version": "2.5.8",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -280,6 +280,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Cleaner, calmer look and color patterns (2.5.8)",
+      "items": [
+        "One clean light design across every page: flat white cards with a 1px border and one subtle shadow, 12px card corners, 8px buttons and fields, pill badges, one 22/16/14/12 text scale, no gradients, no blur and no decorative animations.",
+        "The sidebar rows are 36px with a soft accent active row, the topbar is a simple 56px white bar, and the tab strip has one clean style with the close button only on the active or hovered tab.",
+        "Settings has a new Color pattern option: Orange (default), Blue, Green, Purple or Pink. It changes only the accent color and its soft tint — primary buttons, links, the active sidebar row, focus rings and chips — and is remembered in this browser."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Soundboard removed and AI answers retry automatically (2.5.7)",
