@@ -1,5 +1,5 @@
 {
-  "version": "2.5.6",
+  "version": "2.5.7",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -153,19 +153,6 @@
       { "id": "browser-sandbox", "title": "Browser Sandbox", "subtitle": "Open any URL through the active proxy node", "icon": "globe", "route": "proxies", "keywords": "browser sandbox proxy iframe web" }
     ]
   },
-  "soundboard": {
-    "categories": ["All", "Memes", "Gaming", "Anime", "Reaction", "Custom"],
-    "sounds": [
-      { "id": "vine-boom", "name": "Vine Boom", "category": "Memes", "icon": "volume-2", "synth": "vineBoom", "description": "Low bass impact" },
-      { "id": "bruh", "name": "Bruh", "category": "Reaction", "icon": "user", "synth": "bruh", "description": "Deadpan two-syllable drop" },
-      { "id": "metal-pipe", "name": "Metal Pipe", "category": "Memes", "icon": "zap", "synth": "metalPipe", "description": "Clanging pipe fall" },
-      { "id": "airhorn", "name": "Airhorn", "category": "Memes", "icon": "megaphone", "synth": "airhorn", "description": "Three blasts and a long one" },
-      { "id": "xp-error", "name": "Windows XP Error", "category": "Gaming", "icon": "monitor", "synth": "xpError", "description": "Descending chime error" },
-      { "id": "sad-violin", "name": "Sad Violin", "category": "Reaction", "icon": "music", "synth": "sadViolin", "description": "Slow descending minor phrase" },
-      { "id": "nani", "name": "Anime \"Nani?!\"", "category": "Anime", "icon": "sparkles", "synth": "nani", "description": "Surprised rising chirp" },
-      { "id": "fnaf-ambience", "name": "FNAF Ambience", "category": "Gaming", "icon": "moon", "synth": "fnafAmbience", "description": "Low drone and static swell" }
-    ]
-  },
   "quiz": {
     "trivia": [
       {
@@ -293,6 +280,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Soundboard removed and AI answers retry automatically (2.5.7)",
+      "items": [
+        "The AI-generated Meme Soundboard is gone: the page, its synthesized sounds and the soundboard entries in the catalog and sidebar were removed. Instant Play, Quiz and Music are unchanged.",
+        "Multi-AI answers are more reliable: if a free provider returns a busy or server error, the request is retried once automatically before showing the error with Retry."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Calls show connected as soon as they are accepted (2.5.6)",

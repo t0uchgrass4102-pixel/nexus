@@ -48,7 +48,7 @@
   const ROUTE_TITLES = {
     home: "Home", newtab: "New Tab", recents: "Recents", favorites: "Favorites", calls: "Calls", "whats-new": "What's New",
     games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox",
-    soundboard: "Meme Soundboard", social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
+    social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
     music: "Music", chromebook: "Simulations",
     quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Dev Tools", ps5: "PS5 Port", roblox: "Roblox", trust: "How Nexus Works"
   };
@@ -56,7 +56,7 @@
   const ROUTE_ICONS = {
     home: "home", newtab: "plus", recents: "clock", favorites: "star", calls: "mic", "whats-new": "sparkles",
     games: "gamepad", portals: "layout-grid", cloud: "cloud", movies: "film",
-    soundboard: "volume-2", social: "share-2", youtube: "play", tiktok: "music",
+    social: "share-2", youtube: "play", tiktok: "music",
     music: "headphones", chromebook: "laptop",
     quiz: "book-open", proxies: "globe", ai: "bot", devtools: "terminal", ps5: "gamepad", roblox: "box", trust: "shield"
   };
@@ -849,7 +849,7 @@
     addNavAction("games", "All arcade games", "Entertainment", "gamepad");
     addNavAction("portals", "Game portals and classroom games", "Entertainment", "layout-grid");
     addNavAction("cloud", "Cloud gaming and sandbox", "Entertainment", "cloud");
-    addNavAction("soundboard", "Meme sound buttons and custom MP3s", "Entertainment", "volume-2");
+    // Meme Soundboard removed (2.5.7)
     addNavAction("social", "Social apps and media launchers", "Apps & Tools", "share-2");
     addNavAction("youtube", "Search and embed YouTube without Error 153", "Apps & Tools", "play");
     addNavAction("tiktok", "TikTok embeds, proxy, and mirror modes", "Apps & Tools", "music");
@@ -1396,7 +1396,7 @@
     } else {
       dom.gateHint.hidden = false;
       const where = state.apiBase || window.location.origin;
-      dom.gateHint.innerHTML = `<strong>Worker not reachable.</strong> Could not reach <code>${esc(where)}</code>. Your school network may block <code>workers.dev</code>. Add your Worker URL with <strong>Connection settings</strong>, or use the local F-Tier preview — Instant Play games, Quiz and the Soundboard work without the API.`;
+      dom.gateHint.innerHTML = `<strong>Worker not reachable.</strong> Could not reach <code>${esc(where)}</code>. Your school network may block <code>workers.dev</code>. Add your Worker URL with <strong>Connection settings</strong>, or use the local F-Tier preview — Instant Play games and Quiz work without the API.`;
       dom.gatePreviewBtn.hidden = false;
     }
   }
@@ -2017,7 +2017,6 @@
         { route: "portals", label: "Game Portals", icon: "layout-grid" },
         { route: "cloud", label: "Cloud & Sandbox", icon: "cloud" },
         
-        { route: "soundboard", label: "Meme Soundboard", icon: "volume-2" }
       ]},
       { label: "Apps & Tools", items: [
         { route: "social", label: "Social & Media", icon: "share-2", subs: [
@@ -2319,7 +2318,6 @@
     else if (route === "portals") dom.view.innerHTML = portalsViewHtml();
     else if (route === "cloud") dom.view.innerHTML = cloudViewHtml();
     else if (route === "social") dom.view.innerHTML = socialViewHtml();
-    else if (route === "soundboard") dom.view.innerHTML = soundboardViewHtml();
     else if (route === "quiz") dom.view.innerHTML = quizViewHtml();
     else if (route === "proxies") dom.view.innerHTML = proxiesViewHtml();
     else if (route === "youtube") dom.view.innerHTML = youtubeViewHtml();
@@ -2536,7 +2534,7 @@
       { route: "roblox", label: "Roblox", icon: "box" },
       { route: "chromebook", label: "Simulations", icon: "laptop" },
       { route: "cloud", label: "Cloud", icon: "cloud" },
-      { route: "soundboard", label: "Soundboard", icon: "volume-2" },
+      
       { route: "quiz", label: "Quiz & Study", icon: "book-open" },
       { route: "social", label: "Social", icon: "share-2" },
       { route: "proxies", label: "Proxy Browser", icon: "globe" },
@@ -4918,7 +4916,7 @@
     { route: "portals", label: "Portals", icon: "layout-grid" },
     
     { route: "quiz", label: "Quiz", icon: "book-open" },
-    { route: "soundboard", label: "Sounds", icon: "volume-2" },
+    
     { route: "proxies", label: "Browser", icon: "globe" },
     { route: "cloud", label: "Cloud", icon: "cloud" },
     { route: "whats-new", label: "What's New", icon: "sparkles" }
@@ -7516,7 +7514,13 @@
     state.ai.lastRequest = payload;
     state.ai.typingLabel = payload.model === "image" ? "Painting your image…" : (payload.image ? "Inspecting your screenshot…" : (payload.model === "reasoning" ? "Working through the steps…" : (payload.model === "coding" ? "Writing the code…" : "Thinking…")));
     renderAIPanels({ scroll: true });
-    const res = await apiFetch("/api/ai/chat", { method: "POST", body: payload, timeoutMs: 95000, quiet: true });
+    let res = await apiFetch("/api/ai/chat", { method: "POST", body: payload, timeoutMs: 95000, quiet: true });
+    const retryable = !res.ok && !(res.data && res.data.code === "DAILY_LIMIT") && (res.networkError ? (res.data && res.data.code) !== "TIMEOUT" : [429, 500, 502, 503, 504].includes(res.status));
+    if (retryable) {
+      await new Promise(resolve => setTimeout(resolve, 900));
+      const retried = await apiFetch("/api/ai/chat", { method: "POST", body: payload, timeoutMs: 95000, quiet: true });
+      res = retried;
+    }
     state.ai.busy = false;
     state.ai.typingLabel = "";
     if (res.ok && res.data && res.data.ok) {
@@ -9311,7 +9315,7 @@
     const results = searchActions(state.palette.query, 50);
     state.palette.results = results;
     if (!results.length) {
-      host.innerHTML = `<div class="empty-state" style="padding:26px 12px">${icon("search")}<h3>No matches</h3><p>Try a game name, “YouTube”, “soundboard”, “proxy”, or a page like “What's New”.</p></div>`;
+      host.innerHTML = `<div class="empty-state" style="padding:26px 12px">${icon("search")}<h3>No matches</h3><p>Try a game name, “YouTube”, “proxy”, or a page like “What's New”.</p></div>`;
       return;
     }
     state.palette.activeIndex = Math.max(0, Math.min(results.length - 1, state.palette.activeIndex));
@@ -10772,7 +10776,7 @@
   }
 
   function offlineViewHtml(route) {
-    return `<div class="empty-state offline-card">${icon("wifi")}<h3>You need internet for this</h3><p><strong>${esc(ROUTE_TITLES[route] || "This page")}</strong> needs a connection. Instant Play games, Quiz, Soundboard and your saved tabs still work offline.</p><div class="cluster"><button type="button" class="btn btn-primary" data-route="games">${icon("zap")} Instant Play</button><button type="button" class="btn" data-route="quiz">${icon("book-open")} Quiz</button><button type="button" class="btn" data-offline-retry="1">${icon("refresh-cw")} Retry</button></div></div>`;
+    return `<div class="empty-state offline-card">${icon("wifi")}<h3>You need internet for this</h3><p><strong>${esc(ROUTE_TITLES[route] || "This page")}</strong> needs a connection. Instant Play games, Quiz and your saved tabs still work offline.</p><div class="cluster"><button type="button" class="btn btn-primary" data-route="games">${icon("zap")} Instant Play</button><button type="button" class="btn" data-route="quiz">${icon("book-open")} Quiz</button><button type="button" class="btn" data-offline-retry="1">${icon("refresh-cw")} Retry</button></div></div>`;
   }
   function updateOfflineBar() {
     const offline = navigator.onLine === false;
@@ -10783,7 +10787,7 @@
       bar.id = "offlineBar";
       bar.className = "offline-bar";
       bar.setAttribute("role", "status");
-      bar.textContent = "Offline — Instant Play, Quiz, Soundboard, and your saved tabs still work.";
+      bar.textContent = "Offline — Instant Play, Quiz, and your saved tabs still work.";
       document.body.appendChild(bar);
     }
   }
@@ -10914,7 +10918,7 @@
     if (!apiOk) {
       const note = document.createElement("div");
       note.className = "notice is-warn mt-2";
-      note.innerHTML = `${icon("alert-triangle")}<div><strong>The API did not answer.</strong> Your school network may block <code>workers.dev</code>. Instant Play games, Quiz, the Soundboard and saved tabs still work without it.</div>`;
+      note.innerHTML = `${icon("alert-triangle")}<div><strong>The API did not answer.</strong> Your school network may block <code>workers.dev</code>. Instant Play games, Quiz and saved tabs still work without it.</div>`;
       list.appendChild(note);
     }
   }
