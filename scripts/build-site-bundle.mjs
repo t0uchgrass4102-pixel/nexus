@@ -11,10 +11,13 @@ const FILES = [
   "styles.css",
   "app.js",
   "arcade.js",
+  "gorilla.js",
   "catalog.json",
   "sw.js",
   "manifest.webmanifest",
-  "icons/icon.svg"
+  "icons/icon.svg",
+  "vendor/three.module.min.js",
+  "vendor/THREE-LICENSE.txt"
 ];
 
 const bundle = {};

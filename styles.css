@@ -1896,3 +1896,36 @@ kbd { border: 1px solid #e5e7eb !important; border-radius: 6px !important; backg
 .sb-add-form .sb-search-btn { justify-self: flex-start; height: 34px; }
 .sb-add-help { margin: 8px 0 0; color: var(--sb-muted); font-size: 11.5px; line-height: 1.45; }
 
+/* Gorilla Tag — hand-slap parkour game */
+.gt-wrap { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: var(--sb-bg); border: 1px solid var(--sb-line); color: var(--sb-text); }
+.gt-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gt-title { font-size: 15px; font-weight: 800; letter-spacing: .04em; color: var(--sb-text); margin-right: auto; text-transform: uppercase; }
+.gt-layout { display: grid; grid-template-columns: 1.6fr 1fr; gap: 10px; min-width: 0; }
+.gt-arena, .gt-sensor { background: var(--sb-panel); border: 1px solid var(--sb-line); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.gt-arena-head, .gt-sensor-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--sb-muted); margin-bottom: 6px; }
+.gt-pos { font-variant-numeric: tabular-nums; color: var(--sb-text); text-transform: none; letter-spacing: 0; }
+.gt-viewport { position: relative; width: 100%; aspect-ratio: 16 / 10; border-radius: 6px; overflow: hidden; background: #87cee3; flex: 1; min-height: 220px; }
+.gt-canvas { display: block; width: 100%; height: 100%; }
+.gt-overlay { position: absolute; top: 10px; left: 10px; z-index: 2; pointer-events: none; background: rgba(11, 15, 20, .78); border: 1px solid var(--sb-line); border-radius: 6px; padding: 8px 12px; font-size: 12px; line-height: 1.45; color: var(--sb-text); max-width: calc(100% - 20px); }
+.gt-overlay strong { color: var(--sb-text); }
+.gt-loading, .gt-error { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 20px; background: var(--sb-panel); color: var(--sb-text); font-size: 13px; z-index: 3; }
+.gt-loading[hidden], .gt-error[hidden] { display: none; }
+.gt-error p { margin: 0; color: var(--sb-muted); font-size: 12px; }
+.gt-start { align-self: flex-start; margin-bottom: 8px; }
+.gt-cam { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 220px; background: #000; border-radius: 6px; overflow: hidden; margin-bottom: 8px; border: 1px solid var(--sb-line); }
+.gt-cam canvas { display: block; width: 100%; height: 100%; }
+.gt-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.gt-stat { background: var(--sb-tile); border: 1px solid var(--sb-line); border-radius: 6px; padding: 8px; font-size: 11px; color: var(--sb-text); overflow-wrap: anywhere; }
+.gt-stat strong { display: block; margin-bottom: 4px; color: var(--accent); font-size: 11px; }
+.gt-sliders { display: flex; flex-direction: column; gap: 6px; font-size: 11px; color: var(--sb-muted); margin-bottom: 8px; }
+.gt-sliders label { display: flex; flex-direction: column; gap: 4px; }
+.gt-sliders input[type="range"] { width: 100%; accent-color: var(--accent) !important; }
+.gt-log { margin: 0; background: #090d12; border: 1px solid var(--sb-line); border-radius: 6px; padding: 8px; font-size: 10px; color: #7ee787; overflow: auto; max-height: 150px; min-height: 84px; flex: 1; }
+.gt-msg { margin: 8px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--sb-muted); }
+.gt-touch { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 8px; z-index: 4; pointer-events: none; }
+.gt-touch button { pointer-events: auto; touch-action: none; min-width: 50px; min-height: 40px; border-radius: 10px; border: 1px solid var(--sb-line); background: rgba(11, 15, 20, .62); color: #fff; font: 700 12px system-ui, sans-serif; padding: 0 10px; }
+@media (max-width: 850px) {
+  .gt-layout { grid-template-columns: 1fr; }
+  .gt-viewport { min-height: 200px; }
+}
+

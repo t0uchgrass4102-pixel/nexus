@@ -2781,7 +2781,8 @@
       { id: "memory", title: "Memory Match", blurb: "Find every pair of cards.", controls: "Tap cards", icon: "layers" },
       { id: "tictactoe", title: "Tic-Tac-Toe", blurb: "Beat the computer or a friend.", controls: "Tap a square", icon: "x" },
       { id: "connect4", title: "Connect Four", blurb: "Four in a row wins.", controls: "Tap a column", icon: "circle" },
-      { id: "minesweeper", title: "Minesweeper", blurb: "Clear the 9×9 board, mind the mines.", controls: "Tap to clear · Flag mode", icon: "alert-triangle" }
+      { id: "minesweeper", title: "Minesweeper", blurb: "Clear the 9×9 board, mind the mines.", controls: "Tap to clear · Flag mode", icon: "alert-triangle" },
+      { id: "gorillatag", title: "Gorilla Tag", blurb: "Swing your hands to launch yourself across the jungle parkour. Use camera hand tracking or WASD + Space.", controls: "Camera hands or WASD + Space", icon: "gamepad", badge: "Hands" }
     ];
   }
   function gamesViewHtml() {
@@ -2797,7 +2798,7 @@
       ${pageHeadHtml("Arcade Games", "Instant Play games run right here with no internet. Open online games open inside the proxy browser or a new tab.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
       <section class="card mt-2" id="arcadeSection" aria-label="Instant Play">
         <div class="card-title">${icon("zap")} Instant Play — works offline <span class="spacer"></span><span class="badge badge-green">Instant · no loading</span></div>
-        <p class="field-help">Eight local games written in plain JavaScript. No iframes, no network. Best scores stay on this device.</p>
+        <p class="field-help">Nine local games written in plain JavaScript — one of them, Gorilla Tag, is a 3D hand-slap parkour game you play with camera hands or the keyboard. No iframes, no network. Best scores stay on this device.</p>
         <div class="tool-grid arcade-grid mt-3">${arcade.map(g => `<button type="button" class="tool-card is-featured arcade-card" data-arcade-game="${attr(g.id)}" aria-label="Play ${attr(g.title)}"><span class="tool-icon">${icon(g.icon || "gamepad")}</span><span class="tool-title">${esc(g.title)}</span><span class="tool-sub">${esc(g.blurb || "Instant Play")}</span><span class="tool-reason">${icon("zap", "icon icon-sm")} Instant · no loading</span></button>`).join("")}</div>
         <div id="arcadeStage" class="arcade-stage" hidden></div>
       </section>
@@ -11354,7 +11355,45 @@
     });
     return arcadeLoadPromise;
   }
+  let gorillaLoadPromise = null;
+  function ensureGorillaScript() {
+    if (window.NexusGorilla) return Promise.resolve(true);
+    if (gorillaLoadPromise) return gorillaLoadPromise;
+    gorillaLoadPromise = new Promise((resolve) => {
+      const script = document.createElement("script");
+      script.src = new URL("gorilla.js", document.baseURI).href;
+      script.async = true;
+      script.onload = () => resolve(Boolean(window.NexusGorilla));
+      script.onerror = () => { gorillaLoadPromise = null; resolve(false); };
+      document.head.appendChild(script);
+    });
+    return gorillaLoadPromise;
+  }
+  async function startGorillaGame() {
+    if (window.NexusArcade) window.NexusArcade.stop();
+    const stage = document.getElementById("arcadeStage");
+    if (!stage) return;
+    if (!window.NexusGorilla) {
+      stage.hidden = false;
+      stage.innerHTML = `<div class="empty-state">${icon("loader", "icon spinner")}<p>Loading Gorilla Tag…</p></div>`;
+      const ok = await ensureGorillaScript();
+      if (!ok) {
+        stage.innerHTML = `<div class="empty-state">${icon("alert-triangle")}<h3>Gorilla Tag did not load</h3><p>Check your connection and try again.</p><div class="cluster"><button type="button" class="btn btn-primary" data-arcade-game="gorillatag">${icon("refresh-cw")} Retry</button></div></div>`;
+        return;
+      }
+      const liveStage = document.getElementById("arcadeStage");
+      if (!liveStage) return;
+      liveStage.textContent = "";
+    }
+    const mountStage = document.getElementById("arcadeStage");
+    if (!mountStage || !window.NexusGorilla) return;
+    mountStage.hidden = false;
+    window.NexusGorilla.mount(mountStage, { back() { stopArcadeGame(); } });
+    try { mountStage.scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}
+  }
   async function startArcadeGame(id) {
+    if (id === "gorillatag" || id === "jungletag") { return startGorillaGame(); }
+    if (window.NexusGorilla) window.NexusGorilla.stop();
     const stage = document.getElementById("arcadeStage");
     if (!stage) return;
     if (!window.NexusArcade) {
@@ -11377,6 +11416,7 @@
   }
   function stopArcadeGame() {
     if (window.NexusArcade) window.NexusArcade.stop();
+    if (window.NexusGorilla) window.NexusGorilla.stop();
     const stage = document.getElementById("arcadeStage");
     if (stage && !stage.hidden) { stage.hidden = true; stage.textContent = ""; }
   }

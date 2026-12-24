@@ -1,5 +1,5 @@
 {
-  "version": "2.6.3",
+  "version": "2.6.4",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -56,7 +56,8 @@
     { "id": "memory", "title": "Memory Match", "blurb": "Find every pair of cards.", "controls": "Tap cards", "icon": "layers" },
     { "id": "tictactoe", "title": "Tic-Tac-Toe", "blurb": "Beat the computer or a friend.", "controls": "Tap a square", "icon": "x" },
     { "id": "connect4", "title": "Connect Four", "blurb": "Four in a row wins.", "controls": "Tap a column", "icon": "circle" },
-    { "id": "minesweeper", "title": "Minesweeper", "blurb": "Clear the 9×9 board, mind the mines.", "controls": "Tap to clear · Flag mode", "icon": "alert-triangle" }
+    { "id": "minesweeper", "title": "Minesweeper", "blurb": "Clear the 9×9 board, mind the mines.", "controls": "Tap to clear · Flag mode", "icon": "alert-triangle" },
+    { "id": "gorillatag", "title": "Gorilla Tag", "blurb": "Swing your hands to launch yourself across the jungle parkour. Use camera hand tracking or WASD + Space.", "controls": "Camera hands or WASD + Space", "icon": "gamepad", "badge": "Hands" }
   ],
   "games": {
     "items": [
@@ -280,6 +281,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Gorilla Tag is back as a hand-slap parkour game (2.6.4)",
+      "items": [
+        "Gorilla Tag returns to Instant Play as a 3D jungle parkour game: swing your hands down fast to push off the ground and launch across the platforms, steer by moving your hands left or right, and make a fist or pinch for a mid-air grip boost. The scene has six parkour platforms, 24 perimeter trees, first-person gorilla arms, and a Reset Spawn button.",
+        "Camera hand tracking runs on this device from the camera preview in plain JavaScript — no external tracking library, no CDN, and nothing is uploaded. Start Camera & Play asks for the camera only when you press it; if the camera is blocked, missing or busy, Nexus says so in plain words and W/A/S/D + Space (or the on-screen GO / turn / PUSH buttons on touch screens) still work.",
+        "The game is original code with simple box shapes and a locally bundled copy of Three.js (MIT license), loaded only when you open the Gorilla Tag card. It needs no accounts, keys or paid services and works for Guest accounts."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Gorilla Tag removed and a more reliable Internet Cloak (2.6.3)",
