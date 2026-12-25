@@ -1,5 +1,5 @@
 {
-  "version": "2.6.9",
+  "version": "2.6.10",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -281,6 +281,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Cloudflare error 1042 fixed in the proxy (2.6.10)",
+      "items": [
+        "Fixed Cloudflare error 1042 (“Worker tried to fetch from another Worker on the same domain”) in Internet Cloak and the proxy browser: links and requests a page builds from its own address — including paths that start with /api/ — are mapped back to the real website instead of the Nexus Worker, so the Worker never tries to fetch itself.",
+        "If an address opened through the proxy really is the Nexus Worker itself, Nexus now unwraps a nested proxy link, sends the browser straight to that local path, or shows a plain message instead of a Cloudflare error page.",
+        "Everything else — the restored original look, the neatness pass, the TikTok official player and profile cards, Roblox, YouTube full screen and online arcade rooms — is unchanged."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Nexus is back to its own clean look, TikTok works again (2.6.9)",
