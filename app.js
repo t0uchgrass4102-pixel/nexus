@@ -3812,6 +3812,11 @@
     const frame = document.querySelector(".tiktok-proxy-frame");
     const notice = $("#ttGlitchNotice");
     if (!frame) return;
+    const frameSrc = frame.getAttribute("src") || "";
+    if (/tiktok\.com(?:%2F|\/)(?:login|signup)/i.test(frameSrc) || /\/login\b|\/signup\b/i.test(tt.currentUrl || "")) {
+      if (notice) { notice.hidden = true; notice.dataset.loginWall = ""; }
+      return;
+    }
     const glitchPattern = /page not available|something went wrong|something is wrong|video currently unavailable|this page (?:isn|is not)|couldn.t find this page|network error|failed to load|try reloading/i;
     const loginPattern = /log in|log in to tiktok|sign up|login/i;
     const check = () => {
@@ -3862,7 +3867,7 @@
     } else if (tt.error) {
       stage = `<div class="viewer-placeholder">${icon("alert-triangle")}<h3>Couldn't open that TikTok link</h3><p>${esc(tt.error)}</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="proxy">${icon("globe")} Try Proxy mode</button><button type="button" class="btn" data-tt-action="open-external" ${tt.currentUrl ? "" : "disabled"}>${icon("external-link")} Open on TikTok</button></div></div>`;
     } else if (!tt.currentUrl && !id && !profile && !tt.searchQuery) {
-      stage = `<div class="viewer-placeholder">${icon("search")}<h3>Search TikTok videos, @usernames, or paste a link</h3><p>Type keywords to search TikTok videos by title and scroll the results, type an @username for the official TikTok profile card, or paste a video link to play it in TikTok's official player.</p><div class="chip-row"><button type="button" class="chip" data-tt-action="search-chip" data-q="funny cats">${icon("search")}funny cats</button><button type="button" class="chip" data-tt-action="search-chip" data-q="cooking hacks">${icon("search")}cooking hacks</button><button type="button" class="chip" data-tt-action="profile" data-profile="tiktok">${icon("user")}@tiktok</button><button type="button" class="chip" data-tt-action="video" data-id="6718335390845095173">${icon("play")}Try a sample video</button></div></div>`;
+      stage = `<div class="viewer-placeholder">${icon("search")}<h3>Search TikTok videos, @usernames, or paste a link</h3><p>Type keywords to search TikTok videos by title and scroll the results, type an @username for the official TikTok profile card, or paste a video link to play it in TikTok's official player.</p><div class="chip-row"><button type="button" class="chip" data-tt-action="search-chip" data-q="funny cats">${icon("search")}funny cats</button><button type="button" class="chip" data-tt-action="search-chip" data-q="cooking hacks">${icon("search")}cooking hacks</button><button type="button" class="chip" data-tt-action="profile" data-profile="tiktok">${icon("user")}@tiktok</button><button type="button" class="chip" data-tt-action="video" data-id="6718335390845095173">${icon("play")}Try a sample video</button><button type="button" class="chip" data-tt-action="signin">${icon("user")}Sign in to TikTok</button></div></div>`;
     } else if (tt.mode === "embed") {
       if (id) {
         const player = info?.playerUrl || ttPlayerUrl(id);
@@ -3890,7 +3895,9 @@
       const target = tt.currentUrl || (id ? ttWatchUrl(id) : "https://www.tiktok.com/");
       const wide = typeof window !== "undefined" && window.innerWidth >= 900;
       const proxied = getProxyUrl(target, { ua: wide ? "desktop" : "mobile" });
-      stage = `<div class="notice is-warn tiktok-glitch-notice" id="ttGlitchNotice" hidden>${icon("alert-triangle")}<div>TikTok is being glitchy right now, so Nexus is retrying it for you. If it still will not load, the players below keep going. <div class="cluster mt-1"><button type="button" class="btn btn-sm" data-tt-action="retry-proxy">${icon("refresh-cw")} Reload TikTok</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="embed">${icon("play")} ${profile && !id ? "Profile card" : "Embedded player"}</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="mirror">${icon("play-circle")} Mirror player</button></div></div></div><div class="viewer-frame-wrap tiktok-proxy-wrap"><iframe class="viewer-frame tiktok-proxy-frame" src="${attr(proxied.url)}" title="TikTok through the header-stripping proxy" scrolling="yes" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
+      const onLogin = /^https:\/\/(?:www\.)?tiktok\.com\/(?:login|signup)/i.test(target);
+      const signinNote = onLogin ? `<div class="notice is-info">${icon("info")}<div><strong>Signing in on TikTok:</strong> use <em>Use phone / email / username</em> or the QR code on TikTok's page. If a Google, Apple or Facebook button opens an error page (Error 400), that button needs a popup the browser may block — sign in with your email or username instead, then keep using Proxy mode.</div></div>` : "";
+      stage = `<div class="notice is-warn tiktok-glitch-notice" id="ttGlitchNotice" hidden>${icon("alert-triangle")}<div>TikTok is being glitchy right now, so Nexus is retrying it for you. If it still will not load, the players below keep going. <div class="cluster mt-1"><button type="button" class="btn btn-sm" data-tt-action="retry-proxy">${icon("refresh-cw")} Reload TikTok</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="embed">${icon("play")} ${profile && !id ? "Profile card" : "Embedded player"}</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="mirror">${icon("play-circle")} Mirror player</button></div></div></div>${signinNote}<div class="viewer-frame-wrap tiktok-proxy-wrap"><iframe class="viewer-frame tiktok-proxy-frame" src="${attr(proxied.url)}" title="TikTok through the header-stripping proxy" scrolling="yes" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
     } else if (tt.mode === "mirror") {
       const media = info?.hdUrl || info?.playUrl || "";
       if (id && media) {
@@ -3918,6 +3925,7 @@
         <div class="viewer-toolbar">
           <div class="mode-switch" role="group" aria-label="Playback mode">${modeButtons}</div>
           <span class="spacer"></span>
+          <button type="button" class="btn btn-sm" data-tt-action="signin" title="Sign in to TikTok — opens TikTok's login page in Proxy mode">${icon("user")} Sign in</button>
           <button type="button" class="btn btn-sm" data-tt-action="open-external" ${(tt.currentUrl || tt.searchQuery) ? "" : "disabled"}>${icon("globe")} Open in Browser</button>
           <button type="button" class="btn btn-sm" data-tt-action="snap" ${canUseAI() && tt.currentUrl ? "" : "disabled"} title="${canUseAI() ? "Capture the screen or this tab and send it to Multi-AI" : "Snap Active Tab is available on C-Tier and above"}">${icon("camera")} Snap Active Tab</button>
           <button type="button" class="btn btn-sm" data-tt-action="fullscreen" ${canFullscreen ? "" : "disabled"}>${icon("maximize")} Full screen</button>
@@ -10863,6 +10871,20 @@
       return;
     }
     if (action === "mode") { switchTikTokMode(el.dataset.mode); return; }
+    if (action === "signin") {
+      const tt = state.tiktok;
+      tt.mode = "proxy";
+      tt.currentUrl = "https://www.tiktok.com/login";
+      tt.id = null;
+      tt.profile = "";
+      tt.info = null;
+      tt.query = "";
+      tt.loading = false;
+      tt.error = "";
+      tt.autoRetried = false;
+      renderTikTokView();
+      return;
+    }
     if (action === "open-external") { openTikTokExternal(); return; }
     if (action === "open-media") {
       const url = el.dataset.url || "";
