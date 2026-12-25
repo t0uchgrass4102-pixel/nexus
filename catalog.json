@@ -1,5 +1,5 @@
 {
-  "version": "2.6.14",
+  "version": "2.6.15",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -281,6 +281,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-25",
+      "title": "TikTok sign-in: the Google button works again (2.6.15)",
+      "items": [
+        "Google was blocking TikTok's “Continue with Google” button with Error 400: origin_mismatch, because the login page runs on Nexus's address instead of tiktok.com. Now the Google, Apple and Facebook buttons on the proxied TikTok login page open TikTok's real sign-in page in a new tab, where Google's policy check passes and signing in completes.",
+        "The note on the TikTok login page in Proxy mode explains this and has an “Open real TikTok sign-in in a new tab” button; “Use phone / email / username” and the QR code keep working right inside Nexus's Proxy mode.",
+        "Keyboard Shortcuts, TikTok search, the official player, Roblox, YouTube full screen and the rest of Nexus are unchanged."
+      ]
+    },
     {
       "date": "2026-12-25",
       "title": "TikTok sign-in fixed in Nexus (2.6.14)",
