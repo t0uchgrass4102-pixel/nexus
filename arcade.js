@@ -232,15 +232,32 @@
   /* Tic-Tac-Toe */
   games.push({
     id: "tictactoe", title: "Tic-Tac-Toe",
-    create(board, api) {
+    create(board, api, opts) {
+      const mp = opts && opts.room ? opts.room : null;
       let vsAI = true, turn = "X", state = new Array(9).fill(""), done = false, score = 0;
+      let roomSnap = mp && mp.initial ? mp.initial : null, sending = false;
       const lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
       const wrap = el("div", "arcade-stack"), mode = el("button", "btn btn-sm", "Two players"), grid = el("div", "a-grid a-three");
+      if (mp) mode.hidden = true;
       wrap.appendChild(mode); wrap.appendChild(grid); board.appendChild(wrap);
       const cells = [];
       const winner = (s) => { for (const l of lines) if (s[l[0]] && s[l[0]] === s[l[1]] && s[l[0]] === s[l[2]]) return s[l[0]]; return s.every(v => v) ? "draw" : ""; };
       const render = () => state.forEach((v, i) => { cells[i].textContent = v; });
       const reset = () => { state = new Array(9).fill(""); turn = "X"; done = false; render(); };
+      function applyRoom(room) {
+        if (!room) return;
+        roomSnap = room;
+        state = Array.isArray(room.board) ? room.board.slice(0, 9).map(v => v || "") : new Array(9).fill("");
+        done = room.status !== "playing";
+        turn = room.turnSeat === 1 ? "O" : "X";
+        render();
+      }
+      function playRemote(i) {
+        if (!roomSnap || !mp || sending) return;
+        if (roomSnap.status !== "playing" || roomSnap.seat !== roomSnap.turnSeat || state[i]) return;
+        sending = true;
+        Promise.resolve(mp.send(i)).finally(() => { sending = false; });
+      }
       function play(i) {
         if (done || state[i]) return;
         state[i] = turn; render();
@@ -258,20 +275,27 @@
         const pick = corners.length ? corners[Math.floor(Math.random() * corners.length)] : empty[Math.floor(Math.random() * empty.length)];
         if (pick != null) play(pick);
       }
-      for (let i = 0; i < 9; i++) { const b = el("button", "a-card"); b.addEventListener("click", () => play(i)); grid.appendChild(b); cells.push(b); }
+      for (let i = 0; i < 9; i++) {
+        const b = el("button", "a-card");
+        b.addEventListener("click", () => { if (mp) playRemote(i); else play(i); });
+        grid.appendChild(b); cells.push(b);
+      }
       mode.addEventListener("click", () => { vsAI = !vsAI; mode.textContent = vsAI ? "Two players" : "Vs computer"; reset(); });
-      reset();
-      return { destroy() {} };
+      if (mp) applyRoom(roomSnap); else reset();
+      return { applyRoom, destroy() {} };
     }
   });
 
   /* Connect Four */
   games.push({
     id: "connect4", title: "Connect Four",
-    create(board, api) {
+    create(board, api, opts) {
+      const mp = opts && opts.room ? opts.room : null;
       const W = 7, H = 6;
       let vsAI = true, turn = "R", done = false, score = 0, state = new Array(W * H).fill("");
+      let roomSnap = mp && mp.initial ? mp.initial : null, sending = false;
       const wrap = el("div", "arcade-stack"), mode = el("button", "btn btn-sm", "Two players"), grid = el("div", "a-grid a-connect");
+      if (mp) mode.hidden = true;
       wrap.appendChild(mode); wrap.appendChild(grid); board.appendChild(wrap);
       const holes = [];
       const render = () => state.forEach((v, i) => { const r = Math.floor(i / W), c = i % W; const h = holes[c * H + r]; h.className = "a-hole" + (v ? " is-" + v : ""); });
@@ -287,6 +311,21 @@
         }
         return false;
       };
+      function applyRoom(room) {
+        if (!room) return;
+        roomSnap = room;
+        state = Array.isArray(room.board) ? room.board.slice(0, W * H).map(v => v || "") : new Array(W * H).fill("");
+        done = room.status !== "playing";
+        turn = room.turnSeat === 1 ? "Y" : "R";
+        render();
+      }
+      function dropRemote(c) {
+        if (!roomSnap || !mp || sending) return;
+        if (roomSnap.status !== "playing" || roomSnap.seat !== roomSnap.turnSeat) return;
+        if (dropRow(state, c) < 0) return;
+        sending = true;
+        Promise.resolve(mp.send(c)).finally(() => { sending = false; });
+      }
       function drop(c) {
         if (done) return;
         const r = dropRow(state, c); if (r < 0) return;
@@ -309,13 +348,13 @@
       }
       for (let c = 0; c < W; c++) {
         const col = el("button", "a-col"); col.setAttribute("aria-label", "Drop in column " + (c + 1));
-        col.addEventListener("click", () => drop(c));
+        col.addEventListener("click", () => { if (mp) dropRemote(c); else drop(c); });
         for (let r = 0; r < H; r++) { const h = el("span", "a-hole"); col.appendChild(h); holes.push(h); }
         grid.appendChild(col);
       }
       mode.addEventListener("click", () => { vsAI = !vsAI; mode.textContent = vsAI ? "Two players" : "Vs computer"; state = new Array(W * H).fill(""); turn = "R"; done = false; render(); });
-      render();
-      return { destroy() {} };
+      if (mp) applyRoom(roomSnap); else render();
+      return { applyRoom, destroy() {} };
     }
   });
 
@@ -369,6 +408,8 @@
     const def = games.find(g => g.id === id);
     if (!def) { stage.textContent = "Game not found."; return null; }
     stage.textContent = "";
+    const room = handlers && handlers.room ? handlers.room : null;
+    const isRoomGame = Boolean(room && (id === "tictactoe" || id === "connect4"));
     const shell = el("div", "arcade-shell");
     const head = el("div", "arcade-head");
     const title = el("strong", "arcade-title", def.title);
@@ -377,9 +418,48 @@
     const pauseBtn = el("button", "btn btn-sm", "Pause");
     const restartBtn = el("button", "btn btn-sm", "Restart");
     const backBtn = el("button", "btn btn-sm", "Back");
+    if (isRoomGame) { pauseBtn.hidden = true; restartBtn.hidden = true; scoreEl.hidden = true; bestEl.hidden = true; }
     [title, scoreEl, bestEl, pauseBtn, restartBtn, backBtn].forEach(n => head.appendChild(n));
+    let roomBar = null, roomInfo = null, roomNote = null, roomRematchBtn = null;
+    if (isRoomGame) {
+      roomBar = el("div", "arcade-room-bar");
+      roomInfo = el("span", "arcade-room-info", "Room " + (room.code || "") + " · connecting…");
+      roomNote = el("span", "arcade-room-note", "");
+      roomRematchBtn = el("button", "btn btn-sm btn-primary", "Rematch");
+      const roomLeaveBtn = el("button", "btn btn-sm", "Leave room");
+      roomRematchBtn.addEventListener("click", () => { if (room && room.rematch) room.rematch(); });
+      roomLeaveBtn.addEventListener("click", () => { if (room && room.leave) room.leave(); });
+      roomBar.append(roomInfo, roomNote, roomRematchBtn, roomLeaveBtn);
+    }
     const board = el("div", "arcade-board");
-    shell.appendChild(head); shell.appendChild(board); stage.appendChild(shell);
+    shell.appendChild(head);
+    if (roomBar) shell.appendChild(roomBar);
+    shell.appendChild(board); stage.appendChild(shell);
+
+    function updateRoomBar(rm) {
+      if (!roomBar) return;
+      if (!rm) { roomInfo.textContent = "Room " + (room.code || "") + " · connecting…"; roomNote.textContent = ""; return; }
+      const marks = id === "connect4" ? ["Red", "Yellow"] : ["X", "O"];
+      const you = marks[rm.seat] || "?";
+      const st = rm.status === "waiting" ? "Waiting for the other player to join"
+        : rm.status === "playing" ? (rm.turnSeat === rm.seat ? "Your turn" : "Opponent's turn")
+        : rm.status === "won" ? (rm.winnerSeat === rm.seat ? "You won!" : "Opponent won")
+        : rm.status === "draw" ? "Draw" : "Waiting";
+      const opp = rm.playerCount >= 2
+        ? (rm.opponentOnline ? "Opponent online" : "Opponent offline — waiting for them")
+        : "Share code " + rm.code + " with your friend";
+      const mine = rm.scores && rm.scores[rm.seat] != null ? rm.scores[rm.seat] : 0;
+      const theirs = rm.scores && rm.scores[1 - rm.seat] != null ? rm.scores[1 - rm.seat] : 0;
+      roomInfo.textContent = "Room " + rm.code + " · You are " + you + " · " + st + " · " + opp + " · Score " + mine + "–" + theirs;
+      const myVote = Boolean(rm.rematch && rm.rematch[rm.seat]);
+      const ended = rm.status === "won" || rm.status === "draw";
+      roomNote.textContent = ended ? (myVote ? "Rematch sent — waiting for opponent" : "Press Rematch to play again") : "";
+      if (roomRematchBtn) {
+        roomRematchBtn.hidden = !ended;
+        roomRematchBtn.disabled = Boolean(myVote);
+        roomRematchBtn.textContent = myVote ? "Rematch sent" : "Rematch";
+      }
+    }
 
     let scoreValue = 0, paused = false, finished = false, game = null;
     const api = {
@@ -398,12 +478,29 @@
         board.appendChild(over);
       }
     };
+    let roomBound = false;
+    function bindRoom() {
+      if (!isRoomGame || !room || roomBound) return;
+      roomBound = true;
+      if (room.onUpdate) {
+        room.onUpdate(function (rm) {
+          if (game && game.applyRoom) { try { game.applyRoom(rm); } catch (e) {} }
+          updateRoomBar(rm);
+        });
+      }
+    }
     function makeGame() {
       if (game && game.destroy) { try { game.destroy(); } catch (e) {} }
       board.textContent = "";
       scoreValue = 0; scoreEl.textContent = "Score 0"; paused = false; finished = false;
       pauseBtn.textContent = "Pause";
-      game = def.create(board, api) || null;
+      bindRoom();
+      game = def.create(board, api, { room: isRoomGame ? room : null }) || null;
+      if (isRoomGame) {
+        const snap = room && (room.current || room.initial);
+        if (game && game.applyRoom && snap) { try { game.applyRoom(snap); } catch (e) {} }
+        updateRoomBar(snap || null);
+      }
     }
     function setPaused(next) {
       if (!game || finished) return;
@@ -416,8 +513,8 @@
     backBtn.addEventListener("click", () => { stop(); if (handlers && handlers.back) handlers.back(); });
     const onKey = (event) => {
       if (!game) return;
-      if (event.key === "Escape") { setPaused(!paused); event.preventDefault(); return; }
-      if (event.key === "r" || event.key === "R") { makeGame(); event.preventDefault(); return; }
+      if (event.key === "Escape") { if (!isRoomGame) { setPaused(!paused); event.preventDefault(); } return; }
+      if (event.key === "r" || event.key === "R") { if (!isRoomGame) { makeGame(); event.preventDefault(); } return; }
       if (game.key && game.key(event)) event.preventDefault();
     };
     const onHidden = () => { if (document.hidden && !paused) setPaused(true); };

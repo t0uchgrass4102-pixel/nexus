@@ -1,5 +1,5 @@
 {
-  "version": "2.6.4",
+  "version": "2.6.5",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -281,6 +281,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Neat new look, reliable Roblox and online arcade rooms (2.6.5)",
+      "items": [
+        "Nexus has a neater, calmer design: a quiet neutral background, crisp 1px cards with no heavy shadows or decorative gradients, tighter headings, one consistent 34px button and 38px field height, cleaner sidebar navigation, topbar and tabs, and tidier spacing across every page.",
+        "Roblox is more reliable: the Roblox hub loads its chart on its own, keeps the last good list when Roblox is slow, retries with fallback charts, loads game icons in smaller batches, and adds an Open roblox.com directly button. Any unknown address on the Worker now opens the Nexus app instead of the plain “Nexus Worker is running” line.",
+        "New online two-player rooms in Arcade Games: choose Tic-Tac-Toe or Connect Four, create a room and share its 5-letter code, or join with a code. Turns, board, scores, Rematch and Leave stay in sync through the free Nexus Worker KV relay, with online/offline presence, reconnect messages and Guest support.",
+        "All eight original Instant Play games and Gorilla Tag still work, and the Soundboard and Internet Cloak are unchanged."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Gorilla Tag is back as a hand-slap parkour game (2.6.4)",

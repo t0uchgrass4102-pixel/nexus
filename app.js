@@ -244,6 +244,7 @@
     proxySearch: { query: "", lucky: false, loading: false, error: "", source: "", results: [], active: false, seq: 0 },
     movies: { query: "", genre: "", items: [], loading: false, error: "", searched: false, page: 1, hasMore: false, total: 0, current: null, playLoading: false, playError: "", pending: "", pendingTitle: "", pendingYear: "", watchFallback: null, popular: { rows: [], loading: false, error: "" } },
     roblox: { query: "", sort: "top-trending", items: [], loading: false, error: "", searched: false, nextToken: "", source: "" },
+    arcadeRoom: { code: "", playerId: "", game: "", seat: 0, room: null, timer: null, polling: false, error: "", bridge: null, onUpdate: null },
     tabs: { list: [], activeId: "", ready: false, pending: null },
     panic: { active: false, preset: "", previousTitle: "", previousFavicon: "" },
     view: { route: "home", params: new URLSearchParams() },
@@ -2363,6 +2364,8 @@
     if (route === "calls") { markCallsSeen(); loadCallHistory(); }
     if (route === "messages") renderMessagesPage();
     if (route === "soundboard") initSoundboardPage();
+    if (route === "roblox") initRobloxPage();
+    if (route === "games") updateArcadeRoomUi();
     if (route === "whats-new") setTimeout(injectWhatsNewTools, 0);
 
     if (route === "youtube" && state.yt.autoSearch != null) {
@@ -2801,6 +2804,17 @@
         <p class="field-help">Nine local games written in plain JavaScript — one of them, Gorilla Tag, is a 3D hand-slap parkour game you play with camera hands or the keyboard. No iframes, no network. Best scores stay on this device.</p>
         <div class="tool-grid arcade-grid mt-3">${arcade.map(g => `<button type="button" class="tool-card is-featured arcade-card" data-arcade-game="${attr(g.id)}" aria-label="Play ${attr(g.title)}"><span class="tool-icon">${icon(g.icon || "gamepad")}</span><span class="tool-title">${esc(g.title)}</span><span class="tool-sub">${esc(g.blurb || "Instant Play")}</span><span class="tool-reason">${icon("zap", "icon icon-sm")} Instant · no loading</span></button>`).join("")}</div>
         <div id="arcadeStage" class="arcade-stage" hidden></div>
+      </section>
+      <section class="card mt-2" id="arcadeRoomCard" aria-label="Online two-player rooms">
+        <div class="card-title">${icon("users")} Play online with a friend <span class="spacer"></span><span class="badge">Two-player rooms</span></div>
+        <p class="field-help">Create a room for Tic-Tac-Toe or Connect Four, share the 5-letter code, and your friend joins here. Turns, scores and rematch stay in sync; if the connection drops, the board keeps your moves and tells you when it reconnects.</p>
+        <div class="cluster mt-2">
+          <select class="select" id="arcadeRoomGame" aria-label="Room game" style="max-width:170px"><option value="tictactoe">Tic-Tac-Toe</option><option value="connect4">Connect Four</option></select>
+          <button type="button" class="btn btn-primary" data-room-action="create">${icon("plus")} Create room</button>
+          <input class="field" id="arcadeRoomCodeInput" maxlength="6" placeholder="Room code" aria-label="Room code" style="max-width:140px;text-transform:uppercase">
+          <button type="button" class="btn" data-room-action="join">${icon("users")} Join room</button>
+        </div>
+        <div id="arcadeRoomStatus" class="field-help mt-2">${esc(roomStatusLine())}</div>
       </section>
       ${featured && actionId ? `<div class="hero-card"><div class="eyebrow">${icon("trending-up")} Daily Featured</div><h2>${esc(featured.title)}</h2><p>${esc(featured.subtitle || "Today's rotating pick from the trending pool.")}</p><div class="cluster"><button type="button" class="btn btn-primary" data-open-item="${attr(actionId)}">${icon("play")} Play today's pick</button><button type="button" class="btn" data-route="games">${icon("refresh-cw")} View full arcade</button></div></div>` : ""}
       <h2 class="card-title mt-4">${icon("globe")} Open online games</h2>
@@ -5518,7 +5532,7 @@
     ].map(([value, label]) => `<option value="${value}" ${state.roblox.sort === value ? "selected" : ""}>${label}</option>`).join("");
     return `${pageHeadHtml("Roblox", "Open Roblox inside Nexus: the home page, charts, discover, and the most-played games all load through the Worker proxy, which keeps the real roblox.com page path so Roblox's own router works inside the in-app browser.", `<button type="button" class="btn btn-primary" data-roblox-action="open" data-url="https://www.roblox.com/">${icon("play")} Open Roblox</button>`, "box")}
       <div class="notice is-info">${icon("shield")}<div>Roblox opens in the in-app Browser Sandbox, so nothing leaves Nexus. Sign in inside the frame if you want your avatar and friends. If a game asks to open the Roblox app, close that prompt and play from the game page inside the browser.</div></div>
-      <div class="hero-card mt-3"><div class="eyebrow">${icon("box")} Roblox in Nexus</div><h2>Games that open in the in-app browser</h2><p>Every card below opens the real roblox.com game page through the Worker proxy. The proxy maps the address back to roblox.com, so Roblox's router loads its real page instead of a blank screen.</p><div class="cluster"><button type="button" class="btn" data-roblox-action="open" data-url="https://www.roblox.com/discover">${icon("search")} Discover</button><button type="button" class="btn" data-roblox-action="open" data-url="https://www.roblox.com/charts">${icon("trending-up")} Charts</button></div></div>
+      <div class="hero-card mt-3"><div class="eyebrow">${icon("box")} Roblox in Nexus</div><h2>Games that open in the in-app browser</h2><p>Every card below opens the real roblox.com game page through the Worker proxy. The proxy maps the address back to roblox.com, so Roblox's router loads its real page instead of a blank screen.</p><div class="cluster"><button type="button" class="btn" data-roblox-action="open" data-url="https://www.roblox.com/discover">${icon("search")} Discover</button><button type="button" class="btn" data-roblox-action="open" data-url="https://www.roblox.com/charts">${icon("trending-up")} Charts</button><button type="button" class="btn" data-roblox-action="external" data-url="https://www.roblox.com/">${icon("external-link")} Open roblox.com directly</button></div></div>
       <div class="tool-grid mt-4">${cards}</div>
       <section class="card mt-4" id="robloxBrowse" aria-label="Search all Roblox games">
         <div class="card-title">${icon("search")} All Roblox games</div>
@@ -5539,10 +5553,14 @@
         </ul>
       </div>`;
   }
+  function initRobloxPage() {
+    if (state.roblox.loading || state.roblox.searched) return;
+    loadRobloxGames(true);
+  }
   function robloxResultsHtml() {
     const r = state.roblox;
-    if (r.loading && !r.items.length) {
-      return `<div class="empty-state">${icon("loader", "icon spinner")}<h3>Loading Roblox games…</h3><p>Asking Roblox for the chart and game icons.</p></div>`;
+    if (r.loading) {
+      if (!r.items.length) return `<div class="empty-state">${icon("loader", "icon spinner")}<h3>Loading Roblox games…</h3><p>Asking Roblox for the chart and game icons.</p></div>`;
     }
     if (r.error && !r.items.length) {
       return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Roblox did not load:</strong> ${esc(r.error)} <button type="button" class="text-btn" data-roblox-action="retry">Retry</button></div></div>`;
@@ -5586,7 +5604,7 @@
     const isReset = reset !== false;
     r.loading = true;
     r.error = "";
-    if (isReset) { r.items = []; r.nextToken = ""; r.searched = true; }
+    if (isReset) { r.nextToken = ""; r.searched = true; }
     refreshRobloxResults();
     const params = new URLSearchParams();
     params.set("q", clamp(String(r.query || "").trim(), 80));
@@ -5606,7 +5624,7 @@
       r.source = clamp(res.data.source || "", 80);
       r.error = "";
     } else {
-      if (isReset) { r.items = []; r.nextToken = ""; }
+      if (isReset) { r.nextToken = ""; }
       r.error = (res.data && res.data.error) || "Roblox did not answer. Try again in a moment.";
     }
     refreshRobloxResults();
@@ -5621,6 +5639,11 @@
     if (url) {
       if (!/^https:\/\/www\.roblox\.com(?:\/|$)/i.test(url)) { toast("That is not a roblox.com link.", "warn"); return; }
       if (action === "open") { openInNexusBrowser(url); return; }
+      if (action === "external") {
+        try { const w = window.open(url, "_blank", "noopener"); if (!w) toast("Your browser blocked the new tab. Allow pop-ups for Nexus and try again.", "warn", 3000); }
+        catch { toast("Your browser blocked the new tab. Allow pop-ups for Nexus and try again.", "warn", 3000); }
+        return;
+      }
       if (action === "copy") { copyText(url); toast("Copied the Roblox link", "info", 1800); return; }
     }
     if (action === "search") {
@@ -11370,6 +11393,7 @@
     return gorillaLoadPromise;
   }
   async function startGorillaGame() {
+    if (state.arcadeRoom && state.arcadeRoom.code) stopArcadeRoom(true);
     if (window.NexusArcade) window.NexusArcade.stop();
     const stage = document.getElementById("arcadeStage");
     if (!stage) return;
@@ -11391,9 +11415,13 @@
     window.NexusGorilla.mount(mountStage, { back() { stopArcadeGame(); } });
     try { mountStage.scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}
   }
-  async function startArcadeGame(id) {
+  async function startArcadeGame(id, opts) {
     if (id === "gorillatag" || id === "jungletag") { return startGorillaGame(); }
     if (window.NexusGorilla) window.NexusGorilla.stop();
+    if (!opts || !opts.fromRoom) {
+      if (state.arcadeRoom && state.arcadeRoom.code && state.arcadeRoom.game !== id) stopArcadeRoom(true);
+    }
+    const activeRoom = state.arcadeRoom && state.arcadeRoom.code && state.arcadeRoom.game === id ? arcadeRoomBridge(state.arcadeRoom) : null;
     const stage = document.getElementById("arcadeStage");
     if (!stage) return;
     if (!window.NexusArcade) {
@@ -11411,14 +11439,139 @@
     const mountStage = document.getElementById("arcadeStage");
     if (!mountStage || !window.NexusArcade) return;
     mountStage.hidden = false;
-    window.NexusArcade.mount(mountStage, id, { back() { stopArcadeGame(); } });
+    window.NexusArcade.mount(mountStage, id, { back() { stopArcadeGame(); }, room: activeRoom || undefined });
     try { mountStage.scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}
   }
   function stopArcadeGame() {
     if (window.NexusArcade) window.NexusArcade.stop();
     if (window.NexusGorilla) window.NexusGorilla.stop();
+    if (state.arcadeRoom && state.arcadeRoom.code) stopArcadeRoom(true);
     const stage = document.getElementById("arcadeStage");
     if (stage && !stage.hidden) { stage.hidden = true; stage.textContent = ""; }
+  }
+  function roomStatusLine() {
+    const ar = state.arcadeRoom;
+    if (!ar || !ar.code) return "No room open. Create one, or enter the 5-letter code your friend shares.";
+    const room = ar.room || {};
+    const gameName = ar.game === "connect4" ? "Connect Four" : "Tic-Tac-Toe";
+    const marks = ar.game === "connect4" ? ["Red", "Yellow"] : ["X", "O"];
+    const you = marks[ar.seat] || "—";
+    let st = "Waiting for opponent to join…";
+    if (room.status === "playing") st = room.turnSeat === ar.seat ? "Your turn" : "Opponent's turn";
+    else if (room.status === "won") st = room.winnerSeat === ar.seat ? "You won!" : "Opponent won";
+    else if (room.status === "draw") st = "Draw";
+    const opp = room.playerCount >= 2 ? (room.opponentOnline ? "Opponent online" : "Opponent offline — waiting") : "Waiting for opponent";
+    return `Room ${ar.code} · ${gameName} · You are ${you} · ${st} · ${opp}${ar.error ? " · " + ar.error : ""}`;
+  }
+  function updateArcadeRoomUi() {
+    const box = document.getElementById("arcadeRoomStatus");
+    if (box) box.textContent = roomStatusLine();
+  }
+  function stopArcadeRoom(leave) {
+    const ar = state.arcadeRoom;
+    if (!ar) return;
+    if (ar.timer) clearInterval(ar.timer);
+    const code = ar.code, playerId = ar.playerId;
+    state.arcadeRoom = { code: "", playerId: "", game: "", seat: 0, room: null, timer: null, polling: false, error: "", bridge: null, onUpdate: null };
+    if (leave && code && playerId) {
+      try { apiFetch("/api/arcade/room/leave", { method: "POST", body: JSON.stringify({ code, playerId }), quiet: true, timeoutMs: 8000 }).catch(() => {}); } catch {}
+    }
+    updateArcadeRoomUi();
+  }
+  async function pollArcadeRoom(ar) {
+    if (!ar || state.arcadeRoom !== ar || !ar.code || ar.polling) return;
+    ar.polling = true;
+    let res = null;
+    try { res = await apiFetch(`/api/arcade/room/state?code=${encodeURIComponent(ar.code)}&playerId=${encodeURIComponent(ar.playerId)}`, { quiet: true, timeoutMs: 8000 }); } catch {}
+    ar.polling = false;
+    if (state.arcadeRoom !== ar) return;
+    if (res && res.ok && res.data && res.data.ok && res.data.room) {
+      ar.error = "";
+      ar.seat = res.data.room.seat;
+      const before = JSON.stringify(ar.room);
+      ar.room = res.data.room;
+      if (before !== JSON.stringify(ar.room) && typeof ar.onUpdate === "function") { try { ar.onUpdate(ar.room); } catch {} }
+    } else if (res && res.data && res.data.error) {
+      ar.error = res.data.error;
+    } else {
+      ar.error = "Connection lost — retrying…";
+    }
+    updateArcadeRoomUi();
+  }
+  function startArcadeRoomPolling(ar) {
+    if (ar.timer) clearInterval(ar.timer);
+    ar.timer = setInterval(() => pollArcadeRoom(ar), 1100);
+    pollArcadeRoom(ar);
+  }
+  function setRoomError(msg) {
+    const ar = state.arcadeRoom;
+    if (!ar) return;
+    ar.error = msg || "";
+    updateArcadeRoomUi();
+  }
+  function arcadeRoomBridge(ar) {
+    if (ar.bridge) return ar.bridge;
+    const post = async (path, body) => {
+      let res = null;
+      try { res = await apiFetch(path, { method: "POST", body: JSON.stringify({ code: ar.code, playerId: ar.playerId, ...(body || {}) }), quiet: true, timeoutMs: 10000 }); } catch {}
+      if (res && res.ok && res.data && res.data.ok) {
+        if (res.data.room && state.arcadeRoom === ar) {
+          ar.room = res.data.room;
+          ar.seat = res.data.room.seat;
+          if (typeof ar.onUpdate === "function") { try { ar.onUpdate(ar.room); } catch {} }
+        }
+        setRoomError("");
+        return { ok: true, room: res && res.data ? res.data.room : null };
+      }
+      const msg = (res && res.data && res.data.error) || "Connection dropped. Try again in a moment.";
+      setRoomError(msg);
+      return { ok: false, error: msg };
+    };
+    ar.bridge = {
+      seat: ar.seat,
+      initial: ar.room,
+      get current() { return ar.room; },
+      code: ar.code,
+      game: ar.game,
+      onUpdate(fn) { ar.onUpdate = fn; },
+      send(move) { return post("/api/arcade/room/move", { move }); },
+      rematch() { return post("/api/arcade/room/rematch", {}); },
+      leave() { stopArcadeGame(); }
+    };
+    return ar.bridge;
+  }
+  async function createArcadeRoom() {
+    const sel = document.getElementById("arcadeRoomGame");
+    const game = sel && sel.value === "connect4" ? "connect4" : "tictactoe";
+    const box = document.getElementById("arcadeRoomStatus");
+    if (box) box.textContent = "Creating room…";
+    const res = await apiFetch("/api/arcade/room/create", { method: "POST", body: JSON.stringify({ game }), quiet: true, timeoutMs: 10000 });
+    if (!(res.ok && res.data && res.data.ok)) { if (box) box.textContent = (res.data && res.data.error) || "Could not create a room. Check your connection and try again."; return; }
+    beginArcadeRoomSession(res.data);
+  }
+  async function joinArcadeRoom() {
+    const input = document.getElementById("arcadeRoomCodeInput");
+    const box = document.getElementById("arcadeRoomStatus");
+    const code = String(input ? input.value : "").trim().toUpperCase();
+    if (!/^[A-Z2-9]{5}$/.test(code)) { if (box) box.textContent = "Enter the 5-letter room code from your friend."; return; }
+    if (box) box.textContent = "Joining room " + code + "…";
+    const res = await apiFetch("/api/arcade/room/join", { method: "POST", body: JSON.stringify({ code }), quiet: true, timeoutMs: 10000 });
+    if (!(res.ok && res.data && res.data.ok)) { if (box) box.textContent = (res.data && res.data.error) || "Could not join that room. Check the code and try again."; return; }
+    if (input) input.value = "";
+    beginArcadeRoomSession(res.data);
+  }
+  function beginArcadeRoomSession(data) {
+    if (!data || !data.code || !data.playerId || !data.game) return;
+    if (state.arcadeRoom && state.arcadeRoom.code) stopArcadeRoom(true);
+    const ar = {
+      code: data.code, playerId: data.playerId, game: data.game,
+      seat: Number(data.seat) || 0, room: data.room || null,
+      timer: null, polling: false, error: "", bridge: null, onUpdate: null
+    };
+    state.arcadeRoom = ar;
+    updateArcadeRoomUi();
+    startArcadeRoomPolling(ar);
+    startArcadeGame(data.game, { fromRoom: true });
   }
   function initArcade() {
     if (state.arcadeReady) return;
@@ -11426,6 +11579,13 @@
     document.addEventListener("click", (event) => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target) return;
+      const roomAction = target.closest("[data-room-action]");
+      if (roomAction) {
+        const action = roomAction.dataset.roomAction || "";
+        if (action === "create") createArcadeRoom();
+        else if (action === "join") joinArcadeRoom();
+        return;
+      }
       const card = target.closest("[data-arcade-game]");
       if (card) { startArcadeGame(card.dataset.arcadeGame || ""); return; }
       const retry = target.closest("[data-offline-retry]");
