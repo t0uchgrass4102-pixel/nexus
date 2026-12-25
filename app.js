@@ -3894,9 +3894,9 @@
     } else if (tt.mode === "proxy") {
       const target = tt.currentUrl || (id ? ttWatchUrl(id) : "https://www.tiktok.com/");
       const wide = typeof window !== "undefined" && window.innerWidth >= 900;
-      const proxied = getProxyUrl(target, { ua: wide ? "desktop" : "mobile" });
       const onLogin = /^https:\/\/(?:www\.)?tiktok\.com\/(?:login|signup)/i.test(target);
-      const signinNote = onLogin ? `<div class="notice is-info">${icon("info")}<div><strong>Signing in on TikTok:</strong> choose <em>Use phone / email / username</em> or the QR code right here in Proxy mode. Google, Apple and Facebook open TikTok's real sign-in page in a new tab, because Google blocks them on a proxied page (Error 400: origin_mismatch).<div class="cluster mt-1"><button type="button" class="btn btn-sm" data-tt-action="signin-tab">${icon("external-link")} Open real TikTok sign-in in a new tab</button></div></div></div>` : "";
+      const proxied = getProxyUrl(target, { ua: (wide || onLogin) ? "desktop" : "mobile" });
+      const signinNote = onLogin ? `<div class="notice is-info">${icon("info")}<div><strong>Signing in on TikTok:</strong> use <em>Use phone / email / username</em> or the QR code right here in Proxy mode. You stay inside Nexus — the Google, Apple and Facebook buttons switch to the email / username form, because Google blocks its popup on proxied pages (Error 400: origin_mismatch).</div></div>` : "";
       stage = `<div class="notice is-warn tiktok-glitch-notice" id="ttGlitchNotice" hidden>${icon("alert-triangle")}<div>TikTok is being glitchy right now, so Nexus is retrying it for you. If it still will not load, the players below keep going. <div class="cluster mt-1"><button type="button" class="btn btn-sm" data-tt-action="retry-proxy">${icon("refresh-cw")} Reload TikTok</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="embed">${icon("play")} ${profile && !id ? "Profile card" : "Embedded player"}</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="mirror">${icon("play-circle")} Mirror player</button></div></div></div>${signinNote}<div class="viewer-frame-wrap tiktok-proxy-wrap"><iframe class="viewer-frame tiktok-proxy-frame" src="${attr(proxied.url)}" title="TikTok through the header-stripping proxy" scrolling="yes" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
     } else if (tt.mode === "mirror") {
       const media = info?.hdUrl || info?.playUrl || "";
@@ -10883,12 +10883,6 @@
       tt.error = "";
       tt.autoRetried = false;
       renderTikTokView();
-      return;
-    }
-    if (action === "signin-tab") {
-      let win = null;
-      try { win = window.open("https://www.tiktok.com/login", "_blank"); } catch {}
-      if (!win) toast("Your browser blocked the new tab. Allow pop-ups for Nexus and try again.", "warn", 3200);
       return;
     }
     if (action === "open-external") { openTikTokExternal(); return; }
