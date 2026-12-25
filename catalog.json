@@ -1,5 +1,5 @@
 {
-  "version": "2.6.12",
+  "version": "2.6.13",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -281,6 +281,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-25",
+      "title": "Keyboard Shortcuts dialog in the sidebar (2.6.13)",
+      "items": [
+        "A new Keyboard Shortcuts button at the bottom of the sidebar opens a dialog that lists every keyboard shortcut Nexus really handles: Quick Search (Ctrl+K or ⌘K), switching tabs and opening a new tab, the panic key, the Esc behaviours and the keys for lists, search boxes, the AI box and the Chromebook simulation.",
+        "On a Chromebook the dialog shows the Chromebook keys Nexus actually uses — Alt+Shift+1–6 for tabs, Alt+Shift+T for a new tab and Alt+X for the panic page — and the normal keys everywhere else (Alt+1–9, Ctrl+Alt+T, your own panic key). The labels come from the same shared shortcut list the key handlers read, so the dialog cannot drift from what Nexus does.",
+        "A short note points out when the browser or ChromeOS can take a key first. Everything else — TikTok search, the official player and profile card, Roblox, YouTube full screen, the proxy fixes and the original look — is unchanged."
+      ]
+    },
     {
       "date": "2026-12-25",
       "title": "TikTok video search now finds real videos (2.6.12)",

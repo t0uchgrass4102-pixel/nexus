@@ -65,6 +65,153 @@
     quiz: "book-open", proxies: "globe", ai: "bot", devtools: "terminal", ps5: "gamepad", roblox: "box", trust: "shield"
   };
 
+  /* ---------- Keyboard shortcuts (one shared list: the key handlers and the Shortcuts dialog both read it) ---------- */
+
+  const SHORTCUT_GROUPS = [
+    {
+      id: "navigation",
+      title: "Navigation",
+      items: [
+        {
+          id: "palette",
+          label: "Open Quick Search",
+          detail: "Jump to any page, tool, game, sound or setting.",
+          keys: { default: ["Ctrl", "K"], chromeos: ["Ctrl", "K"] },
+          note: "⌘K also works on a Mac.",
+          matches: (event) => /^k$/i.test(String(event.key || "")) && (event.metaKey || event.ctrlKey) && !event.altKey
+        },
+        {
+          id: "tab-switch",
+          label: "Switch to a tab",
+          detail: "Jumps to that tab in the tab strip when it is open (tabs are counted from the left).",
+          keys: { default: ["Alt", "1–9"], chromeos: ["Alt", "Shift", "1–6"] },
+          note: "ChromeOS keeps Alt+1–9 for its own shelf, so Chromebooks use Alt+Shift instead.",
+          matches: (event) => isChromebookDevice()
+            ? (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && /^Digit[1-6]$/.test(event.code || ""))
+            : (event.altKey && !event.ctrlKey && !event.metaKey && /^[1-9]$/.test(String(event.key || ""))),
+          tabIndex: (event) => isChromebookDevice()
+            ? Number((/^Digit([1-6])$/.exec(event.code || "") || [])[1] || 0)
+            : Number(event.key)
+        },
+        {
+          id: "tab-new",
+          label: "Open a new tab",
+          detail: "Starts a new tab in the tab strip.",
+          keys: { default: ["Ctrl", "Alt", "T"], chromeos: ["Alt", "Shift", "T"] },
+          note: "ChromeOS keeps Ctrl+Alt+T for crosh, so Chromebooks use Alt+Shift+T.",
+          matches: (event) => isChromebookDevice()
+            ? (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && (event.code === "KeyT" || String(event.key || "").toLowerCase() === "t"))
+            : (event.ctrlKey && event.altKey && !event.metaKey && String(event.key || "").toLowerCase() === "t")
+        }
+      ]
+    },
+    {
+      id: "escape",
+      title: "Escape & the panic key",
+      items: [
+        {
+          id: "escape-fullscreen",
+          label: "Leave Nexus full screen",
+          detail: "Exits Nexus's own full-screen view. When the browser itself is full screen, Esc leaves the browser instead.",
+          keys: { default: ["Esc"], chromeos: ["Esc"] },
+          note: "Depends on the browser: iOS and some browsers do not always pass Esc to the page."
+        },
+        {
+          id: "escape-close",
+          label: "Close what is open",
+          detail: "Closes Quick Search, a dialog, the AI drawer, the workspace menu, search suggestions, the sidebar on small screens, or Chromebook simulation overlays — whichever is open first.",
+          keys: { default: ["Esc"], chromeos: ["Esc"] }
+        },
+        {
+          id: "panic",
+          label: "Show the panic page",
+          detail: "Covers Nexus with a plain Classroom page straight away. Esc or clicking a fake link brings Nexus back.",
+          keys: {
+            default: () => [state.settings.panicKey || "Ctrl+Shift+X"],
+            chromeos: () => [state.settings.panicKey || "Ctrl+Shift+X", "Alt+X"]
+          },
+          note: "Uses the panic key you set in Tab Cloak / Panic Mode. On a Chromebook, Alt+X always works too.",
+          matches: (event) => panicKeyMatches(event)
+        },
+        {
+          id: "panic-escape",
+          label: "Leave the panic page",
+          detail: "Restores Nexus from the Classroom panic page.",
+          keys: { default: ["Esc"], chromeos: ["Esc"] }
+        }
+      ]
+    },
+    {
+      id: "fields",
+      title: "Lists & text boxes",
+      items: [
+        {
+          id: "palette-keys",
+          label: "Quick Search results",
+          detail: "Moves through matches; Enter opens the highlighted one.",
+          keys: { default: ["↑", "↓", "Enter"], chromeos: ["↑", "↓", "Enter"] }
+        },
+        {
+          id: "home-search",
+          label: "Home search suggestions",
+          detail: "Moves through suggestions; Enter opens the highlighted result.",
+          keys: { default: ["↑", "↓", "Enter"], chromeos: ["↑", "↓", "Enter"] }
+        },
+        {
+          id: "ai-send",
+          label: "Send an AI message",
+          detail: "Sends from any Multi-AI box. Shift+Enter adds a new line instead.",
+          keys: { default: ["Enter"], chromeos: ["Enter"] }
+        },
+        {
+          id: "search-submit",
+          label: "Start a search or open an address",
+          detail: "Runs the search in YouTube and TikTok, and opens the address in the Web Proxies bar.",
+          keys: { default: ["Enter"], chromeos: ["Enter"] }
+        },
+        {
+          id: "card-open",
+          label: "Open a focused card or sound",
+          detail: "Opens the focused game, movie, sound or flashcard.",
+          keys: { default: ["Enter", "Space"], chromeos: ["Enter", "Space"] }
+        },
+        {
+          id: "sim-unlock",
+          label: "Unlock the Chromebook simulation",
+          detail: "Unlocks the simulated Chromebook on the Simulations page.",
+          keys: { default: ["Enter"], chromeos: ["Enter"] }
+        }
+      ]
+    }
+  ];
+
+  function shortcutPlatform() {
+    return isChromebookDevice() ? "chromeos" : "default";
+  }
+  function shortcutById(id) {
+    for (const group of SHORTCUT_GROUPS) {
+      const found = group.items.find(item => item.id === id);
+      if (found) return found;
+    }
+    return null;
+  }
+  function shortcutKeys(def) {
+    if (!def || !def.keys) return [];
+    const value = def.keys[shortcutPlatform()];
+    const raw = typeof value === "function" ? value() : value;
+    return Array.isArray(raw) ? raw : [];
+  }
+  function shortcutKeysHtml(def) {
+    return shortcutKeys(def).map(key => `<kbd>${esc(key)}</kbd>`).join("");
+  }
+  function shortcutInlineHint(ids) {
+    return ids.map(id => {
+      const def = shortcutById(id);
+      if (!def) return "";
+      return `<span class="shortcut-inline"><span class="shortcut-inline-keys">${shortcutKeysHtml(def)}</span> ${esc(def.label)}</span>`;
+    }).filter(Boolean).join(", ");
+  }
+
   const ACCENT_THEMES = {
     orange: { label: "Orange (default)" },
     blue: { label: "Blue" },
@@ -2100,6 +2247,7 @@
       <button type="button" class="nav-item" data-action="settings">${icon("settings")}<span class="nav-text">Settings</span><span class="nav-chevron">${icon("chevron-right")}</span></button>
       <button type="button" class="nav-item" data-action="blank-launcher">${icon("external-link")}<span class="nav-text">about:blank Launcher</span><span class="nav-chevron">${icon("chevron-right")}</span></button>
       <button type="button" class="nav-item" data-action="cloak">${icon("shield")}<span class="nav-text">Tab Cloak / Panic Mode</span><span class="nav-chevron">${icon("chevron-right")}</span></button>
+      <button type="button" class="nav-item" data-action="shortcuts">${icon("keyboard")}<span class="nav-text">Keyboard Shortcuts</span><span class="nav-chevron">${icon("chevron-right")}</span></button>
       <button type="button" class="nav-item is-danger" data-action="signout">${icon("log-out")}<span class="nav-text">Sign Out</span><span class="nav-chevron">${icon("chevron-right")}</span></button>`;
     updateActiveNav();
   }
@@ -5347,7 +5495,7 @@
           <button type="button" class="btn btn-sm" data-sim-action="fullscreen">${icon("maximize")} Full screen</button>
           <button type="button" class="btn btn-sm" data-sim-action="fit">${icon("minimize")} Fit to the screen</button>
         </div>
-        <p class="field-help mt-2">${esc(note)} Keys: <kbd>Ctrl</kbd>+<kbd>K</kbd> opens Quick Search, <kbd>Esc</kbd> closes panels, and <kbd>Enter</kbd> unlocks the lock screen. Your device, size, zoom, and open tabs are saved on this device.</p>
+        <p class="field-help mt-2">${esc(note)} Keys: ${shortcutInlineHint(["palette", "escape-close", "sim-unlock"])}. Your device, size, zoom, and open tabs are saved on this device.</p>
       </div>
       <div class="sim-stage" id="simStage" data-device="${attr(dev.id)}">
         <div class="sim-screen" id="simScreen" style="width:${size.w}px;height:${size.h}px;transform:scale(var(--sim-scale,0.5))">
@@ -9714,6 +9862,38 @@
     syncCloakCustomFields();
   }
 
+  function openShortcutsModal() {
+    const chromeos = shortcutPlatform() === "chromeos";
+    const groupsHtml = SHORTCUT_GROUPS.map(group => `
+      <section class="shortcut-group" aria-label="${attr(group.title)}">
+        <h3 class="shortcut-group-title">${esc(group.title)}</h3>
+        <div class="shortcut-list">
+          ${group.items.map(def => `
+            <div class="shortcut-row">
+              <div class="shortcut-main">
+                <strong>${esc(def.label)}</strong>
+                <p class="field-help">${esc(def.detail)}</p>
+              </div>
+              <div class="shortcut-keys">${shortcutKeysHtml(def)}</div>
+              ${def.note ? `<p class="field-help shortcut-note">${esc(def.note)}</p>` : ""}
+            </div>`).join("")}
+        </div>
+      </section>`).join("");
+    const body = `
+      <div class="shortcut-platform">${icon(chromeos ? "laptop" : "keyboard", "icon icon-sm")}<span>${chromeos ? "Showing the Chromebook keys Nexus uses on ChromeOS." : "Showing the keys for this device. On a Chromebook, Nexus shows the Chromebook keys instead."}</span></div>
+      ${groupsHtml}
+      <div class="shortcut-browser-note">${icon("info", "icon icon-sm")}<span>Some shortcuts depend on the browser: if the browser or ChromeOS uses a key first — such as Alt+1–9 on a Chromebook, or the browser's own full screen — Nexus never sees it.</span></div>`;
+    openModal(modalShell({
+      title: "Keyboard Shortcuts",
+      subtitle: "Every keyboard shortcut Nexus really handles. Keys adapt to this device automatically.",
+      iconName: "keyboard",
+      size: "wide",
+      label: "Keyboard Shortcuts",
+      body,
+      footer: `<button type="button" class="btn btn-primary" data-modal-close>Close</button>`
+    }), { type: "shortcuts" });
+  }
+
   function syncCloakCustomFields() {
     const preset = $("#cloakPresetSelect");
     const fields = $("#cloakCustomFields");
@@ -10966,6 +11146,7 @@
     if (action === "signout") { closeWorkspaceMenu(); signOut(); return; }
     if (action === "blank-launcher") { openPortalInAboutBlank({ redirectOriginal: true }); return; }
     if (action === "cloak") { closeWorkspaceMenu(); openCloakModal(); return; }
+    if (action === "shortcuts") { closeWorkspaceMenu(); openShortcutsModal(); return; }
     if (action === "proxy-menu") { openProxyPickerModal(); return; }
     if (action === "add-proxy") { openAddProxyModal(); return; }
     if (action === "save-custom-proxy") { saveCustomProxyFromModal(); return; }
@@ -11475,7 +11656,7 @@
     const targetEl = target instanceof Element ? target : null;
     const isEditable = Boolean(targetEl && (targetEl.closest("input, textarea, select, [contenteditable='true']")));
 
-    if ((event.key === "k" || event.key === "K") && (event.metaKey || event.ctrlKey) && !event.altKey) {
+    if (shortcutById("palette").matches(event)) {
       event.preventDefault();
       if (!state.user || dom.app.hidden) return;
       if (state.palette.open) { const input = $("#paletteInput"); if (input) input.focus(); }
@@ -12547,28 +12728,14 @@
 
   function pageTabKeydown(event) {
     if (!state.tabs.ready || !state.user) return;
-    if (isChromebookDevice()) {
-      // ChromeOS owns Alt+1–9 (shelf) and Ctrl+Alt+T (crosh), so Chromebooks use Alt+Shift instead.
-      if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey) {
-        const digit = /^Digit([1-6])$/.exec(event.code || "");
-        if (digit) {
-          const tab = tabList()[Number(digit[1]) - 1];
-          if (tab) { event.preventDefault(); tabSwitch(tab.id); }
-          return;
-        }
-        if (event.code === "KeyT" || String(event.key).toLowerCase() === "t") {
-          event.preventDefault();
-          tabNewStart();
-        }
-      }
-      return;
-    }
-    if (event.altKey && !event.ctrlKey && !event.metaKey && /^[1-9]$/.test(event.key)) {
-      const tab = tabList()[Number(event.key) - 1];
+    const switchDef = shortcutById("tab-switch");
+    if (switchDef && switchDef.matches(event)) {
+      const tab = tabList()[switchDef.tabIndex(event) - 1];
       if (tab) { event.preventDefault(); tabSwitch(tab.id); }
       return;
     }
-    if (event.ctrlKey && event.altKey && !event.metaKey && String(event.key).toLowerCase() === "t") {
+    const newDef = shortcutById("tab-new");
+    if (newDef && newDef.matches(event)) {
       event.preventDefault();
       tabNewStart();
     }
