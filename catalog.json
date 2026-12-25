@@ -1,6 +1,6 @@
 {
-  "version": "2.6.11",
-  "updated": "2026-12-23",
+  "version": "2.6.12",
+  "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
     "badge": "Auto-Updated Daily • Free • All-in-One Media, Proxy & Multi-AI Hub",
@@ -282,12 +282,21 @@
   },
   "changelog": [
     {
+      "date": "2026-12-25",
+      "title": "TikTok video search now finds real videos (2.6.12)",
+      "items": [
+        "Searching TikTok by title now returns real videos: the Worker reads Bing's public video results for your words, so every result shows a real title, its creator (@username), duration, views and how long ago it was uploaded.",
+        "Tap any result to play it in TikTok's official player, then use Back to results to keep browsing. The whole page of results (up to 30 videos) loads at once in the scrollable list, and searching works for every signed-in account, Guest included.",
+        "DuckDuckGo was blocking the Worker, which is why search could come back empty; the TikTok page, official player and profile card, Roblox, YouTube full screen, the proxy fixes and the rest of Nexus are unchanged."
+      ]
+    },
+    {
       "date": "2026-12-23",
       "title": "TikTok video search by title, with a scrollable list (2.6.11)",
       "items": [
         "You can search TikTok videos by title or keywords again: type words into the TikTok page's box and press Search TikTok to get a scrollable list of matching videos with their titles, creators and descriptions. Tap any result to play it in TikTok's official player, then use Back to results to keep browsing.",
-        "The list scrolls on its own inside the page, and Show more videos loads the next page of results. Profile results open the official TikTok profile card. Searching works for every signed-in account, Guest included.",
-        "Under the hood the Worker has a new /api/tiktok/search?q= endpoint that looks up public TikTok video pages through DuckDuckGo Lite and hands Nexus their video ids; the official player and profile card embeds, Roblox, the restored original look and everything else are unchanged."
+        "The list scrolls on its own inside the page. Profile results open the official TikTok profile card. Searching works for every signed-in account, Guest included.",
+        "Under the hood the Worker has a new /api/tiktok/search?q= endpoint that looks up public TikTok video pages and hands Nexus their video ids; the official player and profile card embeds, Roblox, the restored original look and everything else are unchanged."
       ]
     },
     {
