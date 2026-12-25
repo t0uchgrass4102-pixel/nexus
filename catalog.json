@@ -1,5 +1,5 @@
 {
-  "version": "2.6.7",
+  "version": "2.6.8",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -281,6 +281,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "A neater, calmer look: warm paper, forest green and serif headings (2.6.8)",
+      "items": [
+        "Nexus has a new design language: a warm paper background, deep forest-green sidebar with a lime active row, serif page titles and welcome headline, pill-shaped buttons, outlined fields, hairline cards and soft-tinted badges. Less grey chrome, no heavy shadows, more whitespace.",
+        "The Home page is calmer too: a big serif headline, a clean proxy box with a bold outline and a single green block shadow, and a tidy tool grid below. Sign-in, dialogs, toasts and the AI drawer use the same surfaces so every page matches.",
+        "The Color pattern setting now starts on Forest (default), with Orange, Blue, Purple and Pink still one pick away; each one retints buttons, links, the active sidebar row and the focus ring, and the Soundboard and Gorilla Tag dark panels follow the chosen color.",
+        "Every feature, tab, account tier and access code is unchanged."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "YouTube full screen that fills the screen (2.6.7)",

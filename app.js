@@ -66,20 +66,20 @@
   };
 
   const ACCENT_THEMES = {
-    orange: { label: "Orange (default)" },
+    green: { label: "Forest (default)" },
+    orange: { label: "Orange" },
     blue: { label: "Blue" },
-    green: { label: "Green" },
     purple: { label: "Purple" },
     pink: { label: "Pink" }
   };
   function accentKey() {
     try {
       const saved = localStorage.getItem(LS.accent);
-      return ACCENT_THEMES[saved] ? saved : "orange";
-    } catch { return "orange"; }
+      return ACCENT_THEMES[saved] ? saved : "green";
+    } catch { return "green"; }
   }
   function applyAccentTheme(key) {
-    const value = ACCENT_THEMES[key] ? key : "orange";
+    const value = ACCENT_THEMES[key] ? key : "green";
     try { document.documentElement.dataset.accent = value; } catch {}
     return value;
   }
@@ -2638,7 +2638,7 @@
     return `
       <section class="home-hero" aria-label="Open a page through the proxy">
         <div class="hero-pill"><span class="status-dot"></span><span>${esc(homeBadgeText())}</span></div>
-        <h1 class="hero-title">Open the web, or ask Nexus AI.</h1>
+        <h1 class="hero-title">Open the web, or ask <em>Nexus AI</em>.</h1>
         <p class="hero-sub">Paste a public web address to open it through the Nexus proxy, or ask the free AI. Everything opens inside Nexus.</p>
         <form class="home-proxy-box" data-home-form="proxy" autocomplete="off">
           <div class="home-proxy-row">
