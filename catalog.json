@@ -1,5 +1,5 @@
 {
-  "version": "2.6.5",
+  "version": "2.6.6",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -281,6 +281,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "Roblox stays open inside Nexus (2.6.6)",
+      "items": [
+        "Fixed Roblox game pages sending you back to the Nexus home page. Roblox game pages include a tiny script that jumps out of any frame to their own address; inside the Nexus proxy that address pointed at the Worker, which opened the Nexus home page instead. The Worker proxy now removes those frame-buster scripts while it rewrites the page, so the game page stays in Internet Cloak and in the Browser Sandbox frame.",
+        "Links on proxied pages that point at the Worker's own address (Roblox builds them after the page loads) now go back through the proxy instead of loading a Worker path directly, so game cards, Discover, Charts, search and Back/Forward inside Roblox stay inside Nexus.",
+        "The Roblox hub, Games, Soundboard, Internet Cloak, the neat design and online arcade rooms are otherwise unchanged."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Neat new look, reliable Roblox and online arcade rooms (2.6.5)",
