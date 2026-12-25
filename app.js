@@ -239,7 +239,7 @@
     customQuiz: [],
     quiz: { tab: "trivia", session: null, flashIndex: 0, flashFlipped: false, flashOrder: [] },
     yt: { query: "", mode: "embed", videoId: null, currentUrl: "", results: [], source: "", loading: false, error: "", mirrorId: "", paramApplied: "" },
-    tiktok: { query: "", mode: "embed", id: null, profile: "", currentUrl: "", info: null, loading: false, error: "", consumedLaunch: "", consumedProxy: "", pendingAuto: false },
+    tiktok: { query: "", mode: "embed", id: null, profile: "", currentUrl: "", info: null, loading: false, error: "", consumedLaunch: "", consumedProxy: "", pendingAuto: false, results: [], searchQuery: "", resultsLoading: false, resultsError: "", resultsNext: null },
     browser: { input: "", currentUrl: "", proxyUrl: "", stack: [], index: -1, pendingUrl: "", pendingDirect: false, nodeId: "" },
     proxySearch: { query: "", lucky: false, loading: false, error: "", source: "", results: [], active: false, seq: 0 },
     movies: { query: "", genre: "", items: [], loading: false, error: "", searched: false, page: 1, hasMore: false, total: 0, current: null, playLoading: false, playError: "", pending: "", pendingTitle: "", pendingYear: "", watchFallback: null, popular: { rows: [], loading: false, error: "" } },
@@ -2266,6 +2266,7 @@
           state.tiktok.loading = false;
           state.tiktok.id = null;
           state.tiktok.profile = "";
+          clearTikTokSearchState();
           state.tiktok.query = "";
           state.tiktok.currentUrl = "";
           state.tiktok.mode = "embed";
@@ -2282,6 +2283,7 @@
         state.tiktok.info = null;
         state.tiktok.loading = false;
         state.tiktok.profile = "";
+        clearTikTokSearchState();
         state.tiktok.consumedLaunch = "";
         state.tiktok.consumedProxy = "";
         state.tiktok.pendingAuto = false;
@@ -3618,6 +3620,14 @@
     const base = state.catalog?.tiktok?.profileEmbedBase || "https://www.tiktok.com/embed/@";
     return `${base}${encodeURIComponent(String(name || "").replace(/^@/, ""))}`;
   }
+  function clearTikTokSearchState() {
+    const tt = state.tiktok;
+    tt.results = [];
+    tt.searchQuery = "";
+    tt.resultsLoading = false;
+    tt.resultsError = "";
+    tt.resultsNext = null;
+  }
   function ttMirrorHealth(id) { return state.health.results[`tiktok:${id}`] || null; }
   function sortedTikTokMirrors() {
     const mirrors = Array.isArray(state.catalog?.tiktok?.mirrors) ? state.catalog.tiktok.mirrors : [];
@@ -3703,14 +3713,27 @@
       stage = `<div class="viewer-placeholder">${icon("loader", "icon spinner")}<h3>Resolving your TikTok link…</h3><p>Checking the video ID, public mirror metadata, and direct playback URL. If the main app blocks this Worker's IP, Mirror mode will use the fallback player.</p></div>`;
     } else if (tt.error) {
       stage = `<div class="viewer-placeholder">${icon("alert-triangle")}<h3>Couldn't open that TikTok link</h3><p>${esc(tt.error)}</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="proxy">${icon("globe")} Try Proxy mode</button><button type="button" class="btn" data-tt-action="open-external" ${tt.currentUrl ? "" : "disabled"}>${icon("external-link")} Open on TikTok</button></div></div>`;
-    } else if (!tt.currentUrl && !id && !profile) {
-      stage = `<div class="viewer-placeholder">${icon("music")}<h3>Paste a TikTok link or @username</h3><p>Video links play in TikTok's official player and @usernames open their official TikTok profile card. TikTok's own pages limit proxies, so Nexus uses TikTok's embeds first — Proxy mode is one tap away.</p><div class="chip-row"><button type="button" class="chip" data-tt-action="profile" data-profile="tiktok">${icon("music")}@tiktok</button><button type="button" class="chip" data-tt-action="profile" data-profile="mrbeast">${icon("music")}@mrbeast</button><button type="button" class="chip" data-tt-action="video" data-id="6718335390845095173">${icon("play")}Try a sample video</button></div></div>`;
+    } else if (!tt.currentUrl && !id && !profile && !tt.searchQuery) {
+      stage = `<div class="viewer-placeholder">${icon("search")}<h3>Search TikTok videos, @usernames, or paste a link</h3><p>Type keywords to search TikTok videos by title and scroll the results, type an @username for the official TikTok profile card, or paste a video link to play it in TikTok's official player.</p><div class="chip-row"><button type="button" class="chip" data-tt-action="search-chip" data-q="funny cats">${icon("search")}funny cats</button><button type="button" class="chip" data-tt-action="search-chip" data-q="cooking hacks">${icon("search")}cooking hacks</button><button type="button" class="chip" data-tt-action="profile" data-profile="tiktok">${icon("user")}@tiktok</button><button type="button" class="chip" data-tt-action="video" data-id="6718335390845095173">${icon("play")}Try a sample video</button></div></div>`;
     } else if (tt.mode === "embed") {
       if (id) {
         const player = info?.playerUrl || ttPlayerUrl(id);
         stage = `<div class="viewer-frame-wrap is-portrait"><iframe class="viewer-frame is-portrait-frame" src="${attr(player)}" title="TikTok video player" loading="eager" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>${tiktokMetaHtml(info)}`;
       } else if (profile) {
         stage = `<div class="viewer-frame-wrap tiktok-profile-wrap"><iframe class="viewer-frame tiktok-profile-frame" src="${attr(ttProfileUrl(profile))}" title="TikTok profile @${attr(profile)}" loading="eager" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
+      } else if (tt.searchQuery) {
+        const list = Array.isArray(tt.results) ? tt.results : [];
+        const rows = list.map(item => item && item.type === "profile"
+          ? `<button type="button" class="tt-result" data-tt-action="result-profile" data-handle="${attr(item.handle)}"><span class="tt-result-thumb">${icon("user")}</span><span class="tt-result-text"><strong>${esc(item.title || `@${item.handle}`)}</strong><span class="tt-result-sub">Profile card${item.snippet ? ` • ${esc(item.snippet)}` : ""}</span></span><span class="tt-result-play">${icon("arrow-right")}</span></button>`
+          : `<button type="button" class="tt-result" data-tt-action="result-video" data-id="${attr(item.id)}"><span class="tt-result-thumb">${icon("play")}</span><span class="tt-result-text"><strong>${esc(item.title || "TikTok video")}</strong><span class="tt-result-sub">${item.author ? esc(item.author) : "TikTok video"}${item.snippet ? ` • ${esc(item.snippet)}` : ""}</span></span><span class="tt-result-play">${icon("play-circle")}</span></button>`).join("");
+        let body = "";
+        if (tt.resultsLoading && !list.length) body = `<div class="empty-state">${icon("loader", "icon spinner")}<h3>Searching TikTok videos…</h3><p>Looking for “${esc(tt.searchQuery)}” by title.</p></div>`;
+        else if (tt.resultsError && !list.length) body = `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>TikTok search failed:</strong> ${esc(tt.resultsError)} <button type="button" class="text-btn" data-tt-action="retry-search">Retry</button></div></div>`;
+        else if (!list.length) body = `<div class="empty-state">${icon("search")}<h3>No TikTok videos found for “${esc(tt.searchQuery)}”</h3><p>Try fewer or different words, an @username, or paste a video link.</p></div>`;
+        else body = `<div class="tt-results" role="list">${rows}</div>`;
+        const warn = tt.resultsError && list.length ? `<div class="notice is-warn mt-3">${icon("alert-triangle")}<div><strong>More results did not load:</strong> ${esc(tt.resultsError)} <button type="button" class="text-btn" data-tt-action="retry-search">Retry</button></div></div>` : "";
+        const more = list.length && tt.resultsNext != null ? `<div class="cluster mt-3"><button type="button" class="btn" data-tt-action="more-results" ${tt.resultsLoading ? "disabled" : ""}>${icon(tt.resultsLoading ? "loader" : "plus", tt.resultsLoading ? "icon spinner" : "icon")} ${tt.resultsLoading ? "Loading…" : "Show more videos"}</button><span class="small muted">${list.length} result${list.length === 1 ? "" : "s"} • scroll the list</span></div>` : "";
+        stage = `<div class="card tiktok-search-card"><div class="row-between" style="flex-wrap:wrap"><div class="card-title" style="margin:0">${icon("search")} TikTok videos for “${esc(tt.searchQuery)}”</div><button type="button" class="btn btn-sm" data-tt-action="clear-search">${icon("x")} Clear search</button></div><div class="mt-3">${body}</div>${warn}${more}</div>`;
       } else {
         stage = `<div class="viewer-placeholder">${icon("play-circle")}<h3>Paste a video link to play it</h3><p>Use a <span class="inline-code">tiktok.com/@user/video/…</span> link for the official player, or type an @username for the profile card.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="proxy">${icon("globe")} Use Proxy mode</button></div></div>`;
       }
@@ -3734,27 +3757,28 @@
 
     const canFullscreen = /viewer-frame-wrap/.test(stage);
     return `
-      ${pageHeadHtml("TikTok", "Play TikTok videos in TikTok's official player and open @profiles as their official TikTok card. Paste a video link or type a username like mrbeast; Proxy mode still opens TikTok.com in the Worker proxy.", "", "music")}
+      ${pageHeadHtml("TikTok", "Search TikTok videos by title or keywords and play them in TikTok's official player, open @usernames as their official TikTok profile card, or paste a video link. Proxy mode still opens TikTok.com in the Worker proxy.", "", "music")}
       <div class="viewer-shell">
         <div class="viewer-top">
           <div class="viewer-search">
-            <input class="field" id="ttInput" type="search" placeholder="Type @username or paste a TikTok video link..." value="${attr(tt.query)}" autocomplete="off" spellcheck="false" aria-label="TikTok username, video link, or search">
-            <button type="button" class="btn btn-primary" data-tt-action="search" data-tt-search="accounts">${icon("search")} Open profile</button>
+            <input class="field" id="ttInput" type="search" placeholder="Search TikTok videos by title, @username, or paste a link..." value="${attr(tt.query)}" autocomplete="off" spellcheck="false" aria-label="Search TikTok videos, username, or video link">
+            <button type="button" class="btn btn-primary" data-tt-action="search" data-tt-search="search">${icon("search")} Search TikTok</button>
             <button type="button" class="btn" data-tt-action="search" data-tt-search="videos">${icon("play")} Open link</button>
           </div>
         </div>
         <div class="viewer-toolbar">
           <div class="mode-switch" role="group" aria-label="Playback mode">${modeButtons}</div>
           <span class="spacer"></span>
-          <button type="button" class="btn btn-sm" data-tt-action="open-external" ${tt.currentUrl ? "" : "disabled"}>${icon("globe")} Open in Browser</button>
+          <button type="button" class="btn btn-sm" data-tt-action="open-external" ${(tt.currentUrl || tt.searchQuery) ? "" : "disabled"}>${icon("globe")} Open in Browser</button>
           <button type="button" class="btn btn-sm" data-tt-action="snap" ${canUseAI() && tt.currentUrl ? "" : "disabled"} title="${canUseAI() ? "Capture the screen or this tab and send it to Multi-AI" : "Snap Active Tab is available on C-Tier and above"}">${icon("camera")} Snap Active Tab</button>
           <button type="button" class="btn btn-sm" data-tt-action="fullscreen" ${canFullscreen ? "" : "disabled"}>${icon("maximize")} Full screen</button>
         </div>
         <div class="${tt.mode === "embed" && id ? "" : ""}">${stage}</div>
         <div class="viewer-meta">
-          <p>${tt.mode === "embed" ? (profile && !id ? `Playback: TikTok's official profile card for <strong>@${esc(profile)}</strong> (tiktok.com/embed/@${esc(profile)}).` : "Playback: TikTok's official player embed (tiktok.com/player). If a video is private or region-locked, TikTok says so inside the player.") : (tt.mode === "proxy" ? `Playback: TikTok.com through <strong>${esc(getActiveProxyNode()?.name || "your active node")}</strong>. TikTok limits some datacenter addresses, so its own page can show a "Page not available" notice here; the official player and profile card above keep working.` : (tt.mode === "mirror" ? "Playback: direct mirror video from a public mirror API. Mirror sources are health-checked daily; if one fails, the next mode is a one-click switch." : "Playback: full-screen portal iframe inside a cloaked about:blank tab."))}</p>
+          <p>${tt.mode === "embed" ? (profile && !id ? `Playback: TikTok's official profile card for <strong>@${esc(profile)}</strong> (tiktok.com/embed/@${esc(profile)}).` : (tt.searchQuery && !id && !profile ? `Search: video titles from public DuckDuckGo results for “${esc(tt.searchQuery)}”. Pick a video to play it in TikTok's official player.` : "Playback: TikTok's official player embed (tiktok.com/player). If a video is private or region-locked, TikTok says so inside the player.")) : (tt.mode === "proxy" ? `Playback: TikTok.com through <strong>${esc(getActiveProxyNode()?.name || "your active node")}</strong>. TikTok limits some datacenter addresses, so its own page can show a "Page not available" notice here; the official player and profile card above keep working.` : (tt.mode === "mirror" ? "Playback: direct mirror video from a public mirror API. Mirror sources are health-checked daily; if one fails, the next mode is a one-click switch." : "Playback: full-screen portal iframe inside a cloaked about:blank tab."))}</p>
           <div class="cluster">
-            ${tt.currentUrl ? `<span class="badge ${tt.info?.playUrl ? "badge-green" : (profile && !id ? "badge-purple" : "badge-blue")}">${tt.info?.playUrl ? "Mirror ready" : (id ? "Official player" : (profile ? "Profile card" : (tt.currentUrl.includes("/search") ? "Proxy search" : "Proxy mode")))}</span>` : ""}
+            ${(tt.searchQuery && tt.results && tt.results.length && (id || profile)) ? `<button type="button" class="btn btn-sm" data-tt-action="back-results">${icon("arrow-left")} Back to results</button>` : ""}
+            ${tt.currentUrl ? `<span class="badge ${tt.info?.playUrl ? "badge-green" : (profile && !id ? "badge-purple" : "badge-blue")}">${tt.info?.playUrl ? "Mirror ready" : (id ? "Official player" : (profile ? "Profile card" : (tt.currentUrl.includes("/search") ? "Proxy search" : "Proxy mode")))}</span>` : (tt.searchQuery ? `<span class="badge badge-blue">Search results</span>` : "")}
             ${tt.query ? `<button type="button" class="btn btn-sm btn-soft" data-ai-action="explain-tiktok">${icon("sparkles")} Ask AI about this link</button>` : ""}
           </div>
         </div>
@@ -3788,6 +3812,7 @@
     state.tiktok.error = "";
     state.tiktok.info = null;
     state.tiktok.profile = "";
+    clearTikTokSearchState();
     state.tiktok.loading = false;
     state.tiktok.consumedLaunch = "";
     state.tiktok.consumedProxy = "";
@@ -3825,6 +3850,7 @@
     state.tiktok.error = "";
     state.tiktok.info = null;
     state.tiktok.profile = "";
+    clearTikTokSearchState();
     state.tiktok.loading = false;
     state.tiktok.consumedLaunch = "";
     state.tiktok.consumedProxy = "";
@@ -3855,6 +3881,67 @@
       state.tiktok.mode = "proxy";
     }
     processTikTokEntry();
+  }
+
+  function runTikTokMainSearch(query) {
+    const q = clamp(String(query || "").trim(), 500);
+    if (!q) { toast("Search TikTok videos by title, type @username, or paste a link.", "warn"); return; }
+    if (extractTikTokId(q) || looksLikeUrl(q) || /^@[A-Za-z0-9_.]{2,24}$/.test(q)) { handleTikTokSubmit(q); return; }
+    searchTikTokVideos(q, false);
+  }
+
+  async function searchTikTokVideos(query, more = false) {
+    const q = clamp(String(query || "").trim(), 120);
+    if (!q) { toast("Type what you want to search on TikTok.", "warn"); return; }
+    const tt = state.tiktok;
+    if (more && (tt.resultsLoading || tt.resultsNext == null)) return;
+    if (!more) {
+      tt.searchQuery = q;
+      tt.results = [];
+      tt.resultsNext = null;
+      tt.resultsError = "";
+    }
+    tt.mode = "embed";
+    tt.id = null;
+    tt.profile = "";
+    tt.info = null;
+    tt.currentUrl = "";
+    tt.query = q;
+    tt.loading = false;
+    tt.error = "";
+    tt.resultsLoading = true;
+    tt.resultsError = "";
+    renderTikTokView();
+    const offset = more ? (Number(tt.resultsNext) || 0) : 0;
+    const res = await apiFetch(`/api/tiktok/search?q=${encodeURIComponent(q)}&offset=${offset}`, { timeoutMs: 18000 });
+    if (state.tiktok.searchQuery !== q) return;
+    const current = state.tiktok;
+    current.resultsLoading = false;
+    if (res.ok && res.data && res.data.ok && Array.isArray(res.data.items)) {
+      const seen = new Set((current.results || []).map(item => item && item.type === "profile" ? `profile:${String(item.handle || "").toLowerCase()}` : `video:${item && item.id}`));
+      const fresh = res.data.items.filter(item => {
+        if (!item || typeof item !== "object") return false;
+        if (item.type === "profile") {
+          const handle = String(item.handle || "").replace(/^@/, "");
+          if (!/^[A-Za-z0-9_.]{2,24}$/.test(handle) || seen.has(`profile:${handle.toLowerCase()}`)) return false;
+          seen.add(`profile:${handle.toLowerCase()}`);
+          item.handle = handle;
+          return true;
+        }
+        if (item.type === "video") {
+          if (!/^\d{8,25}$/.test(String(item.id || "")) || seen.has(`video:${item.id}`)) return false;
+          seen.add(`video:${item.id}`);
+          return true;
+        }
+        return false;
+      });
+      current.results = (current.results || []).concat(fresh);
+      current.resultsNext = res.data.nextOffset == null ? null : Number(res.data.nextOffset);
+      current.resultsError = "";
+    } else {
+      current.resultsError = (res.data && res.data.error) || (res.networkError ? "Could not reach the Worker to search TikTok." : "TikTok search did not answer. Try again in a moment.");
+    }
+    renderTikTokView();
   }
 
   async function fillTikTokOembed(info) {
@@ -3960,6 +4047,7 @@
     if (mode === state.tiktok.mode) return;
     const id = state.tiktok.id || state.tiktok.info?.id || null;
     if (mode === "proxy") {
+      if (!state.tiktok.currentUrl && state.tiktok.searchQuery) state.tiktok.currentUrl = `https://www.tiktok.com/search?q=${encodeURIComponent(state.tiktok.searchQuery)}`;
       if (!state.tiktok.currentUrl) { state.tiktok.mode = "proxy"; renderTikTokView(); return; }
       const key = state.tiktok.currentUrl;
       if (state.tiktok.consumedProxy !== key) {
@@ -3996,7 +4084,8 @@
   }
 
   function openTikTokExternal() {
-    const target = state.tiktok.info?.watchUrl || state.tiktok.currentUrl;
+    let target = state.tiktok.info?.watchUrl || state.tiktok.currentUrl;
+    if (!target && state.tiktok.searchQuery) target = `https://www.tiktok.com/search?q=${encodeURIComponent(state.tiktok.searchQuery)}`;
     if (!target) return;
     openInNexusBrowser(target);
   }
@@ -10506,7 +10595,61 @@
       const input = $("#ttInput");
       const q = input ? input.value : state.tiktok.query;
       if (el.dataset.ttSearch === "videos") handleTikTokSubmit(q);
-      else runTikTokSearch(q, "accounts");
+      else runTikTokMainSearch(q);
+      return;
+    }
+    if (action === "search-chip") { searchTikTokVideos(el.dataset.q || "", false); return; }
+    if (action === "result-video") {
+      const resultId = String(el.dataset.id || "");
+      if (!/^\d{8,25}$/.test(resultId)) return;
+      state.tiktok.id = resultId;
+      state.tiktok.profile = "";
+      state.tiktok.info = null;
+      state.tiktok.error = "";
+      state.tiktok.loading = false;
+      state.tiktok.currentUrl = ttWatchUrl(resultId);
+      state.tiktok.mode = "embed";
+      state.tiktok.consumedLaunch = "";
+      state.tiktok.consumedProxy = "";
+      processTikTokEntry();
+      return;
+    }
+    if (action === "result-profile") {
+      const handleName = String(el.dataset.handle || "").replace(/^@/, "");
+      if (!/^[A-Za-z0-9_.]{2,24}$/.test(handleName)) return;
+      state.tiktok.id = null;
+      state.tiktok.profile = handleName;
+      state.tiktok.info = null;
+      state.tiktok.error = "";
+      state.tiktok.loading = false;
+      state.tiktok.currentUrl = `https://www.tiktok.com/@${handleName}`;
+      state.tiktok.query = `@${handleName}`;
+      state.tiktok.mode = "embed";
+      renderTikTokView();
+      return;
+    }
+    if (action === "back-results") {
+      state.tiktok.id = null;
+      state.tiktok.profile = "";
+      state.tiktok.info = null;
+      state.tiktok.error = "";
+      state.tiktok.loading = false;
+      state.tiktok.currentUrl = "";
+      state.tiktok.query = state.tiktok.searchQuery || "";
+      state.tiktok.mode = "embed";
+      renderTikTokView();
+      return;
+    }
+    if (action === "more-results") { searchTikTokVideos(state.tiktok.searchQuery || "", true); return; }
+    if (action === "retry-search") { searchTikTokVideos(state.tiktok.searchQuery || "", false); return; }
+    if (action === "clear-search") {
+      clearTikTokSearchState();
+      state.tiktok.query = "";
+      state.tiktok.id = null;
+      state.tiktok.profile = "";
+      state.tiktok.currentUrl = "";
+      state.tiktok.mode = "embed";
+      renderTikTokView();
       return;
     }
     if (action === "profile") {

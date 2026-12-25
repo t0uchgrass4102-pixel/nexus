@@ -1,5 +1,5 @@
 {
-  "version": "2.6.10",
+  "version": "2.6.11",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -281,6 +281,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "TikTok video search by title, with a scrollable list (2.6.11)",
+      "items": [
+        "You can search TikTok videos by title or keywords again: type words into the TikTok page's box and press Search TikTok to get a scrollable list of matching videos with their titles, creators and descriptions. Tap any result to play it in TikTok's official player, then use Back to results to keep browsing.",
+        "The list scrolls on its own inside the page, and Show more videos loads the next page of results. Profile results open the official TikTok profile card. Searching works for every signed-in account, Guest included.",
+        "Under the hood the Worker has a new /api/tiktok/search?q= endpoint that looks up public TikTok video pages through DuckDuckGo Lite and hands Nexus their video ids; the official player and profile card embeds, Roblox, the restored original look and everything else are unchanged."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Cloudflare error 1042 fixed in the proxy (2.6.10)",
