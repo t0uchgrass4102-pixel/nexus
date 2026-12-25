@@ -219,6 +219,14 @@ Screen tools:
 - When they answer, a live voice call runs browser-to-browser with WebRTC and the Worker as the relay: `POST /api/call` with `{ action: "start" | "status" | "incoming" | "answer" | "end" }`. Calls are stored in `PORTAL_KV` (`call:<id>`, `call:in:<email>`), and the incoming call is also returned with every heartbeat so the bar shows on any Nexus page.
 - The call bar has **Mute / Unmute** and **End**; calls go missed after about 55 seconds, or when the caller hangs up. It works on every tier, including Guest — nothing needs a paid key.
 
+### Friends (Nexus-to-Nexus)
+
+- **Sidebar → Friends** (`#/friends`) is for signed-in accounts (B, C, F, Admin, and Guest Mode emails with a real address). Guest mode sessions (the `@guest.local` Guest bar) show **“Sign in to add friends.”** with a Sign in button that returns to the gate.
+- Friends are added by their **exact email only** — there is no user directory, no listing, and no partial-email search. Sending a request adds it to both people's **Requests** sections; the other person can **Accept** or **Decline**, and either can **Remove** an accepted friend. Each account can hold up to **100 friends**, and friend requests are rate-limited (10 per 10 minutes; other friend actions 40 per minute).
+- **Presence** comes from the existing `/api/heartbeat` and `presence:<email>` KV entry: an accepted friend shows **Online** when they were seen in the last 90 seconds, otherwise **Last seen 5 min ago** style text (or Offline when never seen). Only accepted friends receive each other's presence; pending requests and invites never include it.
+- Every friend row has **Call** (starts the existing call flow) and **Game** (creates a Tic-Tac-Toe arcade room and sends the friend a room invite, then opens the room on the Arcade Games page; if no room is created it shows a short **“Games coming soon”** note). Invites appear in the friend's Requests section with a **Join** button and expire after 15 minutes.
+- Worker endpoints (all need a signed-in session): `GET /api/friends`, `POST /api/friends/request`, `POST /api/friends/accept`, `POST /api/friends/decline`, `POST /api/friends/remove`, `POST /api/friends/invite`. Data lives in `PORTAL_KV` under `friend:list:<email>`, `friend:in:<email>`, `friend:out:<email>`, `friend:inv:<email>`, and `friend:rl:<bucket>:<email>`. **Screenshots, Calls, Multi-AI Hub, Music, TikTok, Roblox, the proxy and Keyboard Shortcuts are unchanged.**
+
 ### Music (full songs)
 
 - **Apps & Tools → Music** searches free, legal full-length songs with no API keys: Audius (`api.audius.co/v1/tracks/search`, full songs from `/v1/tracks/{id}/stream?app_name=Nexus`) and Internet Archive netlabels (`archive.org` `collection:netlabels AND mediatype:audio`, MP3 files from `archive.org/download/{id}/{name}`).

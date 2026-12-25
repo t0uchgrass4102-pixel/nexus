@@ -2236,3 +2236,12 @@ kbd { line-height: 1; }
 /* Hidden notices really hide: the neatness layer sets .notice { display:flex !important }, which outranked [hidden]. */
 .notice[hidden] { display: none !important; }
 .tiktok-search-card { padding: 16px !important; }
+
+/* Friends page (2.6.21) */
+.friend-row .row-end { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; flex: none; }
+.friend-row .friend-presence { display: inline-flex; align-items: center; gap: 6px; }
+.friend-row .friend-presence .status-dot { margin: 0; }
+@media (max-width: 640px) {
+  .friend-row { flex-wrap: wrap; }
+  .friend-row .row-end { width: 100%; justify-content: flex-start; padding-left: 42px; }
+}

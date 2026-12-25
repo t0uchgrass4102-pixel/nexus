@@ -1,5 +1,5 @@
 {
-  "version": "2.6.20",
+  "version": "2.6.21",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -281,6 +281,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-25",
+      "title": "Friends list with presence (2.6.21)",
+      "items": [
+        "New Friends page in the sidebar for signed-in accounts. Add a friend by their exact email, accept or decline requests, and remove friends. Guest mode shows a Sign in to add friends note.",
+        "Each friend row shows Online when they were seen in the last 90 seconds, otherwise Last seen 5 min ago style text. Presence comes from the existing heartbeat, and only accepted friends can see each other's status — there is no user directory or email search.",
+        "Every friend row has Call, which starts the existing call flow, and Game, which creates an arcade room invite your friend can join from their Friends page. Friends lists hold up to 100 people, and friend requests are rate-limited.",
+        "Multi-AI Hub, the Music player, TikTok, Roblox, the proxy and Keyboard Shortcuts are unchanged."
+      ]
+    },
     {
       "date": "2026-12-25",
       "title": "Two more free AI servers in Multi-AI Hub (2.6.20)",

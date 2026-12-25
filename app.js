@@ -50,7 +50,7 @@
   };
 
   const ROUTE_TITLES = {
-    home: "Home", newtab: "New Tab", recents: "Recents", favorites: "Favorites", calls: "Calls", messages: "Messages", soundboard: "Soundboard", "whats-new": "What's New",
+    home: "Home", newtab: "New Tab", recents: "Recents", favorites: "Favorites", calls: "Calls", messages: "Messages", friends: "Friends", soundboard: "Soundboard", "whats-new": "What's New",
     games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox",
     social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
     music: "Music", chromebook: "Simulations",
@@ -58,7 +58,7 @@
   };
 
   const ROUTE_ICONS = {
-    home: "home", newtab: "plus", recents: "clock", favorites: "star", calls: "mic", messages: "message-circle", soundboard: "volume-2", "whats-new": "sparkles",
+    home: "home", newtab: "plus", recents: "clock", favorites: "star", calls: "mic", messages: "message-circle", friends: "users", soundboard: "volume-2", "whats-new": "sparkles",
     games: "gamepad", portals: "layout-grid", cloud: "cloud", movies: "film",
     social: "share-2", youtube: "play", tiktok: "music",
     music: "headphones", chromebook: "laptop",
@@ -410,6 +410,7 @@
     guestPreview: null,
     call: { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null },
     calls: { history: [], loading: false, error: "", loadedAt: 0 },
+    friends: { data: null, loading: false, error: "", loadedAt: 0, timer: null, busy: false },
     aiDc: { url: "", email: "", token: "", user: null, socket: null, status: "idle", error: "", directory: [], connecting: null, pendingIce: [], ice: null, panelEmail: "", panelMessages: [], panelLoading: false, panelSending: false, panelError: "" },
     gateCheck: null,
     gateCheckPending: false,
@@ -1017,6 +1018,7 @@
     addNavAction("favorites", "Starred quick links", "Main", "star");
     addNavAction("calls", "Call history and dialer", "Main", "mic");
     addNavAction("messages", "Message other Nexus users", "Main", "message-circle");
+    addNavAction("friends", "Friends, requests, and online presence", "Main", "users");
     addNavAction("soundboard", "Real soundboard sounds", "Entertainment", "volume-2");
     addNavAction("whats-new", "Daily changelog and update status", "Main", "sparkles");
     addNavAction("games", "All arcade games", "Entertainment", "gamepad");
@@ -2182,6 +2184,7 @@
         { route: "favorites", label: "Favorites", icon: "star" },
         { route: "calls", label: "Calls", icon: "mic" },
         { route: "messages", label: "Messages", icon: "message-circle" },
+        { route: "friends", label: "Friends", icon: "users" },
         { cloak: true, label: "Internet Cloak", icon: "layers" },
         { route: "trust", label: "How It Works", icon: "shield" },
         { route: "whats-new", label: "What's New", icon: "sparkles", badge: "New", badgeClass: "nav-badge" }
@@ -2475,6 +2478,7 @@
     if (route !== "devtools") stopDevToolsPolling();
     if (route !== "games") stopArcadeGame();
     if (route !== "soundboard") stopSoundboardAudio();
+    if (route !== "friends") stopFriendsPolling();
     if (options.applyParams) applyRouteParams(route, params);
 
     if (!state.catalog) {
@@ -2495,6 +2499,7 @@
     else if (route === "favorites") dom.view.innerHTML = favoritesViewHtml();
     else if (route === "calls") dom.view.innerHTML = callsViewHtml();
     else if (route === "messages") dom.view.innerHTML = messagesViewHtml();
+    else if (route === "friends") dom.view.innerHTML = friendsViewHtml();
     else if (route === "soundboard") dom.view.innerHTML = soundboardPageHtml();
     else if (route === "whats-new") dom.view.innerHTML = whatsNewViewHtml();
     else if (route === "games") dom.view.innerHTML = gamesViewHtml();
@@ -2516,6 +2521,7 @@
     decorateFullscreenTargets(dom.view);
     if (route === "calls") { markCallsSeen(); loadCallHistory(); }
     if (route === "messages") renderMessagesPage();
+    if (route === "friends") loadFriends();
     if (route === "soundboard") initSoundboardPage();
     if (route === "roblox") initRobloxPage();
     if (route === "games") updateArcadeRoomUi();
@@ -7050,6 +7056,229 @@
     }
   }
 
+  /* ---------- Friends (mutual requests, accepted-only presence, arcade invites) ---------- */
+
+  function friendsData() {
+    const data = state.friends.data;
+    return data && typeof data === "object" ? data : { friends: [], incoming: [], outgoing: [], invites: [], limit: 100 };
+  }
+  function friendLastSeenText(ms) {
+    const diff = Math.max(0, Date.now() - (Number(ms) || 0));
+    const sec = Math.floor(diff / 1000);
+    if (sec < 60) return "just now";
+    const min = Math.floor(sec / 60);
+    if (min < 60) return `${min} min ago`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr} hr ago`;
+    const days = Math.floor(hr / 24);
+    return `${days} day${days === 1 ? "" : "s"} ago`;
+  }
+  function friendPresenceText(friend) {
+    if (friend && friend.online) return "Online";
+    const seen = Number(friend && friend.lastSeen) || 0;
+    return seen ? `Last seen ${friendLastSeenText(seen)}` : "Offline";
+  }
+  function friendsViewHtml() {
+    const head = pageHeadHtml("Friends", "Add friends by their exact email, accept or decline requests, and see when accepted friends are online.", isGuestSessionUser() ? "" : `<button type="button" class="btn" data-friends-action="refresh" ${state.friends.loading ? "disabled" : ""}>${icon("refresh-cw")} Refresh</button>`, "users");
+    if (isGuestSessionUser()) {
+      return `${head}
+        <div class="empty-state">${icon("users")}<h3>Sign in to add friends.</h3><p>You are using Guest mode on this device. Sign in with your email to add friends, send requests, and see who is online.</p><button type="button" class="btn btn-primary" data-friends-action="signin">${icon("user-check")} Sign in</button></div>`;
+    }
+    const data = friendsData();
+    const friends = Array.isArray(data.friends) ? data.friends : [];
+    const incoming = Array.isArray(data.incoming) ? data.incoming : [];
+    const outgoing = Array.isArray(data.outgoing) ? data.outgoing : [];
+    const invites = Array.isArray(data.invites) ? data.invites : [];
+    const limit = Number(data.limit) || 100;
+    const loading = state.friends.loading && !state.friends.loadedAt;
+    const incomingHtml = incoming.map(r => `
+      <div class="recent-row friend-row" role="listitem">
+        <span class="row-icon">${icon("user-plus")}</span>
+        <span class="row-text"><span class="row-title">${esc(r.email)}</span><span class="row-sub">Wants to be friends</span></span>
+        <span class="row-end">
+          <button type="button" class="btn btn-sm btn-primary" data-friends-action="accept" data-email="${attr(r.email)}">${icon("user-check", "icon icon-sm")} Accept</button>
+          <button type="button" class="btn btn-sm" data-friends-action="decline" data-email="${attr(r.email)}">${icon("user-x", "icon icon-sm")} Decline</button>
+        </span>
+      </div>`).join("");
+    const outgoingHtml = outgoing.map(r => `
+      <div class="recent-row friend-row" role="listitem">
+        <span class="row-icon">${icon("clock")}</span>
+        <span class="row-text"><span class="row-title">${esc(r.email)}</span><span class="row-sub">Request sent — waiting for them to accept</span></span>
+      </div>`).join("");
+    const invitesHtml = invites.map(inv => {
+      const gameName = inv.game === "connect4" ? "Connect Four" : "Tic-Tac-Toe";
+      return `
+      <div class="recent-row friend-row" role="listitem">
+        <span class="row-icon">${icon("gamepad")}</span>
+        <span class="row-text"><span class="row-title">${esc(inv.from)} invited you to ${esc(gameName)}</span><span class="row-sub">Room ${esc(inv.code)}</span></span>
+        <span class="row-end"><button type="button" class="btn btn-sm btn-primary" data-friends-action="join-invite" data-code="${attr(inv.code)}">${icon("gamepad", "icon icon-sm")} Join</button></span>
+      </div>`;
+    }).join("");
+    const requestRows = incomingHtml + invitesHtml + outgoingHtml;
+    const friendRows = friends.map(f => `
+      <div class="recent-row friend-row" role="listitem">
+        <span class="row-icon">${icon("user")}</span>
+        <span class="row-text">
+          <span class="row-title">${esc(f.email)}</span>
+          <span class="row-sub friend-presence"><span class="status-dot ${f.online ? "" : "is-idle"}" style="animation:none"></span>${esc(friendPresenceText(f))}</span>
+        </span>
+        <span class="row-end">
+          <button type="button" class="btn btn-sm btn-primary" data-friends-action="call" data-email="${attr(f.email)}">${icon("mic", "icon icon-sm")} Call</button>
+          <button type="button" class="btn btn-sm" data-friends-action="game" data-email="${attr(f.email)}">${icon("gamepad", "icon icon-sm")} Game</button>
+          <button type="button" class="btn btn-sm" data-friends-action="remove" data-email="${attr(f.email)}">${icon("user-minus", "icon icon-sm")} Remove</button>
+        </span>
+      </div>`).join("");
+    return `${head}
+      ${state.friends.error ? `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Friends could not be loaded.</strong> ${esc(state.friends.error)} <button type="button" class="text-btn" data-friends-action="refresh">Retry</button></div></div>` : ""}
+      ${loading ? `<div class="card"><p class="small muted">Loading your friends…</p></div>` : ""}
+      <section class="card" aria-label="Friend requests">
+        <div class="card-title">${icon("user-plus")} Requests <span class="spacer"></span><span class="badge">${incoming.length + invites.length} waiting</span></div>
+        ${requestRows ? `<div class="recent-list">${requestRows}</div>` : `<p class="small muted">No pending requests.</p>`}
+      </section>
+      <section class="card mt-2" aria-label="Friends">
+        <div class="card-title">${icon("users")} Friends <span class="spacer"></span><span class="badge">${friends.length}/${limit}</span></div>
+        ${friendRows ? `<div class="recent-list">${friendRows}</div>` : `<div class="empty-state" style="padding:18px 8px">${icon("users")}<h3>No friends yet</h3><p>Add someone by their exact email below. They show up here once they accept.</p></div>`}
+      </section>
+      <section class="card mt-2" aria-label="Add friend">
+        <div class="card-title">${icon("user-plus")} Add friend</div>
+        <form id="friendsAddForm" class="input-group" autocomplete="off">
+          <input class="field" id="friendsAddEmail" type="email" placeholder="name@example.com — their exact email" aria-label="Friend's exact email address" required>
+          <button class="btn btn-primary" type="submit">${icon("user-plus")} Send request</button>
+        </form>
+        <p class="field-help" style="margin-top:8px">Enter their exact email address — there is no user search. Requests stay pending until they accept, and only accepted friends can see each other's online status.</p>
+      </section>`;
+  }
+  function stopFriendsPolling() {
+    if (state.friends.timer) { clearInterval(state.friends.timer); state.friends.timer = null; }
+  }
+  function startFriendsPolling() {
+    stopFriendsPolling();
+    if (currentRoute() !== "friends" || isGuestSessionUser()) return;
+    state.friends.timer = setInterval(() => {
+      if (currentRoute() === "friends" && !document.hidden) loadFriends({ silent: true });
+    }, 30000);
+  }
+  function renderFriendsViewIfOpen(force = false) {
+    if (currentRoute() !== "friends" || !dom.view) return;
+    const active = document.activeElement;
+    const typing = active && dom.view.contains(active) && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
+    if (typing && !force) return;
+    dom.view.innerHTML = friendsViewHtml();
+    decorateFullscreenTargets(dom.view);
+  }
+  async function loadFriends(options = {}) {
+    if (!state.user || !state.token) return;
+    if (isGuestSessionUser()) {
+      state.friends.data = null;
+      state.friends.loading = false;
+      state.friends.error = "";
+      renderFriendsViewIfOpen(true);
+      return;
+    }
+    if (state.friends.loading) return;
+    state.friends.loading = true;
+    if (!options.silent) renderFriendsViewIfOpen(true);
+    const res = await apiFetch("/api/friends", { timeoutMs: 12000, quiet: true, skipAuthHandling: true });
+    state.friends.loading = false;
+    if (res.ok && res.data && res.data.ok) {
+      const changed = JSON.stringify(res.data) !== JSON.stringify(state.friends.data);
+      state.friends.data = res.data;
+      state.friends.error = "";
+      state.friends.loadedAt = Date.now();
+      if (!options.silent || changed) renderFriendsViewIfOpen(!options.silent);
+    } else if (!options.silent || !state.friends.data) {
+      state.friends.error = (res.data && res.data.error) || (res.networkError ? "Check your connection and try again." : "Could not load your friends.");
+      if (!options.silent) renderFriendsViewIfOpen(true);
+    }
+    startFriendsPolling();
+  }
+  async function friendActionPost(path, body) {
+    if (state.friends.busy) return null;
+    state.friends.busy = true;
+    const res = await apiFetch(path, { method: "POST", body: body || {}, timeoutMs: 12000, quiet: true });
+    state.friends.busy = false;
+    return res;
+  }
+  async function submitFriendRequest() {
+    const input = $("#friendsAddEmail");
+    const email = String(input ? input.value : "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("Enter their exact email address.", "warn"); if (input) input.focus(); return; }
+    if (email === String(state.user && state.user.email || "").toLowerCase()) { toast("That is your own email address.", "info", 2400); return; }
+    const res = await friendActionPost("/api/friends/request", { email });
+    if (!res) return;
+    if (res.ok && res.data && res.data.ok) {
+      toast(`Friend request sent to ${email}.`, "success", 3000);
+      if (input) input.value = "";
+      loadFriends();
+    } else {
+      toast((res.data && res.data.error) || "Could not send the request. Try again in a moment.", "error", 3600);
+    }
+  }
+  async function handleFriendsAction(action, el) {
+    if (action === "signin") { signOut("Signed out of Guest mode."); return; }
+    if (action === "refresh") { loadFriends(); return; }
+    const email = String(el.dataset.email || "").trim().toLowerCase();
+    if (action === "call") { nexusCallStart(email); return; }
+    if (action === "accept") {
+      const res = await friendActionPost("/api/friends/accept", { email });
+      if (!res) return;
+      if (res.ok && res.data && res.data.ok) { toast(`You and ${email} are now friends.`, "success", 3000); loadFriends(); }
+      else toast((res.data && res.data.error) || "Could not accept the request.", "error", 3400);
+      return;
+    }
+    if (action === "decline") {
+      const res = await friendActionPost("/api/friends/decline", { email });
+      if (!res) return;
+      if (res.ok && res.data && res.data.ok) { toast(`Declined ${email}'s request.`, "info", 2600); loadFriends(); }
+      else toast((res.data && res.data.error) || "Could not decline the request.", "error", 3400);
+      return;
+    }
+    if (action === "remove") {
+      const res = await friendActionPost("/api/friends/remove", { email });
+      if (!res) return;
+      if (res.ok && res.data && res.data.ok) { toast(`Removed ${email} from your friends.`, "info", 2600); loadFriends(); }
+      else toast((res.data && res.data.error) || "Could not remove that friend.", "error", 3400);
+      return;
+    }
+    if (action === "game") { friendsStartGame(email); return; }
+    if (action === "join-invite") { friendsJoinInvite(String(el.dataset.code || "").toUpperCase()); return; }
+  }
+  function openArcadeRoomSoon(data) {
+    if (!data || !data.code) return;
+    let started = false;
+    const start = () => {
+      if (started || currentRoute() !== "games") return;
+      started = true;
+      window.removeEventListener("hashchange", onHash);
+      beginArcadeRoomSession(data);
+    };
+    const onHash = () => { if (currentRoute() === "games") setTimeout(start, 40); };
+    window.addEventListener("hashchange", onHash);
+    setTimeout(start, 400);
+  }
+  async function friendsStartGame(email) {
+    if (!email) return;
+    const res = await apiFetch("/api/arcade/room/create", { method: "POST", body: { game: "tictactoe" }, timeoutMs: 10000, quiet: true });
+    const data = (res && res.data) || {};
+    if (!(res && res.ok && data.ok && data.code && data.room)) {
+      if ((res && res.status === 404) || data.code === "NOT_FOUND" || (res && res.ok)) { toast("Games coming soon", "info", 2800); return; }
+      toast(data.error || "Could not start a game room. Try again in a moment.", "error", 3400);
+      return;
+    }
+    const invite = await apiFetch("/api/friends/invite", { method: "POST", body: { email, code: data.code, game: data.game || "tictactoe", playerId: data.playerId }, timeoutMs: 10000, quiet: true });
+    if (invite.ok && invite.data && invite.data.ok) toast(`Room ${data.code} created — ${email} was invited to play.`, "success", 3600);
+    else toast((invite.data && invite.data.error) || `Room ${data.code} created, but the invite could not be sent.`, "warn", 3600);
+    navigate("games");
+    openArcadeRoomSoon(data);
+  }
+  async function friendsJoinInvite(code) {
+    if (!/^[A-Z2-9]{5}$/.test(code)) { toast("That room code is not valid anymore.", "warn", 2600); loadFriends(); return; }
+    const res = await apiFetch("/api/arcade/room/join", { method: "POST", body: { code }, timeoutMs: 10000, quiet: true });
+    if (!(res.ok && res.data && res.data.ok)) { toast((res.data && res.data.error) || "Could not join that room. Try again in a moment.", "error", 3400); loadFriends(); return; }
+    navigate("games");
+    openArcadeRoomSoon(res.data);
+  }
+
   /* ---------- Soundboard (live MyInstants sounds, own sounds, Nexus original dark skin) ---------- */
 
   let sbAudio = null;
@@ -11313,6 +11542,8 @@
     if (robloxEl) { handleRobloxAction(robloxEl.dataset.robloxAction || "", robloxEl); return; }
     const callEl = target.closest("[data-call-action]");
     if (callEl) { handleCallAction(callEl.dataset.callAction || "", callEl); return; }
+    const friendEl = target.closest("[data-friends-action]");
+    if (friendEl) { handleFriendsAction(friendEl.dataset.friendsAction || "", friendEl); return; }
     const aiLink = target.closest("[data-ai-link]");
     if (aiLink) {
       const href = aiLink.getAttribute("href") || "";
@@ -11548,6 +11779,11 @@
       const email = String(input ? input.value : "").trim();
       if (!email) { toast("Enter an email address to call.", "warn"); return; }
       nexusCallStart(email);
+      return;
+    }
+    if (target.id === "friendsAddForm") {
+      event.preventDefault();
+      submitFriendRequest();
       return;
     }
     if (target.matches("[data-sim-form='omnibox']")) {
