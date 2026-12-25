@@ -1,5 +1,5 @@
 {
-  "version": "2.6.17",
+  "version": "2.6.18",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -281,6 +281,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-25",
+      "title": "TikTok phone and email sign-in fixed in Proxy mode (2.6.18)",
+      "items": [
+        "Fixed the “Internal server error. Please try again later.” message on TikTok's login form inside Nexus's Proxy mode. TikTok's own security script replaces window.fetch after the page loads, which was bypassing Nexus's proxy hook so the region and login calls failed; Nexus now keeps its fetch hook on top of TikTok's script, so those calls go through the proxy with TikTok's cookies.",
+        "Requests built as Request objects are rebuilt safely for Safari instead of streaming their body (Safari cannot upload ReadableStream bodies), so the phone, email and password steps can complete inside Nexus without leaving the page.",
+        "Google, Apple and Facebook still switch to the email / username form, and Keyboard Shortcuts, TikTok search, the official player, Roblox, YouTube full screen and the rest of Nexus are unchanged."
+      ]
+    },
     {
       "date": "2026-12-25",
       "title": "TikTok phone and email sign-in now reach TikTok (2.6.17)",
