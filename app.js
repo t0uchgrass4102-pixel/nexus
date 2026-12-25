@@ -25,7 +25,7 @@
     musicFavorites: "portal.music.favorites.v2",
     musicCache: "portal.music.cache.v2",
     sim: "portal.sim.v1",
-    aiCatalog: "portal.aiCatalog.v1",
+    aiCatalog: "portal.aiCatalog.v2",
     panicKey: "nexusPanicKey",
     perf: "portal.perf.v1",
     catalogCache: "portal.catalog.cache.v1",
