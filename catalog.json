@@ -1,5 +1,5 @@
 {
-  "version": "2.6.19",
+  "version": "2.6.20",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -281,6 +281,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-25",
+      "title": "Two more free AI servers in Multi-AI Hub (2.6.20)",
+      "items": [
+        "Multi-AI Hub has two new free servers that need no API key and no account: Kilo Gateway (15 free models, including Auto Free, Nemotron 3.5 Lightning, Nemotron 3 Ultra 550B, INTELLECT-4, Particle-1, Flint 1.1 and the OpenRouter Free router) and FLM Free (a keyless auto-routing chat model). Both appear in the model picker under their own server names and can be chosen per chat.",
+        "Kilo Gateway was already the last text fallback; it is now a full server with every model Kilo marks as free, and FLM Free joins the end of the failover chain. Both have small per-IP free allowances, so when one is busy or limited Nexus moves on to the next and shows the clear error only after every provider has been tried.",
+        "Image generation, Workers AI, Freebuff, BlockRun, Free.ai, VLM Run, TikTok, Roblox, the proxy and Keyboard Shortcuts are unchanged."
+      ]
+    },
     {
       "date": "2026-12-25",
       "title": "Three more free AI servers in Multi-AI Hub (2.6.19)",
