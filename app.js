@@ -25,7 +25,7 @@
     musicFavorites: "portal.music.favorites.v2",
     musicCache: "portal.music.cache.v2",
     sim: "portal.sim.v1",
-    aiCatalog: "portal.aiCatalog.v3",
+    aiCatalog: "portal.aiCatalog.v4",
     panicKey: "nexusPanicKey",
     perf: "portal.perf.v1",
     catalogCache: "portal.catalog.cache.v1",
@@ -8249,7 +8249,7 @@
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(model);
     });
-    const order = ["Nexus", "Cloudflare Workers AI", "Freebuff", "LLM7 Free", "Pollinations Free", "BlockRun", "Free.ai", "VLM Run", "Kilo Gateway", "FLM Free", "Google Gemini"];
+    const order = ["Nexus", "Cloudflare Workers AI", "Freebuff", "LLM7 Free", "Pollinations Free", "BlockRun", "Free.ai", "VLM Run", "Kilo Gateway", "FLM Free", "JarvisClaw", "AI Horde", "Google Gemini"];
     const keys = [...groups.keys()].sort((a, b) => {
       const ai = order.indexOf(a), bi = order.indexOf(b);
       return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a.localeCompare(b);
