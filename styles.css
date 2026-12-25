@@ -525,6 +525,18 @@ html.viewer-fs-open, html.viewer-fs-open body { overflow: hidden; }
 .viewer-frame-wrap.is-fullscreen .viewer-placeholder { min-height: 100%; }
 .viewer-fs-exit { position: fixed !important; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); z-index: 2100; display: inline-flex; align-items: center; gap: 5px; background: rgba(17,24,39,.86) !important; color: #fff !important; border: 1px solid rgba(255,255,255,.22) !important; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
 .viewer-fs-exit:hover { background: rgba(17,24,39,.96) !important; }
+/* YouTube full screen: fill the screen and turn the player sideways on a portrait phone, like the YouTube player. */
+.viewer-frame-wrap.is-fullscreen.is-yt-fullscreen { background: #000; }
+@media (orientation: portrait) {
+  .viewer-frame-wrap.is-fullscreen.is-yt-fullscreen {
+    inset: auto; top: 50%; left: 50%;
+    width: 100vh !important; height: 100vw !important;
+    width: 100dvh !important; height: 100dvw !important;
+    max-width: none !important; max-height: none !important;
+    transform: translate(-50%, -50%) rotate(90deg); transform-origin: 50% 50%;
+  }
+  .viewer-frame-wrap.is-fullscreen.is-yt-fullscreen .viewer-fs-exit { top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); right: auto; }
+}
 .ai-drawer.fs-host { transform: none !important; transition: none; }
 .viewer-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; min-height: 320px; padding: 28px; background: #fff; color: var(--muted); }
 .viewer-placeholder .icon { width: 32px; height: 32px; color: var(--muted-2); }

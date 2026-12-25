@@ -10239,10 +10239,22 @@
     return $$("[data-fs-active]").length > 0;
   }
 
+  function nativeFullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+
+  function unlockOrientation(el) {
+    if (!el || el.dataset.fsOrientLock !== "1") return;
+    delete el.dataset.fsOrientLock;
+    try { if (screen.orientation && typeof screen.orientation.unlock === "function") screen.orientation.unlock(); } catch {}
+  }
+
   function exitFullscreenElement(el) {
     if (!el) return;
     el.classList.remove("is-fullscreen");
+    el.classList.remove("is-yt-fullscreen");
     delete el.dataset.fsActive;
+    unlockOrientation(el);
     const card = el.closest ? el.closest(".card") : null;
     if (card) card.classList.remove("fs-ancestor");
     const host = el.closest(".ai-drawer");
@@ -10250,8 +10262,15 @@
     const exit = el.querySelector(".viewer-fs-exit");
     if (exit) exit.remove();
     if (!$$("[data-fs-active]").length) document.documentElement.classList.remove("viewer-fs-open");
-    if (document.fullscreenElement === el && document.exitFullscreen) {
-      try { const p = document.exitFullscreen(); if (p && p.catch) p.catch(() => {}); } catch {}
+    if (nativeFullscreenElement() === el) {
+      try {
+        if (document.exitFullscreen) {
+          const p = document.exitFullscreen();
+          if (p && p.catch) p.catch(() => {});
+        } else if (typeof document.webkitExitFullscreen === "function") {
+          document.webkitExitFullscreen();
+        }
+      } catch {}
     }
   }
 
@@ -10275,11 +10294,12 @@
     return exit;
   }
 
-  function toggleFullscreenElement(el) {
+  function toggleFullscreenElement(el, options = {}) {
     if (!el) return;
-    if (el.dataset.fsActive === "1" || document.fullscreenElement === el) { exitFullscreenElement(el); return; }
+    if (el.dataset.fsActive === "1" || nativeFullscreenElement() === el) { exitFullscreenElement(el); return; }
     $$("[data-fs-active]").forEach(other => { if (other !== el) exitFullscreenElement(other); });
     el.classList.add("is-fullscreen");
+    el.classList.toggle("is-yt-fullscreen", Boolean(options.youtube));
     el.dataset.fsActive = "1";
     const card = el.closest ? el.closest(".card") : null;
     if (card) card.classList.add("fs-ancestor");
@@ -10287,14 +10307,47 @@
     const host = el.closest(".ai-drawer");
     if (host) host.classList.add("fs-host");
     const exit = ensureFullscreenExit(el);
-    if (el.requestFullscreen && !document.fullscreenElement) {
-      try { const p = el.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch {}
+    if (!nativeFullscreenElement()) {
+      const useStandard = typeof el.requestFullscreen === "function";
+      const useWebkit = !useStandard && typeof el.webkitRequestFullscreen === "function";
+      if (useStandard || useWebkit) {
+        try {
+          const result = useStandard ? el.requestFullscreen({ navigationUI: "hide" }) : el.webkitRequestFullscreen();
+          if (result && typeof result.then === "function") {
+            result.then(() => {
+              if (el.dataset.fsActive !== "1" || !options.youtube) return;
+              if (!screen.orientation || typeof screen.orientation.lock !== "function") return;
+              try {
+                const lock = screen.orientation.lock("landscape");
+                if (lock && typeof lock.then === "function") lock.then(() => { if (el.dataset.fsActive === "1") el.dataset.fsOrientLock = "1"; }).catch(() => {});
+              } catch {}
+            }).catch(() => {});
+          }
+        } catch {}
+      }
     }
     try { if (exit) exit.focus({ preventScroll: true }); } catch {}
   }
 
+  function youtubeStageWrap() {
+    if (currentRoute() !== "youtube" || !dom.view) return null;
+    const wrap = dom.view.querySelector(".viewer-shell .viewer-frame-wrap");
+    return wrap && wrap.querySelector(".viewer-frame") ? wrap : null;
+  }
+
+  function toggleYouTubeFullscreen(wrap) {
+    if (!wrap) return;
+    toggleFullscreenElement(wrap, { youtube: true });
+  }
+
+  function togglePageFullscreen(view) {
+    const ytWrap = youtubeStageWrap();
+    if (ytWrap) { toggleYouTubeFullscreen(ytWrap); return; }
+    if (view) toggleFullscreenElement(view);
+  }
+
   function handleFullscreenAction(action, el) {
-    if (action === "page") { toggleFullscreenElement(dom.view); return; }
+    if (action === "page") { togglePageFullscreen(dom.view); return; }
     if (action === "modal") {
       const root = document.getElementById("modalRoot");
       if (root) toggleFullscreenElement(root);
@@ -10359,7 +10412,7 @@
   }
 
   function handleYtAction(action, el) {
-    if (action === "fullscreen") { toggleFullscreenElement(viewerFrameFor(el)); return; }
+    if (action === "fullscreen") { toggleYouTubeFullscreen(viewerFrameFor(el)); return; }
     if (action === "search") {
       const input = $("#ytSearchInput");
       const q = input ? input.value : state.yt.query;
@@ -11195,7 +11248,7 @@
 
   function handleGlobalKeydown(event) {
     if (event.isComposing || event.keyCode === 229) return;
-    if (event.key === "Escape" && fullscreenActive() && !document.fullscreenElement) {
+    if (event.key === "Escape" && fullscreenActive() && !nativeFullscreenElement()) {
       event.preventDefault();
       $$("[data-fs-active]").forEach(exitFullscreenElement);
       return;
@@ -12465,7 +12518,7 @@
       });
     }
     if (dom.openBlankTop) dom.openBlankTop.addEventListener("click", () => openPortalInAboutBlank({ redirectOriginal: true }));
-    if (dom.fullscreenTop) dom.fullscreenTop.addEventListener("click", () => { if (dom.view) toggleFullscreenElement(dom.view); });
+    if (dom.fullscreenTop) dom.fullscreenTop.addEventListener("click", () => { togglePageFullscreen(dom.view); });
     if (dom.openAiBtn) dom.openAiBtn.addEventListener("click", toggleAIDrawerFromHeader);
     if (dom.stopSoundsTop) dom.stopSoundsTop.addEventListener("click", () => stopAllSounds());
     if (dom.statusBadge) dom.statusBadge.addEventListener("click", () => { navigate("proxies"); });
@@ -12477,10 +12530,12 @@
     document.addEventListener("submit", handleGlobalSubmit);
     document.addEventListener("keydown", handlePanicKeydown, true);
     document.addEventListener("keydown", handleGlobalKeydown);
-    document.addEventListener("fullscreenchange", () => {
-      if (!document.fullscreenElement) $$("[data-fs-active]").forEach(exitFullscreenElement);
+    const onNativeFullscreenChange = () => {
+      if (!nativeFullscreenElement()) $$("[data-fs-active]").forEach(exitFullscreenElement);
       if (currentRoute() === "chromebook") setTimeout(fitSimulation, 60);
-    });
+    };
+    document.addEventListener("fullscreenchange", onNativeFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", onNativeFullscreenChange);
     document.addEventListener("paste", handleGlobalPaste);
     document.addEventListener("dragover", handleGlobalDragOver);
     document.addEventListener("drop", handleGlobalDrop);

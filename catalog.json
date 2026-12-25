@@ -1,5 +1,5 @@
 {
-  "version": "2.6.6",
+  "version": "2.6.7",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -281,6 +281,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-23",
+      "title": "YouTube full screen that fills the screen (2.6.7)",
+      "items": [
+        "The Full screen button now works on the YouTube player itself: the video takes over the whole screen with no Nexus search box, page title or results around it, and on a portrait phone the player turns sideways like YouTube so the video fills the screen in landscape. Turn the phone to landscape and it stays edge to edge; tap Exit full screen or press Escape to come back.",
+        "On the YouTube page, the topbar Full screen button and the page's Full screen button now open the video full screen too, instead of full screening the whole page around a small video. Where the browser supports native full screen (Chrome, Edge, desktop Safari, Android Chrome) it asks for real full screen and locks landscape; everywhere else it uses the full-screen player overlay.",
+        "TikTok, the Proxy Browser, cards and the other Full screen buttons keep working as before."
+      ]
+    },
     {
       "date": "2026-12-23",
       "title": "Roblox stays open inside Nexus (2.6.6)",
