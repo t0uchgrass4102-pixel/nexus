@@ -8020,7 +8020,7 @@
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(model);
     });
-    const order = ["Nexus", "Cloudflare Workers AI", "Freebuff", "LLM7 Free", "Pollinations Free", "Google Gemini"];
+    const order = ["Nexus", "Cloudflare Workers AI", "Freebuff", "LLM7 Free", "Pollinations Free", "BlockRun", "Free.ai", "VLM Run", "Google Gemini"];
     const keys = [...groups.keys()].sort((a, b) => {
       const ai = order.indexOf(a), bi = order.indexOf(b);
       return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a.localeCompare(b);

@@ -139,24 +139,28 @@ Remove an email from Guest Mode and that person's Guest session ends on their ne
 
 No keys are needed to start. Requests go through `worker.js` with automatic failover (free providers first):
 
-1. Your selected model, if the request names one (`freebuff:…`, `wa:…`, `llm7:…`, `gemini:…`, `pgen:…`)
+1. Your selected model, if the request names one (`freebuff:…`, `wa:…`, `llm7:…`, `gemini:…`, `pgen:…`, `blockrun:…`, `freeai:…`, `vlmrun:…`)
 2. Free Pollinations endpoint
 3. Free LLM7 endpoint
 4. Bound Workers AI (if enabled)
-5. Optional user key: Google AI Studio / Gemini (best free vision)
-6. Optional user key: Hugging Face
-7. Optional user key: Pollinations
-8. Free Kilo Gateway endpoint (text only — no vision)
+5. Free BlockRun and Free.ai endpoints (text only — no vision)
+6. Optional user key: Google AI Studio / Gemini (best free vision)
+7. Optional user key: Hugging Face
+8. Optional user key: Pollinations
+9. Free Kilo Gateway endpoint (text only — no vision)
+10. Free VLM Run Gateway endpoint (text only — no vision)
 
-Timeouts are short so a slow provider gets out of the way quickly: Workers AI 15 s, Gemini 12 s, Hugging Face 12 s, Pollinations 12 s, Pollinations Free 10 s, LLM7 10 s, a selected LLM7 model 12 s, a selected Pollinations model 12 s, and Kilo Gateway 12 s.
+Timeouts are short so a slow provider gets out of the way quickly: Workers AI 15 s, Gemini 12 s, Hugging Face 12 s, Pollinations 12 s, Pollinations Free 10 s, LLM7 10 s, a selected LLM7 model 12 s, a selected Pollinations model 12 s, BlockRun 18 s, Free.ai 18 s, VLM Run 18 s, and Kilo Gateway 12 s.
 
 Optional keys are entered in **Settings → Optional AI keys** and stay in this browser's `localStorage`. They are sent to your Worker in `X-Portal-*` headers and then to the provider; they are not committed to the repo. For reliable **Vision & Screenshot Pro** use, add a free Google AI Studio key. Free no-login providers are rate-limited and can be busy; the app shows a clear error instead of hanging.
 
 **Kilo Gateway (free, no key):** the last text fallback is Kilo Gateway (`https://ai-gateway.kilo.ai/api/v1/chat/completions`, no auth header) with the free model `nvidia/nemotron-3.5-lightning:free`. It has no vision model, so it is only tried for text (not for screenshot reading). Anonymous use is limited to 200 requests per hour per IP.
 
+**BlockRun, Free.ai and VLM Run (free, no key):** three more no-account servers are in the model picker and in the failover chain. **BlockRun** (`https://blockrun.ai/api/v1/chat/completions`, no auth header) lists nine free open-weight models (`billing_mode: "free"`): Nemotron 3.5 Lightning, Nemotron 3 Nano Omni, Nemotron 3 Super 120B, Nemotron 3 Ultra 550B, Nemotron 3.5 Bolt, MiniMax M3.1 Flash, Laguna XS 2.1, Step 5 Preview and Inkling 2 Small; anonymous use is about 10 requests/min and 100/hour per IP. **Free.ai** (`https://api.free.ai/v1/chat/completions`, model `mistral`, no auth header) answers anonymously from an anonymous daily token pool and replies with a self-hosted Qwen 3 30B. **VLM Run Gateway** (`https://gateway.vlm.run/openai/chat/completions`, model `qwen/qwen3.5-0.8b`, no Authorization header) is a vision-first gateway whose anonymous free tier is 10 requests/min, 30/hour and 100/day per IP; it is tried last so its small allowance is not spent first. All three are text only here (screenshots still use Workers AI or optional keys).
+
 **Freebuff (free, request-limited):** add a token from a free [freebuff.com](https://freebuff.com) account in **Settings → Optional AI keys → Freebuff token**. It is saved in this browser only and sent as `X-Portal-Freebuff`. The model picker lists Freebuff's free models from CodebuffAI/codebuff's `free-agents.ts` (source **Freebuff**, free, `needsKey: "freebuff"`): DeepSeek V4 Flash / Pro / Fast, MiMo V2.5 / V2.6 Pro, MiniMax M3, GPT-5.6 Luna / Luna ES, GPT-6 Luna, GPT-6.1 Sol / Terra, Gemini 4 Argon / 3.8 Flash, GLM 5.2 / 5.3 Flash, Kimi K3 Eco, Muse Spark 1.2 / 1.3, Ox Alpha, Solar Pro 4 / Mini 4, and Space Bunny Alpha. Requests for those models go to `https://codebuff.com/api/v1/chat/completions` with the Bearer token and the model's agent (`base3-free-…`). Freebuff has a per-token request limit: if it answers 429, Nexus falls back to Workers AI, Pollinations and LLM7; when every provider is limited, the error says **“Freebuff is at its request limit”** with the `Retry-After` time.
 
-**180+ free models, 0 credits:** the model picker is filled from `GET /api/ai/models`, which lists the built-in Nexus models, 27 Cloudflare Workers AI models (free with the `AI` binding — no key, no credits), 6 free LLM7 models (no key), 140+ free Pollinations models (free Pollinations key, `paid_only:false` models only — 0 pollen), 5 Gemini free-tier models (free Google AI Studio key), and 22 Freebuff free models (Freebuff token). Requests are routed to the chosen model first (`wa:…`, `llm7:…`, `pgen:…`, `gemini:…`, `freebuff:…`), and if that model is busy or needs a key you have not added, the built-in free chain answers instead, so the Hub always works.
+**190+ free models, 0 credits:** the model picker is filled from `GET /api/ai/models`, which lists the built-in Nexus models, 27 Cloudflare Workers AI models (free with the `AI` binding — no key, no credits), 6 free LLM7 models (no key), 9 BlockRun free models (no key), 1 Free.ai anonymous model (no key), 1 VLM Run anonymous model (no key), 140+ free Pollinations models (free Pollinations key, `paid_only:false` models only — 0 pollen), 5 Gemini free-tier models (free Google AI Studio key), and 22 Freebuff free models (Freebuff token). Requests are routed to the chosen model first (`wa:…`, `llm7:…`, `pgen:…`, `gemini:…`, `freebuff:…`, `blockrun:…`, `freeai:…`, `vlmrun:…`), and if that model is busy or needs a key you have not added, the built-in free chain answers instead, so the Hub always works.
 
 **Image generation (fixed, free):** the Image Generator no longer does a rate-limit check before making an image. The Worker asks Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`, then `flux-2-klein-4b`) first and falls back to Pollinations Classic. Images come back as instant `data:` pictures with no key and no credits; if Pollinations is cooling down the error says how many seconds remain and **Try again** retries.
 
