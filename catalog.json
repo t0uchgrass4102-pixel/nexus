@@ -287,7 +287,7 @@
       "items": [
         "TikTok's Sign in button is back on the TikTok page: it opens TikTok's own login page in Proxy mode, with a short note that says to use “Use phone / email / username” or the QR code. If a Google, Apple or Facebook button opens an Error 400 page, that button needs a popup the browser may block — email or username sign-in stays right inside Nexus.",
         "Nexus no longer hijacks popups in proxied pages: a trusted window.open now opens a real popup (or new tab), so Google and other sign-in windows keep their connection to the page instead of wiping the login form away.",
-        "TikTok cookies are now kept per account instead of one shared jar, cookies set during redirects are kept too, and the “TikTok wants a login” notice no longer covers TikTok's own login page. Keyboard Shortcuts, TikTok search, the official player, Roblox, YouTube full screen and the rest of Nexus are unchanged."
+        "TikTok cookies are now kept per account instead of one shared jar, cookies set during redirects are kept too, the “TikTok wants a login” notice no longer covers TikTok's own login page, and hidden notices really stay hidden. Keyboard Shortcuts, TikTok search, the official player, Roblox, YouTube full screen and the rest of Nexus are unchanged."
       ]
     },
     {

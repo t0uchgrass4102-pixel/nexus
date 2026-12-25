@@ -2232,4 +2232,7 @@ kbd { line-height: 1; }
   .shortcut-row { grid-template-columns: 1fr; }
   .shortcut-keys { justify-content: flex-start; }
 }
+
+/* Hidden notices really hide: the neatness layer sets .notice { display:flex !important }, which outranked [hidden]. */
+.notice[hidden] { display: none !important; }
 .tiktok-search-card { padding: 16px !important; }
