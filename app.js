@@ -66,20 +66,20 @@
   };
 
   const ACCENT_THEMES = {
-    green: { label: "Forest (default)" },
-    orange: { label: "Orange" },
+    orange: { label: "Orange (default)" },
     blue: { label: "Blue" },
+    green: { label: "Green" },
     purple: { label: "Purple" },
     pink: { label: "Pink" }
   };
   function accentKey() {
     try {
       const saved = localStorage.getItem(LS.accent);
-      return ACCENT_THEMES[saved] ? saved : "green";
-    } catch { return "green"; }
+      return ACCENT_THEMES[saved] ? saved : "orange";
+    } catch { return "orange"; }
   }
   function applyAccentTheme(key) {
-    const value = ACCENT_THEMES[key] ? key : "green";
+    const value = ACCENT_THEMES[key] ? key : "orange";
     try { document.documentElement.dataset.accent = value; } catch {}
     return value;
   }
@@ -239,7 +239,7 @@
     customQuiz: [],
     quiz: { tab: "trivia", session: null, flashIndex: 0, flashFlipped: false, flashOrder: [] },
     yt: { query: "", mode: "embed", videoId: null, currentUrl: "", results: [], source: "", loading: false, error: "", mirrorId: "", paramApplied: "" },
-    tiktok: { query: "", mode: "embed", id: null, currentUrl: "", info: null, loading: false, error: "", consumedLaunch: "", consumedProxy: "", pendingAuto: false },
+    tiktok: { query: "", mode: "embed", id: null, profile: "", currentUrl: "", info: null, loading: false, error: "", consumedLaunch: "", consumedProxy: "", pendingAuto: false },
     browser: { input: "", currentUrl: "", proxyUrl: "", stack: [], index: -1, pendingUrl: "", pendingDirect: false, nodeId: "" },
     proxySearch: { query: "", lucky: false, loading: false, error: "", source: "", results: [], active: false, seq: 0 },
     movies: { query: "", genre: "", items: [], loading: false, error: "", searched: false, page: 1, hasMore: false, total: 0, current: null, playLoading: false, playError: "", pending: "", pendingTitle: "", pendingYear: "", watchFallback: null, popular: { rows: [], loading: false, error: "" } },
@@ -2259,15 +2259,16 @@
       const q = params.get("q") || "";
       const mode = params.get("mode") || "";
       if (!urlParam && !idParam && !q && !mode) {
-        if (state.tiktok.paramKey !== "auto-home") {
-          state.tiktok.paramKey = "auto-home";
+        if (state.tiktok.paramKey !== "landing") {
+          state.tiktok.paramKey = "landing";
           state.tiktok.error = "";
           state.tiktok.info = null;
           state.tiktok.loading = false;
           state.tiktok.id = null;
+          state.tiktok.profile = "";
           state.tiktok.query = "";
-          state.tiktok.currentUrl = "https://www.tiktok.com/";
-          state.tiktok.mode = "proxy";
+          state.tiktok.currentUrl = "";
+          state.tiktok.mode = "embed";
           state.tiktok.consumedLaunch = "";
           state.tiktok.consumedProxy = "";
           state.tiktok.pendingAuto = false;
@@ -2280,6 +2281,7 @@
         state.tiktok.error = "";
         state.tiktok.info = null;
         state.tiktok.loading = false;
+        state.tiktok.profile = "";
         state.tiktok.consumedLaunch = "";
         state.tiktok.consumedProxy = "";
         state.tiktok.pendingAuto = false;
@@ -2292,7 +2294,8 @@
           state.tiktok.query = urlParam;
           state.tiktok.currentUrl = normalizeUrl(urlParam);
           state.tiktok.id = extractTikTokId(urlParam);
-          state.tiktok.mode = state.tiktok.id ? "embed" : "proxy";
+          state.tiktok.profile = state.tiktok.id ? "" : ttProfileName(state.tiktok.currentUrl);
+          state.tiktok.mode = (state.tiktok.id || state.tiktok.profile) ? "embed" : "proxy";
         } else if (idParam) {
           state.tiktok.id = /^\d{8,25}$/.test(idParam) ? idParam : null;
           state.tiktok.query = state.tiktok.id ? `https://www.tiktok.com/video/${state.tiktok.id}` : "";
@@ -2638,7 +2641,7 @@
     return `
       <section class="home-hero" aria-label="Open a page through the proxy">
         <div class="hero-pill"><span class="status-dot"></span><span>${esc(homeBadgeText())}</span></div>
-        <h1 class="hero-title">Open the web, or ask <em>Nexus AI</em>.</h1>
+        <h1 class="hero-title">Open the web, or ask Nexus AI.</h1>
         <p class="hero-sub">Paste a public web address to open it through the Nexus proxy, or ask the free AI. Everything opens inside Nexus.</p>
         <form class="home-proxy-box" data-home-form="proxy" autocomplete="off">
           <div class="home-proxy-row">
@@ -3597,6 +3600,24 @@
     const base = state.catalog?.tiktok?.embedBase || "https://www.tiktok.com/embed/v2/";
     return `${base}${encodeURIComponent(id)}`;
   }
+  function ttProfileName(value) {
+    const text = String(value || "").trim();
+    if (!text) return "";
+    const direct = text.match(/^@([A-Za-z0-9_.]{2,24})$/);
+    if (direct) return direct[1];
+    if (/tiktok\.com/i.test(text)) {
+      try {
+        const path = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`).pathname;
+        const found = path.match(/^\/@([A-Za-z0-9_.]{2,24})\/?$/);
+        if (found) return found[1];
+      } catch {}
+    }
+    return "";
+  }
+  function ttProfileUrl(name) {
+    const base = state.catalog?.tiktok?.profileEmbedBase || "https://www.tiktok.com/embed/@";
+    return `${base}${encodeURIComponent(String(name || "").replace(/^@/, ""))}`;
+  }
   function ttMirrorHealth(id) { return state.health.results[`tiktok:${id}`] || null; }
   function sortedTikTokMirrors() {
     const mirrors = Array.isArray(state.catalog?.tiktok?.mirrors) ? state.catalog.tiktok.mirrors : [];
@@ -3647,7 +3668,7 @@
         if (notice) {
           notice.hidden = false;
           notice.dataset.loginWall = "1";
-          notice.innerHTML = `${icon("info")}<div>TikTok wants a login for some search pages. Type the exact username (like <span class="inline-code">@name</span>) in the box above to open that profile in Proxy mode.<div class="cluster mt-1"><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="embed">${icon("play")} Try Embed</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="mirror">${icon("layers")} Mirror player</button></div></div>`;
+          notice.innerHTML = `${icon("info")}<div>TikTok wants a login for some search pages. Type the exact username (like <span class="inline-code">@name</span>) in the box above and press Open profile for the official TikTok profile card.<div class="cluster mt-1"><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="embed">${icon("play")} ${state.tiktok.profile && !state.tiktok.id ? "Profile card" : "Embedded player"}</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="mirror">${icon("layers")} Mirror player</button></div></div>`;
         }
         return;
       }
@@ -3669,6 +3690,7 @@
     const tt = state.tiktok;
     const info = tt.info;
     const id = tt.id || info?.id || null;
+    const profile = tt.profile || "";
     const modeButtons = [
       { mode: "embed", label: "Embed", icon: "play" },
       { mode: "proxy", label: "Proxy", icon: "globe" },
@@ -3681,26 +3703,28 @@
       stage = `<div class="viewer-placeholder">${icon("loader", "icon spinner")}<h3>Resolving your TikTok link…</h3><p>Checking the video ID, public mirror metadata, and direct playback URL. If the main app blocks this Worker's IP, Mirror mode will use the fallback player.</p></div>`;
     } else if (tt.error) {
       stage = `<div class="viewer-placeholder">${icon("alert-triangle")}<h3>Couldn't open that TikTok link</h3><p>${esc(tt.error)}</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="proxy">${icon("globe")} Try Proxy mode</button><button type="button" class="btn" data-tt-action="open-external" ${tt.currentUrl ? "" : "disabled"}>${icon("external-link")} Open on TikTok</button></div></div>`;
-    } else if (!tt.currentUrl && !id) {
-      stage = `<div class="viewer-placeholder">${icon("music")}<h3>Paste a TikTok link or search</h3><p>Direct video links open in the official TikTok player. For profiles, searches, or blocked embeds, switch to Proxy mode or Mirror mode.</p><div class="chip-row"><button type="button" class="chip" data-tt-action="suggest" data-q="cooking hacks">${icon("search")}cooking hacks</button><button type="button" class="chip" data-tt-action="suggest" data-q="funny cats">${icon("search")}funny cats</button><button type="button" class="chip" data-tt-action="suggest" data-q="study tips">${icon("search")}study tips</button></div></div>`;
+    } else if (!tt.currentUrl && !id && !profile) {
+      stage = `<div class="viewer-placeholder">${icon("music")}<h3>Paste a TikTok link or @username</h3><p>Video links play in TikTok's official player and @usernames open their official TikTok profile card. TikTok's own pages limit proxies, so Nexus uses TikTok's embeds first — Proxy mode is one tap away.</p><div class="chip-row"><button type="button" class="chip" data-tt-action="profile" data-profile="tiktok">${icon("music")}@tiktok</button><button type="button" class="chip" data-tt-action="profile" data-profile="mrbeast">${icon("music")}@mrbeast</button><button type="button" class="chip" data-tt-action="video" data-id="6718335390845095173">${icon("play")}Try a sample video</button></div></div>`;
     } else if (tt.mode === "embed") {
       if (id) {
         const player = info?.playerUrl || ttPlayerUrl(id);
         stage = `<div class="viewer-frame-wrap is-portrait"><iframe class="viewer-frame is-portrait-frame" src="${attr(player)}" title="TikTok video player" loading="eager" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>${tiktokMetaHtml(info)}`;
+      } else if (profile) {
+        stage = `<div class="viewer-frame-wrap tiktok-profile-wrap"><iframe class="viewer-frame tiktok-profile-frame" src="${attr(ttProfileUrl(profile))}" title="TikTok profile @${attr(profile)}" loading="eager" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
       } else {
-        stage = `<div class="viewer-placeholder">${icon("play-circle")}<h3>Embed mode needs a video link</h3><p>Paste a <span class="inline-code">tiktok.com/@user/video/…</span> link for the official player. Profiles and keyword searches work through Proxy mode.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="proxy">${icon("globe")} Use Proxy mode</button></div></div>`;
+        stage = `<div class="viewer-placeholder">${icon("play-circle")}<h3>Paste a video link to play it</h3><p>Use a <span class="inline-code">tiktok.com/@user/video/…</span> link for the official player, or type an @username for the profile card.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="proxy">${icon("globe")} Use Proxy mode</button></div></div>`;
       }
     } else if (tt.mode === "proxy") {
       const target = tt.currentUrl || (id ? ttWatchUrl(id) : "https://www.tiktok.com/");
       const wide = typeof window !== "undefined" && window.innerWidth >= 900;
       const proxied = getProxyUrl(target, { ua: wide ? "desktop" : "mobile" });
-      stage = `<div class="notice is-warn tiktok-glitch-notice" id="ttGlitchNotice" hidden>${icon("alert-triangle")}<div>TikTok is being glitchy right now, so Nexus is retrying it for you. If it still will not load, the players below keep going. <div class="cluster mt-1"><button type="button" class="btn btn-sm" data-tt-action="retry-proxy">${icon("refresh-cw")} Reload TikTok</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="embed">${icon("play")} Embedded player</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="mirror">${icon("play-circle")} Mirror player</button></div></div></div><div class="viewer-frame-wrap tiktok-proxy-wrap"><iframe class="viewer-frame tiktok-proxy-frame" src="${attr(proxied.url)}" title="TikTok through the header-stripping proxy" scrolling="yes" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
+      stage = `<div class="notice is-warn tiktok-glitch-notice" id="ttGlitchNotice" hidden>${icon("alert-triangle")}<div>TikTok is being glitchy right now, so Nexus is retrying it for you. If it still will not load, the players below keep going. <div class="cluster mt-1"><button type="button" class="btn btn-sm" data-tt-action="retry-proxy">${icon("refresh-cw")} Reload TikTok</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="embed">${icon("play")} ${profile && !id ? "Profile card" : "Embedded player"}</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="mirror">${icon("play-circle")} Mirror player</button></div></div></div><div class="viewer-frame-wrap tiktok-proxy-wrap"><iframe class="viewer-frame tiktok-proxy-frame" src="${attr(proxied.url)}" title="TikTok through the header-stripping proxy" scrolling="yes" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
     } else if (tt.mode === "mirror") {
       const media = info?.hdUrl || info?.playUrl || "";
       if (id && media) {
         stage = `<div class="viewer-frame-wrap is-portrait"><video class="tiktok-video" controls playsinline preload="metadata" ${info.cover ? `poster="${attr(info.cover)}"` : ""} src="${attr(media)}" onerror="this.insertAdjacentHTML('afterend','<div class=&quot;notice is-warn mt-2&quot;>This mirror video did not load. Try Embed or open the same video in Proxy.<div class=&quot;cluster mt-2&quot;><button type=&quot;button&quot; class=&quot;btn btn-sm&quot; data-tt-action=&quot;mode&quot; data-mode=&quot;embed&quot;>Try Embed</button><button type=&quot;button&quot; class=&quot;btn btn-sm&quot; data-tt-action=&quot;mode&quot; data-mode=&quot;proxy&quot;>Open in Proxy</button></div></div>')">Your browser cannot play this video.</video>${tiktokMetaHtml(info)}</div>`;
       } else if (id) {
-        stage = `<div class="viewer-placeholder">${icon("layers")}<h3>No direct video link was returned</h3><p>No public resolver returned a direct media URL for this video yet. Try the official Embed player, or open the video in Proxy mode.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="resolve-mirror">${icon("refresh-cw")} Load mirror metadata</button><button type="button" class="btn" data-tt-action="mode" data-mode="embed">${icon("play")} Try Embed</button><button type="button" class="btn" data-tt-action="mode" data-mode="proxy">${icon("globe")} Open in Proxy</button></div></div>`;
+        stage = `<div class="viewer-placeholder">${icon("layers")}<h3>Mirror link not available</h3><p>TikTok's public mirror resolvers are rate-limited right now, so no direct MP4 was returned. The official TikTok player works — play this video in Embed mode instead.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="embed">${icon("play")} Play in official player</button><button type="button" class="btn" data-tt-action="resolve-mirror">${icon("refresh-cw")} Try mirror again</button><button type="button" class="btn" data-tt-action="mode" data-mode="proxy">${icon("globe")} Open in Proxy</button></div></div>`;
       } else {
         stage = `<div class="viewer-placeholder">${icon("layers")}<h3>Mirror mode needs a video link</h3><p>Mirror playback uses public TikTok viewer/mirror APIs for individual videos. Paste a video link, or use Proxy for profiles and searches.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="proxy">${icon("globe")} Use Proxy mode</button></div></div>`;
       }
@@ -3710,13 +3734,13 @@
 
     const canFullscreen = /viewer-frame-wrap/.test(stage);
     return `
-      ${pageHeadHtml("TikTok", "Normal TikTok.com opens automatically in the built-in web proxy and scrolls like the real site. Type a username (like mrbeast) and press Search accounts to open that profile, or paste a direct link for the official player.", "", "music")}
+      ${pageHeadHtml("TikTok", "Play TikTok videos in TikTok's official player and open @profiles as their official TikTok card. Paste a video link or type a username like mrbeast; Proxy mode still opens TikTok.com in the Worker proxy.", "", "music")}
       <div class="viewer-shell">
         <div class="viewer-top">
           <div class="viewer-search">
-            <input class="field" id="ttInput" type="search" placeholder="Type a username or paste a link (optional)..." value="${attr(tt.query)}" autocomplete="off" spellcheck="false" aria-label="Search TikTok accounts, videos, or paste a link">
-            <button type="button" class="btn btn-primary" data-tt-action="search" data-tt-search="accounts">${icon("search")} Search accounts</button>
-            <button type="button" class="btn" data-tt-action="search" data-tt-search="videos">${icon("play")} Videos</button>
+            <input class="field" id="ttInput" type="search" placeholder="Type @username or paste a TikTok video link..." value="${attr(tt.query)}" autocomplete="off" spellcheck="false" aria-label="TikTok username, video link, or search">
+            <button type="button" class="btn btn-primary" data-tt-action="search" data-tt-search="accounts">${icon("search")} Open profile</button>
+            <button type="button" class="btn" data-tt-action="search" data-tt-search="videos">${icon("play")} Open link</button>
           </div>
         </div>
         <div class="viewer-toolbar">
@@ -3728,9 +3752,9 @@
         </div>
         <div class="${tt.mode === "embed" && id ? "" : ""}">${stage}</div>
         <div class="viewer-meta">
-          <p>${tt.mode === "embed" ? "Playback: official TikTok player iframe. If TikTok blocks the embed or shows a login wall, switch to Proxy or Mirror." : (tt.mode === "proxy" ? `Playback: normal TikTok.com through <strong>${esc(getActiveProxyNode()?.name || "your active node")}</strong>. Scroll inside the frame; use Search accounts for any username.` : (tt.mode === "mirror" ? "Playback: direct mirror video from the public mirror API. Mirror sources are health-checked daily; if one fails, the next mode is a one-click switch." : "Playback: full-screen portal iframe inside a cloaked about:blank tab."))}</p>
+          <p>${tt.mode === "embed" ? (profile && !id ? `Playback: TikTok's official profile card for <strong>@${esc(profile)}</strong> (tiktok.com/embed/@${esc(profile)}).` : "Playback: TikTok's official player embed (tiktok.com/player). If a video is private or region-locked, TikTok says so inside the player.") : (tt.mode === "proxy" ? `Playback: TikTok.com through <strong>${esc(getActiveProxyNode()?.name || "your active node")}</strong>. TikTok limits some datacenter addresses, so its own page can show a "Page not available" notice here; the official player and profile card above keep working.` : (tt.mode === "mirror" ? "Playback: direct mirror video from a public mirror API. Mirror sources are health-checked daily; if one fails, the next mode is a one-click switch." : "Playback: full-screen portal iframe inside a cloaked about:blank tab."))}</p>
           <div class="cluster">
-            ${tt.currentUrl ? `<span class="badge ${tt.info?.playUrl ? "badge-green" : "badge-blue"}">${tt.info?.playUrl ? "Mirror ready" : (id ? "Direct video detected" : (tt.currentUrl === "https://www.tiktok.com/" ? "TikTok.com" : "Proxy mode"))}</span>` : ""}
+            ${tt.currentUrl ? `<span class="badge ${tt.info?.playUrl ? "badge-green" : (profile && !id ? "badge-purple" : "badge-blue")}">${tt.info?.playUrl ? "Mirror ready" : (id ? "Official player" : (profile ? "Profile card" : (tt.currentUrl.includes("/search") ? "Proxy search" : "Proxy mode")))}</span>` : ""}
             ${tt.query ? `<button type="button" class="btn btn-sm btn-soft" data-ai-action="explain-tiktok">${icon("sparkles")} Ask AI about this link</button>` : ""}
           </div>
         </div>
@@ -3758,29 +3782,35 @@
 
   function handleTikTokSubmit(query) {
     const q = clamp(String(query || "").trim(), 500);
-    if (!q) { toast("Paste a TikTok link, @profile, or keywords first.", "warn"); return; }
+    if (!q) { toast("Paste a TikTok link or @username first.", "warn"); return; }
     state.tiktok.query = q;
     state.tiktok.paramKey = "";
     state.tiktok.error = "";
     state.tiktok.info = null;
+    state.tiktok.profile = "";
     state.tiktok.loading = false;
     state.tiktok.consumedLaunch = "";
     state.tiktok.consumedProxy = "";
     const id = extractTikTokId(q);
+    const bareHandle = (!id && !looksLikeUrl(q)) ? q.match(/^@?([A-Za-z0-9_.]{2,24})$/) : null;
+    const profile = id ? "" : (ttProfileName(q) || (bareHandle ? bareHandle[1] : ""));
     if (id) {
       state.tiktok.id = id;
       state.tiktok.currentUrl = ttWatchUrl(id);
       state.tiktok.mode = "embed";
     } else if (looksLikeUrl(q)) {
       const norm = normalizeUrl(q);
-      if (!isTikTokUrl(norm)) { toast("Use a tiktok.com link, or type keywords to search through the proxy.", "warn"); return; }
+      if (!isTikTokUrl(norm)) { toast("Use a tiktok.com link, an @username, or keywords to search through the proxy.", "warn"); return; }
       state.tiktok.id = extractTikTokId(norm);
       state.tiktok.currentUrl = norm;
-      state.tiktok.mode = state.tiktok.id ? "embed" : "proxy";
-    } else if (/^@[\w.]+$/i.test(q)) {
+      state.tiktok.profile = state.tiktok.id ? "" : ttProfileName(norm);
+      state.tiktok.mode = (state.tiktok.id || state.tiktok.profile) ? "embed" : "proxy";
+    } else if (profile) {
       state.tiktok.id = null;
-      state.tiktok.currentUrl = `https://www.tiktok.com/${q}`;
-      state.tiktok.mode = "proxy";
+      state.tiktok.profile = profile;
+      state.tiktok.query = `@${profile}`;
+      state.tiktok.currentUrl = `https://www.tiktok.com/@${profile}`;
+      state.tiktok.mode = "embed";
     } else {
       state.tiktok.id = null;
       state.tiktok.currentUrl = `https://www.tiktok.com/search?q=${encodeURIComponent(q)}`;
@@ -3791,35 +3821,39 @@
 
   function runTikTokSearch(query, kind = "accounts") {
     const q = clamp(String(query || "").trim(), 200);
-    if (!q) { toast("Type an account name first.", "warn"); return; }
+    if (!q) { toast("Type a username first.", "warn"); return; }
     state.tiktok.error = "";
     state.tiktok.info = null;
+    state.tiktok.profile = "";
     state.tiktok.loading = false;
     state.tiktok.consumedLaunch = "";
     state.tiktok.consumedProxy = "";
     state.tiktok.paramKey = "";
-    const handle = q.match(/^@([\w.]+)$/);
-    if (handle) {
-      state.tiktok.query = q;
+    const handle = q.match(/^@?([\w.]{2,24})$/);
+    if (handle && (kind !== "videos" || /^@/.test(q))) {
+      state.tiktok.query = `@${handle[1]}`;
       state.tiktok.id = null;
+      state.tiktok.profile = handle[1];
       state.tiktok.currentUrl = `https://www.tiktok.com/@${handle[1]}`;
-      state.tiktok.mode = "proxy";
+      state.tiktok.mode = "embed";
       processTikTokEntry();
       return;
     }
     if (looksLikeUrl(q)) { handleTikTokSubmit(q); return; }
     if (kind === "videos") { handleTikTokSubmit(q); return; }
     const accountQuery = q.replace(/^@+/, "").replace(/\s+/g, " ").trim();
-    if (!accountQuery) { toast("Type an account name first.", "warn"); return; }
+    if (!accountQuery) { toast("Type a username first.", "warn"); return; }
     state.tiktok.id = null;
     if (kind === "accounts" && /^[A-Za-z0-9_.]{2,24}$/.test(accountQuery)) {
       state.tiktok.query = `@${accountQuery}`;
+      state.tiktok.profile = accountQuery;
       state.tiktok.currentUrl = `https://www.tiktok.com/@${accountQuery}`;
+      state.tiktok.mode = "embed";
     } else {
       state.tiktok.query = accountQuery;
       state.tiktok.currentUrl = `https://www.tiktok.com/search/user?q=${encodeURIComponent(accountQuery)}`;
+      state.tiktok.mode = "proxy";
     }
-    state.tiktok.mode = "proxy";
     processTikTokEntry();
   }
 
@@ -3849,6 +3883,7 @@
       const info = res.data;
       if (info.id && (!info.author || !info.cover || !info.title || info.title === "TikTok video")) await fillTikTokOembed(info);
       state.tiktok.id = info.id;
+      state.tiktok.profile = "";
       state.tiktok.info = info;
       state.tiktok.currentUrl = info.watchUrl || currentUrl;
       state.tiktok.mode = options.modeAfter || "embed";
@@ -3883,16 +3918,31 @@
       const parsedId = extractTikTokId(q);
       if (parsedId) { id = parsedId; currentUrl = ttWatchUrl(parsedId); state.tiktok.currentUrl = currentUrl; state.tiktok.id = parsedId; }
       else if (looksLikeUrl(q) && isTikTokUrl(q)) { currentUrl = normalizeUrl(q); state.tiktok.currentUrl = currentUrl; state.tiktok.id = extractTikTokId(currentUrl); id = state.tiktok.id; }
+      else if (ttProfileName(q)) { const name = ttProfileName(q); currentUrl = `https://www.tiktok.com/@${name}`; state.tiktok.currentUrl = currentUrl; state.tiktok.profile = name; }
       else { currentUrl = `https://www.tiktok.com/search?q=${encodeURIComponent(q)}`; state.tiktok.currentUrl = currentUrl; }
     }
-    if (!currentUrl) { toast("Paste a TikTok link or keywords first.", "warn"); return; }
+    if (!currentUrl) { toast("Paste a TikTok link or @username first.", "warn"); return; }
     const isSearch = /\/search(?:\/|\?|$)/i.test(currentUrl) || /[?&]q=/.test(currentUrl);
     const isProfile = /tiktok\.com\/@[^/]+\/?(?:\?|$)/i.test(currentUrl);
     const looksLikeVideoLink = !isSearch && !isProfile && /tiktok\.com/i.test(currentUrl);
     if (id || looksLikeVideoLink) {
+      state.tiktok.profile = "";
       if (!ensureTikTokLaunch(currentUrl)) { renderTikTokView(); return; }
       if (!id) await resolveTikTokInfo(null, currentUrl, { modeAfter: "embed" });
       else await resolveTikTokInfo(id, currentUrl, { modeAfter: "embed" });
+      return;
+    }
+    const profileName = ttProfileName(currentUrl) || state.tiktok.profile || "";
+    if (profileName) {
+      state.tiktok.id = null;
+      state.tiktok.info = null;
+      state.tiktok.loading = false;
+      state.tiktok.error = "";
+      state.tiktok.profile = profileName;
+      state.tiktok.currentUrl = `https://www.tiktok.com/@${profileName}`;
+      state.tiktok.query = `@${profileName}`;
+      state.tiktok.mode = "embed";
+      renderTikTokView();
       return;
     }
     if (!ensureTikTokProxyPage(currentUrl)) { renderTikTokView(); return; }
@@ -3900,6 +3950,7 @@
     state.tiktok.error = "";
     state.tiktok.info = null;
     state.tiktok.id = null;
+    state.tiktok.profile = "";
     if (state.tiktok.mode === "embed") state.tiktok.mode = "proxy";
     renderTikTokView();
   }
@@ -10456,6 +10507,28 @@
       const q = input ? input.value : state.tiktok.query;
       if (el.dataset.ttSearch === "videos") handleTikTokSubmit(q);
       else runTikTokSearch(q, "accounts");
+      return;
+    }
+    if (action === "profile") {
+      const name = String(el.dataset.profile || "").replace(/^@/, "");
+      if (name) runTikTokSearch(`@${name}`, "accounts");
+      return;
+    }
+    if (action === "video") {
+      const videoId = String(el.dataset.id || "");
+      if (/^\d{8,25}$/.test(videoId)) {
+        state.tiktok.query = "";
+        state.tiktok.profile = "";
+        state.tiktok.id = videoId;
+        state.tiktok.currentUrl = ttWatchUrl(videoId);
+        state.tiktok.mode = "embed";
+        state.tiktok.info = null;
+        state.tiktok.error = "";
+        state.tiktok.loading = false;
+        state.tiktok.consumedLaunch = "";
+        state.tiktok.consumedProxy = "";
+        processTikTokEntry();
+      }
       return;
     }
     if (action === "suggest") {

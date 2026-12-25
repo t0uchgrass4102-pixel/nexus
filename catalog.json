@@ -1,5 +1,5 @@
 {
-  "version": "2.6.8",
+  "version": "2.6.9",
   "updated": "2026-12-23",
   "site": {
     "name": "Nexus",
@@ -283,12 +283,12 @@
   "changelog": [
     {
       "date": "2026-12-23",
-      "title": "A neater, calmer look: warm paper, forest green and serif headings (2.6.8)",
+      "title": "Nexus is back to its own clean look, TikTok works again (2.6.9)",
       "items": [
-        "Nexus has a new design language: a warm paper background, deep forest-green sidebar with a lime active row, serif page titles and welcome headline, pill-shaped buttons, outlined fields, hairline cards and soft-tinted badges. Less grey chrome, no heavy shadows, more whitespace.",
-        "The Home page is calmer too: a big serif headline, a clean proxy box with a bold outline and a single green block shadow, and a tidy tool grid below. Sign-in, dialogs, toasts and the AI drawer use the same surfaces so every page matches.",
-        "The Color pattern setting now starts on Forest (default), with Orange, Blue, Purple and Pink still one pick away; each one retints buttons, links, the active sidebar row and the focus ring, and the Soundboard and Gorilla Tag dark panels follow the chosen color.",
-        "Every feature, tab, account tier and access code is unchanged."
+        "Nexus returns to its own look: crisp white cards on a light neutral canvas, the orange accent by default, and the same clean rounded controls — no more paper-and-forest colour scheme copied from anywhere else.",
+        "TikTok works again in Nexus: video links play in TikTok's official player embed, and @usernames open TikTok's official profile card (tiktok.com/embed/@name). TikTok's own website now limits proxies, which is why Proxy mode could show its “Page not available” error and the mirror resolver could fail; the TikTok page opens on a clean start screen with @tiktok, @mrbeast and a sample video to try, and Mirror mode points back to the official player when its resolver is rate-limited.",
+        "A neatness pass over the whole app: sidebar names like about:blank Launcher and Tab Cloak / Panic Mode now fit without being cut off, the small Full screen button on cards sits in the card's corner with room made for it instead of over the fields and buttons inside it, and spacing, borders and badge alignment were evened out across pages, dialogs and empty states.",
+        "The Color pattern setting is back to Orange (default), with Blue, Green, Purple and Pink still one pick away. Every feature, tab, account tier, access code and the YouTube full screen player are unchanged."
       ]
     },
     {
