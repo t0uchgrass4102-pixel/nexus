@@ -285,7 +285,7 @@
       "date": "2026-12-25",
       "title": "TikTok sign-in stays inside Nexus (2.6.16)",
       "items": [
-        "Signing in to TikTok no longer sends you out to real tiktok.com. On TikTok's login page inside Nexus's Proxy mode, the Google, Apple and Facebook buttons now switch TikTok's own form to “Use phone / email / username” and show a short note explaining that Google blocks its popup on proxied pages (Error 400: origin_mismatch).",
+        "Signing in to TikTok no longer sends you out to real tiktok.com. On TikTok's login page inside Nexus's Proxy mode, the Google, Apple and Facebook buttons now switch TikTok's own form to “Use phone / email / username”, and the note under the toolbar explains that Google blocks its popup on proxied pages (Error 400: origin_mismatch).",
         "TikTok's login page now always loads in its full desktop form inside Proxy mode, even on a phone, so both the QR code and the email / username form are there, and TikTok's cookies are shared with the browser for the proxy path so its own sign-in form keeps its session.",
         "The “Open real TikTok sign-in in a new tab” button is gone. Keyboard Shortcuts, TikTok search, the official player, Roblox, YouTube full screen and the rest of Nexus are unchanged."
       ]
