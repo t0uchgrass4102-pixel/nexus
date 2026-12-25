@@ -1,5 +1,5 @@
 {
-  "version": "2.6.16",
+  "version": "2.6.17",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -281,6 +281,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-25",
+      "title": "TikTok phone and email sign-in now reach TikTok (2.6.17)",
+      "items": [
+        "The phone / email login form inside Nexus's Proxy mode no longer fails with “Internal server error. Please try again later.”: TikTok's login scripts load their region and login endpoints from other tiktok.com servers, and those requests were being blocked as cross-site requests. They now go through the Nexus proxy too, together with TikTok's cookies and session.",
+        "That means the code and password steps can complete inside Proxy mode without leaving Nexus. The Google, Apple and Facebook buttons still switch to the email / username form, and TikTok's login page stays inside Nexus.",
+        "Keyboard Shortcuts, TikTok search, the official player, Roblox, YouTube full screen and the rest of Nexus are unchanged."
+      ]
+    },
     {
       "date": "2026-12-25",
       "title": "TikTok sign-in stays inside Nexus (2.6.16)",
