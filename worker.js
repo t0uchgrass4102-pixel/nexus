@@ -601,7 +601,7 @@ async function cooldownFailureGuard(env, request, action, rule, ipHash) {
   const now = Date.now();
   const store = cooldownAuthMem();
   cooldownPrune(store, now);
-  const key = `${action}|ip|${ipHash}`;
+  const key = `${action}|fail|ip|${ipHash}`;
   const mem = store.get(key) || null;
   let kvState = null;
   if (rule.kv) {
@@ -638,8 +638,9 @@ async function cooldownFailureGuard(env, request, action, rule, ipHash) {
       const t = Date.now();
       const old = cooldownAuthMem().get(key);
       let state = old && typeof old === "object" ? { ...old, fails: Array.isArray(old.fails) ? [...old.fails] : [] } : { fails: [], lockedUntil: 0, lastFailAt: 0 };
-      state.fails = state.fails.map(Number).filter(v => Number.isFinite(v) && t - v < 120000 && v <= t + 5000);
+      state.fails = state.fails.map(Number).filter(v => Number.isFinite(v) && t - v < 120000 && v <= t + 5000).slice(-40);
       state.fails.push(t);
+      if (state.fails.length > 40) state.fails = state.fails.slice(-40);
       const lockedNow = Number(state.lockedUntil) > t;
       if (lockedNow) state.lockedUntil = Math.min(Number(state.lockedUntil) + rule.lockMs, t + rule.maxLockMs);
       else if (state.fails.filter(v => t - v < 120000).length >= rule.fail120) state.lockedUntil = t + rule.lockMs;
@@ -4276,6 +4277,7 @@ async function handleProxy(request, env, ctx, url) {
   if (!allowedMethods.includes(method)) {
     return textResponse("Method not allowed", 405, "text/plain; charset=utf-8", { Allow: allowedMethods.join(", ") });
   }
+  let proxyDailyCharge = false;
   if (documentNav) {
     const owner = isAdminEmail(env, proxyAuth.sub);
     if (!owner && await isBlacklisted(env, proxyAuth.sub)) {
@@ -4289,11 +4291,12 @@ async function handleProxy(request, env, ctx, url) {
         const label = tierDefinition(tier).label || tier;
         return textResponse(proxyMessagePage("Daily proxy limit reached", `Your ${label} plan includes ${limit} proxied pages per day. B-Tier and Admin browsing are unlimited. The counter resets at 00:00 UTC.`, "429 · daily proxy limit"), 429, "text/html; charset=utf-8");
       }
-      await incrementUsage(env, proxyAuth.sub, "proxy");
+      proxyDailyCharge = true;
     }
   }
   const proxyCooldown = await cooldown(env, request, "proxy", COOLDOWN_RULES.proxy, { email: proxyAuth.sub, tier: proxyAuth.tier, forProxy: true });
   if (!proxyCooldown.ok) return proxyCooldown.response;
+  if (proxyDailyCharge) await incrementUsage(env, proxyAuth.sub, "proxy");
   if (isWsRequest) return handleRobloxWebSocket(request, env, target, url, proxyAuth);
   const uaParam = url.searchParams.get("ua");
   const uaMode = uaParam === "mobile" ? "mobile" : (uaParam === "desktop" ? "desktop" : (targetHost.endsWith("tiktok.com") ? "mobile" : "desktop"));
