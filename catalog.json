@@ -1,5 +1,5 @@
 {
-  "version": "3.0.1",
+  "version": "3.0.2",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -301,6 +301,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-26",
+      "title": "Scrolling works again inside proxied pages like TikTok sign-in (3.0.2)",
+      "items": [
+        "When a proxied page fits its frame and cannot scroll itself — TikTok's sign-in screen is the main one — touch drags and mouse wheels now pass through to the Nexus page so the page you are on keeps scrolling. When the proxied page does scroll, it scrolls normally and hands off to the Nexus page at the top or bottom.",
+        "YouTube, Roblox, the Reader, the Lobby, the Music player and every other Nexus feature are unchanged."
+      ]
+    },
     {
       "date": "2026-12-26",
       "title": "YouTube and proxied scripts load correctly again (3.0.1)",

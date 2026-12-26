@@ -14029,6 +14029,16 @@
   function handleFrameMessage(event) {
     const data = event.data;
     if (!data || typeof data !== "object") return;
+    if (data.type === "nexus-proxy-scroll") {
+      if (event.origin !== workerOrigin()) return;
+      const dy = Number(data.dy) || 0;
+      if (!dy) return;
+      const frames = document.querySelectorAll("iframe");
+      for (const frame of frames) {
+        if (frame.contentWindow === event.source) { window.scrollBy(0, dy); break; }
+      }
+      return;
+    }
     if (data.type === "nexus-proxy-state") {
       if (event.origin !== workerOrigin()) return;
       if (currentRoute() === "tiktok" && state.tiktok.mode === "proxy") {
