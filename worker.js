@@ -2636,6 +2636,14 @@ async function handleReader(request, env, url) {
   const cache = mem.readerCache instanceof Map ? mem.readerCache : (mem.readerCache = new Map());
   const cached = cache.get(target.href);
   if (cached && Date.now() - cached.at < READER_CACHE_MS) return json({ ok: true, ...cached.value, cached: true });
+  const readerKvKey = `readercache:${await cooldownKvKeyHash(target.href)}`;
+  try {
+    const kvCached = await kvGetJson(env, readerKvKey);
+    if (kvCached && kvCached.value && Date.now() - Number(kvCached.at || 0) < READER_CACHE_MS) {
+      cache.set(target.href, { at: Number(kvCached.at) || Date.now(), value: kvCached.value });
+      return json({ ok: true, ...kvCached.value, cached: true });
+    }
+  } catch {}
   return withCooldown(env, request, "reader", COOLDOWN_RULES.reader, { email: auth.sub, tier: auth.tier, forProxy: true }, async () => {
   const headers = new Headers({
     "User-Agent": DESKTOP_UA,
@@ -2704,6 +2712,7 @@ async function handleReader(request, env, url) {
   };
   cache.set(target.href, { at: Date.now(), value: payload });
   if (cache.size > 80) cache.delete(cache.keys().next().value);
+  try { await kvPut(env, readerKvKey, JSON.stringify({ at: Date.now(), value: payload }), { expirationTtl: 601 }); } catch {}
   return json(payload);
   });
 }
@@ -3378,7 +3387,7 @@ var ow=window.open;if(ow){window.open=function(url,name,features){try{var raw=St
 try{var hp=history.pushState,hr=history.replaceState;if(hp)history.pushState=function(state,title,url){try{if(url!=null)url=toLocal(url);}catch(e){}return hp.call(this,state,title,url);};if(hr)history.replaceState=function(state,title,url){try{if(url!=null)url=toLocal(url);}catch(e){}return hr.call(this,state,title,url);};}catch(e){}
 function fixLinks(root){try{var doc=root||document;var as=doc.querySelectorAll?doc.querySelectorAll("a[target],a[rel]"):[];for(var i=0;i<as.length;i++){var a=as[i];var t=(a.getAttribute("target")||"").toLowerCase();if(t&&t!=="_self"&&t!=="_top"&&t!=="_parent"){a.removeAttribute("target");}var rel=a.getAttribute("rel");if(rel){var kept=rel.split(/\\s+/).filter(function(x){var l=x.toLowerCase();return l!=="noopener"&&l!=="noreferrer";}).join(" ");if(kept)a.setAttribute("rel",kept);else a.removeAttribute("rel");}}}catch(e){}}
 try{document.addEventListener("click",function(ev){try{if(ev.defaultPrevented||ev.button===1||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey)return;var a=ev.target&&ev.target.closest?ev.target.closest("a[href]"):null;if(!a)return;var raw=a.getAttribute("href");if(!raw)return;if(/^(javascript:|mailto:|tel:|#)/i.test(raw))return;var abs;try{abs=new URL(raw,document.baseURI).href;}catch(e){return;}if(!/^https?:/i.test(abs))return;if(adHost(abs)){ev.preventDefault();return;}var tgt=(a.getAttribute("target")||"").toLowerCase();var rel=(a.getAttribute("rel")||"").toLowerCase();var localSame=false;try{var ao=new URL(abs);localSame=ao.origin===window.location.origin&&window.location.origin!==UPO;}catch(e){}var same=CLOAK||localSame||tgt==="_blank"||tgt==="_new"||tgt==="_top"||tgt==="_parent"||/(^|\\s)noopener(\\s|$)/.test(rel);if(!same)return;ev.preventDefault();window.location.href=toProxy(abs,document.baseURI);}catch(e){}},true);}catch(e){}
-try{if(/(^|\\.)tiktok\\.com$/i.test((function(){try{return new URL(UPO).hostname;}catch(e){return "";}})())){document.addEventListener("click",function(ev){try{if(ev.button===1||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey)return;var t=ev.target&&ev.target.closest?ev.target.closest('[data-e2e="channel-item"],button,a,[role="link"]'):null;if(!t)return;var txt=String(t.textContent||"").replace(/\\s+/g," ").trim();if(txt.length>48||!/^Continue with (Google|Apple|Facebook|Microsoft|LINE|Kakao)/i.test(txt))return;ev.preventDefault();if(ev.stopImmediatePropagation)ev.stopImmediatePropagation();else ev.stopPropagation();try{var items=document.querySelectorAll('[data-e2e="channel-item"]');for(var i=0;i<items.length;i++){var it=items[i];if(/^(?:Use phone or email|Use phone \\/ email \\/ username/i.test(String(it.textContent||"").replace(/\\s+/g," ").trim())){it.click();break;}}}catch(e){}}catch(e){}},true);}}catch(e){}
+try{if(/(^|\\.)tiktok\\.com$/i.test((function(){try{return new URL(UPO).hostname;}catch(e){return "";}})())){document.addEventListener("click",function(ev){try{if(ev.button===1||ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey)return;var t=ev.target&&ev.target.closest?ev.target.closest('[data-e2e="channel-item"],button,a,[role="link"]'):null;if(!t)return;var txt=String(t.textContent||"").replace(/\\s+/g," ").trim();if(txt.length>48||!/^Continue with (Google|Apple|Facebook|Microsoft|LINE|Kakao)/i.test(txt))return;ev.preventDefault();if(ev.stopImmediatePropagation)ev.stopImmediatePropagation();else ev.stopPropagation();try{var items=document.querySelectorAll('[data-e2e="channel-item"]');for(var i=0;i<items.length;i++){var it=items[i];if(/^(?:Use phone or email|Use phone \\/ email \\/ username)/i.test(String(it.textContent||"").replace(/\\s+/g," ").trim())){it.click();break;}}}catch(e){}}catch(e){}},true);}}catch(e){}
 try{document.addEventListener("submit",function(ev){try{var f=ev.target;if(!f||String(f.tagName||"").toLowerCase()!=="form")return;if(String(f.getAttribute("method")||"get").toLowerCase()!=="get")return;var act=f.getAttribute("action"),ups="";if(act){var au=new URL(act,document.baseURI);if(String(au.pathname).indexOf("/api/proxy")===0&&au.searchParams&&au.searchParams.get("url"))ups=au.searchParams.get("url");else if(au.protocol==="http:"||au.protocol==="https:")ups=au.href;}if(!ups)ups=PAGE;var params=new URLSearchParams();try{new FormData(f).forEach(function(v,k){if(typeof v==="string")params.append(k,v);});}catch(e2){}var clean=ups.split("#")[0];var q=params.toString();if(q)clean+=(clean.indexOf("?")>=0?"&":"?")+q;ev.preventDefault();window.location.href=toProxy(clean,document.baseURI);}catch(e){}},true);}catch(e){}
 var oa=window.HTMLAnchorElement&&HTMLAnchorElement.prototype;if(oa){var oc=oa.click;oa.click=function(){try{var href=this.getAttribute("href");if(href&&!/^(javascript:|mailto:|tel:|#)/i.test(href))this.setAttribute("href",toProxy(href,document.baseURI));}catch(e){}return oc.apply(this,arguments);};}
 var navBusy=false;function cloakLeave(){try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:"nexus-cloak-leave",url:String(window.location.href)},window.location.origin);}catch(e){}}try{window.addEventListener("beforeunload",cloakLeave);window.addEventListener("pagehide",cloakLeave);}catch(e){}
@@ -6859,13 +6868,28 @@ const LEGACY_SITE_ASSETS = new Set(["/styles.css", "/arcade.js", "/app.js", "/ca
 
 const memMessages = { conversations: new Map(), inboxes: new Map() };function messageBoxKey(a, b) { return a < b ? `${a}|${b}` : `${b}|${a}`; }
 const memChatLastText = mem.chatLastText || (mem.chatLastText = new Map());
-function chatDuplicateHit(scope, email, text, now = Date.now()) {
-  const prev = memChatLastText.get(`${scope}|${normalizeEmail(email)}`);
-  return Boolean(prev && prev.text === text && now - prev.at < 10000);
+async function chatDuplicateHit(env, scope, email, text, now = Date.now()) {
+  const mapKey = `${scope}|${normalizeEmail(email)}`;
+  const prev = memChatLastText.get(mapKey);
+  if (prev && prev.text === text && now - prev.at < 10000) return true;
+  try {
+    const kvKey = `chatlast:${await cooldownKvKeyHash(mapKey)}`;
+    const saved = await kvGetJson(env, kvKey);
+    if (saved && saved.text === text && now - Number(saved.at || 0) < 10000) {
+      memChatLastText.set(mapKey, { text, at: Number(saved.at) || now });
+      return true;
+    }
+  } catch {}
+  return false;
 }
-function chatDuplicateMark(scope, email, text, now = Date.now()) {
-  memChatLastText.set(`${scope}|${normalizeEmail(email)}`, { text: String(text || ""), at: now });
+async function chatDuplicateMark(env, scope, email, text, now = Date.now()) {
+  const mapKey = `${scope}|${normalizeEmail(email)}`;
+  memChatLastText.set(mapKey, { text: String(text || ""), at: now });
   if (memChatLastText.size > 5000) memChatLastText.delete(memChatLastText.keys().next().value);
+  try {
+    const kvKey = `chatlast:${await cooldownKvKeyHash(mapKey)}`;
+    await kvPut(env, kvKey, JSON.stringify({ text: String(text || ""), at: now }), { expirationTtl: 12 });
+  } catch {}
 }
 function msgEmail(value) { return String(value || "").trim().toLowerCase(); }
 async function readMessageList(env, key, map) {
@@ -6905,7 +6929,7 @@ async function handleMessages(request, env, url, pathname) {
     if (to === me) return errorJson("Pick someone else's email address.", 400, "SELF_MESSAGE");
     if (!text) return errorJson("Type a message first.", 400, "EMPTY_MESSAGE");
     const dmScope = `dm:${messageBoxKey(me, to)}`;
-    if (chatDuplicateHit(dmScope, me, text)) return cooldownResponse("write", 10);
+    if (await chatDuplicateHit(env, dmScope, me, text)) return cooldownResponse("write", 10);
     return withCooldown(env, request, "write", COOLDOWN_RULES.write, { email: auth.email, tier: auth.tier }, async () => {
     const message = { id: Date.now(), from: me, to, body: text, at: Date.now() };
     const convKey = `msgs:${messageBoxKey(me, to)}`;
@@ -6916,7 +6940,7 @@ async function handleMessages(request, env, url, pathname) {
     const inbox = await readMessageList(env, inboxKey, memMessages.inboxes);
     inbox.push(message);
     await writeMessageList(env, inboxKey, memMessages.inboxes, inbox);
-    chatDuplicateMark(dmScope, me, text, message.at);
+    await chatDuplicateMark(env, dmScope, me, text, message.at);
     return json({ ok: true, message });
     });
   }
@@ -7049,7 +7073,7 @@ async function handleLobby(request, env, url, pathname) {
     if (!text) return errorJson("Type a message first.", 400, "EMPTY_MESSAGE");
     if (text.length > LOBBY_TEXT_MAX) return errorJson(`Messages can be up to ${LOBBY_TEXT_MAX} characters.`, 400, "TOO_LONG");
     const scope = `lobby:${room.id}`;
-    if (chatDuplicateHit(scope, auth.email, text)) return cooldownResponse("write", 10);
+    if (await chatDuplicateHit(env, scope, auth.email, text)) return cooldownResponse("write", 10);
     return withCooldown(env, request, "write", COOLDOWN_RULES.write, { email: auth.email, tier: auth.tier }, async () => {
       const now = Date.now();
       const name = lobbyDisplayName(auth.email);
@@ -7063,7 +7087,7 @@ async function handleLobby(request, env, url, pathname) {
       const list = await lobbyReadRoom(env, room.id);
       list.push(message);
       const capped = await lobbyWriteRoom(env, room.id, list);
-      chatDuplicateMark(scope, auth.email, text, now);
+      await chatDuplicateMark(env, scope, auth.email, text, now);
       return json({ ok: true, room: room.id, message, count: capped.length, now, kv: kvOn });
     });
   }
