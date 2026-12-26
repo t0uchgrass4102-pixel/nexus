@@ -34,7 +34,8 @@
     accent: "portal.accent.v1",
     soundboardCache: "portal.soundboard.cache.v4",
     msgInbox: "portal.msg.inbox.v1",
-    msgThreads: "portal.msg.threads.v1"
+    msgThreads: "portal.msg.threads.v1",
+    coreStatus: "portal.coreStatus.v1"
   };
 
   const MUSIC_STORE = {
@@ -51,7 +52,7 @@
 
   const ROUTE_TITLES = {
     home: "Home", newtab: "New Tab", recents: "Recents", favorites: "Favorites", calls: "Calls", messages: "Messages", friends: "Friends", soundboard: "Soundboard", "whats-new": "What's New",
-    games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox",
+    games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox", movies: "Movies",
     social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
     music: "Music", chromebook: "Simulations",
     quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Dev Tools", ps5: "PS5 Port", roblox: "Roblox", trust: "How Nexus Works"
@@ -412,6 +413,8 @@
     calls: { history: [], loading: false, error: "", loadedAt: 0 },
     friends: { data: null, loading: false, error: "", loadedAt: 0, timer: null, busy: false },
     lobby: { tab: "direct", room: "general", rooms: [], messages: [], since: 0, loaded: false, loading: false, refreshing: false, error: "", sending: false, kv: true, pollTimer: null, ownIds: new Set() },
+    reader: { open: false, target: "", url: "", loading: false, error: "", title: "", site: "", text: "", minutes: 0, images: [], fontSize: 1, dark: false, speaking: false, paused: false, tutor: { busy: false, kind: "", answer: "", error: "", model: "", provider: "" } },
+    coreStatus: { at: 0, items: null, checking: false },
     gamesFilter: { q: "", category: "All" },
     aiDc: { url: "", email: "", token: "", user: null, socket: null, status: "idle", error: "", directory: [], connecting: null, pendingIce: [], ice: null, panelEmail: "", panelMessages: [], panelLoading: false, panelSending: false, panelError: "" },
     gateCheck: null,
@@ -627,6 +630,10 @@
     loadMusicState();
     loadSimState();
     loadAiCatalogCache();
+    const savedCore = lsGet(LS.coreStatus, null);
+    if (savedCore && typeof savedCore === "object" && savedCore.items && savedCore.at) {
+      state.coreStatus = { at: Number(savedCore.at) || 0, items: savedCore.items, checking: false };
+    }
     try { if (state.settings.panicKey) localStorage.setItem(LS.panicKey, state.settings.panicKey); } catch {}
   }
 
@@ -1904,7 +1911,7 @@
       }
     };
     tick();
-    state.heartbeatTimer = setInterval(tick, 30000);
+    state.heartbeatTimer = setInterval(tick, 60000);
   }
 
   function stopHeartbeat() {
@@ -2195,6 +2202,7 @@
         { route: "games", label: "Arcade Games", icon: "gamepad" },
         { route: "portals", label: "Game Portals", icon: "layout-grid" },
         { route: "cloud", label: "Cloud & Sandbox", icon: "cloud" },
+        { route: "movies", label: "Movies", icon: "film" },
         { route: "soundboard", label: "Soundboard", icon: "volume-2" }
       ]},
       { label: "Apps & Tools", items: [
@@ -2475,6 +2483,8 @@
     if (!dom.view || !state.user) return;
     const route = state.currentRoute;
     const params = state.currentParams;
+    if (state.lastRenderedRoute && state.lastRenderedRoute !== route) stopReaderSpeech();
+    state.lastRenderedRoute = route;
     const previousScroll = options.preserveScroll ? window.scrollY : null;
     cleanupFullscreenIn(dom.view);
     if (route !== "devtools") stopDevToolsPolling();
@@ -2482,6 +2492,7 @@
     if (route !== "soundboard") stopSoundboardAudio();
     if (route !== "friends") stopFriendsPolling();
     if (route !== "messages") stopLobbyPolling();
+    if (route !== "tiktok") stopTikTokWatches();
     if (options.applyParams) applyRouteParams(route, params);
 
     if (!state.catalog) {
@@ -2508,6 +2519,7 @@
     else if (route === "games") dom.view.innerHTML = gamesViewHtml();
     else if (route === "portals") dom.view.innerHTML = portalsViewHtml();
     else if (route === "cloud") dom.view.innerHTML = cloudViewHtml();
+    else if (route === "movies") dom.view.innerHTML = moviesViewHtml();
     else if (route === "social") dom.view.innerHTML = socialViewHtml();
     else if (route === "quiz") dom.view.innerHTML = quizViewHtml();
     else if (route === "proxies") dom.view.innerHTML = proxiesViewHtml();
@@ -2531,6 +2543,7 @@
     if (route === "soundboard") initSoundboardPage();
     if (route === "roblox") initRobloxPage();
     if (route === "games") updateArcadeRoomUi();
+    if (route === "home") setTimeout(() => { ensureCoreStatusFresh(); updateHomeCoreStatus(); }, 0);
     if (route === "whats-new") setTimeout(injectWhatsNewTools, 0);
 
     if (route === "youtube" && state.yt.autoSearch != null) {
@@ -2824,6 +2837,14 @@
         </form>
       </section>
 
+      <section class="card home-core-card" id="homeCoreStatus" aria-label="Core status">${coreStatusHtml()}</section>
+
+      <section class="card home-instant-card" aria-label="Instant Play">
+        <div class="card-title">${icon("zap")} Instant Play — no sign-up <span class="spacer"></span><button type="button" class="text-btn" data-route="games">All games</button></div>
+        <div class="chip-row home-instant-row">${arcadeListView().slice(0, 8).map(g => `<button type="button" class="chip" data-home-arcade="${attr(g.id)}">${icon(g.icon || "gamepad", "icon icon-sm")} ${esc(g.title)}</button>`).join("")}</div>
+        <p class="field-help">Tap a game and it starts right away — even as a Guest. No download, no sign-up.</p>
+      </section>
+
       <section class="card home-ai-card" aria-label="Ask Nexus AI">
         <div class="home-ai-head">
           <div class="card-title">${icon("sparkles")} Ask Nexus AI</div>
@@ -2951,14 +2972,7 @@
       { id: "memory", title: "Memory Match", blurb: "Find every pair of cards.", controls: "Tap cards", icon: "layers" },
       { id: "tictactoe", title: "Tic-Tac-Toe", blurb: "Beat the computer or a friend.", controls: "Tap a square", icon: "x" },
       { id: "connect4", title: "Connect Four", blurb: "Four in a row wins.", controls: "Tap a column", icon: "circle" },
-      { id: "minesweeper", title: "Minesweeper", blurb: "Clear the 9×9 board, mind the mines.", controls: "Tap to clear · Flag mode", icon: "alert-triangle" },
-      { id: "gorillatag", title: "Gorilla Tag", blurb: "Swing your hands to launch yourself across the jungle parkour. Use camera hand tracking or WASD + Space.", controls: "Camera hands or WASD + Space", icon: "gamepad", badge: "Hands" },
-      { id: "pong", title: "Pong", blurb: "Beat the CPU or a friend — first to 7.", controls: "W/S, arrows, or drag on touch", icon: "circle" },
-      { id: "blockstack", title: "Block Stack", blurb: "Stack falling blocks, clear lines and level up.", controls: "Arrows / WASD or on-screen buttons", icon: "layers" },
-      { id: "checkers", title: "Checkers", blurb: "Jump, capture and crown kings against the CPU.", controls: "Tap pieces and squares", icon: "target" },
-      { id: "simon", title: "Simon", blurb: "Repeat the growing light-and-beep pattern.", controls: "Tap the four colored pads", icon: "radio" },
-      { id: "sudoku", title: "Sudoku", blurb: "Easy and Medium puzzles with Check and Solve.", controls: "Tap a cell, then a number", icon: "hash" },
-      { id: "wordguess", title: "Word Guess", blurb: "Find the five-letter word in six tries.", controls: "Type or tap the on-screen keyboard", icon: "keyboard" }
+      { id: "minesweeper", title: "Minesweeper", blurb: "Clear the 9×9 board, mind the mines.", controls: "Tap to clear · Flag mode", icon: "alert-triangle" }
     ];
   }
   const GAME_CATEGORIES = ["All", "Action", "Puzzle", "2-player", "Retro", "Sandbox", "Other"];
@@ -2998,7 +3012,7 @@
       ${pageHeadHtml("Arcade Games", "Instant Play games run right here with no internet. Open online games open inside the proxy browser or a new tab.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
       <section class="card mt-2" id="arcadeSection" aria-label="Instant Play">
         <div class="card-title">${icon("zap")} Instant Play — works offline <span class="spacer"></span><span class="badge badge-green">Instant · no loading</span></div>
-        <p class="field-help">${arcade.length} local games written in plain JavaScript — one of them, Gorilla Tag, is a 3D hand-slap parkour game you play with camera hands or the keyboard. No iframes, no network. Best scores stay on this device.</p>
+        <p class="field-help">${arcade.length === 8 ? "Eight" : arcade.length} local games written in plain JavaScript — all ${arcade.length} run right here with no iframes and no network. Best scores stay on this device.</p>
         <div class="tool-grid arcade-grid mt-3">${arcade.map(g => `<button type="button" class="tool-card is-featured arcade-card" data-arcade-game="${attr(g.id)}" aria-label="Play ${attr(g.title)}"><span class="tool-icon">${icon(g.icon || "gamepad")}</span><span class="tool-title">${esc(g.title)}</span><span class="tool-sub">${esc(g.blurb || "Instant Play")}</span><span class="tool-reason">${icon("zap", "icon icon-sm")} Instant · no loading</span></button>`).join("")}</div>
         <div id="arcadeStage" class="arcade-stage" hidden></div>
       </section>
@@ -3227,15 +3241,19 @@
   function moviesPopularHtml() {
     const p = state.movies.popular;
     if (p.loading && !p.rows.length) {
-      return `<div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Loading popular movies…</h3><p>Getting the Xies Movies rows from the iTunes Store.</p></div>`;
+      return `<div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Loading popular movies…</h3><p>Getting the popular movie rows from the iTunes Store.</p></div>`;
     }
     if (p.error && !p.rows.length) {
       return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Popular movies did not load:</strong> ${esc(p.error)} <button type="button" class="text-btn" data-movie-action="refresh-popular">Retry</button></div></div>`;
     }
     if (!p.rows.length) {
-      return `<div class="empty-state movie-state">${icon("flame")}<h3>No popular movies loaded yet</h3><p>Press Refresh to load the Xies Movies rows.</p></div>`;
+      return `<div class="empty-state movie-state">${icon("flame")}<h3>No popular movies loaded yet</h3><p>Press Refresh to load the popular movie rows.</p></div>`;
     }
-    return p.rows.map(row => {
+    const rows = p.rows.map(row => ({ ...row, items: (row.items || []).filter(item => item && (!item.year || Number(item.year) >= 2000)) })).filter(row => row.items.length);
+    if (!rows.length) {
+      return `<div class="empty-state movie-state">${icon("flame")}<h3>No 2000s+ movies loaded yet</h3><p>Press Refresh to try again.</p></div>`;
+    }
+    return rows.map(row => {
       const cards = (row.items || []).map(item => {
         const watchUrl = String(item.watchUrl || item.appleUrl || item.apple || "");
         const justWatchUrl = String(item.justWatchUrl || movieJustWatchUrl(item.title || "", item.year || ""));
@@ -3303,7 +3321,18 @@
     const m = state.movies;
     return `
       ${pageHeadHtml("Movies", "Full films play right here inside Nexus. No redirects, no new tabs: press a poster and the whole film starts in this page.", `<button type="button" class="btn btn-primary" data-movie-action="browse">${icon("film")} Browse all films</button>`, "film")}
-      <div class="notice is-info">${icon("shield")}<div><strong>Xies Movies is now inside Nexus.</strong> Nexus searches the same Internet Archive film collections the Xies Movies hub uses — feature films, classic films, sci-fi &amp; horror, film noir, comedy, animation, silent films, westerns and documentaries — and shows the same popular movie rows from the iTunes Store. New or copyrighted films such as the 2026 “Avengers: Doomsday” are not included, while the 1928 “Doomsday” and “The Doomsday Machine” (1972) are included.</div></div>
+      <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Only films from 2000 onward are listed. Press a film to watch it right here, and use the free official streaming services below for current popular movies. No pirated streams or ripped copies: playback uses the openly licensed Internet Archive films and official services.</div></div>
+      <section class="card mt-4" aria-label="Free official streaming services">
+        <div class="card-title">${icon("play")} Watch popular movies free on official sites</div>
+        <p class="field-help">Current and 2000s+ popular movies, free with ads on the services' own official sites. Each button opens in the Nexus browser or cloaks the link.</p>
+        <div class="cluster mt-2">
+          <button type="button" class="btn btn-sm" data-browser-action="quick" data-url="https://tubitv.com/">${icon("external-link", "icon icon-sm")} Tubi</button>
+          <button type="button" class="btn btn-sm" data-browser-action="quick" data-url="https://pluto.tv/">${icon("external-link", "icon icon-sm")} Pluto TV</button>
+          <button type="button" class="btn btn-sm" data-browser-action="quick" data-url="https://watch.plex.tv/">${icon("external-link", "icon icon-sm")} Plex</button>
+          <button type="button" class="btn btn-sm" data-browser-action="quick" data-url="https://therokuchannel.roku.com/">${icon("external-link", "icon icon-sm")} The Roku Channel</button>
+          <button type="button" class="btn btn-sm" data-browser-action="quick" data-url="https://www.youtube.com/feed/storefront">${icon("external-link", "icon icon-sm")} YouTube Movies</button>
+        </div>
+      </section>
       <div id="moviePlayerBlock">${moviePlayerHtml()}</div>
       <section class="card mt-4" id="moviesPopular" aria-label="Xies Movies">
         <div class="card-title">${icon("flame")} Xies Movies <span class="spacer"></span><button type="button" class="btn btn-sm" data-movie-action="refresh-popular" ${m.popular.loading ? "disabled" : ""}>${icon("refresh-cw")} ${m.popular.loading ? "Loading…" : "Refresh"}</button></div>
@@ -3781,9 +3810,9 @@
     if (!text) return null;
     if (/^\d{8,25}$/.test(text)) return text;
     const patterns = [
-      /\/video\/(\d{8,25})/i, /\/v\/(\d{8,25})/i, /\/embed\/v2\/(\d{8,25})/i,
-      /\/embed\/(\d{8,25})/i, /\/player\/v1\/(\d{8,25})/i,
-      /[?&](?:item_id|video_id|aweme_id)=(\d{8,25})/i
+      /\/video\/(\d{8,25})/i, /\/photo\/(\d{8,25})/i, /\/v\/(\d{8,25})/i,
+      /\/embed\/v2\/(\d{8,25})/i, /\/embed\/(\d{8,25})/i, /\/player\/v1\/(\d{8,25})/i,
+      /[?&](?:item_id|video_id|aweme_id|awemeId|photo_id)=(\d{8,25})/i
     ];
     for (const pattern of patterns) {
       const match = text.match(pattern);
@@ -3802,6 +3831,11 @@
   function ttEmbedUrl(id) {
     const base = state.catalog?.tiktok?.embedBase || "https://www.tiktok.com/embed/v2/";
     return `${base}${encodeURIComponent(id)}`;
+  }
+  function ttMediaUrl(rawUrl) {
+    const url = String(rawUrl || "");
+    if (!/^https?:\/\//i.test(url) || !state.proxyToken) return url;
+    return `${apiUrl("/api/tiktok/media")}?url=${encodeURIComponent(url)}&pt=${encodeURIComponent(state.proxyToken)}`;
   }
   function ttProfileName(value) {
     const text = String(value || "").trim();
@@ -3858,48 +3892,55 @@
     try { frame.src = "about:blank"; } catch {}
     setTimeout(() => { if (currentRoute() === "tiktok") renderRoute({ preserveScroll: true }); }, 40);
   }
+  function stopTikTokWatches() {
+    const tt = state.tiktok;
+    if (tt.proxyTimer) { clearTimeout(tt.proxyTimer); tt.proxyTimer = null; }
+    if (tt.embedTimer1) { clearTimeout(tt.embedTimer1); tt.embedTimer1 = null; }
+    if (tt.embedTimer2) { clearTimeout(tt.embedTimer2); tt.embedTimer2 = null; }
+  }
+  function showTikTokProxyNotice(text) {
+    const notice = $("#ttGlitchNotice");
+    if (!notice) return;
+    notice.hidden = false;
+    notice.innerHTML = `${icon("alert-triangle")}<div>${esc(text)}<div class="cluster mt-1"><button type="button" class="btn btn-sm" data-tt-action="retry-proxy">${icon("refresh-cw")} Reload TikTok</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="embed">${icon("play")} ${state.tiktok.profile && !state.tiktok.id ? "Profile card" : "Embedded player"}</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="mirror">${icon("play-circle")} Mirror player</button></div></div>`;
+  }
   function tiktokWatchdog() {
     if (currentRoute() !== "tiktok") return;
     const tt = state.tiktok;
-    if (tt.mode !== "proxy") return;
-    const frame = document.querySelector(".tiktok-proxy-frame");
-    const notice = $("#ttGlitchNotice");
-    if (!frame) return;
-    const frameSrc = frame.getAttribute("src") || "";
-    if (/tiktok\.com(?:%2F|\/)(?:login|signup)/i.test(frameSrc) || /\/login\b|\/signup\b/i.test(tt.currentUrl || "")) {
-      if (notice) { notice.hidden = true; notice.dataset.loginWall = ""; }
+    stopTikTokWatches();
+    if (tt.mode === "proxy") {
+      const frame = document.querySelector(".tiktok-proxy-frame");
+      if (!frame) return;
+      const frameSrc = frame.getAttribute("src") || "";
+      const onLogin = /tiktok\.com(?:%2F|\/)(?:login|signup)/i.test(frameSrc) || /\/login\b|\/signup\b/i.test(tt.currentUrl || "");
+      tt.proxyState = "loading";
+      if (onLogin) return;
+      tt.proxyTimer = setTimeout(() => {
+        if (currentRoute() !== "tiktok" || state.tiktok.mode !== "proxy") return;
+        if (state.tiktok.proxyState === "loaded") return;
+        showTikTokProxyNotice("TikTok is taking longer than usual in Proxy mode. You can keep waiting, or switch to Embed or Mirror below.");
+      }, 12000);
       return;
     }
-    const glitchPattern = /page not available|something went wrong|something is wrong|video currently unavailable|this page (?:isn|is not)|couldn.t find this page|network error|failed to load|try reloading/i;
-    const loginPattern = /log in|log in to tiktok|sign up|login/i;
-    const check = () => {
-      let text = "";
-      try {
-        const doc = frame.contentDocument;
-        if (!doc || !doc.body) return;
-        text = String(doc.body.innerText || "").trim();
-      } catch { return; }
-      const loginWall = text.length >= 40 && loginPattern.test(text) && !glitchPattern.test(text);
-      if (loginWall) {
-        if (notice) {
-          notice.hidden = false;
-          notice.dataset.loginWall = "1";
-          notice.innerHTML = `${icon("info")}<div>TikTok wants a login for some search pages. Type the exact username (like <span class="inline-code">@name</span>) in the box above and press Open profile for the official TikTok profile card.<div class="cluster mt-1"><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="embed">${icon("play")} ${state.tiktok.profile && !state.tiktok.id ? "Profile card" : "Embedded player"}</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="mirror">${icon("layers")} Mirror player</button></div></div>`;
+    if (tt.mode === "embed" && tt.id && !tt.profile) {
+      tt.embedAlive = false;
+      tt.embedReloaded = false;
+      tt.embedTimer1 = setTimeout(() => {
+        if (currentRoute() !== "tiktok" || state.tiktok.mode !== "embed" || !state.tiktok.id) return;
+        if (state.tiktok.embedAlive) return;
+        const frame = document.querySelector(".tiktok-embed-frame");
+        if (frame && !state.tiktok.embedReloaded) {
+          state.tiktok.embedReloaded = true;
+          try { frame.src = ttEmbedUrl(state.tiktok.id); } catch {}
         }
-        return;
-      }
-      const glitchy = text.length < 40 || glitchPattern.test(text);
-      if (!glitchy) { if (notice) { notice.hidden = true; notice.dataset.loginWall = ""; } return; }
-      if (notice) { notice.hidden = false; notice.dataset.loginWall = ""; }
-      if (!tt.autoRetried) {
-        tt.autoRetried = true;
-        setTimeout(() => {
-          if (currentRoute() === "tiktok" && state.tiktok.mode === "proxy") reloadTikTokFrame();
-        }, 1200);
-      }
-    };
-    try { frame.addEventListener("load", () => { setTimeout(check, 3800); }); } catch {}
-    setTimeout(check, 9000);
+        state.tiktok.embedTimer2 = setTimeout(() => {
+          if (currentRoute() !== "tiktok" || state.tiktok.mode !== "embed") return;
+          if (state.tiktok.embedAlive) return;
+          const hint = document.getElementById("ttEmbedHint");
+          if (hint) hint.hidden = false;
+        }, 6000);
+      }, 6000);
+    }
   }
 
   function tiktokViewHtml() {
@@ -3924,7 +3965,7 @@
     } else if (tt.mode === "embed") {
       if (id) {
         const player = info?.playerUrl || ttPlayerUrl(id);
-        stage = `<div class="viewer-frame-wrap is-portrait"><iframe class="viewer-frame is-portrait-frame" src="${attr(player)}" title="TikTok video player" loading="eager" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>${tiktokMetaHtml(info)}`;
+        stage = `<div class="viewer-frame-wrap is-portrait"><iframe class="viewer-frame is-portrait-frame tiktok-embed-frame" src="${attr(player)}" title="TikTok video player" loading="eager" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share; pointer-lock; gamepad" allowfullscreen></iframe></div>${tiktokMetaHtml(info)}`;
       } else if (profile) {
         stage = `<div class="viewer-frame-wrap tiktok-profile-wrap"><iframe class="viewer-frame tiktok-profile-frame" src="${attr(ttProfileUrl(profile))}" title="TikTok profile @${attr(profile)}" loading="eager" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
       } else if (tt.searchQuery) {
@@ -3954,7 +3995,8 @@
     } else if (tt.mode === "mirror") {
       const media = info?.hdUrl || info?.playUrl || "";
       if (id && media) {
-        stage = `<div class="viewer-frame-wrap is-portrait"><video class="tiktok-video" controls playsinline preload="metadata" ${info.cover ? `poster="${attr(info.cover)}"` : ""} src="${attr(media)}" onerror="this.insertAdjacentHTML('afterend','<div class=&quot;notice is-warn mt-2&quot;>This mirror video did not load. Try Embed or open the same video in Proxy.<div class=&quot;cluster mt-2&quot;><button type=&quot;button&quot; class=&quot;btn btn-sm&quot; data-tt-action=&quot;mode&quot; data-mode=&quot;embed&quot;>Try Embed</button><button type=&quot;button&quot; class=&quot;btn btn-sm&quot; data-tt-action=&quot;mode&quot; data-mode=&quot;proxy&quot;>Open in Proxy</button></div></div>')">Your browser cannot play this video.</video>${tiktokMetaHtml(info)}</div>`;
+        const videoSrc = ttMediaUrl(media);
+        stage = `<div class="viewer-frame-wrap is-portrait"><video class="tiktok-video" controls playsinline preload="metadata" ${info.cover ? `poster="${attr(info.cover)}"` : ""} src="${attr(videoSrc)}" onerror="this.insertAdjacentHTML('afterend','<div class=&quot;notice is-warn mt-2&quot;>This mirror video did not load. Try Embed or open the same video in Proxy.<div class=&quot;cluster mt-2&quot;><button type=&quot;button&quot; class=&quot;btn btn-sm&quot; data-tt-action=&quot;mode&quot; data-mode=&quot;embed&quot;>Try Embed</button><button type=&quot;button&quot; class=&quot;btn btn-sm&quot; data-tt-action=&quot;mode&quot; data-mode=&quot;proxy&quot;>Open in Proxy</button></div></div>')">Your browser cannot play this video.</video><div class="cluster mt-2"><a class="btn btn-sm" href="${attr(videoSrc)}" target="_blank" rel="noopener">${icon("video")} Open video file</a></div>${tiktokMetaHtml(info)}</div>`;
       } else if (id) {
         stage = `<div class="viewer-placeholder">${icon("layers")}<h3>Mirror link not available</h3><p>TikTok's public mirror resolvers are rate-limited right now, so no direct MP4 was returned. The official TikTok player works — play this video in Embed mode instead.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="embed">${icon("play")} Play in official player</button><button type="button" class="btn" data-tt-action="resolve-mirror">${icon("refresh-cw")} Try mirror again</button><button type="button" class="btn" data-tt-action="mode" data-mode="proxy">${icon("globe")} Open in Proxy</button></div></div>`;
       } else {
@@ -3984,6 +4026,7 @@
           <button type="button" class="btn btn-sm" data-tt-action="fullscreen" ${canFullscreen ? "" : "disabled"}>${icon("maximize")} Full screen</button>
         </div>
         <div class="${tt.mode === "embed" && id ? "" : ""}">${stage}</div>
+        ${tt.mode === "embed" && id && !profile ? `<div class="notice is-warn mt-2" id="ttEmbedHint" hidden>${icon("info")}<div><strong>TikTok's player has not answered yet.</strong> If it stays blank, try the Mirror or Proxy mode. <div class="cluster mt-2"><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="mirror">${icon("play-circle")} Mirror player</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="proxy">${icon("globe")} Proxy mode</button></div></div></div>` : ""}
         <div class="viewer-meta">
           <p>${tt.mode === "embed" ? (profile && !id ? `Playback: TikTok's official profile card for <strong>@${esc(profile)}</strong> (tiktok.com/embed/@${esc(profile)}).` : (tt.searchQuery && !id && !profile ? `Search: videos found in public Bing video results for “${esc(tt.searchQuery)}”. Pick a video to play it in TikTok's official player.` : "Playback: TikTok's official player embed (tiktok.com/player). If a video is private or region-locked, TikTok says so inside the player.")) : (tt.mode === "proxy" ? `Playback: TikTok.com through <strong>${esc(getActiveProxyNode()?.name || "your active node")}</strong>. TikTok limits some datacenter addresses, so its own page can show a "Page not available" notice here; the official player and profile card above keep working.` : (tt.mode === "mirror" ? "Playback: direct mirror video from a public mirror API. Mirror sources are health-checked daily; if one fails, the next mode is a one-click switch." : "Playback: full-screen portal iframe inside a cloaked about:blank tab."))}</p>
           <div class="cluster">
@@ -3997,8 +4040,10 @@
 
   function renderTikTokView() {
     if (currentRoute() !== "tiktok") return;
+    stopTikTokWatches();
     cleanupFullscreenIn(dom.view);
     dom.view.innerHTML = tiktokViewHtml();
+    setTimeout(tiktokWatchdog, 0);
   }
 
   function ensureTikTokLaunch(key) {
@@ -5989,7 +6034,7 @@
     }
     if (url) {
       if (!/^https:\/\/www\.roblox\.com(?:\/|$)/i.test(url)) { toast("That is not a roblox.com link.", "warn"); return; }
-      if (action === "open") { openInNexusBrowser(url); return; }
+      if (action === "open") { openRobloxTab(url); return; }
       if (action === "external") {
         try { const w = window.open(url, "_blank", "noopener"); if (!w) toast("Your browser blocked the new tab. Allow pop-ups for Nexus and try again.", "warn", 3000); }
         catch { toast("Your browser blocked the new tab. Allow pop-ups for Nexus and try again.", "warn", 3000); }
@@ -7203,7 +7248,7 @@
     if (currentRoute() !== "friends" || isGuestSessionUser()) return;
     state.friends.timer = setInterval(() => {
       if (currentRoute() === "friends" && !document.hidden) loadFriends({ silent: true });
-    }, 30000);
+    }, 60000);
   }
   function renderFriendsViewIfOpen(force = false) {
     if (currentRoute() !== "friends" || !dom.view) return;
@@ -8120,10 +8165,12 @@
     const current = state.browser.currentUrl;
     const currentInput = state.browser.input || current || "";
     let frameHtml;
-    if (state.proxySearch.active) {
+    if (state.reader.open && state.reader.target === "browser") {
+      frameHtml = `<div class="viewer-frame-wrap" id="browserFrameWrap"><div class="reader-pane ${state.reader.dark ? "is-dark" : ""}" id="readerPane">${readerPaneHtml()}</div></div>`;
+    } else if (state.proxySearch.active) {
       frameHtml = `<div class="viewer-frame-wrap" id="browserFrameWrap"><div class="proxy-search-view" id="proxySearchView">${proxySearchPageHtml()}</div></div>`;
     } else if (state.browser.proxyUrl && current) {
-      frameHtml = `<div class="viewer-frame-wrap" id="browserFrameWrap"><iframe class="viewer-frame" id="browserFrame" src="${attr(state.browser.proxyUrl)}" title="Proxied web page" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share; geolocation" allowfullscreen></iframe></div>`;
+      frameHtml = `<div class="viewer-frame-wrap" id="browserFrameWrap"><iframe class="viewer-frame" id="browserFrame" src="${attr(state.browser.proxyUrl)}" title="Proxied web page" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; clipboard-read; encrypted-media; picture-in-picture; web-share; geolocation; pointer-lock; gamepad" allowfullscreen></iframe></div>`;
     } else {
       frameHtml = `<div class="viewer-frame-wrap" id="browserFrameWrap"><div class="viewer-placeholder" id="browserPlaceholder">${icon("globe")}<h3>Open a page through your proxy</h3><p>Type a URL above and press Go. The Worker strips X-Frame-Options, Frame-Options, and CSP, rewrites relative paths, and forwards realistic headers so the page can run inside this frame.</p><div class="chip-row"><button type="button" class="chip" data-browser-action="quick" data-url="https://example.com/">${icon("external-link")}example.com</button><button type="button" class="chip" data-browser-action="quick" data-url="https://en.wikipedia.org/wiki/Main_Page">${icon("globe")}Wikipedia</button><button type="button" class="chip" data-browser-action="quick" data-url="https://www.youtube.com/">${icon("play")}YouTube</button><button type="button" class="chip" data-browser-action="quick" data-url="https://www.tiktok.com/">${icon("music")}TikTok</button></div></div></div>`;
     }
@@ -8141,6 +8188,8 @@
             <button type="button" class="icon-btn" id="browserForwardBtn" data-browser-action="forward" aria-label="Forward" title="Forward" ${state.browser.index < state.browser.stack.length - 1 ? "" : "disabled"}>${icon("arrow-right")}</button>
             <button type="button" class="icon-btn" data-browser-action="reload" aria-label="Reload page" title="Reload page" ${current ? "" : "disabled"}>${icon("refresh-cw")}</button>
             <div class="viewer-address">${icon("globe-2", "icon icon-sm")}<input id="browserAddressInput" type="text" inputmode="url" placeholder="Paste a link or search the web" value="${attr(currentInput)}" autocomplete="off" spellcheck="false" aria-label="URL to open or words to search through the proxy"><button type="button" class="btn btn-sm btn-primary" data-browser-action="go">Go</button></div>
+            <button type="button" class="btn btn-sm" data-browser-action="reader" ${current ? "" : "disabled"} title="Read this page as clean text with Read aloud and Page Tutor">${icon("book-open")} Reader</button>
+            <button type="button" class="btn btn-sm" data-browser-action="original" ${current ? "" : "disabled"} title="Open the original site in a new tab">${icon("external-link")} Open original</button>
             <button type="button" class="btn btn-sm" data-browser-action="direct" ${current ? "" : "disabled"}>${icon("external-link")} Direct</button>
             <button type="button" class="btn btn-sm" data-browser-action="snap" ${canUseAI() && current ? "" : "disabled"} title="${canUseAI() ? "Capture the screen or this tab and send it to Multi-AI" : "Snap Active Tab is available on C-Tier and above"}">${icon("camera")} Snap</button>
             <button type="button" class="btn btn-sm" data-browser-action="fullscreen" ${current ? "" : "disabled"}>${icon("maximize")} Full screen</button>
@@ -8247,6 +8296,274 @@
 
   function browserFrameExists() { return Boolean($("#browserFrame")); }
 
+  /* ---------- Reader, Read aloud and Page Tutor ---------- */
+
+  function openReader(url, target) {
+    const clean = normalizeUrl(url);
+    if (!/^https?:\/\//i.test(clean)) { toast("Open a page first.", "warn"); return; }
+    stopReaderSpeech();
+    const r = state.reader;
+    r.open = true;
+    r.target = target;
+    r.url = clean;
+    r.loading = true;
+    r.error = "";
+    r.title = "";
+    r.site = "";
+    r.text = "";
+    r.minutes = 0;
+    r.images = [];
+    r.speaking = false;
+    r.paused = false;
+    r.tutor = { busy: false, kind: "", answer: "", error: "", model: "", provider: "" };
+    renderReaderHost();
+    if (!state.proxyToken) {
+      r.loading = false;
+      r.error = "Reader needs a signed-in Nexus session. Sign in again and Retry.";
+      renderReaderHost();
+      return;
+    }
+    const seq = (r._seq || 0) + 1;
+    r._seq = seq;
+    apiFetch(`/api/reader?url=${encodeURIComponent(clean)}&pt=${encodeURIComponent(state.proxyToken)}`, { timeoutMs: 30000, quiet: true, skipAuthHandling: true }).then(res => {
+      if (r._seq !== seq || r.url !== clean || r.target !== target) return;
+      r.loading = false;
+      if (res.ok && res.data && res.data.ok) {
+        r.title = String(res.data.title || hostLabel(clean));
+        r.site = String(res.data.site || hostLabel(clean));
+        r.text = String(res.data.text || "");
+        r.minutes = Number(res.data.minutes) || 1;
+        r.images = Array.isArray(res.data.images) ? res.data.images.filter(u => /^https?:\/\//i.test(String(u))).slice(0, 6) : [];
+        r.error = r.text ? "" : "That page did not have readable text. Open the original site instead.";
+      } else {
+        r.error = (res.data && res.data.error) || (res.networkError ? "Could not reach the Worker to read that page." : "Could not read that page. Try again.");
+      }
+      renderReaderHost();
+    });
+  }
+  function closeReaderFor(target) {
+    const r = state.reader;
+    if (!r.open || r.target !== target) return;
+    stopReaderSpeech();
+    r.open = false;
+    r.target = "";
+    r.url = "";
+    r.error = "";
+    r.text = "";
+    r.images = [];
+    r.tutor = { busy: false, kind: "", answer: "", error: "", model: "", provider: "" };
+    if (target === "browser") {
+      if (currentRoute() === "proxies") renderRoute({ preserveScroll: true });
+    } else {
+      const tab = tabById(target);
+      const pane = tab ? tabWebPane(tab) : null;
+      if (!pane) return;
+      const box = pane.querySelector(".web-tab-reader");
+      if (box) { box.hidden = true; box.innerHTML = ""; }
+      const frame = pane.querySelector("iframe");
+      if (frame) { frame.hidden = false; frame.style.visibility = ""; }
+    }
+  }
+  function readerPaneHtml() {
+    const r = state.reader;
+    const closeBtn = `<button type="button" class="btn btn-sm" data-reader-action="close">${icon("x")} Close</button>`;
+    const openOriginalBtn = `<button type="button" class="btn btn-sm" data-reader-action="original">${icon("external-link")} Open original</button>`;
+    if (r.loading) {
+      return `<div class="reader-head"><div class="reader-title"><strong>Reader</strong><span>${esc(hostLabel(r.url))}</span></div><div class="reader-controls">${closeBtn}</div></div><div class="reader-loading empty-state">${icon("loader", "icon spinner")}<h3>Reading the page…</h3><p>Fetching and cleaning the text through the Nexus Worker.</p></div>`;
+    }
+    if (r.error) {
+      return `<div class="reader-head"><div class="reader-title"><strong>Reader</strong><span>${esc(hostLabel(r.url))}</span></div><div class="reader-controls">${closeBtn}</div></div><div class="reader-error notice is-warn">${icon("alert-triangle")}<div><strong>Reader could not read this page.</strong> ${esc(r.error)}<div class="cluster mt-2"><button type="button" class="btn btn-sm btn-primary" data-reader-action="retry">${icon("refresh-cw")} Retry</button>${openOriginalBtn}</div></div></div>`;
+    }
+    const paragraphs = String(r.text || "").split(/\n{2,}/).map(p => p.trim()).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join("");
+    const images = (r.images || []).map(url => {
+      let src = url;
+      try { const proxied = getProxyUrl(url, { ua: "desktop" }); if (proxied && proxied.url) src = proxied.url; } catch {}
+      return `<figure class="reader-image"><img src="${attr(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.closest('figure').hidden=true"></figure>`;
+    }).join("");
+    const t = r.tutor || {};
+    const tutorButtons = [
+      ["summarize", "Summarize"], ["keypoints", "Key points"], ["flashcards", "Flashcards"], ["quiz", "Quiz me"], ["explain", "Explain simply"]
+    ].map(([kind, label]) => `<button type="button" class="btn btn-sm" data-reader-action="tutor" data-kind="${kind}" ${t.busy ? "disabled" : ""}>${icon(kind === "explain" ? "help-circle" : (kind === "flashcards" ? "layers" : (kind === "quiz" ? "help-circle" : "sparkles")), "icon icon-sm")} ${label}</button>`).join("");
+    let tutorHtml = "";
+    if (t.busy) {
+      tutorHtml = `<div class="msg is-assistant reader-tutor-answer"><div class="msg-bubble"><span class="ai-typing"><i></i><i></i><i></i></span> Page Tutor is reading the page…</div></div>`;
+    } else if (t.error) {
+      tutorHtml = `<div class="msg is-assistant is-error reader-tutor-answer"><div class="msg-bubble"><p>${esc(t.error)}</p><div class="msg-actions"><button type="button" class="btn btn-xs" data-reader-action="tutor-retry">${icon("refresh-cw")} Retry</button></div></div><div class="msg-meta">${icon("alert-triangle", "icon icon-sm")} Page Tutor</div></div>`;
+    } else if (t.answer) {
+      tutorHtml = `<div class="msg is-assistant reader-tutor-answer"><div class="msg-bubble">${renderMarkdown(t.answer)}</div><div class="msg-meta">${icon("sparkles", "icon icon-sm")} Page Tutor${t.model ? ` • ${esc(t.model)}` : ""}${t.provider ? ` • ${esc(t.provider)}` : ""}</div></div>`;
+    }
+    const guestNote = state.user && !state.user.localPreview && (state.user.tier === "guest")
+      ? `<p class="field-help reader-guest-note">Guest session — Page Tutor uses the free guest AI allowance. Save progress with an account by signing in with an email.</p>`
+      : "";
+    const speech = readerSpeechSupported();
+    return `<div class="reader-head">
+        <div class="reader-title"><strong>${esc(r.title || hostLabel(r.url))}</strong><span>${esc(r.site || hostLabel(r.url))} • ${esc(r.minutes || 1)} min read</span></div>
+        <div class="reader-controls">
+          <button type="button" class="btn btn-sm" data-reader-action="font-down" aria-label="Smaller text">A-</button>
+          <button type="button" class="btn btn-sm" data-reader-action="font-up" aria-label="Bigger text">A+</button>
+          <button type="button" class="btn btn-sm" data-reader-action="toggle-dark">${icon(r.dark ? "sun" : "moon", "icon icon-sm")} ${r.dark ? "Light" : "Dark"}</button>
+          <button type="button" class="btn btn-sm" data-reader-action="copy">${icon("copy")} Copy text</button>
+          ${openOriginalBtn}${closeBtn}
+        </div>
+      </div>
+      <div class="reader-controls reader-speech">
+        <button type="button" class="btn btn-sm" data-reader-action="speak" ${speech ? "" : "disabled"}>${icon("play")} Play</button>
+        <button type="button" class="btn btn-sm" data-reader-action="pause-speech" ${speech ? "" : "disabled"}>${icon("pause")} Pause</button>
+        <button type="button" class="btn btn-sm" data-reader-action="stop-speech" ${speech ? "" : "disabled"}>${icon("x")} Stop</button>
+        <span class="small muted">${speech ? "Read aloud uses this device's built-in voices." : "Read aloud is not supported in this browser."}</span>
+      </div>
+      <div class="reader-tutor">
+        <div class="reader-tutor-head">${icon("sparkles")} <strong>Page Tutor</strong> <span class="small muted">Asks the free AI only when you press a button. Sends up to 6,000 characters of the page text.</span></div>
+        <div class="cluster">${tutorButtons}</div>
+        ${guestNote}
+        <div class="reader-tutor-out" aria-live="polite">${tutorHtml}</div>
+      </div>
+      <div class="reader-body" style="font-size:${(15 * (r.fontSize || 1)).toFixed(1)}px">${paragraphs || `<p>${esc(r.text || "")}</p>`}</div>
+      ${images ? `<div class="reader-images">${images}</div>` : ""}`;
+  }
+  function renderReaderHost() {
+    const r = state.reader;
+    if (r.target === "browser") {
+      if (currentRoute() !== "proxies") return;
+      const wrap = document.getElementById("browserFrameWrap");
+      if (!wrap) return;
+      if (!r.open) { renderRoute({ preserveScroll: true }); return; }
+      wrap.innerHTML = `<div class="reader-pane ${r.dark ? "is-dark" : ""}" id="readerPane">${readerPaneHtml()}</div>`;
+      return;
+    }
+    if (!r.target) return;
+    const tab = tabById(r.target);
+    const pane = tab ? tabWebPane(tab) : null;
+    if (!pane) return;
+    const box = pane.querySelector(".web-tab-reader");
+    const frame = pane.querySelector("iframe");
+    if (!box) return;
+    if (r.open) {
+      box.hidden = false;
+      box.className = `web-tab-reader reader-pane ${r.dark ? "is-dark" : ""}`;
+      box.innerHTML = readerPaneHtml();
+      if (frame) { frame.hidden = true; frame.style.visibility = ""; }
+    } else {
+      box.hidden = true;
+      box.innerHTML = "";
+      if (frame) { frame.hidden = false; frame.style.visibility = ""; }
+    }
+  }
+  function readerSpeechSupported() {
+    return typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+  }
+  let readerUtterance = null;
+  function updateReaderSpeechUi() {
+    const r = state.reader;
+    const root = r.target === "browser" ? document.getElementById("readerPane") : (() => { const tab = tabById(r.target || ""); const pane = tab ? tabWebPane(tab) : null; return pane ? pane.querySelector(".web-tab-reader") : null; })();
+    if (!root) return;
+    const play = root.querySelector('[data-reader-action="speak"]');
+    const pause = root.querySelector('[data-reader-action="pause-speech"]');
+    const stop = root.querySelector('[data-reader-action="stop-speech"]');
+    if (play) play.disabled = !readerSpeechSupported() || (r.speaking && !r.paused);
+    if (pause) pause.disabled = !readerSpeechSupported() || !r.speaking || r.paused;
+    if (stop) stop.disabled = !readerSpeechSupported() || !r.speaking;
+  }
+  function readerSpeak() {
+    const r = state.reader;
+    if (!r.text) return;
+    if (!readerSpeechSupported()) { toast("Read aloud is not available in this browser.", "warn"); return; }
+    if (r.speaking && r.paused) {
+      try { window.speechSynthesis.resume(); } catch {}
+      r.paused = false;
+      updateReaderSpeechUi();
+      return;
+    }
+    if (r.speaking) return;
+    try { window.speechSynthesis.cancel(); } catch {}
+    const u = new SpeechSynthesisUtterance(r.text.slice(0, 30000));
+    u.lang = "en-US";
+    u.rate = 1;
+    u.onend = () => { if (state.reader === r) { r.speaking = false; r.paused = false; updateReaderSpeechUi(); } };
+    u.onerror = () => { if (state.reader === r) { r.speaking = false; r.paused = false; updateReaderSpeechUi(); } };
+    readerUtterance = u;
+    r.speaking = true;
+    r.paused = false;
+    try { window.speechSynthesis.speak(u); } catch { r.speaking = false; }
+    updateReaderSpeechUi();
+  }
+  function readerPauseSpeech() {
+    const r = state.reader;
+    if (!r.speaking || r.paused || !readerSpeechSupported()) return;
+    try { window.speechSynthesis.pause(); } catch {}
+    r.paused = true;
+    updateReaderSpeechUi();
+  }
+  function stopReaderSpeech(silent = false) {
+    readerUtterance = null;
+    if (readerSpeechSupported()) { try { window.speechSynthesis.cancel(); } catch {} }
+    const r = state.reader;
+    if (!r) return;
+    r.speaking = false;
+    r.paused = false;
+    if (!silent) updateReaderSpeechUi();
+  }
+  function readerTutor(kind) {
+    const r = state.reader;
+    const t = r.tutor;
+    if (!r.text) { toast("Open a readable page first.", "warn"); return; }
+    if (t.busy) return;
+    if (!canUseAI()) { toast("Sign in to use Page Tutor.", "info", 2400); return; }
+    const instructions = {
+      summarize: "Summarize this page in a few short paragraphs.",
+      keypoints: "List the most important key points on this page as short bullets.",
+      flashcards: "Make 6 study flashcards from this page. Format each as Question: … Answer: …",
+      quiz: "Write 5 quiz questions about this page, with the answers at the end.",
+      explain: "Explain what this page says in simple, plain language."
+    };
+    const safeKind = instructions[kind] ? kind : "summarize";
+    const excerpt = String(r.text || "").slice(0, 6000);
+    const prompt = `${instructions[safeKind]}\n\nPage title: ${r.title || hostLabel(r.url)}\nPage text:\n${excerpt}`;
+    t.busy = true;
+    t.kind = safeKind;
+    t.answer = "";
+    t.error = "";
+    renderReaderHost();
+    logClient("info", `Page Tutor: ${safeKind}`);
+    apiFetch("/api/ai/chat", { method: "POST", body: { model: "fast", messages: [{ role: "user", content: prompt }] }, timeoutMs: 95000, quiet: true }).then(res => {
+      if (r.tutor !== t) return;
+      t.busy = false;
+      if (res.ok && res.data && res.data.ok) {
+        t.answer = String(res.data.text || "The AI did not return an answer.");
+        t.model = res.data.modelName || res.data.model || "AI";
+        t.provider = res.data.provider || "";
+        t.error = "";
+        if (res.data.usage && state.user) { state.user.usage = state.user.usage || {}; state.user.usage.ai = res.data.usage; renderWorkspace(); }
+      } else {
+        const data = res.data || {};
+        let message = data.error || (res.networkError ? "Could not reach the Worker. Check your connection and try again." : "The AI request failed. Try again.");
+        if (data.retryAfter && !/try again in/i.test(message)) message += ` Try again in about ${data.retryAfter} seconds.`;
+        if (data.usage && state.user) { state.user.usage = state.user.usage || {}; state.user.usage.ai = data.usage; renderWorkspace(); }
+        t.error = message;
+        t.answer = "";
+      }
+      renderReaderHost();
+    });
+  }
+  function handleReaderAction(action, el) {
+    const r = state.reader;
+    if (action === "close") { closeReaderFor(r.target); return; }
+    if (action === "retry") { openReader(r.url, r.target); return; }
+    if (action === "original") {
+      try { const w = window.open(r.url, "_blank", "noopener"); if (!w) window.location.href = r.url; } catch { window.location.href = r.url; }
+      return;
+    }
+    if (action === "font-up") { r.fontSize = Math.min(1.6, Math.round(((r.fontSize || 1) + 0.1) * 10) / 10); renderReaderHost(); return; }
+    if (action === "font-down") { r.fontSize = Math.max(0.8, Math.round(((r.fontSize || 1) - 0.1) * 10) / 10); renderReaderHost(); return; }
+    if (action === "toggle-dark") { r.dark = !r.dark; renderReaderHost(); return; }
+    if (action === "copy") { copyText(r.text || ""); return; }
+    if (action === "speak") { readerSpeak(); return; }
+    if (action === "pause-speech") { readerPauseSpeech(); return; }
+    if (action === "stop-speech") { stopReaderSpeech(); return; }
+    if (action === "tutor") { readerTutor(el && el.dataset ? el.dataset.kind || "summarize" : "summarize"); return; }
+    if (action === "tutor-retry") { readerTutor(r.tutor.kind || "summarize"); return; }
+  }
+
   function updateBrowserToolbar() {
     if (currentRoute() !== "proxies") return;
     const back = $("#browserBackBtn"), forward = $("#browserForwardBtn");
@@ -8270,6 +8587,15 @@
   }
 
   function loadBrowserUrl(url, options = {}) {
+    stopReaderSpeech();
+    if (state.reader.open && state.reader.target === "browser") {
+      state.reader.open = false;
+      state.reader.target = "";
+      state.reader.url = "";
+      state.reader.text = "";
+      state.reader.images = [];
+      state.reader.tutor = { busy: false, kind: "", answer: "", error: "", model: "", provider: "" };
+    }
     const clean = normalizeUrl(url);
     let target;
     try { target = new URL(clean); if (!/^https?:$/.test(target.protocol)) throw new Error("bad protocol"); }
@@ -9830,7 +10156,7 @@
       if (currentRoute() === "devtools" && isAdminUser() && !document.hidden && !state.devtools.loading) {
         loadAdminOverview({ silent: true });
       }
-    }, 15000);
+    }, 60000);
   }
 
   function lobbyReportRowsHtml() {
@@ -10262,7 +10588,7 @@
           <button type="button" class="btn btn-sm" data-action="ps5-fullscreen">${icon("maximize")} Full screen</button>
         </div>
         <div class="viewer-frame-wrap" id="ps5FrameWrap">
-          <iframe class="viewer-frame" id="ps5Frame" src="${attr(proxied.url)}" title="PS5 Port game" style="height:clamp(420px, calc(100vh - 250px), 900px);aspect-ratio:auto" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; gamepad; gyroscope; accelerometer; picture-in-picture; web-share" allowfullscreen></iframe>
+          <iframe class="viewer-frame" id="ps5Frame" src="${attr(proxied.url)}" title="PS5 Port game" style="height:clamp(420px, calc(100vh - 250px), 900px);aspect-ratio:auto" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; gamepad; gyroscope; accelerometer; pointer-lock; picture-in-picture; web-share" allowfullscreen></iframe>
         </div>
         <div class="viewer-meta"><p>PS5 Port runs inside the browser. If the game needs a fresh frame, press Reload game or open it in a cloaked about:blank tab.</p><span class="badge">Game</span></div>
       </div>`;
@@ -11500,8 +11826,10 @@
     }
     if (action === "open-external") { openTikTokExternal(); return; }
     if (action === "open-media") {
-      const url = el.dataset.url || "";
-      if (url) openInNexusBrowser(url);
+      const raw = el.dataset.url || "";
+      if (!raw) return;
+      const url = ttMediaUrl(raw);
+      try { const w = window.open(url, "_blank", "noopener"); if (!w) window.location.href = url; } catch { window.location.href = url; }
       return;
     }
     if (action === "snap") {
@@ -11531,6 +11859,17 @@
     if (action === "forward") { browserForward(); return; }
     if (action === "reload") { reloadBrowser(false); return; }
     if (action === "direct") { browserDirectOpen(); return; }
+    if (action === "original") {
+      const url = state.browser.currentUrl;
+      if (!url) return;
+      try { const w = window.open(url, "_blank", "noopener"); if (!w) window.location.href = url; } catch { window.location.href = url; }
+      return;
+    }
+    if (action === "reader") {
+      const url = state.browser.currentUrl;
+      if (url) openReader(url, "browser");
+      return;
+    }
     if (action === "cloak") { openCloak(state.browser.currentUrl || state.browser.input || ""); return; }
     if (action === "snap") { browserSnap(); return; }
     if (action === "quick") { openBrowserWithUrl(el.dataset.url || "", {}); return; }
@@ -11847,6 +12186,10 @@
 
     const modalClose = target.closest("[data-modal-close]");
     if (modalClose) { closeModal(); return; }
+    const readerActionEl = target.closest("[data-reader-action]");
+    if (readerActionEl) { handleReaderAction(readerActionEl.dataset.readerAction || "", readerActionEl); return; }
+    const homeArcadeEl = target.closest("[data-home-arcade]");
+    if (homeArcadeEl) { openInstantGame(homeArcadeEl.dataset.homeArcade || "2048"); return; }
 
     const codeCopy = target.closest("[data-copy-code]");
     if (codeCopy) {
@@ -12506,46 +12849,7 @@
     });
     return arcadeLoadPromise;
   }
-  let gorillaLoadPromise = null;
-  function ensureGorillaScript() {
-    if (window.NexusGorilla) return Promise.resolve(true);
-    if (gorillaLoadPromise) return gorillaLoadPromise;
-    gorillaLoadPromise = new Promise((resolve) => {
-      const script = document.createElement("script");
-      script.src = new URL("gorilla.js", document.baseURI).href;
-      script.async = true;
-      script.onload = () => resolve(Boolean(window.NexusGorilla));
-      script.onerror = () => { gorillaLoadPromise = null; resolve(false); };
-      document.head.appendChild(script);
-    });
-    return gorillaLoadPromise;
-  }
-  async function startGorillaGame() {
-    if (state.arcadeRoom && state.arcadeRoom.code) stopArcadeRoom(true);
-    if (window.NexusArcade) window.NexusArcade.stop();
-    const stage = document.getElementById("arcadeStage");
-    if (!stage) return;
-    if (!window.NexusGorilla) {
-      stage.hidden = false;
-      stage.innerHTML = `<div class="empty-state">${icon("loader", "icon spinner")}<p>Loading Gorilla Tag…</p></div>`;
-      const ok = await ensureGorillaScript();
-      if (!ok) {
-        stage.innerHTML = `<div class="empty-state">${icon("alert-triangle")}<h3>Gorilla Tag did not load</h3><p>Check your connection and try again.</p><div class="cluster"><button type="button" class="btn btn-primary" data-arcade-game="gorillatag">${icon("refresh-cw")} Retry</button></div></div>`;
-        return;
-      }
-      const liveStage = document.getElementById("arcadeStage");
-      if (!liveStage) return;
-      liveStage.textContent = "";
-    }
-    const mountStage = document.getElementById("arcadeStage");
-    if (!mountStage || !window.NexusGorilla) return;
-    mountStage.hidden = false;
-    window.NexusGorilla.mount(mountStage, { back() { stopArcadeGame(); } });
-    try { mountStage.scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}
-  }
   async function startArcadeGame(id, opts) {
-    if (id === "gorillatag" || id === "jungletag") { return startGorillaGame(); }
-    if (window.NexusGorilla) window.NexusGorilla.stop();
     if (!opts || !opts.fromRoom) {
       if (state.arcadeRoom && state.arcadeRoom.code && state.arcadeRoom.game !== id) stopArcadeRoom(true);
     }
@@ -12572,7 +12876,6 @@
   }
   function stopArcadeGame() {
     if (window.NexusArcade) window.NexusArcade.stop();
-    if (window.NexusGorilla) window.NexusGorilla.stop();
     if (state.arcadeRoom && state.arcadeRoom.code) stopArcadeRoom(true);
     const stage = document.getElementById("arcadeStage");
     if (stage && !stage.hidden) { stage.hidden = true; stage.textContent = ""; }
@@ -12748,6 +13051,16 @@
       document.body.appendChild(bar);
     }
   }
+  function serviceWorkerReloadSafe() {
+    if (document.querySelector("#arcadeStage:not([hidden])") || document.querySelector(".arcade-shell")) return false;
+    if (state.arcadeRoom && state.arcadeRoom.code) return false;
+    if (state.call && state.call.phase && state.call.phase !== "idle") return false;
+    if (document.querySelector(".web-tab-pane")) return false;
+    if (currentRoute() === "proxies" && document.querySelector("#browserFrame")) return false;
+    if (currentRoute() === "tiktok" && document.querySelector(".viewer-frame")) return false;
+    if (currentRoute() === "youtube" && document.querySelector(".viewer-frame")) return false;
+    return true;
+  }
   function initOffline() {
     const registerServiceWorker = () => {
       try {
@@ -12761,7 +13074,7 @@
               if (!sw) return;
               sw.addEventListener("statechange", () => {
                 if (sw.state === "installed" && navigator.serviceWorker.controller) {
-                  toast("New Nexus version ready — reload to update.", "info", 6000);
+                  toast("New Nexus version ready — it will apply the next time you reload Nexus.", "info", 6000);
                   try { sw.postMessage("SKIP_WAITING"); } catch {}
                 }
               });
@@ -12769,6 +13082,13 @@
           }).catch(() => {});
           navigator.serviceWorker.addEventListener("controllerchange", () => {
             if (swReloading) return;
+            if (!serviceWorkerReloadSafe()) {
+              if (!state.swUpdatePending) {
+                state.swUpdatePending = true;
+                toast("Update ready — it will apply on your next full reload, so your game, call, or open page stays live.", "info", 5200);
+              }
+              return;
+            }
             swReloading = true;
             try { window.location.reload(); } catch {}
           });
@@ -12783,6 +13103,113 @@
     window.addEventListener("beforeinstallprompt", (event) => { event.preventDefault(); state.installPrompt = event; });
     updateOfflineBar();
   }
+  const CORE_STATUS_KEYS = [
+    ["youtube", "YouTube"], ["tiktok", "TikTok"], ["roblox", "Roblox"],
+    ["ai", "AI"], ["proxy", "Proxy"], ["calls", "Calls"]
+  ];
+  function coreStatusProbeDefs() {
+    const apiProbe = (key, name, path, options, detailFn) => ({
+      key, name,
+      run: async () => {
+        const r = await apiFetch(path, { timeoutMs: 14000, quiet: true, skipAuthHandling: true, ...options });
+        if (r.ok && r.data && r.data.ok !== false) {
+          const detail = detailFn ? detailFn(r.data) : "";
+          return { state: "working", detail: detail || "Working" };
+        }
+        const status = Number(r.status) || 0;
+        const down = r.networkError || status === 0 || status >= 500 || status === 401 || status === 403;
+        return { state: down ? "down" : "limited", detail: (r.data && r.data.error) || (r.networkError ? "No answer" : `HTTP ${status}`) };
+      }
+    });
+    return [
+      { key: "worker", name: "Worker health", run: async () => {
+        const r = await apiFetch("/api/health", { timeoutMs: 10000, quiet: true, noAuth: true, noKeys: true, skipAuthHandling: true });
+        if (r.ok && r.data && r.data.ok) return { state: "working", detail: "v" + (r.data.version || "") };
+        return { state: r.networkError ? "down" : "limited", detail: r.networkError ? "No answer" : `HTTP ${r.status || "error"}` };
+      } },
+      { key: "catalog", name: "Catalog feed", run: async () => {
+        const r = await apiFetch("/api/daily-feed", { timeoutMs: 12000, quiet: true, noAuth: true, noKeys: true, skipAuthHandling: true });
+        if (r.ok && r.data && r.data.version) return { state: "working", detail: "v" + r.data.version };
+        return { state: r.networkError ? "down" : "limited", detail: r.networkError ? "No answer" : `HTTP ${r.status || "error"}` };
+      } },
+      apiProbe("ai", "AI models", "/api/ai/models", { timeoutMs: 12000 }, d => String(d.total || (d.models || []).length) + " models"),
+      { key: "movies", name: "Movies", run: async () => {
+        const r = await apiFetch("/api/movies/featured", { timeoutMs: 12000, quiet: true, skipAuthHandling: true });
+        if (r.ok && r.data && r.data.ok) return { state: "working", detail: String(r.data.total || (r.data.items || []).length) + " films" };
+        return { state: r.networkError ? "down" : "limited", detail: r.networkError ? "No answer" : `HTTP ${r.status || "error"}` };
+      } },
+      apiProbe("roblox", "Roblox", "/api/roblox/games?sort=top-trending", { timeoutMs: 14000 }, d => String((d.items || []).length) + " games"),
+      apiProbe("youtube", "YouTube", `/api/youtube/search?q=${encodeURIComponent("music")}`, { timeoutMs: 14000 }, d => `${(d.results || []).length} results`),
+      apiProbe("tiktok", "TikTok", `/api/tiktok/search?q=${encodeURIComponent("video")}`, { timeoutMs: 14000 }, d => `${(d.items || []).length} results`),
+      { key: "calls", name: "Calls", run: async () => {
+        const r = await apiFetch("/api/call", { method: "POST", body: { action: "incoming" }, timeoutMs: 10000, quiet: true, skipAuthHandling: true });
+        if (r.ok && r.data && r.data.ok) return { state: "working", detail: "Ready" };
+        const status = Number(r.status) || 0;
+        return { state: (r.networkError || status === 0 || status >= 500) ? "down" : "limited", detail: (r.data && r.data.error) || `HTTP ${status}` };
+      } },
+      { key: "proxy", name: "Proxy", run: async () => {
+        const picked = getProxyUrl("https://example.com/", {});
+        if (!picked || !picked.url) return { state: "down", detail: "No proxy token" };
+        try {
+          const r = await fetchWithTimeout(picked.url, { cache: "no-store" }, 10000);
+          return r && r.ok ? { state: "working", detail: "HTTP " + r.status } : { state: "limited", detail: r ? "HTTP " + r.status : "No answer" };
+        } catch { return { state: "down", detail: "No answer" }; }
+      } }
+    ];
+  }
+  function coreStatusLabel(s) { return s === "working" ? "Working" : (s === "limited" ? "Limited" : "Down"); }
+  function coreStatusClass(s) { return s === "working" ? "badge-green" : (s === "limited" ? "badge-yellow" : "badge-red"); }
+  function coreStatusHtml() {
+    const cs = state.coreStatus;
+    const items = cs.items || {};
+    const cells = CORE_STATUS_KEYS.map(([key, label]) => {
+      const hit = items[key];
+      const st = hit && hit.state ? hit.state : "";
+      const text = st ? coreStatusLabel(st) : (cs.checking ? "Checking…" : "Not checked");
+      return `<span class="core-status-item" title="${attr(hit && hit.detail ? hit.detail : "")}"><span>${esc(label)}</span><span class="badge ${st ? coreStatusClass(st) : ""}">${esc(text)}</span></span>`;
+    }).join("");
+    const checked = cs.at ? `Checked ${esc(formatRelative(cs.at))}` : (cs.checking ? "Checking now…" : "Loads from the Check-up");
+    return `<div class="card-title">${icon("activity")} Core status <span class="spacer"></span><span class="small muted">${checked}</span><button type="button" class="text-btn" data-route="whats-new">Open Check-up</button></div><div class="core-status-row">${cells}</div>`;
+  }
+  function updateHomeCoreStatus() {
+    const host = document.getElementById("homeCoreStatus");
+    if (host) host.innerHTML = coreStatusHtml();
+  }
+  async function refreshCoreStatus() {
+    if (state.coreStatus.checking) return;
+    state.coreStatus.checking = true;
+    updateHomeCoreStatus();
+    const defs = coreStatusProbeDefs();
+    const results = await Promise.all(defs.map(async def => {
+      const started = performance.now();
+      try {
+        const out = await def.run();
+        return [def.key, { state: out.state, detail: out.detail, ms: Math.round(performance.now() - started) }];
+      } catch (err) {
+        return [def.key, { state: "down", detail: (err && err.message) || "failed", ms: Math.round(performance.now() - started) }];
+      }
+    }));
+    const items = Object.fromEntries(results);
+    state.coreStatus = { at: Date.now(), items, checking: false };
+    lsSet(LS.coreStatus, { at: state.coreStatus.at, items });
+    updateHomeCoreStatus();
+  }
+  function ensureCoreStatusFresh() {
+    if (state.coreStatus.checking) return;
+    if (!state.coreStatus.items || Date.now() - (state.coreStatus.at || 0) > 10 * 60 * 1000) refreshCoreStatus();
+  }
+  function openInstantGame(id) {
+    const gameId = String(id || "2048");
+    if (currentRoute() === "games") { startArcadeGame(gameId); return; }
+    navigate("games");
+    let tries = 0;
+    const timer = setInterval(() => {
+      tries += 1;
+      const stage = document.getElementById("arcadeStage");
+      if (stage) { clearInterval(timer); startArcadeGame(gameId); }
+      else if (tries > 25) clearInterval(timer);
+    }, 60);
+  }
   function injectWhatsNewTools() {
     const view = dom.view;
     if (!view || view.querySelector("#whatsNewTools")) return;
@@ -12790,31 +13217,33 @@
     box.id = "whatsNewTools";
     box.className = "card mt-3";
     box.innerHTML = `<div class="card-title">${icon("activity")} Check-up <span class="spacer"></span><button type="button" class="btn btn-sm" data-install-nexus="1">${icon("download")} Install Nexus</button><button type="button" class="btn btn-sm" data-device-check="1">${icon("monitor")} Device check</button><button type="button" class="btn btn-sm btn-primary" data-checkup-run="1">${icon("refresh-cw")} Run check-up</button></div>
-      <p class="field-help">Checks the Worker, catalog feed, AI models, movies, Roblox and the proxy live. Install Nexus to your home screen (on iPad: Share → Add to Home Screen).</p>
+      <p class="field-help">Checks the Worker, catalog feed, AI models, movies, YouTube, TikTok, Roblox, Calls and the proxy live. Core status on Home uses these same results and stays cached for 10 minutes. Install Nexus to your home screen (on iPad: Share → Add to Home Screen).</p>
       <div class="checkup-list" id="checkupList"><div class="checkup-row"><span>Not checked yet</span><span>—</span></div></div>`;
     view.insertBefore(box, view.firstChild);
   }
   async function runCheckup() {
     const list = document.getElementById("checkupList");
     if (!list) return;
-    const probes = [
-      { name: "Worker health", run: async () => { const r = await apiFetch("/api/health", { timeoutMs: 10000, quiet: true, noAuth: true, noKeys: true }); return r.ok && r.data && r.data.ok ? "v" + (r.data.version || "") : ""; } },
-      { name: "Catalog feed", run: async () => { const r = await apiFetch("/api/daily-feed", { timeoutMs: 12000, quiet: true, noAuth: true, noKeys: true }); return r.ok && r.data && r.data.version ? "v" + r.data.version : ""; } },
-      { name: "AI models", run: async () => { const r = await apiFetch("/api/ai/models", { timeoutMs: 12000, quiet: true }); return r.ok && r.data && r.data.ok ? String(r.data.total || (r.data.models || []).length) + " models" : ""; } },
-      { name: "Movies", run: async () => { const r = await apiFetch("/api/movies/featured", { timeoutMs: 12000, quiet: true }); return r.ok && r.data && r.data.ok ? String(r.data.total || (r.data.items || []).length) + " films" : ""; } },
-      { name: "Roblox", run: async () => { const r = await apiFetch("/api/roblox/games?sort=top-trending", { timeoutMs: 14000, quiet: true }); return r.ok && r.data && r.data.ok ? String((r.data.items || []).length) + " games" : ""; } },
-      { name: "Proxy", run: async () => { const picked = getProxyUrl("https://example.com/", {}); if (!picked || !picked.url) return ""; const r = await fetchWithTimeout(picked.url, { cache: "no-store" }, 10000); return r && r.ok ? "HTTP " + r.status : ""; } }
-    ];
+    const probes = coreStatusProbeDefs();
     list.innerHTML = `<div class="checkup-row"><span>Running the check-up…</span><span>…</span></div>`;
     const rows = [];
+    const coreItems = {};
     for (const probe of probes) {
       const started = performance.now();
-      let ok = false, detail = "";
-      try { detail = await probe.run(); ok = Boolean(detail); } catch (err) { detail = (err && err.message) || "failed"; }
+      let out;
+      try { out = await probe.run(); } catch (err) { out = { state: "down", detail: (err && err.message) || "failed" }; }
       const ms = Math.round(performance.now() - started);
-      rows.push(`<div class="checkup-row ${ok ? "is-ok" : "is-bad"}"><span>${esc(probe.name)}</span><span>${ok ? esc(detail) + " · " : ""}${ms} ms ${ok ? "✓" : "✗"}</span></div>`);
+      const ok = out.state === "working";
+      coreItems[probe.key] = { state: out.state, detail: out.detail || "", ms };
+      const detail = out.detail ? esc(out.detail) + " · " : "";
+      rows.push(`<div class="checkup-row ${ok ? "is-ok" : "is-bad"}"><span>${esc(probe.name)}</span><span>${detail}${ms} ms ${ok ? "✓" : "✗"}</span></div>`);
     }
     list.innerHTML = rows.join("");
+    const saved = {};
+    for (const [key] of CORE_STATUS_KEYS) if (coreItems[key]) saved[key] = coreItems[key];
+    state.coreStatus = { at: Date.now(), items: { ...(state.coreStatus.items || {}), ...saved }, checking: false };
+    lsSet(LS.coreStatus, { at: state.coreStatus.at, items: state.coreStatus.items });
+    updateHomeCoreStatus();
   }
 
   async function runDeviceCheck() {
@@ -13035,6 +13464,59 @@
     setTimeout(() => { try { window.scrollTo(0, top); } catch {} }, 0);
   }
 
+  function isRobloxUrl(url) {
+    try { return /^https:\/\/(?:www\.)?roblox\.com(?:\/|$)/i.test(new URL(String(url || "")).href); } catch { return false; }
+  }
+  function setWebTabStatus(tab, mode, message = "") {
+    const pane = tabWebPane(tab);
+    if (!pane) return;
+    const status = pane.querySelector(".web-tab-status");
+    if (!status) return;
+    if (mode === "hide") { status.hidden = true; status.innerHTML = ""; return; }
+    status.hidden = false;
+    if (mode === "loading") {
+      status.innerHTML = `<div class="web-tab-status-box">${icon("loader", "icon spinner")}<strong>Checking Roblox…</strong><p>${esc(message || "Waiting for Roblox to finish loading.")}</p></div>`;
+    } else {
+      status.innerHTML = `<div class="web-tab-status-box">${icon("alert-triangle")}<strong>Roblox did not finish loading</strong><p>${esc(message || "Roblox may be slow or blocking the proxy right now.")}</p><div class="cluster"><button type="button" class="btn btn-sm btn-primary" data-page-tab-action="retry-load">${icon("refresh-cw")} Retry</button><button type="button" class="btn btn-sm" data-page-tab-action="original">${icon("external-link")} Open original site</button></div></div>`;
+    }
+  }
+  function armRobloxReadiness(tab) {
+    if (!tab || tab.kind !== "web") return;
+    if (!isRobloxUrl(tab.url)) { setWebTabStatus(tab, "hide"); return; }
+    if (tab._readyTimer) { clearTimeout(tab._readyTimer); tab._readyTimer = null; }
+    tab._robxLoaded = false;
+    setWebTabStatus(tab, "loading");
+    tab._readyTimer = setTimeout(() => {
+      tab._readyTimer = null;
+      if (tab._robxLoaded || !state.tabs.list.includes(tab)) return;
+      setWebTabStatus(tab, "error", "Roblox has not answered after 25 seconds. Check your connection or try the original site.");
+    }, 25000);
+  }
+  function updateWebTabProxyState(origin, source, stateName) {
+    if (origin !== workerOrigin()) return;
+    document.querySelectorAll(".web-tab-pane").forEach(pane => {
+      const frame = pane.querySelector("iframe");
+      if (!frame || frame.contentWindow !== source) return;
+      const tab = tabById(pane.dataset.webTab || "");
+      if (!tab || !isRobloxUrl(tab.url)) return;
+      if (stateName === "loaded") {
+        tab._robxLoaded = true;
+        if (tab._readyTimer) { clearTimeout(tab._readyTimer); tab._readyTimer = null; }
+        setWebTabStatus(tab, "hide");
+      } else if (stateName === "error") {
+        if (tab._readyTimer) { clearTimeout(tab._readyTimer); tab._readyTimer = null; }
+        setWebTabStatus(tab, "error", "Roblox reported a problem loading. Try again.");
+      }
+    });
+  }
+  function openRobloxTab(url) {
+    const clean = normalizeUrl(url);
+    if (!/^https:\/\/(?:www\.)?roblox\.com(?:\/|$)/i.test(clean)) { toast("That is not a roblox.com link.", "warn"); return; }
+    const existing = tabList().find(t => t.kind === "web" && t.url === clean);
+    if (existing) { tabSwitch(existing.id); return; }
+    tabOpenWeb(clean);
+  }
+
   function tabWebBarInnerHtml(tab) {
     const node = tab.nodeId ? getProxyNodes().find(n => n.id === tab.nodeId) : null;
     const badge = tab.direct ? "Direct" : (node ? node.name : "Proxy");
@@ -13044,6 +13526,8 @@
       <button type="button" class="icon-btn" data-page-tab-action="reload" aria-label="Reload page" title="Reload page">${icon("refresh-cw")}</button>
       <div class="viewer-address">${icon("globe-2", "icon icon-sm")}<input class="web-tab-input" type="text" inputmode="url" value="${attr(tab.url || "")}" aria-label="Web tab address" autocomplete="off" spellcheck="false"></div>
       <button type="button" class="btn btn-sm btn-primary" data-page-tab-action="go">Go</button>
+      <button type="button" class="btn btn-sm" data-page-tab-action="reader" title="Read this page as clean text with Read aloud and Page Tutor">${icon("book-open")} Reader</button>
+      <button type="button" class="btn btn-sm" data-page-tab-action="original" title="Open the original site in a new tab">${icon("external-link")} Open original</button>
       <button type="button" class="btn btn-sm" data-page-tab-action="direct">${icon("external-link")} ${tab.direct ? "Proxy" : "Direct"}</button>
       <button type="button" class="btn btn-sm" data-page-tab-action="fullscreen">${icon("maximize")} Full screen</button>
       <span class="badge ${tab.direct ? "badge-yellow" : "badge-green"}" title="${attr(latency ? `Latency ${latency}` : "")}">${esc(clamp(badge, 24))}</span>`;
@@ -13069,8 +13553,9 @@
     pane.className = "web-tab-pane";
     pane.dataset.webTab = tab.id;
     pane.hidden = true;
-    pane.innerHTML = `<div class="web-tab-bar">${tabWebBarInnerHtml(tab)}</div><iframe class="web-tab-frame" src="${attr(tab.proxyUrl || tab.url)}" title="${attr(tab.title || "Web page")}" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share; geolocation" allowfullscreen></iframe>`;
+    pane.innerHTML = `<div class="web-tab-bar">${tabWebBarInnerHtml(tab)}</div><iframe class="web-tab-frame" src="${attr(tab.proxyUrl || tab.url)}" title="${attr(tab.title || "Web page")}" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; clipboard-read; encrypted-media; picture-in-picture; web-share; geolocation; pointer-lock; gamepad" allowfullscreen></iframe><div class="web-tab-reader" hidden></div><div class="web-tab-status" hidden></div>`;
     host.appendChild(pane);
+    armRobloxReadiness(tab);
     return pane;
   }
   function removeWebPane(tab) {
@@ -13092,12 +13577,16 @@
       p.hidden = !visible;
       const frame = p.querySelector("iframe");
       if (!frame) return;
+      const paneTab = tabById(p.dataset.webTab || "");
+      const keepAlive = paneTab && /^https:\/\/(?:www\.)?roblox\.com(?:\/|$)/i.test(paneTab.url || "");
       if (visible) {
         if (frame.dataset.unloaded === "1") {
           delete frame.dataset.unloaded;
           const restore = frame.dataset.src || "";
           if (restore && frame.getAttribute("src") !== restore) frame.src = restore;
         }
+      } else if (keepAlive) {
+        frame.dataset.keepAlive = "1";
       } else if (frame.dataset.unloaded !== "1") {
         // Keep at most one heavy page live: unload hidden tabs and rebuild on return.
         const current = frame.getAttribute("src") || "";
@@ -13109,6 +13598,7 @@
   }
 
   function tabDepart() {
+    stopReaderSpeech();
     const active = tabActive();
     if (active && active.kind === "app") tabSnapshotSave(active);
     const host = tabWebHost();
@@ -13270,6 +13760,9 @@
     if (index < 0) return;
     const tab = list[index];
     const wasActive = tab.id === state.tabs.activeId;
+    stopReaderSpeech();
+    closeReaderFor(tab.id);
+    if (tab._readyTimer) { clearTimeout(tab._readyTimer); tab._readyTimer = null; }
     if (tab.kind === "web") removeWebPane(tab);
     state.tabs.list = list.filter(t => t.id !== tab.id);
     if (!state.tabs.list.length) {
@@ -13310,6 +13803,8 @@
 
   function tabWebLoad(tab, url, options = {}) {
     if (!tab || !/^https?:\/\//i.test(String(url || ""))) return;
+    stopReaderSpeech();
+    closeReaderFor(tab.id);
     tab.url = url;
     tab.title = hostLabel(url) || "Web";
     if (options.direct != null) tab.direct = Boolean(options.direct);
@@ -13319,8 +13814,9 @@
     const pane = tabEnsureWebPane(tab);
     if (pane) {
       const frame = pane.querySelector("iframe");
-      if (frame) frame.setAttribute("src", tab.proxyUrl);
+      if (frame) { delete frame.dataset.unloaded; frame.setAttribute("src", tab.proxyUrl); }
       tabWebSyncBar(tab);
+      armRobloxReadiness(tab);
     }
     if (tab.kind === "web" && tab.id === state.tabs.activeId) {
       if (dom.topbarTitle) dom.topbarTitle.textContent = tab.title;
@@ -13380,6 +13876,12 @@
       return;
     }
     if (action === "direct") { tabWebLoad(tab, tab.url, { direct: !tab.direct }); return; }
+    if (action === "reader") { if (tab.url) openReader(tab.url, tab.id); return; }
+    if (action === "original") {
+      try { const w = window.open(tab.url, "_blank", "noopener"); if (!w) window.location.href = tab.url; } catch { window.location.href = tab.url; }
+      return;
+    }
+    if (action === "retry-load") { tabWebLoad(tab, tab.url); return; }
     if (action === "fullscreen") {
       const frame = pane.querySelector("iframe");
       if (frame) toggleFullscreenElement(frame);
@@ -13519,6 +14021,40 @@
     state.defaultFavicon = dom.appFavicon ? dom.appFavicon.href : "";
   }
 
+  function workerOrigin() {
+    try { return new URL(apiUrl("/api/health"), window.location.href).origin; }
+    catch { return window.location.origin; }
+  }
+
+  function handleFrameMessage(event) {
+    const data = event.data;
+    if (!data || typeof data !== "object") return;
+    if (data.type === "nexus-proxy-state") {
+      if (event.origin !== workerOrigin()) return;
+      if (currentRoute() === "tiktok" && state.tiktok.mode === "proxy") {
+        const frame = document.querySelector(".tiktok-proxy-frame");
+        if (frame && event.source === frame.contentWindow) {
+          const nextState = data.state === "loaded" ? "loaded" : (data.state === "error" ? "error" : "loading");
+          state.tiktok.proxyState = nextState;
+          if (nextState === "loaded") {
+            if (state.tiktok.proxyTimer) { clearTimeout(state.tiktok.proxyTimer); state.tiktok.proxyTimer = null; }
+            const notice = document.getElementById("ttGlitchNotice");
+            if (notice) notice.hidden = true;
+          } else if (nextState === "error") {
+            showTikTokProxyNotice("TikTok reported a problem loading in Proxy mode. Try reloading, or use Embed or Mirror.");
+          }
+        }
+      }
+      updateWebTabProxyState(event.origin, event.source, data.state);
+      return;
+    }
+    if (event.origin === "https://www.tiktok.com") {
+      state.tiktok.embedAlive = true;
+      const hint = document.getElementById("ttEmbedHint");
+      if (hint) hint.hidden = true;
+    }
+  }
+
   function setupSimBridge() {
     if (window.parent === window) return;
     window.addEventListener("message", (event) => {
@@ -13547,6 +14083,7 @@
   function bindStaticEvents() {
     if (dom.loginForm) dom.loginForm.addEventListener("submit", handleLoginSubmit);
     setupSimBridge();
+    window.addEventListener("message", handleFrameMessage);
     bindMusicAudio();
     if (dom.toggleCodeVisibility) {
       dom.toggleCodeVisibility.addEventListener("click", () => {
@@ -13662,8 +14199,8 @@
     initOffline();
     aiFileInput();
     updateTopbarScroll();
-    setInterval(() => { if (document.hidden) return; if (currentRoute() === "chromebook") updateSimClocks(); }, 15000);
-    setInterval(pollMessages, 2500);
+    setInterval(() => { if (document.hidden) return; if (currentRoute() === "chromebook") updateSimClocks(); }, 60000);
+    setInterval(pollMessages, 15000);
     // Hidden-tab exception: one slow incoming-call check so calls can still ring in a background tab.
     setInterval(() => {
       if (!document.hidden || !state.user || !state.token || state.user.localPreview) return;

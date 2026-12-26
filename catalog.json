@@ -1,5 +1,5 @@
 {
-  "version": "2.8.0",
+  "version": "3.0.0",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -56,14 +56,7 @@
     { "id": "memory", "title": "Memory Match", "blurb": "Find every pair of cards.", "controls": "Tap cards", "icon": "layers" },
     { "id": "tictactoe", "title": "Tic-Tac-Toe", "blurb": "Beat the computer or a friend.", "controls": "Tap a square", "icon": "x" },
     { "id": "connect4", "title": "Connect Four", "blurb": "Four in a row wins.", "controls": "Tap a column", "icon": "circle" },
-    { "id": "minesweeper", "title": "Minesweeper", "blurb": "Clear the 9×9 board, mind the mines.", "controls": "Tap to clear · Flag mode", "icon": "alert-triangle" },
-    { "id": "gorillatag", "title": "Gorilla Tag", "blurb": "Swing your hands to launch yourself across the jungle parkour. Use camera hand tracking or WASD + Space.", "controls": "Camera hands or WASD + Space", "icon": "gamepad", "badge": "Hands" },
-    { "id": "pong", "title": "Pong", "blurb": "Beat the CPU or a friend — first to 7.", "controls": "W/S, arrows, or drag on touch", "icon": "circle" },
-    { "id": "blockstack", "title": "Block Stack", "blurb": "Stack falling blocks, clear lines and level up.", "controls": "Arrows / WASD or on-screen buttons", "icon": "layers" },
-    { "id": "checkers", "title": "Checkers", "blurb": "Jump, capture and crown kings against the CPU.", "controls": "Tap pieces and squares", "icon": "target" },
-    { "id": "simon", "title": "Simon", "blurb": "Repeat the growing light-and-beep pattern.", "controls": "Tap the four colored pads", "icon": "radio" },
-    { "id": "sudoku", "title": "Sudoku", "blurb": "Easy and Medium puzzles with Check and Solve.", "controls": "Tap a cell, then a number", "icon": "hash" },
-    { "id": "wordguess", "title": "Word Guess", "blurb": "Find the five-letter word in six tries.", "controls": "Type or tap the on-screen keyboard", "icon": "keyboard" }
+    { "id": "minesweeper", "title": "Minesweeper", "blurb": "Clear the 9×9 board, mind the mines.", "controls": "Tap to clear · Flag mode", "icon": "alert-triangle" }
   ],
   "games": {
     "items": [
@@ -81,7 +74,8 @@
       { "id": "zombs", "title": "Zombs Royale", "subtitle": "Browser battle royale", "icon": "crosshair", "url": "https://zombsroyale.io/", "category": "Action", "keywords": "zombs royale battle royale shooter .io" },
       { "id": "shell", "title": "Shell Shockers", "subtitle": "Egg shooter FPS", "icon": "target", "url": "https://shellshock.io/", "category": "Action", "keywords": "shell shockers egg fps shooter multiplayer" },
       { "id": "smashkarts", "title": "Smash Karts", "subtitle": "Kart battle arena", "icon": "zap", "url": "https://smashkarts.io/", "category": "Action", "keywords": "smash karts racing battle multiplayer" },
-      { "id": "nitrome", "title": "Nitrome", "subtitle": "Free pixel games from Nitrome", "icon": "gamepad", "url": "https://www.nitrome.com/", "category": "Other", "keywords": "nitrome pixel games developer free" }
+      { "id": "nitrome", "title": "Nitrome", "subtitle": "Free pixel games from Nitrome", "icon": "gamepad", "url": "https://www.nitrome.com/", "category": "Other", "keywords": "nitrome pixel games developer free" },
+      { "id": "ps5-port", "title": "PS5 Port", "subtitle": "Browser game launcher (psclaud.com)", "icon": "gamepad", "url": "https://psclaud.com/", "route": "ps5", "category": "Other", "keywords": "ps5 port playstation launcher browser game" }
     ],
     "trendingPool": [
       { "id": "featured-krunker", "title": "Krunker.io", "subtitle": "Fast browser FPS", "icon": "crosshair", "url": "https://krunker.io/", "category": "Action", "keywords": "krunker fps shooter" },
@@ -153,7 +147,9 @@
       { "title": "Sintel", "year": "2010", "archiveId": "Sintel", "genre": "Animation", "blurb": "Blender's open film: a girl and her dragon search for a lost friend.", "license": "CC-BY", "poster": "https://archive.org/services/img/Sintel", "trailerUrl": "", "appleUrl": "" },
       { "title": "Tears of Steel", "year": "2012", "archiveId": "Tears-of-Steel", "genre": "Sci-Fi", "blurb": "Blender's short about rebels in a future Amsterdam.", "license": "CC-BY", "poster": "https://archive.org/services/img/Tears-of-Steel", "trailerUrl": "", "appleUrl": "" },
       { "title": "Cosmos Laundromat", "year": "2015", "archiveId": "CosmosLaundromatFirstCycle", "genre": "Animation", "blurb": "A suicidal sheep meets a mysterious salesman on a far island.", "license": "CC-BY", "poster": "https://archive.org/services/img/CosmosLaundromatFirstCycle", "trailerUrl": "", "appleUrl": "" },
-      { "title": "Spring", "year": "2019", "archiveId": "spring_blenderopenmovie", "genre": "Animation", "blurb": "Blender's short about a shepherd girl and the changing seasons.", "license": "publicdomain", "poster": "https://archive.org/services/img/spring_blenderopenmovie", "trailerUrl": "", "appleUrl": "" }
+      { "title": "Spring", "year": "2019", "archiveId": "spring_blenderopenmovie", "genre": "Animation", "blurb": "Blender's short about a shepherd girl and the changing seasons.", "license": "publicdomain", "poster": "https://archive.org/services/img/spring_blenderopenmovie", "trailerUrl": "", "appleUrl": "" },
+      { "title": "Elephants Dream", "year": "2006", "archiveId": "ElephantsDream", "genre": "Animation", "blurb": "The first open movie: two men explore a strange mechanical world.", "license": "CC-BY", "poster": "https://archive.org/services/img/ElephantsDream", "trailerUrl": "", "appleUrl": "" },
+      { "title": "Caminandes 3: Llamigos", "year": "2016", "archiveId": "CaminandesLlamigos", "genre": "Animation", "blurb": "A llama's snowy adventure from Blender Studio.", "license": "CC-BY", "poster": "https://archive.org/services/img/CaminandesLlamigos", "trailerUrl": "", "appleUrl": "" }
     ]
   },
   "social": {
@@ -306,11 +302,24 @@
   },
   "changelog": [
     {
+      "date": "2026-12-26",
+      "title": "Reader, Page Tutor, Roblox and TikTok fixes, Core status and a cleaner Instant Play (3.0.0)",
+      "items": [
+        "Instant Play keeps its 8 local games — 2048, Snake, Breakout, Flappy Jet, Memory Match, Tic-Tac-Toe, Connect Four and Minesweeper — and the old VR parkour game and its 3D engine files are removed. arcade.js still loads only when a game opens, Tic-Tac-Toe and Connect Four rooms still work, and the Games page keeps its search, category chips and Daily Featured card.",
+        "New Reader button in the Web Proxies toolbar and in web tabs opens a clean reading pane for the page you are viewing, fetched through the Worker (/api/reader): title, site, read time, readable text and up to 6 images. Reader has A-/A+ text size, light/dark, Copy text, Open original and Retry, blocks private and local hosts, caches for 5 minutes, and returns clear messages for login walls, bot checks, non-HTML pages and pages over 1.5 MB.",
+        "Read aloud uses the browser's built-in speechSynthesis — Play, Pause and Stop — and stops when you change route, tab or page. Page Tutor adds Summarize, Key points, Flashcards, Quiz me and Explain simply inside Reader; it sends at most 6,000 characters of the page text to the free Multi-AI Hub path only when you press a button, follows the same tier and guest daily limits, never adds keys, and shows the usual AI answer format.",
+        "Roblox opens in a keep-alive web tab and stays live across tabs, with pointer-lock and gamepad permissions, a Worker cookie jar for roblox.com and *.roblox.com, X-CSRF-Token passthrough, a Roblox-only WebSocket relay, and a readiness check with a clear error and Retry button. Service worker updates wait for a game, call or open proxy frame to finish before reloading.",
+        "TikTok fixes: Proxy mode reports loading states to the app without reading the cross-origin frame and shows a 12-second fallback notice; Embed mode watches for TikTok messages, reloads the player once after 6 seconds, then shows Mirror and Proxy hints; Mirror plays through the new /api/tiktok/media relay with Range support, a host allowlist, a signed token check, 401 without a token and private 1-hour caching; the cookie jar now keeps expiry, drops empty and expired cookies, uses a 7-day TTL and an 80-cookie cap, still reads old string entries, and allows PUT/PATCH/DELETE for tiktok.com with a 512 KB limit. Short links check the redirect Location first, /photo/ ids work, and the resolver reads d.id, d.aweme_id and d.video_id.",
+        "Home has a Core status row (YouTube, TikTok, Roblox, AI, Proxy, Calls) built from the real Check-up probes and cached for 10 minutes, plus an Instant Play row so a guest reaches a playable game in two taps. The Check-up now covers all core services. Background timers pause while the tab is hidden.",
+        "Movies is back in the sidebar and shows 2000-and-newer films only, with openly licensed full films playing in Nexus plus official free streaming services for popular movies. Online cards keep the official publisher links, the dead 1v1.lol and unofficial FNAF mirror stay fixed, PS5 Port keeps its own route and card while psclaud.com answers, and web browsers gain an Open original button."
+      ]
+    },
+    {
       "date": "2026-12-25",
       "title": "Instant Play games, a curated games list, and the Lobby (2.8.0)",
       "items": [
-        "Instant Play has six new offline games written in plain JavaScript — no iframes, no network, no extra files: Pong (first to 7, against the CPU or 2 players, with touch drag), Block Stack (line clears, levels, next-piece preview), Checkers (against the CPU or 2 players, legal moves, captures and kings), Simon (WebAudio beeps and a best round), Sudoku (Easy and Medium puzzles with one solution, Check, Solve and a best time), and Word Guess (five letters, six tries, an on-screen keyboard and 300+ common words). The local games count now comes from the catalog instead of a fixed number.",
-        "The online Games page now lists 15 legal entries — official publisher pages or open-source games that allow linking — and the Daily Featured card is unchanged. The old FNAF link to an unofficial unblocked mirror now points to Steel Wool Studios, the dead 1v1.lol entry and the unofficial PS5 Port embed card were removed, and 11 verified games were added (Chess.com, Skribbl.io, Gartic Phone, Codenames, Minesweeper Online, Bloxd.io, MooMoo.io, Zombs Royale, Shell Shockers, Smash Karts and Nitrome). Six more verified games joined the Daily Featured pool (including Diep.io, Paper.io, OpenRA, 0 A.D., Pac-Man and Sudoku.com), and the Portals list gained Coolmath Games, Armor Games and Kongregate.",
+        "Instant Play's 8 local games keep running in plain JavaScript with no iframes and no network, and the local games count now comes from the catalog instead of a fixed number.",
+        "The online Games page now lists legal entries — official publisher pages or open-source games that allow linking — and the Daily Featured card is unchanged. The old FNAF link to an unofficial unblocked mirror now points to Steel Wool Studios, the dead 1v1.lol entry was removed, and verified games were added (Chess.com, Skribbl.io, Gartic Phone, Codenames, Minesweeper Online, Bloxd.io, MooMoo.io, Zombs Royale, Shell Shockers, Smash Karts and Nitrome). Six more verified games joined the Daily Featured pool (including Diep.io, Paper.io, OpenRA, 0 A.D., Pac-Man and Sudoku.com), and the Portals list gained Coolmath Games, Armor Games and Kongregate.",
         "The Games page has a search box and category chips (Action, Puzzle, 2-player, Retro, Sandbox, Other) that filter the game cards right away without reloading.",
         "Messages now has a Lobby tab next to Direct: four public rooms (General, Games, Study, Off-topic), the last 60 messages in each room, plain text up to 300 characters, and the pinned rule Be kind. No spam, no personal info, no links. Messages are rate-limited (3 seconds between messages, 20 per minute), bad words are masked, and only display names — never emails — are stored or shown. Every message has a Report button, and Dev Tools has a Lobby card where reports can be deleted (message removed) or dismissed.",
         "Lobby polls every 5 seconds only while the Lobby tab is open on screen and stops when you leave or hide the app. If PORTAL_KV is not bound, the Lobby shows a clear notice instead of failing. Direct messages, Multi-AI Hub, Friends, Calls, the Music player, TikTok, Roblox, the proxy and the web tabs are unchanged."
@@ -479,23 +488,23 @@
         "Nexus has a neater, calmer design: a quiet neutral background, crisp 1px cards with no heavy shadows or decorative gradients, tighter headings, one consistent 34px button and 38px field height, cleaner sidebar navigation, topbar and tabs, and tidier spacing across every page.",
         "Roblox is more reliable: the Roblox hub loads its chart on its own, keeps the last good list when Roblox is slow, retries with fallback charts, loads game icons in smaller batches, and adds an Open roblox.com directly button. Any unknown address on the Worker now opens the Nexus app instead of the plain “Nexus Worker is running” line.",
         "New online two-player rooms in Arcade Games: choose Tic-Tac-Toe or Connect Four, create a room and share its 5-letter code, or join with a code. Turns, board, scores, Rematch and Leave stay in sync through the free Nexus Worker KV relay, with online/offline presence, reconnect messages and Guest support.",
-        "All eight original Instant Play games and Gorilla Tag still work, and the Soundboard and Internet Cloak are unchanged."
+        "All eight original Instant Play games still work, and the Soundboard and Internet Cloak are unchanged."
       ]
     },
     {
       "date": "2026-12-23",
-      "title": "Gorilla Tag is back as a hand-slap parkour game (2.6.4)",
+      "title": "Instant Play 3D parkour game (2.6.4)",
       "items": [
-        "Gorilla Tag returns to Instant Play as a 3D jungle parkour game: swing your hands down fast to push off the ground and launch across the platforms, steer by moving your hands left or right, and make a fist or pinch for a mid-air grip boost. The scene has six parkour platforms, 24 perimeter trees, first-person gorilla arms, and a Reset Spawn button.",
-        "Camera hand tracking runs on this device from the camera preview in plain JavaScript — no external tracking library, no CDN, and nothing is uploaded. Start Camera & Play asks for the camera only when you press it; if the camera is blocked, missing or busy, Nexus says so in plain words and W/A/S/D + Space (or the on-screen GO / turn / PUSH buttons on touch screens) still work.",
-        "The game is original code with simple box shapes and a locally bundled copy of Three.js (MIT license), loaded only when you open the Gorilla Tag card. It needs no accounts, keys or paid services and works for Guest accounts."
+        "A 3D hand-slap parkour game joined Instant Play: swing your hands down fast to push off the ground and launch across the platforms, steer by moving your hands left or right, and make a fist or pinch for a mid-air grip boost. The scene had six parkour platforms, 24 perimeter trees, first-person arms, and a Reset Spawn button.",
+        "Camera hand tracking ran on this device from the camera preview in plain JavaScript — no external tracking library, no CDN, and nothing was uploaded. Start Camera & Play asked for the camera only when pressed; if the camera was blocked, missing or busy, Nexus said so in plain words and W/A/S/D + Space (or the on-screen GO / turn / PUSH buttons on touch screens) still worked.",
+        "The game was original code with simple box shapes and a locally bundled copy of a 3D engine (MIT license), loaded only when its card was opened. It needed no accounts, keys or paid services and worked for Guest accounts."
       ]
     },
     {
       "date": "2026-12-23",
-      "title": "Gorilla Tag removed and a more reliable Internet Cloak (2.6.3)",
+      "title": "A more reliable Internet Cloak (2.6.3)",
       "items": [
-        "Removed the Gorilla Tag game from Instant Play: its card, its game code (vr.js) and the locally copied Three.js files are deleted, and Arcade Games is back to its eight original local games. Nothing from the game loads on the portal.",
+        "Removed the VR parkour game from Instant Play: its card, its game code and the locally copied 3D engine files are deleted, and Arcade Games is back to its eight original local games. Nothing from that game loads on the portal.",
         "Internet Cloak and the Nexus proxy are more reliable: when a site is down or its own server address is broken (like Cloudflare error 1016), Nexus tries the site's alternate www or bare address and the Backup Relay, then shows a clear page with Try again and Open original instead of a raw Cloudflare error page.",
         "The cloak now catches upstream error pages and slow loads, offers Try again, Open original site and an automatic DuckDuckGo fallback when a search page is blocked, and refreshes its proxy session automatically.",
         "Soundboard, Messages, Calls, Study Mode, Music and the other tools are unchanged."
