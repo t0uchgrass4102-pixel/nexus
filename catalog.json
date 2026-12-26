@@ -1,5 +1,5 @@
 {
-  "version": "3.0.0",
+  "version": "3.0.1",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -301,6 +301,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-26",
+      "title": "YouTube and proxied scripts load correctly again (3.0.1)",
+      "items": [
+        "Sites that validate their own script and stylesheet URLs — YouTube is the big one — now see their real https://www.youtube.com/… URLs while every request still goes through the Nexus Worker. Before, YouTube's loader checked the proxied script address, rejected it, and left the home page stuck on placeholders in Internet Cloak and the Web Proxies browser.",
+        "The proxy now keeps script.src and link.href returning the original page URL (and rewrites new values through the Worker), so YouTube's video rows, styles and dynamic chunks load inside the cloak. Every existing Nexus feature is unchanged."
+      ]
+    },
     {
       "date": "2026-12-26",
       "title": "Reader, Page Tutor, Roblox and TikTok fixes, Core status and a cleaner Instant Play (3.0.0)",
