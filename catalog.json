@@ -1,5 +1,5 @@
 {
-  "version": "2.6.22",
+  "version": "2.6.23",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -281,6 +281,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-25",
+      "title": "Nexus Lens — AI that knows the page you're viewing (2.6.23)",
+      "items": [
+        "Internet Cloak has a new Lens button in its top bar. Press it and a side panel opens that already knows the page you are reading: Summarize, Key points, Explain simply, Study notes, Quiz me, Translate (ES), or ask your own question about the page.",
+        "Lens reads only the page's visible text (never password fields, because it reads innerText and no form values) and sends it to Nexus's free Multi-AI Hub server chain only when you press a button or ask a question. Answers show which free provider replied.",
+        "The panel works on phones too and sits inside the cloak, so Tab Cloak and the cloak page still hide it. Errors always show a clear message with a Retry button, and a page with no readable text says so instead of spinning.",
+        "Everything else — Friend list, Multi-AI Hub's pickers and failover, the Music player, TikTok, Roblox, the proxy and Keyboard Shortcuts — is unchanged."
+      ]
+    },
     {
       "date": "2026-12-25",
       "title": "Two more free AI servers in Multi-AI Hub (2.6.22)",
