@@ -1,5 +1,5 @@
 {
-  "version": "3.0.2",
+  "version": "3.0.3",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -301,6 +301,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-26",
+      "title": "TikTok sign-in is properly sized and scrolls on phones (3.0.3)",
+      "items": [
+        "On phones, TikTok's login page in Proxy mode now loads its mobile page instead of the desktop layout squeezed into a narrow frame. The login card is no longer cut off or overlapping, and the whole sign-in page scrolls normally down to its buttons and email / username fields.",
+        "Wide screens keep TikTok's desktop login page and QR code. Everything else in Nexus is unchanged."
+      ]
+    },
     {
       "date": "2026-12-26",
       "title": "Scrolling works again inside proxied pages like TikTok sign-in (3.0.2)",
