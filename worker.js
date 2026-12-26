@@ -3259,10 +3259,16 @@ function lensPage(){
 function lensReadPage(){
   if(!lensMeta)return null;
   var page=lensPage();
-  if(!page){lensMeta.textContent="Open a normal page first, then tap Lens";return null;}
+  if(!page)return null;
   if(!page.text){lensMeta.textContent="No readable text on this page yet";return page;}
   lensMeta.textContent=(page.title?page.title.slice(0,70)+" · ":"")+page.text.length+" characters read";
   return page;
+}
+function lensRender(text){
+  var safe=lensEsc(text);
+  safe=safe.replace(/\\*\\*([^*]+)\\*\\*/g,"<strong>$1</strong>");
+  safe=safe.replace(/^#{1,4} (.+)$/gm,"<strong>$1</strong>");
+  return safe;
 }
 function lensShowError(msg,canRetry){
   if(!lensErr)return;
@@ -3291,9 +3297,8 @@ function lensAsk(prompt){
       lensBusy=false;if(lensSend)lensSend.disabled=false;
       var d=(res&&res.data)||{};
       if(res&&res.ok&&d.ok&&d.text){
-        if(lensAnswer)lensAnswer.textContent=d.text;
+        if(lensAnswer)lensAnswer.innerHTML=lensRender(d.text);
         if(lensMeta)lensMeta.textContent=(d.provider?"Answered by "+d.provider:"Answered")+(d.cached?" · cached":"")+" · free AIs, 0 credits";
-        if(lensPanel&&!lensPanel.hidden)setTimeout(lensReadPage,600);
       }else{
         if(lensAnswer)lensAnswer.textContent="";
         if(lensMeta)lensReadPage();
@@ -3313,7 +3318,7 @@ function toggleLens(force){
   lensPanel.hidden=!open;
   if(lensBtn)lensBtn.classList.toggle("is-on",open);
   if(open){
-    lensReadPage();
+    if(!lensReadPage()&&lensMeta)lensMeta.textContent="Open a normal page first, then tap Lens";
     setTimeout(function(){try{lensInput.focus();}catch(e){}},30);
   }
 }
