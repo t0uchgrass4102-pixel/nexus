@@ -307,7 +307,7 @@
       "items": [
         "Heavy actions now have short server-side cool-downs so one person cannot overload the Worker: AI messages wait 3 seconds between sends, Reader 2 seconds, chats 1.5 seconds (with a 10-second guard when the same message is sent twice to the same room), music streams and lookups have burst limits, and sign-in counts wrong attempts before a short lock. Guests get the same limits as signed-in accounts.",
         "In the app, a 429 cool-down shows a small “Wait Ns” countdown on the button you pressed (AI send, Page Tutor, Reader Retry, Lobby and DM Send) and never retries automatically. Lookups and Reader results are cached for a few minutes so repeat views feel instant. Everything else in Nexus is unchanged.",
-        "Also in this update: the TikTok viewer now has a Sign up button next to Sign in so people without a TikTok account can create one inside Nexus, and social buttons on TikTok's sign-up page switch to the phone / email form."
+        "Also in this update: the TikTok viewer now has a Sign up button next to Sign in, and TikTok's sign-up page opens properly on phones and wide screens — picking a birthday and “Use phone or email” now reaches the phone / email sign-up form so people without a TikTok account can create one inside Nexus. TikTok's desktop login page renders again too."
       ]
     },
     {

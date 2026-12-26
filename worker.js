@@ -6888,7 +6888,7 @@ async function chatDuplicateMark(env, scope, email, text, now = Date.now()) {
   if (memChatLastText.size > 5000) memChatLastText.delete(memChatLastText.keys().next().value);
   try {
     const kvKey = `chatlast:${await cooldownKvKeyHash(mapKey)}`;
-    await kvPut(env, kvKey, JSON.stringify({ text: String(text || ""), at: now }), { expirationTtl: 12 });
+    await kvPut(env, kvKey, JSON.stringify({ text: String(text || ""), at: now }), { expirationTtl: 60 });
   } catch {}
 }
 function msgEmail(value) { return String(value || "").trim().toLowerCase(); }
