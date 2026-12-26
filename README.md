@@ -209,6 +209,7 @@ Screen tools:
 - **about:blank**: opens the TikTok viewer in the cloaked about:blank wrapper tab.
 - Public mirror sites are listed in `catalog.json` and health-checked daily; offline ones sink to the bottom.
 - **Login walls**: if a proxied search or profile shows “Log in” or “Sign up” instead of an error, Nexus shows a note that TikTok wants a login for some search pages and suggests typing the exact `@username`; it does not call that a glitch or auto-reload it.
+- **Sign in and Sign up**: the TikTok viewer has **Sign in** (opens `tiktok.com/login` in Proxy mode) and **Sign up** (opens `tiktok.com/signup` in Proxy mode) buttons, plus the same actions in the sign-in note, so people without a TikTok account can create one with a phone number or email right inside Nexus. Both use the mobile page on phones and the desktop page on wide screens; the proxy's click hook sends Continue with Apple / Google / Facebook to the phone / email form because popups are blocked on proxied pages.
 - **Glitch recovery**: if the proxied TikTok page shows “Page not available” or another error, Nexus reloads it once automatically, then shows **Reload TikTok / Embedded player / Mirror player** buttons instead of a blank screen.
 
 ### Backup services (relay, YouTube and TikTok sources)

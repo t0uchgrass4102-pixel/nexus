@@ -376,7 +376,7 @@
     devtoolsTimer: null,
     ai: {
       model: "fast", messages: [], busy: false, drawerOpen: false, draft: "",
-      pendingImage: "", pendingName: "", lastRequest: null, typingLabel: "",
+      pendingImage: "", pendingName: "", lastRequest: null, typingLabel: "", cooldownUntil: 0,
       voice: { active: false, rec: null, input: null, base: "" }
     },
     screen: { stream: null, active: false },
@@ -412,11 +412,11 @@
     call: { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null },
     calls: { history: [], loading: false, error: "", loadedAt: 0 },
     friends: { data: null, loading: false, error: "", loadedAt: 0, timer: null, busy: false },
-    lobby: { tab: "direct", room: "general", rooms: [], messages: [], since: 0, loaded: false, loading: false, refreshing: false, error: "", sending: false, kv: true, pollTimer: null, ownIds: new Set() },
-    reader: { open: false, target: "", url: "", loading: false, error: "", title: "", site: "", text: "", minutes: 0, images: [], fontSize: 1, dark: false, speaking: false, paused: false, tutor: { busy: false, kind: "", answer: "", error: "", model: "", provider: "" } },
+    lobby: { tab: "direct", room: "general", rooms: [], messages: [], since: 0, loaded: false, loading: false, refreshing: false, error: "", sending: false, kv: true, pollTimer: null, ownIds: new Set(), cooldownUntil: 0 },
+    reader: { open: false, target: "", url: "", loading: false, error: "", title: "", site: "", text: "", minutes: 0, images: [], fontSize: 1, dark: false, speaking: false, paused: false, cooldownUntil: 0, tutor: { busy: false, kind: "", answer: "", error: "", model: "", provider: "", cooldownUntil: 0, cooldownKind: "" } },
     coreStatus: { at: 0, items: null, checking: false },
     gamesFilter: { q: "", category: "All" },
-    aiDc: { url: "", email: "", token: "", user: null, socket: null, status: "idle", error: "", directory: [], connecting: null, pendingIce: [], ice: null, panelEmail: "", panelMessages: [], panelLoading: false, panelSending: false, panelError: "" },
+    aiDc: { url: "", email: "", token: "", user: null, socket: null, status: "idle", error: "", directory: [], connecting: null, pendingIce: [], ice: null, panelEmail: "", panelMessages: [], panelLoading: false, panelSending: false, panelError: "", panelCooldownUntil: 0 },
     gateCheck: null,
     gateCheckPending: false,
     gateCheckTimer: null,
@@ -836,6 +836,40 @@
       setTimeout(() => handleSessionLost(message), 0);
     }
     return result;
+  }
+
+  /* ---------- Cool-down helpers (server 429 COOLDOWN responses) ---------- */
+
+  function coolDownSec(res) {
+    if (!res || res.status !== 429 || !res.data || res.data.code !== "COOLDOWN") return 0;
+    let sec = Number(res.data.retryAfter);
+    if (!Number.isFinite(sec) || sec <= 0) {
+      try {
+        const header = res.headers && typeof res.headers.get === "function" ? res.headers.get("Retry-After") : "";
+        sec = Number(header);
+      } catch { sec = NaN; }
+    }
+    if (!Number.isFinite(sec) || sec <= 0) sec = 2;
+    return Math.min(60, Math.max(1, Math.ceil(sec)));
+  }
+
+  const cooldownTimers = new Map();
+  function runCooldownCountdown(key, seconds, onTick) {
+    const prev = cooldownTimers.get(key);
+    if (prev) clearInterval(prev);
+    let remaining = Math.min(60, Math.max(1, Math.ceil(Number(seconds) || 2)));
+    try { onTick(remaining); } catch {}
+    const timer = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        clearInterval(timer);
+        cooldownTimers.delete(key);
+        try { onTick(0); } catch {}
+        return;
+      }
+      try { onTick(remaining); } catch {}
+    }, 1000);
+    cooldownTimers.set(key, timer);
   }
 
   /* ---------- Fallback catalog ---------- */
@@ -1748,13 +1782,17 @@
     dom.loginError.hidden = true;
     dom.loginSubmit.classList.add("is-loading");
     dom.loginSubmit.disabled = true;
-    const res = await apiFetch("/api/auth/login", {
-      method: "POST", body: { email, code }, skipAuthHandling: true, noAuth: true, noKeys: true, timeoutMs: 18000, quiet: true
-    });
-    dom.loginSubmit.classList.remove("is-loading");
-    dom.loginSubmit.disabled = false;
-    if (!res.ok || !res.data || !res.data.ok) {
-      const message = res.data && res.data.error ? res.data.error : (res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Sign-in failed.");
+    let res;
+    try {
+      res = await apiFetch("/api/auth/login", {
+        method: "POST", body: { email, code }, skipAuthHandling: true, noAuth: true, noKeys: true, timeoutMs: 18000, quiet: true
+      });
+    } finally {
+      dom.loginSubmit.classList.remove("is-loading");
+      dom.loginSubmit.disabled = false;
+    }
+    if (!res || !res.ok || !res.data || !res.data.ok) {
+      const message = res && res.data && res.data.error ? res.data.error : (res && res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Sign-in failed.");
       showLoginError(message);
       if (res.data && res.data.code === "CODE_REQUIRED" && dom.loginCode) setTimeout(() => { try { dom.loginCode.focus(); } catch {} }, 30);
       logClient("warn", `Sign-in failed: ${message}`);
@@ -3961,7 +3999,7 @@
     } else if (tt.error) {
       stage = `<div class="viewer-placeholder">${icon("alert-triangle")}<h3>Couldn't open that TikTok link</h3><p>${esc(tt.error)}</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="proxy">${icon("globe")} Try Proxy mode</button><button type="button" class="btn" data-tt-action="open-external" ${tt.currentUrl ? "" : "disabled"}>${icon("external-link")} Open on TikTok</button></div></div>`;
     } else if (!tt.currentUrl && !id && !profile && !tt.searchQuery) {
-      stage = `<div class="viewer-placeholder">${icon("search")}<h3>Search TikTok videos, @usernames, or paste a link</h3><p>Type keywords to search TikTok videos by title and scroll the results, type an @username for the official TikTok profile card, or paste a video link to play it in TikTok's official player.</p><div class="chip-row"><button type="button" class="chip" data-tt-action="search-chip" data-q="funny cats">${icon("search")}funny cats</button><button type="button" class="chip" data-tt-action="search-chip" data-q="cooking hacks">${icon("search")}cooking hacks</button><button type="button" class="chip" data-tt-action="profile" data-profile="tiktok">${icon("user")}@tiktok</button><button type="button" class="chip" data-tt-action="video" data-id="6718335390845095173">${icon("play")}Try a sample video</button><button type="button" class="chip" data-tt-action="signin">${icon("user")}Sign in to TikTok</button></div></div>`;
+      stage = `<div class="viewer-placeholder">${icon("search")}<h3>Search TikTok videos, @usernames, or paste a link</h3><p>Type keywords to search TikTok videos by title and scroll the results, type an @username for the official TikTok profile card, or paste a video link to play it in TikTok's official player.</p><div class="chip-row"><button type="button" class="chip" data-tt-action="search-chip" data-q="funny cats">${icon("search")}funny cats</button><button type="button" class="chip" data-tt-action="search-chip" data-q="cooking hacks">${icon("search")}cooking hacks</button><button type="button" class="chip" data-tt-action="profile" data-profile="tiktok">${icon("user")}@tiktok</button><button type="button" class="chip" data-tt-action="video" data-id="6718335390845095173">${icon("play")}Try a sample video</button><button type="button" class="chip" data-tt-action="signin">${icon("user")}Sign in to TikTok</button><button type="button" class="chip" data-tt-action="signup">${icon("user-plus")}Create account</button></div></div>`;
     } else if (tt.mode === "embed") {
       if (id) {
         const player = info?.playerUrl || ttPlayerUrl(id);
@@ -3989,8 +4027,13 @@
       const target = tt.currentUrl || (id ? ttWatchUrl(id) : "https://www.tiktok.com/");
       const wide = typeof window !== "undefined" && window.innerWidth >= 900;
       const onLogin = /^https:\/\/(?:www\.)?tiktok\.com\/(?:login|signup)/i.test(target);
+      const onSignup = /^https:\/\/(?:www\.)?tiktok\.com\/signup/i.test(target);
       const proxied = getProxyUrl(target, { ua: wide ? "desktop" : "mobile" });
-      const signinNote = onLogin ? `<div class="notice is-info">${icon("info")}<div><strong>Signing in on TikTok:</strong> choose <em>Use phone / email / username</em>${wide ? " or the QR code" : ""} right here in Proxy mode. You stay inside Nexus — the Google, Apple and Facebook buttons switch to the email / username form, because Google blocks its popup on proxied pages (Error 400: origin_mismatch).</div></div>` : "";
+      const signinNote = onSignup
+        ? `<div class="notice is-info">${icon("info")}<div><strong>Creating a TikTok account:</strong> choose <em>Use phone or email</em> and follow TikTok's steps right here in Proxy mode. You stay inside Nexus — social buttons (like Continue with Apple) switch to the phone / email form, because popups are blocked on proxied pages. Already have an account? <button type="button" class="text-btn" data-tt-action="signin">Log in instead</button></div></div>`
+        : onLogin
+          ? `<div class="notice is-info">${icon("info")}<div><strong>Signing in on TikTok:</strong> choose <em>Use phone / email / username</em>${wide ? " or the QR code" : ""} right here in Proxy mode. You stay inside Nexus — the Google, Apple and Facebook buttons switch to the email / username form, because Google blocks its popup on proxied pages (Error 400: origin_mismatch). No TikTok account yet? <button type="button" class="text-btn" data-tt-action="signup">Sign up</button> or use the Sign up link at the bottom to create one.</div></div>`
+          : "";
       stage = `<div class="notice is-warn tiktok-glitch-notice" id="ttGlitchNotice" hidden>${icon("alert-triangle")}<div>TikTok is being glitchy right now, so Nexus is retrying it for you. If it still will not load, the players below keep going. <div class="cluster mt-1"><button type="button" class="btn btn-sm" data-tt-action="retry-proxy">${icon("refresh-cw")} Reload TikTok</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="embed">${icon("play")} ${profile && !id ? "Profile card" : "Embedded player"}</button><button type="button" class="btn btn-sm" data-tt-action="mode" data-mode="mirror">${icon("play-circle")} Mirror player</button></div></div></div>${signinNote}<div class="viewer-frame-wrap tiktok-proxy-wrap"><iframe class="viewer-frame tiktok-proxy-frame" src="${attr(proxied.url)}" title="TikTok through the header-stripping proxy" scrolling="yes" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>`;
     } else if (tt.mode === "mirror") {
       const media = info?.hdUrl || info?.playUrl || "";
@@ -4021,6 +4064,7 @@
           <div class="mode-switch" role="group" aria-label="Playback mode">${modeButtons}</div>
           <span class="spacer"></span>
           <button type="button" class="btn btn-sm" data-tt-action="signin" title="Sign in to TikTok — opens TikTok's login page in Proxy mode">${icon("user")} Sign in</button>
+          <button type="button" class="btn btn-sm" data-tt-action="signup" title="Create a TikTok account — opens TikTok's sign-up page in Proxy mode">${icon("user-plus")} Sign up</button>
           <button type="button" class="btn btn-sm" data-tt-action="open-external" ${(tt.currentUrl || tt.searchQuery) ? "" : "disabled"}>${icon("globe")} Open in Browser</button>
           <button type="button" class="btn btn-sm" data-tt-action="snap" ${canUseAI() && tt.currentUrl ? "" : "disabled"} title="${canUseAI() ? "Capture the screen or this tab and send it to Multi-AI" : "Snap Active Tab is available on C-Tier and above"}">${icon("camera")} Snap Active Tab</button>
           <button type="button" class="btn btn-sm" data-tt-action="fullscreen" ${canFullscreen ? "" : "disabled"}>${icon("maximize")} Full screen</button>
@@ -6450,12 +6494,23 @@
       <div class="msg-head"><span class="msg-avatar" id="msgAvatar">M</span><div class="msg-who"><strong id="msgTitle">Messages</strong><span id="msgSub"></span></div><button type="button" class="msg-close" id="msgClose" aria-label="Close messages">${icon("x", "icon icon-sm")}</button></div>
       <div class="msg-thread" id="msgThread"></div>
       <div class="msg-error" id="msgError" hidden></div>
-      <form class="msg-form" id="msgForm" autocomplete="off"><input class="field msg-input" id="msgInput" type="text" maxlength="2000" placeholder="Type a message…" aria-label="Message"><button class="btn btn-primary btn-sm" type="submit" id="msgSend">${icon("send", "icon icon-sm")} Send</button></form>
+      <form class="msg-form" id="msgForm" autocomplete="off"><input class="field msg-input" id="msgInput" type="text" maxlength="2000" placeholder="Type a message…" aria-label="Message"><button class="btn btn-primary btn-sm" type="submit" id="msgSend">${icon("send", "icon icon-sm")} Send</button><span class="small muted msg-cooldown" id="msgCooldown" hidden></span></form>
     </div>`;
     document.body.appendChild(aiMsgPanelEl);
     aiMsgPanelEl.querySelector("#msgForm").addEventListener("submit", (event) => { event.preventDefault(); sendAiDcMessage(); });
     aiMsgPanelEl.querySelector("#msgClose").addEventListener("click", closeAiMsgPanel);
     return aiMsgPanelEl;
+  }
+  function updateMsgPanelCooldown(wait) {
+    const panel = aiMsgPanelEl;
+    if (!panel) return;
+    const span = panel.querySelector("#msgCooldown");
+    const btn = panel.querySelector("#msgSend");
+    if (span) {
+      span.hidden = !(wait > 0);
+      span.textContent = wait > 0 ? `Wait ${wait}s` : "";
+    }
+    if (btn) btn.disabled = Boolean(state.aiDc.panelSending) || wait > 0;
   }
   function renderAiMsgPanel() {
     const ai = state.aiDc;
@@ -6463,13 +6518,15 @@
     if (!ai.panelEmail) { panel.hidden = true; return; }
     panel.hidden = false;
     const peer = ai.directory.find(u => String(u.email || "").toLowerCase() === ai.panelEmail);
-    const title = panel.querySelector("#msgTitle"), sub = panel.querySelector("#msgSub"), thread = panel.querySelector("#msgThread"), err = panel.querySelector("#msgError"), avatar = panel.querySelector("#msgAvatar"), sendBtn = panel.querySelector("#msgSend"), input = panel.querySelector("#msgInput");
+    const title = panel.querySelector("#msgTitle"), sub = panel.querySelector("#msgSub"), thread = panel.querySelector("#msgThread"), err = panel.querySelector("#msgError"), avatar = panel.querySelector("#msgAvatar"), sendBtn = panel.querySelector("#msgSend"), input = panel.querySelector("#msgInput"), cool = panel.querySelector("#msgCooldown");
     if (title) title.textContent = peer && peer.displayName ? peer.displayName : ai.panelEmail;
     if (sub) sub.textContent = `${ai.panelEmail}${peer ? (peer.online ? " • online" : " • offline") : ""}`;
     if (avatar) avatar.textContent = String((peer && peer.displayName) || ai.panelEmail || "M").slice(0, 1).toUpperCase();
     if (err) { err.hidden = !ai.panelError; err.textContent = ai.panelError || ""; }
-    if (sendBtn) sendBtn.disabled = Boolean(ai.panelSending);
+    const wait = readerCooldownRemaining(ai.panelCooldownUntil);
+    if (sendBtn) sendBtn.disabled = Boolean(ai.panelSending) || wait > 0;
     if (input) input.disabled = Boolean(ai.panelSending);
+    if (cool) { cool.hidden = !(wait > 0); cool.textContent = wait > 0 ? `Wait ${wait}s` : ""; }
     if (thread) {
       const me = aiDcEmail();
       if (ai.panelLoading) thread.innerHTML = `<p class="small muted msg-empty">Loading messages…</p>`;
@@ -6563,6 +6620,7 @@
     const input = aiMsgPanelEl && aiMsgPanelEl.querySelector("#msgInput");
     const text = String(input ? input.value : "").trim();
     if (!text || !ai.panelEmail || ai.panelSending) return;
+    if (ai.panelCooldownUntil && ai.panelCooldownUntil > Date.now()) return;
     const to = ai.panelEmail;
     ai.panelSending = true;
     ai.panelError = "";
@@ -6584,11 +6642,21 @@
         if (currentRoute() === "messages") renderMessagesPage();
       }
     } catch (err) {
-      ai.panelError = aiDcErrorText(err);
+      const wait = Number(err && err.retryAfter) > 0 ? Math.min(60, Math.max(1, Math.ceil(Number(err.retryAfter)))) : 0;
+      if (wait && err.code === "COOLDOWN") {
+        ai.panelError = "";
+        ai.panelCooldownUntil = Date.now() + wait * 1000;
+        runCooldownCountdown("dm", wait, (remaining) => {
+          ai.panelCooldownUntil = remaining > 0 ? Date.now() + remaining * 1000 : 0;
+          updateMsgPanelCooldown(remaining);
+        });
+      } else {
+        ai.panelError = aiDcErrorText(err);
+      }
     }
     ai.panelSending = false;
     renderAiMsgPanel();
-    if (input && !ai.panelError) { try { input.focus(); } catch {} }
+    if (input && !ai.panelError && !(ai.panelCooldownUntil > Date.now())) { try { input.focus(); } catch {} }
   }
 
   function callInitialState() {
@@ -7887,7 +7955,8 @@
       bodyHtml = `<div class="lobby-list" id="lobbyMessages" role="log" aria-live="polite" aria-label="${attr(lobbyRoomName(lobby.room) + " messages")}">${lobbyMessagesHtml()}</div>
         <form id="lobbySendForm" class="input-group lobby-form" autocomplete="off">
           <input class="field" id="lobbyMessageInput" type="text" maxlength="300" placeholder="Message ${attr(activeRoom ? (activeRoom.name || activeRoom.id) : "the lobby")}…" aria-label="Lobby message" autocomplete="off" spellcheck="true">
-          <button class="btn btn-primary" type="submit" id="lobbySendBtn">${icon("send")} Send</button>
+          <button class="btn btn-primary" type="submit" id="lobbySendBtn" ${lobby.sending || readerCooldownRemaining(lobby.cooldownUntil) > 0 ? "disabled" : ""}>${icon("send")} Send</button>
+          <span class="small muted lobby-cooldown" id="lobbyCooldown" ${readerCooldownRemaining(lobby.cooldownUntil) > 0 ? "" : "hidden"}>${readerCooldownRemaining(lobby.cooldownUntil) > 0 ? `Wait ${readerCooldownRemaining(lobby.cooldownUntil)}s` : ""}</span>
         </form>
         <p class="field-help" style="margin-top:8px">Plain text only, up to 300 characters. Messages show your display name, never your email.</p>`;
     }
@@ -8027,9 +8096,19 @@
     stopLobbyPolling();
     if (currentRoute() === "messages" && state.lobby.tab === "lobby") renderMessagesPage();
   }
+  function updateLobbyCooldownUi(remaining) {
+    const span = document.getElementById("lobbyCooldown");
+    const btn = document.getElementById("lobbySendBtn");
+    if (span) {
+      span.hidden = !(remaining > 0);
+      span.textContent = remaining > 0 ? `Wait ${remaining}s` : "";
+    }
+    if (btn) btn.disabled = Boolean(state.lobby.sending) || remaining > 0;
+  }
   async function sendLobbyMessage() {
     const lobby = state.lobby;
     if (lobby.sending || !state.user || !state.token) return;
+    if (lobby.cooldownUntil && lobby.cooldownUntil > Date.now()) return;
     const input = document.getElementById("lobbyMessageInput");
     if (!input) return;
     const text = String(input.value || "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
@@ -8040,6 +8119,16 @@
     if (btn) btn.disabled = true;
     const res = await lobbyApi("/api/lobby/messages", { method: "POST", body: { room: lobby.room, text } });
     lobby.sending = false;
+    const cwait = coolDownSec(res);
+    if (cwait) {
+      lobby.cooldownUntil = Date.now() + cwait * 1000;
+      updateLobbyCooldownUi(cwait);
+      runCooldownCountdown("lobby", cwait, (remaining) => {
+        lobby.cooldownUntil = remaining > 0 ? Date.now() + remaining * 1000 : 0;
+        updateLobbyCooldownUi(remaining);
+      });
+      return;
+    }
     if (btn) btn.disabled = false;
     if (res.ok && res.data && res.data.message) {
       const msg = res.data.message;
@@ -8081,7 +8170,12 @@
   async function workerMessageApi(path, options = {}) {
     const res = await apiFetch(path, { method: options.method || "GET", body: options.body, timeoutMs: 10000, quiet: true });
     if (res.ok && res.data && res.data.ok !== false) return res.data;
-    throw new Error((res.data && res.data.error) || "The Nexus message service did not answer.");
+    const err = new Error((res.data && res.data.error) || "The Nexus message service did not answer.");
+    err.status = res.status;
+    err.code = res.data && res.data.code;
+    err.retryAfter = coolDownSec(res);
+    err.data = res.data;
+    throw err;
   }
   async function pollWorkerInbox() {
     if (!state.user || !state.token || !aiDcEmail()) return;
@@ -8298,6 +8392,39 @@
 
   /* ---------- Reader, Read aloud and Page Tutor ---------- */
 
+  function readerCooldownRemaining(until) {
+    const ms = Number(until || 0) - Date.now();
+    return ms > 0 ? Math.min(60, Math.max(1, Math.ceil(ms / 1000))) : 0;
+  }
+  function updateReaderOpenButtons() {
+    const loading = Boolean(state.reader && state.reader.loading);
+    $$('[data-browser-action="reader"], [data-page-tab-action="reader"], [data-tab-action="reader"]').forEach(btn => {
+      if (loading) {
+        if (btn.dataset.readerPrevDisabled === undefined) btn.dataset.readerPrevDisabled = btn.disabled ? "1" : "0";
+        btn.disabled = true;
+      } else if (btn.dataset.readerPrevDisabled !== undefined) {
+        btn.disabled = btn.dataset.readerPrevDisabled === "1";
+        delete btn.dataset.readerPrevDisabled;
+      }
+    });
+  }
+  function readerTutorCooldownRemaining(t, kind) {
+    if (!t || t.cooldownKind !== kind) return 0;
+    return readerCooldownRemaining(t.cooldownUntil);
+  }
+  function updateReaderTutorTrackedUi(kind, remaining) {
+    $$('[data-reader-action="tutor"]').forEach(btn => {
+      if (btn.dataset.kind !== kind) return;
+      if (remaining > 0) {
+        btn.disabled = true;
+        btn.innerHTML = `Wait ${remaining}s`;
+      } else {
+        btn.disabled = false;
+        btn.innerHTML = `${icon(btn.dataset.icon || "sparkles", "icon icon-sm")} ${esc(btn.dataset.label || "Page Tutor")}`;
+      }
+    });
+  }
+
   function openReader(url, target) {
     const clean = normalizeUrl(url);
     if (!/^https?:\/\//i.test(clean)) { toast("Open a page first.", "warn"); return; }
@@ -8308,6 +8435,7 @@
     r.url = clean;
     r.loading = true;
     r.error = "";
+    r.cooldownUntil = 0;
     r.title = "";
     r.site = "";
     r.text = "";
@@ -8315,19 +8443,35 @@
     r.images = [];
     r.speaking = false;
     r.paused = false;
-    r.tutor = { busy: false, kind: "", answer: "", error: "", model: "", provider: "" };
+    r.tutor = { busy: false, kind: "", answer: "", error: "", model: "", provider: "", cooldownUntil: 0, cooldownKind: "" };
     renderReaderHost();
     if (!state.proxyToken) {
       r.loading = false;
       r.error = "Reader needs a signed-in Nexus session. Sign in again and Retry.";
+      updateReaderOpenButtons();
       renderReaderHost();
       return;
     }
     const seq = (r._seq || 0) + 1;
     r._seq = seq;
-    apiFetch(`/api/reader?url=${encodeURIComponent(clean)}&pt=${encodeURIComponent(state.proxyToken)}`, { timeoutMs: 30000, quiet: true, skipAuthHandling: true }).then(res => {
-      if (r._seq !== seq || r.url !== clean || r.target !== target) return;
+    updateReaderOpenButtons();
+    Promise.resolve(apiFetch(`/api/reader?url=${encodeURIComponent(clean)}&pt=${encodeURIComponent(state.proxyToken)}`, { timeoutMs: 30000, quiet: true, skipAuthHandling: true })).then(res => {
+      if (r._seq !== seq || r.url !== clean || r.target !== target) { updateReaderOpenButtons(); return; }
       r.loading = false;
+      updateReaderOpenButtons();
+      const wait = coolDownSec(res);
+      if (wait) {
+        r.cooldownUntil = Date.now() + wait * 1000;
+        r.error = `Wait ${wait}s — try again.`;
+        renderReaderHost();
+        runCooldownCountdown(`reader:${target}:${clean}`, wait, (remaining) => {
+          if (r._seq !== seq || r.url !== clean || r.target !== target) return;
+          r.cooldownUntil = remaining > 0 ? Date.now() + remaining * 1000 : 0;
+          r.error = remaining > 0 ? `Wait ${remaining}s — try again.` : "You can try again now — press Retry.";
+          renderReaderHost();
+        });
+        return;
+      }
       if (res.ok && res.data && res.data.ok) {
         r.title = String(res.data.title || hostLabel(clean));
         r.site = String(res.data.site || hostLabel(clean));
@@ -8339,6 +8483,12 @@
         r.error = (res.data && res.data.error) || (res.networkError ? "Could not reach the Worker to read that page." : "Could not read that page. Try again.");
       }
       renderReaderHost();
+    }).catch(() => {
+      if (r._seq !== seq || r.url !== clean || r.target !== target) { updateReaderOpenButtons(); return; }
+      r.loading = false;
+      r.error = "Could not read that page. Try again.";
+      updateReaderOpenButtons();
+      renderReaderHost();
     });
   }
   function closeReaderFor(target) {
@@ -8349,9 +8499,13 @@
     r.target = "";
     r.url = "";
     r.error = "";
+    r.cooldownUntil = 0;
+    r.loading = false;
+    r._seq = (r._seq || 0) + 1;
     r.text = "";
     r.images = [];
-    r.tutor = { busy: false, kind: "", answer: "", error: "", model: "", provider: "" };
+    r.tutor = { busy: false, kind: "", answer: "", error: "", model: "", provider: "", cooldownUntil: 0, cooldownKind: "" };
+    updateReaderOpenButtons();
     if (target === "browser") {
       if (currentRoute() === "proxies") renderRoute({ preserveScroll: true });
     } else {
@@ -8372,7 +8526,8 @@
       return `<div class="reader-head"><div class="reader-title"><strong>Reader</strong><span>${esc(hostLabel(r.url))}</span></div><div class="reader-controls">${closeBtn}</div></div><div class="reader-loading empty-state">${icon("loader", "icon spinner")}<h3>Reading the page…</h3><p>Fetching and cleaning the text through the Nexus Worker.</p></div>`;
     }
     if (r.error) {
-      return `<div class="reader-head"><div class="reader-title"><strong>Reader</strong><span>${esc(hostLabel(r.url))}</span></div><div class="reader-controls">${closeBtn}</div></div><div class="reader-error notice is-warn">${icon("alert-triangle")}<div><strong>Reader could not read this page.</strong> ${esc(r.error)}<div class="cluster mt-2"><button type="button" class="btn btn-sm btn-primary" data-reader-action="retry">${icon("refresh-cw")} Retry</button>${openOriginalBtn}</div></div></div>`;
+      const retryWait = readerCooldownRemaining(r.cooldownUntil);
+      return `<div class="reader-head"><div class="reader-title"><strong>Reader</strong><span>${esc(hostLabel(r.url))}</span></div><div class="reader-controls">${closeBtn}</div></div><div class="reader-error notice is-warn">${icon("alert-triangle")}<div><strong>Reader could not read this page.</strong> ${esc(r.error)}<div class="cluster mt-2"><button type="button" class="btn btn-sm btn-primary" data-reader-action="retry" ${retryWait > 0 ? "disabled" : ""}>${icon("refresh-cw")} Retry</button>${openOriginalBtn}</div></div></div>`;
     }
     const paragraphs = String(r.text || "").split(/\n{2,}/).map(p => p.trim()).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join("");
     const images = (r.images || []).map(url => {
@@ -8383,7 +8538,11 @@
     const t = r.tutor || {};
     const tutorButtons = [
       ["summarize", "Summarize"], ["keypoints", "Key points"], ["flashcards", "Flashcards"], ["quiz", "Quiz me"], ["explain", "Explain simply"]
-    ].map(([kind, label]) => `<button type="button" class="btn btn-sm" data-reader-action="tutor" data-kind="${kind}" ${t.busy ? "disabled" : ""}>${icon(kind === "explain" ? "help-circle" : (kind === "flashcards" ? "layers" : (kind === "quiz" ? "help-circle" : "sparkles")), "icon icon-sm")} ${label}</button>`).join("");
+    ].map(([kind, label]) => {
+      const iconName = kind === "explain" ? "help-circle" : (kind === "flashcards" ? "layers" : (kind === "quiz" ? "help-circle" : "sparkles"));
+      const wait = readerTutorCooldownRemaining(t, kind);
+      return `<button type="button" class="btn btn-sm" data-reader-action="tutor" data-kind="${kind}" data-label="${attr(label)}" data-icon="${attr(iconName)}" ${t.busy || wait > 0 ? "disabled" : ""}>${wait > 0 ? `Wait ${wait}s` : `${icon(iconName, "icon icon-sm")} ${label}`}</button>`;
+    }).join("");
     let tutorHtml = "";
     if (t.busy) {
       tutorHtml = `<div class="msg is-assistant reader-tutor-answer"><div class="msg-bubble"><span class="ai-typing"><i></i><i></i><i></i></span> Page Tutor is reading the page…</div></div>`;
@@ -8519,15 +8678,38 @@
     const safeKind = instructions[kind] ? kind : "summarize";
     const excerpt = String(r.text || "").slice(0, 6000);
     const prompt = `${instructions[safeKind]}\n\nPage title: ${r.title || hostLabel(r.url)}\nPage text:\n${excerpt}`;
+    const prevAnswer = t.answer || "";
     t.busy = true;
     t.kind = safeKind;
     t.answer = "";
     t.error = "";
+    t.cooldownKind = "";
+    t.cooldownUntil = 0;
     renderReaderHost();
     logClient("info", `Page Tutor: ${safeKind}`);
     apiFetch("/api/ai/chat", { method: "POST", body: { model: "fast", messages: [{ role: "user", content: prompt }] }, timeoutMs: 95000, quiet: true }).then(res => {
       if (r.tutor !== t) return;
       t.busy = false;
+      const wait = coolDownSec(res);
+      if (wait) {
+        t.answer = prevAnswer;
+        t.error = "";
+        t.cooldownKind = safeKind;
+        t.cooldownUntil = Date.now() + wait * 1000;
+        renderReaderHost();
+        runCooldownCountdown(`reader-tutor:${r.target}:${safeKind}`, wait, (remaining) => {
+          if (r.tutor !== t) return;
+          if (remaining > 0) {
+            t.cooldownUntil = Date.now() + remaining * 1000;
+            updateReaderTutorTrackedUi(safeKind, remaining);
+          } else {
+            t.cooldownUntil = 0;
+            t.cooldownKind = "";
+            updateReaderTutorTrackedUi(safeKind, 0);
+          }
+        });
+        return;
+      }
       if (res.ok && res.data && res.data.ok) {
         t.answer = String(res.data.text || "The AI did not return an answer.");
         t.model = res.data.modelName || res.data.model || "AI";
@@ -8548,7 +8730,7 @@
   function handleReaderAction(action, el) {
     const r = state.reader;
     if (action === "close") { closeReaderFor(r.target); return; }
-    if (action === "retry") { openReader(r.url, r.target); return; }
+    if (action === "retry") { if (r.cooldownUntil && r.cooldownUntil > Date.now()) return; openReader(r.url, r.target); return; }
     if (action === "original") {
       try { const w = window.open(r.url, "_blank", "noopener"); if (!w) window.location.href = r.url; } catch { window.location.href = r.url; }
       return;
@@ -8594,7 +8776,7 @@
       state.reader.url = "";
       state.reader.text = "";
       state.reader.images = [];
-      state.reader.tutor = { busy: false, kind: "", answer: "", error: "", model: "", provider: "" };
+      state.reader.tutor = { busy: false, kind: "", answer: "", error: "", model: "", provider: "", cooldownUntil: 0, cooldownKind: "" };
     }
     const clean = normalizeUrl(url);
     let target;
@@ -9048,9 +9230,33 @@
     });
   }
 
+  function aiCooldownRemaining() {
+    const ms = Number(state.ai.cooldownUntil || 0) - Date.now();
+    return ms > 0 ? Math.min(60, Math.max(1, Math.ceil(ms / 1000))) : 0;
+  }
+  function updateAISendButtons(overrideWait) {
+    const waiting = Number.isFinite(overrideWait) ? Math.max(0, Number(overrideWait)) : aiCooldownRemaining();
+    $$('[data-ai-action="send"]').forEach(btn => {
+      if (waiting > 0) {
+        btn.disabled = true;
+        btn.innerHTML = `Wait ${waiting}s`;
+        btn.setAttribute("aria-label", `Wait ${waiting}s`);
+      } else if (state.ai.busy) {
+        btn.disabled = true;
+        btn.innerHTML = icon("loader", "icon spinner");
+        btn.setAttribute("aria-label", "Send message");
+      } else {
+        btn.disabled = false;
+        btn.innerHTML = icon("send");
+        btn.setAttribute("aria-label", "Send message");
+      }
+    });
+  }
   function aiComposerHtml() {
     const model = currentAIModel();
     const placeholder = state.ai.pendingImage ? "Ask about this screenshot…" : (model.kind === "image" ? "Describe the image you want to generate…" : (model.kind === "vision" ? "Ask about a screenshot, or attach one…" : "Message Multi-AI…"));
+    const aiWait = aiCooldownRemaining();
+    const sendLabel = aiWait > 0 ? `Wait ${aiWait}s` : icon(state.ai.busy ? "loader" : "send", state.ai.busy ? "icon spinner" : "icon");
     return `<div class="ai-composer-wrap">
       ${aiAttachmentsHtml()}${aiScreenPreviewHtml()}
       <div class="ai-composer">
@@ -9061,7 +9267,7 @@
           <button type="button" class="ai-tool-btn" data-ai-action="share-screen" title="Share a screen, window, or tab">${icon("monitor")} Share Screen</button>
           <button type="button" class="ai-tool-btn" data-ai-action="snap" title="Capture this tab or screen and send to AI">${icon("camera")} Snap Tab</button>
           <span class="spacer"></span>
-          <button type="button" class="ai-send-btn" data-ai-action="send" aria-label="Send message" ${state.ai.busy ? "disabled" : ""}>${icon(state.ai.busy ? "loader" : "send", state.ai.busy ? "icon spinner" : "icon")}</button>
+          <button type="button" class="ai-send-btn" data-ai-action="send" aria-label="${attr(aiWait > 0 ? `Wait ${aiWait}s` : "Send message")}" ${state.ai.busy || aiWait > 0 ? "disabled" : ""}>${sendLabel}</button>
         </div>
       </div>
       <div class="ai-composer-note"><span>${esc(aiQuotaText())}</span><span class="quota">Enter to send • Shift+Enter for a new line</span></div>
@@ -9230,7 +9436,7 @@
     history.push({ role: "user", content: prompt });
     const payload = { model, messages: history };
     if (image) payload.image = image;
-    performAIRequest(payload, { isRetry: false });
+    performAIRequest(payload, { isRetry: false, userMessage, prompt });
   }
 
   async function performAIRequest(payload, options = {}) {
@@ -9245,7 +9451,7 @@
     state.ai.typingLabel = payload.model === "image" ? "Painting your image…" : (payload.image ? "Inspecting your screenshot…" : (payload.model === "reasoning" ? "Working through the steps…" : (payload.model === "coding" ? "Writing the code…" : "Thinking…")));
     renderAIPanels({ scroll: true });
     let res = await apiFetch("/api/ai/chat", { method: "POST", body: payload, timeoutMs: 95000, quiet: true });
-    const retryable = !res.ok && !(res.data && res.data.code === "DAILY_LIMIT") && (res.networkError ? (res.data && res.data.code) !== "TIMEOUT" : [429, 500, 502, 503, 504].includes(res.status));
+    const retryable = !res.ok && !(res.data && (res.data.code === "DAILY_LIMIT" || res.data.code === "COOLDOWN")) && (res.networkError ? (res.data && res.data.code) !== "TIMEOUT" : [500, 502, 503, 504].includes(res.status));
     if (retryable) {
       await new Promise(resolve => setTimeout(resolve, 900));
       const retried = await apiFetch("/api/ai/chat", { method: "POST", body: payload, timeoutMs: 95000, quiet: true });
@@ -9253,6 +9459,23 @@
     }
     state.ai.busy = false;
     state.ai.typingLabel = "";
+    const wait = coolDownSec(res);
+    if (wait) {
+      if (options.userMessage) {
+        const idx = state.ai.messages.lastIndexOf(options.userMessage);
+        if (idx >= 0) state.ai.messages.splice(idx, 1);
+      }
+      const lastUser = Array.isArray(payload.messages) ? [...payload.messages].reverse().find(m => m && m.role === "user") : null;
+      if (!String(state.ai.draft || "").trim()) state.ai.draft = options.prompt || (lastUser && lastUser.content) || "";
+      state.ai.cooldownUntil = Date.now() + wait * 1000;
+      state.ai.lastRequest = payload;
+      renderAIPanels({ scroll: true, focusInput: canUseAI() });
+      runCooldownCountdown("ai", wait, (remaining) => {
+        state.ai.cooldownUntil = remaining > 0 ? Date.now() + remaining * 1000 : 0;
+        updateAISendButtons(remaining);
+      });
+      return;
+    }
     if (res.ok && res.data && res.data.ok) {
       state.ai.lastRequest = null;
       if (res.data.usage && state.user) {
@@ -11810,10 +12033,10 @@
       return;
     }
     if (action === "mode") { switchTikTokMode(el.dataset.mode); return; }
-    if (action === "signin") {
+    if (action === "signin" || action === "signup") {
       const tt = state.tiktok;
       tt.mode = "proxy";
-      tt.currentUrl = "https://www.tiktok.com/login";
+      tt.currentUrl = action === "signup" ? "https://www.tiktok.com/signup" : "https://www.tiktok.com/login";
       tt.id = null;
       tt.profile = "";
       tt.info = null;
@@ -12813,12 +13036,16 @@
     if (btn && btn.classList.contains("is-loading")) return;
     if (btn) { btn.classList.add("is-loading"); btn.disabled = true; }
     if (dom.loginError) dom.loginError.hidden = true;
-    const res = await apiFetch("/api/auth/guest-session", {
-      method: "POST", body: {}, skipAuthHandling: true, noAuth: true, noKeys: true, timeoutMs: 18000, quiet: true
-    });
-    if (btn) { btn.classList.remove("is-loading"); btn.disabled = false; }
-    if (!res.ok || !res.data || !res.data.ok) {
-      const message = res.data && res.data.error ? res.data.error : (res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Guest sign-in failed.");
+    let res;
+    try {
+      res = await apiFetch("/api/auth/guest-session", {
+        method: "POST", body: {}, skipAuthHandling: true, noAuth: true, noKeys: true, timeoutMs: 18000, quiet: true
+      });
+    } finally {
+      if (btn) { btn.classList.remove("is-loading"); btn.disabled = false; }
+    }
+    if (!res || !res.ok || !res.data || !res.data.ok) {
+      const message = res && res.data && res.data.error ? res.data.error : (res && res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Guest sign-in failed.");
       showLoginError(message);
       return;
     }
@@ -12975,9 +13202,16 @@
     const sel = document.getElementById("arcadeRoomGame");
     const game = sel && sel.value === "connect4" ? "connect4" : "tictactoe";
     const box = document.getElementById("arcadeRoomStatus");
+    const btn = document.querySelector('[data-room-action="create"]');
+    if (btn) btn.disabled = true;
     if (box) box.textContent = "Creating room…";
-    const res = await apiFetch("/api/arcade/room/create", { method: "POST", body: JSON.stringify({ game }), quiet: true, timeoutMs: 10000 });
-    if (!(res.ok && res.data && res.data.ok)) { if (box) box.textContent = (res.data && res.data.error) || "Could not create a room. Check your connection and try again."; return; }
+    let res;
+    try {
+      res = await apiFetch("/api/arcade/room/create", { method: "POST", body: JSON.stringify({ game }), quiet: true, timeoutMs: 10000 });
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+    if (!(res && res.ok && res.data && res.data.ok)) { if (box) box.textContent = (res && res.data && res.data.error) || "Could not create a room. Check your connection and try again."; return; }
     beginArcadeRoomSession(res.data);
   }
   async function joinArcadeRoom() {
@@ -12985,9 +13219,16 @@
     const box = document.getElementById("arcadeRoomStatus");
     const code = String(input ? input.value : "").trim().toUpperCase();
     if (!/^[A-Z2-9]{5}$/.test(code)) { if (box) box.textContent = "Enter the 5-letter room code from your friend."; return; }
+    const btn = document.querySelector('[data-room-action="join"]');
+    if (btn) btn.disabled = true;
     if (box) box.textContent = "Joining room " + code + "…";
-    const res = await apiFetch("/api/arcade/room/join", { method: "POST", body: JSON.stringify({ code }), quiet: true, timeoutMs: 10000 });
-    if (!(res.ok && res.data && res.data.ok)) { if (box) box.textContent = (res.data && res.data.error) || "Could not join that room. Check the code and try again."; return; }
+    let res;
+    try {
+      res = await apiFetch("/api/arcade/room/join", { method: "POST", body: JSON.stringify({ code }), quiet: true, timeoutMs: 10000 });
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+    if (!(res && res.ok && res.data && res.data.ok)) { if (box) box.textContent = (res && res.data && res.data.error) || "Could not join that room. Check the code and try again."; return; }
     if (input) input.value = "";
     beginArcadeRoomSession(res.data);
   }
