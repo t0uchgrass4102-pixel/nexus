@@ -1,5 +1,5 @@
 {
-  "version": "3.0.3",
+  "version": "3.0.4",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -301,6 +301,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-26",
+      "title": "Internet Cloak uses TikTok's mobile login on phones (3.0.4)",
+      "items": [
+        "Opening TikTok in Internet Cloak on a phone now loads TikTok's mobile page instead of the desktop layout squeezed into a narrow frame, so the login card no longer clips or overlaps and the whole page scrolls properly.",
+        "The same fix applies when you tap a TikTok link inside another cloaked page, such as a search result. Wide screens keep TikTok's desktop page and QR code, and everything else in Nexus is unchanged."
+      ]
+    },
     {
       "date": "2026-12-26",
       "title": "TikTok sign-in is properly sized and scrolls on phones (3.0.3)",
