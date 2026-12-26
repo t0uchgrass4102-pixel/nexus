@@ -1,4 +1,4 @@
-/* Nexus Arcade — 8 instant games in plain local JavaScript. No network, no iframes. */
+/* Nexus Arcade — 14 instant games in plain local JavaScript. No network, no iframes. */
 (function () {
   "use strict";
   const PREFIX = "nexus.arcade.";
@@ -396,6 +396,647 @@
     }
   });
 
+  /* Pong */
+  games.push({
+    id: "pong", title: "Pong",
+    create(board, api) {
+      const W = 360, H = 240, PH = 46, R = 7, WIN = 7;
+      const wrap = el("div", "arcade-stack"); board.appendChild(wrap);
+      const c = canvasGame(wrap, W, H), g = c.getContext("2d");
+      const bar = el("div", "a-pad"), modeBtn = el("button", "btn btn-sm", "1 player vs CPU");
+      bar.appendChild(modeBtn); wrap.appendChild(bar);
+      let mode = 1, paused = false, over = false, raf = 0;
+      let left = H / 2 - PH / 2, right = H / 2 - PH / 2, ball = null, s1 = 0, s2 = 0;
+      const serve = (toward) => {
+        ball = { x: W / 2, y: H / 2, vx: (toward || (Math.random() < 0.5 ? -1 : 1)) * 3.2, vy: (Math.random() * 2 - 1) * 2.2 };
+      };
+      serve();
+      const draw = () => {
+        g.fillStyle = "#0f172a"; g.fillRect(0, 0, W, H);
+        g.strokeStyle = "rgba(255,255,255,.16)"; g.setLineDash([6, 8]); g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.stroke(); g.setLineDash([]);
+        g.fillStyle = "#e5e7eb"; g.fillRect(12, left, 8, PH); g.fillRect(W - 20, right, 8, PH);
+        g.fillStyle = "#fb923c"; g.beginPath(); g.arc(ball.x, ball.y, R, 0, Math.PI * 2); g.fill();
+        g.fillStyle = "rgba(255,255,255,.75)"; g.font = "bold 20px system-ui, sans-serif"; g.textAlign = "center";
+        g.fillText(String(s1), W / 2 - 34, 28); g.fillText(String(s2), W / 2 + 34, 28);
+      };
+      const endGame = (win) => {
+        if (over) return;
+        over = true;
+        api.end(mode === 2 ? (win ? "Player 1 wins " + s1 + "–" + s2 : "Player 2 wins " + s2 + "–" + s1) : (win ? "You win " + s1 + "–" + s2 + "!" : "CPU wins " + s2 + "–" + s1));
+      };
+      const step = () => {
+        raf = requestAnimationFrame(step);
+        if (paused || over) { draw(); return; }
+        if (mode === 1) {
+          const target = ball.y - PH / 2;
+          if (Math.abs(target - right) > 6) right += Math.sign(target - right) * 2.3;
+        }
+        left = Math.max(0, Math.min(H - PH, left));
+        right = Math.max(0, Math.min(H - PH, right));
+        ball.x += ball.vx; ball.y += ball.vy;
+        if (ball.y < R || ball.y > H - R) { ball.vy = -ball.vy; ball.y = Math.max(R, Math.min(H - R, ball.y)); }
+        if (ball.vx < 0 && ball.x - R < 22 && ball.y > left && ball.y < left + PH) { ball.vx = Math.abs(ball.vx) * 1.04; ball.vy += ((ball.y - (left + PH / 2)) / PH) * 2.4; }
+        if (ball.vx > 0 && ball.x + R > W - 22 && ball.y > right && ball.y < right + PH) { ball.vx = -Math.abs(ball.vx) * 1.04; ball.vy += ((ball.y - (right + PH / 2)) / PH) * 2.4; }
+        if (ball.y < -20 || ball.y > H + 20) ball.vy = -ball.vy;
+        if (ball.x < -R) {
+          s2 += 1; api.score(s1 * 10);
+          if (s2 >= WIN) endGame(false); else serve(1);
+        } else if (ball.x > W + R) {
+          s1 += 1; api.score(s1 * 10);
+          if (s1 >= WIN) endGame(true); else serve(-1);
+        }
+        draw();
+      };
+      const dragTo = (clientY) => { const r = c.getBoundingClientRect(); left = Math.max(0, Math.min(H - PH, (clientY - r.top) * (H / r.height) - PH / 2)); };
+      const onMove = (e) => { const t = e.touches ? e.touches[0] : e; if (t) dragTo(t.clientY); };
+      c.addEventListener("pointermove", onMove);
+      c.addEventListener("touchmove", onMove, { passive: true });
+      modeBtn.addEventListener("click", () => { mode = mode === 1 ? 2 : 1; modeBtn.textContent = mode === 1 ? "1 player vs CPU" : "2 players"; });
+      draw(); step();
+      return {
+        key(e) {
+          const k = e.key.toLowerCase();
+          const up = k === "arrowup" || k === "w", down = k === "arrowdown" || k === "s";
+          if (!up && !down) return false;
+          const delta = up ? -26 : 26;
+          if (mode === 1 || k === "w" || k === "s") left = Math.max(0, Math.min(H - PH, left + delta));
+          else right = Math.max(0, Math.min(H - PH, right + delta));
+          draw();
+          return true;
+        },
+        pause() { paused = true; },
+        resume() { paused = false; },
+        destroy() { over = true; cancelAnimationFrame(raf); }
+      };
+    }
+  });
+
+  /* Block Stack */
+  games.push({
+    id: "blockstack", title: "Block Stack",
+    create(board, api) {
+      const COLS = 10, ROWS = 16, S = 24;
+      const COLORS = ["#22d3ee", "#facc15", "#a78bfa", "#22c55e", "#ef4444", "#3b82f6", "#fb923c"];
+      const SHAPES = [
+        [[1, 1, 1, 1]],
+        [[1, 1], [1, 1]],
+        [[0, 1, 0], [1, 1, 1]],
+        [[0, 1, 1], [1, 1, 0]],
+        [[1, 1, 0], [0, 1, 1]],
+        [[1, 0, 0], [1, 1, 1]],
+        [[0, 0, 1], [1, 1, 1]]
+      ];
+      const wrap = el("div", "arcade-stack"); board.appendChild(wrap);
+      const row = el("div", "arcade-stack"); wrap.appendChild(row);
+      const c = canvasGame(row, COLS * S, ROWS * S), g = c.getContext("2d");
+      const nextC = document.createElement("canvas"); nextC.width = 96; nextC.height = 96; nextC.className = "arcade-canvas a-block-next";
+      const side = el("div", "a-block-side");
+      side.appendChild(el("span", "arcade-best", "Next"));
+      side.appendChild(nextC);
+      row.style.flexDirection = "row"; row.style.alignItems = "flex-start"; row.appendChild(side);
+      const info = el("div", "arcade-help small muted", "Level 1 · Lines 0");
+      const pad = el("div", "a-pad");
+      [["left", "◀ Left"], ["rotate", "⟳ Rotate"], ["right", "Right ▶"], ["down", "▼ Down"], ["drop", "⤓ Drop"]].forEach(([act, label]) => {
+        const b = el("button", "btn btn-sm", label);
+        b.addEventListener("click", () => action(act));
+        pad.appendChild(b);
+      });
+      wrap.appendChild(pad); wrap.appendChild(info);
+      let grid = [], cur = null, next = null, score = 0, lines = 0, level = 1, over = false, paused = false, timer = null;
+      const emptyGrid = () => Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
+      const randPiece = () => ({ m: SHAPES[Math.floor(Math.random() * SHAPES.length)].map(r => r.slice()), ci: Math.floor(Math.random() * COLORS.length) });
+      const rotate = (m) => m[0].map((_, i) => m.map(r => r[i]).reverse());
+      const fits = (m, x, y) => {
+        for (let r = 0; r < m.length; r++) for (let k = 0; k < m[r].length; k++) {
+          if (!m[r][k]) continue;
+          const cx = x + k, cy = y + r;
+          if (cx < 0 || cx >= COLS || cy >= ROWS) return false;
+          if (cy >= 0 && grid[cy][cx]) return false;
+        }
+        return true;
+      };
+      const drawNext = () => {
+        const ng = nextC.getContext("2d");
+        ng.fillStyle = "#0f172a"; ng.fillRect(0, 0, 96, 96);
+        if (!next) return;
+        const s = 18, m = next.m, ox = (96 - m[0].length * s) / 2, oy = (96 - m.length * s) / 2;
+        ng.fillStyle = COLORS[next.ci];
+        m.forEach((r, y) => r.forEach((v, x) => { if (v) ng.fillRect(ox + x * s + 1, oy + y * s + 1, s - 2, s - 2); }));
+      };
+      const draw = () => {
+        g.fillStyle = "#0f172a"; g.fillRect(0, 0, COLS * S, ROWS * S);
+        g.strokeStyle = "rgba(255,255,255,.06)";
+        for (let x = 1; x < COLS; x++) { g.beginPath(); g.moveTo(x * S, 0); g.lineTo(x * S, ROWS * S); g.stroke(); }
+        for (let y = 1; y < ROWS; y++) { g.beginPath(); g.moveTo(0, y * S); g.lineTo(COLS * S, y * S); g.stroke(); }
+        for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+          if (!grid[y][x]) continue;
+          g.fillStyle = COLORS[grid[y][x] - 1]; g.fillRect(x * S + 1, y * S + 1, S - 2, S - 2);
+        }
+        if (cur) {
+          g.fillStyle = COLORS[cur.ci];
+          cur.m.forEach((r, y) => r.forEach((v, x) => { if (v && cur.y + y >= 0) g.fillRect((cur.x + x) * S + 1, (cur.y + y) * S + 1, S - 2, S - 2); }));
+        }
+      };
+      const speed = () => Math.max(130, 620 - (level - 1) * 55);
+      const startTimer = () => { if (timer) clearInterval(timer); if (!over && !paused) timer = setInterval(() => tick(), speed()); };
+      const spawn = () => {
+        cur = next || randPiece(); next = randPiece();
+        cur.x = Math.floor((COLS - cur.m[0].length) / 2); cur.y = 0;
+        if (!fits(cur.m, cur.x, 0)) { over = true; clearInterval(timer); draw(); api.end("Game over — score " + score); return false; }
+        drawNext(); draw();
+        return true;
+      };
+      const clearLines = () => {
+        let cleared = 0;
+        for (let y = ROWS - 1; y >= 0; y--) {
+          if (grid[y].every(v => v)) { grid.splice(y, 1); grid.unshift(new Array(COLS).fill(0)); cleared += 1; y += 1; }
+        }
+        if (cleared) {
+          score += [0, 100, 300, 500, 800][cleared] * level;
+          lines += cleared;
+          level = 1 + Math.floor(lines / 10);
+          api.score(score);
+          info.textContent = "Level " + level + " · Lines " + lines;
+          startTimer();
+        }
+      };
+      const lock = () => {
+        cur.m.forEach((r, y) => r.forEach((v, x) => { if (v && cur.y + y >= 0) grid[cur.y + y][cur.x + x] = cur.ci + 1; }));
+        clearLines();
+        spawn();
+        draw();
+      };
+      const tick = () => {
+        if (over || paused || !cur) return;
+        if (fits(cur.m, cur.x, cur.y + 1)) { cur.y += 1; draw(); } else lock();
+      };
+      const action = (act) => {
+        if (over || paused || !cur) return;
+        if (act === "left" && fits(cur.m, cur.x - 1, cur.y)) cur.x -= 1;
+        else if (act === "right" && fits(cur.m, cur.x + 1, cur.y)) cur.x += 1;
+        else if (act === "rotate") {
+          const rm = rotate(cur.m);
+          if (fits(rm, cur.x, cur.y)) cur.m = rm;
+          else if (fits(rm, cur.x - 1, cur.y)) { cur.m = rm; cur.x -= 1; }
+          else if (fits(rm, cur.x + 1, cur.y)) { cur.m = rm; cur.x += 1; }
+        } else if (act === "down") { tick(); return; }
+        else if (act === "drop") { while (fits(cur.m, cur.x, cur.y + 1)) cur.y += 1; lock(); return; }
+        draw();
+      };
+      grid = emptyGrid();
+      next = randPiece();
+      spawn();
+      startTimer();
+      return {
+        key(e) {
+          const k = e.key.toLowerCase();
+          if (k === "arrowleft" || k === "a") { action("left"); return true; }
+          if (k === "arrowright" || k === "d") { action("right"); return true; }
+          if (k === "arrowup" || k === "w") { action("rotate"); return true; }
+          if (k === "arrowdown" || k === "s") { action("down"); return true; }
+          if (k === " ") { action("drop"); return true; }
+          return false;
+        },
+        pause() { paused = true; if (timer) { clearInterval(timer); timer = null; } },
+        resume() { if (!paused) return; paused = false; startTimer(); },
+        destroy() { over = true; if (timer) clearInterval(timer); }
+      };
+    }
+  });
+
+  /* Checkers */
+  games.push({
+    id: "checkers", title: "Checkers",
+    create(board, api) {
+      const wrap = el("div", "arcade-stack"); board.appendChild(wrap);
+      const top = el("div", "a-pad"), modeBtn = el("button", "btn btn-sm", "Vs CPU"), msg = el("div", "arcade-help small muted", "You are red. Tap a piece.");
+      top.appendChild(modeBtn); wrap.appendChild(top);
+      const grid = el("div", "a-grid a-checkers"); wrap.appendChild(grid); wrap.appendChild(msg);
+      const cells = [];
+      let bd = new Array(64).fill(null), sel = -1, legal = [], turn = "r", mode = 1, captured = 0, over = false, cpuTimer = null, moves = [];
+      const DIRS_ALL = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+      const inB = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+      const idx = (r, c) => r * 8 + c;
+      function init() {
+        bd = new Array(64).fill(null);
+        for (let r = 0; r < 3; r++) for (let c = 0; c < 8; c++) if ((r + c) % 2 === 1) bd[idx(r, c)] = { s: "b", k: false };
+        for (let r = 5; r < 8; r++) for (let c = 0; c < 8; c++) if ((r + c) % 2 === 1) bd[idx(r, c)] = { s: "r", k: false };
+        sel = -1; legal = []; turn = "r"; captured = 0; over = false; api.score(0);
+        msg.textContent = mode === 1 ? "You are red. Tap a piece." : "Red goes first. Tap a piece.";
+        draw();
+      }
+      function pieceMoves(from, side, board) {
+        const p = board[from]; if (!p || p.s !== side) return [];
+        const r = Math.floor(from / 8), c = from % 8, simple = [], jumps = [];
+        const fwd = p.s === "r" ? [[-1, -1], [-1, 1]] : [[1, -1], [1, 1]];
+        (p.k ? DIRS_ALL : fwd).forEach(([dr, dc]) => {
+          const nr = r + dr, nc = c + dc;
+          if (inB(nr, nc) && !board[idx(nr, nc)]) simple.push({ from, to: idx(nr, nc), cap: -1 });
+        });
+        DIRS_ALL.forEach(([dr, dc]) => {
+          const mr = r + dr, mc = c + dc, lr = r + dr * 2, lc = c + dc * 2;
+          if (!inB(lr, lc)) return;
+          const mid = board[idx(mr, mc)], land = board[idx(lr, lc)];
+          if (mid && mid.s !== p.s && !land) jumps.push({ from, to: idx(lr, lc), cap: idx(mr, mc) });
+        });
+        return jumps.length ? jumps : simple;
+      }
+      function allMoves(side, board) {
+        let out = [];
+        for (let i = 0; i < 64; i++) if (board[i] && board[i].s === side) out = out.concat(pieceMoves(i, side, board));
+        const jumps = out.filter(m => m.cap >= 0);
+        return jumps.length ? jumps : out;
+      }
+      function apply(board, m) {
+        const p = board[m.from]; board[m.from] = null;
+        if (m.cap >= 0) board[m.cap] = null;
+        const tr = Math.floor(m.to / 8);
+        if (!p.k && ((p.s === "r" && tr === 0) || (p.s === "b" && tr === 7))) p.k = true;
+        board[m.to] = p;
+        return p;
+      }
+      function draw() {
+        cells.forEach((b, i) => {
+          const p = bd[i], r = Math.floor(i / 8), c = i % 8;
+          b.className = "a-card" + ((r + c) % 2 === 1 ? " is-dark" : " is-light") + (sel === i ? " is-sel" : "") + (legal.some(m => m.to === i) ? " is-move" : "");
+          b.textContent = p ? (p.k ? "♛" : "●") : "";
+          if (p) b.classList.add(p.s === "r" ? "is-r" : "is-b");
+        });
+      }
+      function refreshTurnMsg() {
+        if (over) return;
+        if (turn === "r") { msg.textContent = mode === 1 ? "Your turn — tap a piece." : "Red's turn — tap a piece."; return; }
+        msg.textContent = mode === 1 ? "CPU is thinking…" : "Black's turn — tap a piece.";
+      }
+      function afterMove(side, pieceIdx, wasCapture) {
+        const nextSide = side === "r" ? "b" : "r";
+        if (wasCapture && pieceMoves(pieceIdx, side, bd).some(m => m.cap >= 0)) {
+          if (side === "r" || mode === 2) {
+            turn = side; sel = pieceIdx; legal = pieceMoves(pieceIdx, side, bd).filter(m => m.cap >= 0); msg.textContent = "Jump again!"; draw(); return;
+          }
+          turn = "b"; draw();
+          cpuTimer = setTimeout(() => cpuTurn(pieceIdx), 420);
+          return;
+        }
+        const opp = allMoves(nextSide, bd);
+        if (!opp.length) {
+          over = true;
+          if (side === "r") { api.score(captured * 10 + 50); api.end(mode === 1 ? "You win!" : "Red wins!"); }
+          else api.end(mode === 1 ? "CPU wins — try again!" : "Black wins!");
+          return;
+        }
+        turn = nextSide; sel = -1; legal = [];
+        refreshTurnMsg(); draw();
+        if (turn === "b" && mode === 1) cpuTimer = setTimeout(() => cpuTurn(-1), 300);
+      }
+      function cpuChainScore(start, board, depth) {
+        if (depth > 6) return 0;
+        const jumps = pieceMoves(start, "b", board).filter(m => m.cap >= 0);
+        let best = 0;
+        for (const m of jumps) {
+          const copy = board.map(x => x ? { s: x.s, k: x.k } : null);
+          apply(copy, m);
+          best = Math.max(best, 1 + cpuChainScore(m.to, copy, depth + 1));
+        }
+        return best;
+      }
+      function cpuTurn(chainFrom) {
+        cpuTimer = null;
+        if (over || turn !== "b") return;
+        let pool = chainFrom >= 0 ? pieceMoves(chainFrom, "b", bd).filter(m => m.cap >= 0) : allMoves("b", bd);
+        if (!pool.length) return;
+        pool.sort((a, b) => (b.cap >= 0 ? cpuChainScore(b.to, (() => { const c = bd.map(x => x ? { s: x.s, k: x.k } : null); apply(c, b); return c; })(), 0) : 0) - (a.cap >= 0 ? cpuChainScore(a.to, (() => { const c = bd.map(x => x ? { s: x.s, k: x.k } : null); apply(c, a); return c; })(), 0) : 0));
+        const pick = chainFrom >= 0 ? pool[0] : (pool[0].cap >= 0 ? pool[0] : pool[Math.floor(Math.random() * pool.length)]);
+        const wasCap = pick.cap >= 0;
+        apply(bd, pick);
+        draw();
+        afterMove("b", pick.to, wasCap);
+      }
+      for (let i = 0; i < 64; i++) {
+        const b = el("button", "a-card"); b.setAttribute("aria-label", "Square " + (i + 1));
+        b.addEventListener("click", () => {
+          if (over || (mode === 1 && turn !== "r")) return;
+          const side = mode === 2 ? turn : "r";
+          const all = allMoves(side, bd);
+          const mustJump = all.some(m => m.cap >= 0);
+          if (sel >= 0 && legal.some(m => m.to === i)) {
+            const move = legal.find(m => m.to === i);
+            apply(bd, move);
+            if (move.cap >= 0 && side === "r") { captured += 1; api.score(captured * 10); }
+            sel = -1; legal = []; draw();
+            afterMove(side, move.to, move.cap >= 0);
+            return;
+          }
+          if (bd[i] && bd[i].s === side) {
+            const options = pieceMoves(i, side, bd);
+            const caps = options.filter(m => m.cap >= 0);
+            if (mustJump && !caps.length) { msg.textContent = "A capture is available — pick a jumping piece."; draw(); return; }
+            sel = i; legal = mustJump ? caps : options; msg.textContent = "Tap a highlighted square."; draw();
+            return;
+          }
+          sel = -1; legal = []; refreshTurnMsg(); draw();
+        });
+        grid.appendChild(b); cells.push(b);
+      }
+      modeBtn.addEventListener("click", () => { mode = mode === 1 ? 2 : 1; modeBtn.textContent = mode === 1 ? "Vs CPU" : "2 players"; init(); if (turn === "b" && mode === 1) cpuTimer = setTimeout(() => cpuTurn(-1), 400); });
+      init();
+      return { destroy() { over = true; if (cpuTimer) clearTimeout(cpuTimer); } };
+    }
+  });
+
+  /* Simon */
+  games.push({
+    id: "simon", title: "Simon",
+    create(board, api) {
+      const wrap = el("div", "arcade-stack"); board.appendChild(wrap);
+      const freqs = [329.63, 392, 493.88, 587.33];
+      const grid = el("div", "a-grid a-simon"), msg = el("div", "arcade-help small muted", "Watch the lights, then tap them in the same order.");
+      wrap.appendChild(grid); wrap.appendChild(msg);
+      const pads = [], timers = [];
+      let seq = [], inputIdx = 0, round = 0, phase = "idle", paused = false, audio = null;
+      const clearTimers = () => { while (timers.length) clearTimeout(timers.pop()); };
+      const beep = (i) => {
+        try {
+          if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+          if (audio.state === "suspended") audio.resume();
+          const o = audio.createOscillator(), gn = audio.createGain();
+          o.type = "sine"; o.frequency.value = freqs[i];
+          const t = audio.currentTime;
+          gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(0.18, t + 0.02); gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+          o.connect(gn); gn.connect(audio.destination); o.start(); o.stop(t + 0.26);
+        } catch (e) {}
+      };
+      const lit = (i, on) => { if (pads[i]) pads[i].classList.toggle("is-lit", Boolean(on)); };
+      const flash = (i) => { lit(i, true); beep(i); timers.push(setTimeout(() => lit(i, false), 260)); };
+      for (let i = 0; i < 4; i++) {
+        const b = el("button", "a-pad-btn"); b.dataset.pad = String(i); b.setAttribute("aria-label", "Pad " + (i + 1));
+        b.addEventListener("click", () => tap(i));
+        grid.appendChild(b); pads.push(b);
+      }
+      function showSeq() {
+        clearTimers();
+        if (paused) return;
+        phase = "show";
+        let delay = 420;
+        seq.forEach((pad) => { timers.push(setTimeout(() => { if (!paused) flash(pad); }, delay)); delay += 620; });
+        timers.push(setTimeout(() => { if (paused) return; phase = "input"; inputIdx = 0; msg.textContent = "Your turn — repeat " + seq.length + " light" + (seq.length === 1 ? "" : "s") + "."; }, delay));
+      }
+      function nextRound() {
+        if (paused) return;
+        round += 1; seq.push(Math.floor(Math.random() * 4)); api.score(round);
+        msg.textContent = "Round " + round + " — watch…";
+        showSeq();
+      }
+      function tap(i) {
+        if (phase !== "input" || paused) return;
+        flash(i);
+        if (i === seq[inputIdx]) {
+          inputIdx += 1;
+          if (inputIdx >= seq.length) {
+            phase = "between"; msg.textContent = "Nice! Next round…";
+            timers.push(setTimeout(nextRound, 700));
+          }
+        } else {
+          phase = "done"; msg.textContent = "Wrong pad!";
+          api.end("Wrong pad — you reached round " + round);
+        }
+      }
+      timers.push(setTimeout(nextRound, 450));
+      return {
+        pause() { paused = true; clearTimers(); },
+        resume() { if (!paused) return; paused = false; if (phase === "show") showSeq(); },
+        destroy() { paused = true; clearTimers(); try { if (audio && audio.close) audio.close(); } catch (e) {} }
+      };
+    }
+  });
+
+  /* Sudoku */
+  games.push({
+    id: "sudoku", title: "Sudoku",
+    create(board, api) {
+      const wrap = el("div", "arcade-stack"); board.appendChild(wrap);
+      const bar = el("div", "a-pad"), easyBtn = el("button", "btn btn-sm btn-primary", "Easy"), medBtn = el("button", "btn btn-sm", "Medium"), checkBtn = el("button", "btn btn-sm", "Check"), solveBtn = el("button", "btn btn-sm", "Solve"), newBtn = el("button", "btn btn-sm", "New");
+      [easyBtn, medBtn, checkBtn, solveBtn, newBtn].forEach(b => bar.appendChild(b));
+      const grid = el("div", "a-grid a-sudoku"), pad = el("div", "a-pad"), msg = el("div", "arcade-help small muted", "Fill the grid so every row, column and 3×3 box has 1–9 once.");
+      wrap.appendChild(bar); wrap.appendChild(grid); wrap.appendChild(pad); wrap.appendChild(msg);
+      const cells = [];
+      let puzzle = [], solution = [], vals = [], sel = -1, diff = "easy", startAt = 0, elapsed = 0, tick = null, done = false, paused = false, wrong = new Set();
+      function valid(b, pos, n) {
+        const r = Math.floor(pos / 9), c = pos % 9;
+        for (let i = 0; i < 9; i++) { if (b[r * 9 + i] === n || b[i * 9 + c] === n) return false; }
+        const br = r - r % 3, bc = c - c % 3;
+        for (let y = br; y < br + 3; y++) for (let x = bc; x < bc + 3; x++) if (b[y * 9 + x] === n) return false;
+        return true;
+      }
+      function fill(b) {
+        const pos = b.indexOf(0); if (pos < 0) return true;
+        const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9].sort(() => Math.random() - 0.5);
+        for (const n of digits) if (valid(b, pos, n)) { b[pos] = n; if (fill(b)) return true; b[pos] = 0; }
+        return false;
+      }
+      function countSolutions(b, limit) {
+        const pos = b.indexOf(0);
+        if (pos < 0) return 1;
+        let count = 0;
+        for (let n = 1; n <= 9; n++) {
+          if (!valid(b, pos, n)) continue;
+          b[pos] = n;
+          count += countSolutions(b, limit - count);
+          b[pos] = 0;
+          if (count >= limit) return count;
+        }
+        return count;
+      }
+      function makePuzzle(removeCount) {
+        const full = new Array(81).fill(0); fill(full);
+        const p = full.slice();
+        const order = [...Array(81).keys()].sort(() => Math.random() - 0.5);
+        let removed = 0;
+        for (const i of order) {
+          if (removed >= removeCount) break;
+          const keep = p[i]; p[i] = 0;
+          if (countSolutions(p.slice(), 2) !== 1) p[i] = keep; else removed += 1;
+        }
+        return { p, full };
+      }
+      const fmt = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+      function stopTick() { if (tick) { clearInterval(tick); tick = null; } }
+      function startTick() {
+        stopTick();
+        if (paused || done) return;
+        startAt = Date.now();
+        tick = setInterval(() => {
+          if (paused || done) return;
+          api.status("Time " + fmt(elapsed + Math.floor((Date.now() - startAt) / 1000)));
+        }, 500);
+      }
+      function totalSeconds() { return elapsed + (startAt ? Math.floor((Date.now() - startAt) / 1000) : 0); }
+      function render() {
+        cells.forEach((b, i) => {
+          const given = puzzle[i] !== 0;
+          b.textContent = vals[i] ? String(vals[i]) : "";
+          b.className = "a-card" + (given ? " is-given" : "") + (sel === i ? " is-sel" : "") + (wrong.has(i) ? " is-wrong" : "");
+        });
+      }
+      function newGame(which) {
+        diff = which || diff; done = false; sel = -1; wrong = new Set(); elapsed = 0;
+        easyBtn.classList.toggle("btn-primary", diff === "easy"); medBtn.classList.toggle("btn-primary", diff === "medium");
+        msg.textContent = "Building a " + diff + " puzzle…";
+        const made = makePuzzle(diff === "medium" ? 50 : 40);
+        puzzle = made.p; solution = made.full; vals = puzzle.slice();
+        render(); msg.textContent = "Fill the grid so every row, column and 3×3 box has 1–9 once.";
+        api.status("Time 0:00");
+        startTick();
+      }
+      for (let i = 0; i < 81; i++) {
+        const b = el("button", "a-card"); b.setAttribute("aria-label", "Cell " + (i + 1));
+        b.addEventListener("click", () => { if (done) return; sel = i; render(); });
+        grid.appendChild(b); cells.push(b);
+      }
+      for (let n = 1; n <= 9; n++) {
+        const b = el("button", "btn btn-sm", String(n));
+        b.addEventListener("click", () => {
+          if (done || sel < 0 || puzzle[sel]) return;
+          vals[sel] = vals[sel] === n ? 0 : n; wrong.delete(sel); render();
+          if (vals.every((v, i) => v === solution[i])) {
+            done = true; stopTick();
+            const secs = Math.max(1, totalSeconds());
+            api.status("Time " + fmt(secs));
+            api.saveBest(secs, true);
+            api.end("Solved in " + fmt(secs) + "! Best " + fmt(api.best() || secs));
+          }
+        });
+        pad.appendChild(b);
+      }
+      const eraseBtn = el("button", "btn btn-sm", "Erase");
+      eraseBtn.addEventListener("click", () => { if (done || sel < 0 || puzzle[sel]) return; vals[sel] = 0; wrong.delete(sel); render(); });
+      pad.appendChild(eraseBtn);
+      checkBtn.addEventListener("click", () => {
+        if (done) return;
+        wrong = new Set();
+        let blanks = 0;
+        for (let i = 0; i < 81; i++) { if (!vals[i]) { blanks += 1; continue; } if (vals[i] !== solution[i]) wrong.add(i); }
+        render();
+        msg.textContent = wrong.size ? wrong.size + " wrong cell" + (wrong.size === 1 ? "" : "s") + " highlighted." : (blanks ? "No mistakes so far — " + blanks + " cells left." : "Looks right!");
+      });
+      solveBtn.addEventListener("click", () => {
+        if (done) return;
+        vals = solution.slice(); wrong = new Set(); done = true; stopTick();
+        render();
+        const secs = Math.max(1, totalSeconds());
+        api.status("Time " + fmt(secs));
+        api.saveBest(secs, true);
+        api.end("Solution shown — time " + fmt(secs) + ".");
+      });
+      newBtn.addEventListener("click", () => newGame());
+      easyBtn.addEventListener("click", () => newGame("easy"));
+      medBtn.addEventListener("click", () => newGame("medium"));
+      newGame("easy");
+      return {
+        pause() { if (paused) return; elapsed = totalSeconds(); paused = true; startAt = 0; stopTick(); },
+        resume() { if (!paused) return; paused = false; startTick(); },
+        destroy() { done = true; stopTick(); }
+      };
+    }
+  });
+
+  /* Word Guess */
+  games.push({
+    id: "wordguess", title: "Word Guess",
+    create(board, api) {
+      const WORDS = ("about above abuse actor acute admit adopt adult after again agent agree ahead alarm album alert alike alive allow alone along alter among angel anger angle angry apart apple apply arena argue arise armor array arrow aside asset audio audit avoid awake award aware badly baker bases basic basis beach began begin begun being below bench birth black blade blame blank blast blind block blood board boost booth bound brain brand brass brave bread break breed brick brief bring broad broke brown build built buyer cable carry catch cause chain chair chalk chaos charm chart chase cheap check chest chief child china chose civil claim class clean clear click climb clock close cloud coast could count court cover crack craft crash crazy cream crime cross crowd crown curve cycle daily dance dated dealt death debut delay depth doing doubt dozen draft drama drawn dream dress drill drink drive drove dying eager early earth eight elite empty enemy enjoy enter entry equal error event every exact exist extra faith false fault fiber field fifth fifty fight final first fixed flash fleet floor fluid focus force forth forty forum found frame frank fraud fresh front fruit fully funny giant given glass globe going grace grade grand grant grass great green gross group grown guard guess guest guide happy heart heavy hence horse hotel house human ideal image index inner input issue japan joint judge known label large laser later laugh layer learn lease least leave legal level light limit links lives local logic loose lower lucky lunch lying magic major maker march match maybe mayor meant media metal might minor minus mixed model money month moral motor mount mouse mouth movie music needs never newly night noise north noted novel nurse occur ocean offer often order other ought paint panel paper party peace phase phone photo piece pilot pitch place plain plane plant plate point pound power press price pride prime print prior prize proof proud prove queen quick quiet quite radio raise range rapid ratio reach ready refer right rival river rough round route royal rural scale scene scope score sense serve seven shall shape share sharp sheet shelf shell shift shirt shock shoot short shown sight since sixth sixty sized skill sleep slide small smart smile smoke solid solve sorry sound south space spare speak speed spend spent split spoke sport staff stage stake stand start state steam steel stick still stock stone stood store storm story strip stuck study stuff style sugar suite super sweet table taken taste taxes teach teeth thank theft their theme there these thick thing think third those three threw throw tight times tired title today topic total touch tough tower track trade train treat trend trial tried tries truck truly trust truth twice under undue union unity until upper upset urban usage usual valid value video virus visit vital voice waste watch water wheel where which while white whole whose woman women world worry worse worst worth would wound write wrong wrote yield young youth").split(" ");
+      const WORDSET = new Set(WORDS);
+      const wrap = el("div", "arcade-stack"); board.appendChild(wrap);
+      const grid = el("div", "a-word-grid"), keys = el("div", "a-word-keys"), msg = el("div", "arcade-help small muted", "Guess the five-letter word in six tries.");
+      wrap.appendChild(grid); wrap.appendChild(keys); wrap.appendChild(msg);
+      const tiles = [];
+      for (let r = 0; r < 6; r++) {
+        const row = el("div", "a-word-row");
+        for (let c = 0; c < 5; c++) { const t = el("div", "a-tile"); row.appendChild(t); tiles.push(t); }
+        grid.appendChild(row);
+      }
+      const rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+      const keyEls = {};
+      rows.forEach((row, ri) => {
+        const rEl = el("div", "a-word-row");
+        if (ri === 2) rEl.appendChild(makeKey("Enter", "wide"));
+        for (const ch of row) rEl.appendChild(makeKey(ch));
+        if (ri === 2) rEl.appendChild(makeKey("Del", "wide"));
+        keys.appendChild(rEl);
+      });
+      function makeKey(label, extra) {
+        const b = el("button", "a-key" + (extra ? " " + extra : ""), label);
+        b.addEventListener("click", () => press(label === "Del" ? "Backspace" : label));
+        if (label.length === 1) keyEls[label] = b;
+        return b;
+      }
+      let answer = "", guesses = [], typed = "", row = 0, done = false;
+      function newWord() {
+        answer = WORDS[Math.floor(Math.random() * WORDS.length)];
+        guesses = []; typed = ""; row = 0; done = false;
+        tiles.forEach(t => { t.textContent = ""; t.className = "a-tile"; });
+        Object.values(keyEls).forEach(k => k.classList.remove("is-correct", "is-present", "is-absent"));
+        msg.textContent = "Guess the five-letter word in six tries.";
+      }
+      function paintKeys(guess, marks) {
+        [...guess].forEach((ch, i) => {
+          const k = keyEls[ch]; if (!k) return;
+          if (marks[i] === "correct") k.className = "a-key is-correct";
+          else if (marks[i] === "present" && !k.classList.contains("is-correct")) k.className = "a-key is-present";
+          else if (marks[i] === "absent" && !k.classList.contains("is-correct") && !k.classList.contains("is-present")) k.className = "a-key is-absent";
+        });
+      }
+      function submit() {
+        if (done) return;
+        if (typed.length !== 5) { msg.textContent = "Type five letters first."; return; }
+        if (!WORDSET.has(typed)) { msg.textContent = "That word is not in this game's list — try another."; return; }
+        const marks = new Array(5).fill("absent");
+        const pool = [...answer];
+        for (let i = 0; i < 5; i++) if (typed[i] === answer[i]) { marks[i] = "correct"; pool[i] = null; }
+        for (let i = 0; i < 5; i++) {
+          if (marks[i] === "correct") continue;
+          const at = pool.indexOf(typed[i]);
+          if (at >= 0) { marks[i] = "present"; pool[at] = null; }
+        }
+        for (let i = 0; i < 5; i++) {
+          const t = tiles[row * 5 + i]; t.textContent = typed[i].toUpperCase(); t.className = "a-tile is-" + marks[i];
+        }
+        paintKeys(typed, marks);
+        guesses.push(typed);
+        if (typed === answer) {
+          done = true;
+          const pts = (6 - row) * 10; api.score(pts);
+          msg.textContent = "You got it in " + (row + 1) + " tr" + (row === 0 ? "y" : "ies") + "!";
+          api.end("Solved — " + answer.toUpperCase() + " — " + pts + " points!");
+          return;
+        }
+        row += 1; typed = "";
+        if (row >= 6) { done = true; api.end("Out of tries — the word was " + answer.toUpperCase() + "."); return; }
+        msg.textContent = "Try " + (row + 1) + " of 6.";
+      }
+      function press(k) {
+        if (done) return;
+        if (k === "Enter") { submit(); return; }
+        if (k === "Backspace") { typed = typed.slice(0, -1); }
+        else if (/^[a-z]$/.test(k) && typed.length < 5) typed += k;
+        else return;
+        for (let i = 0; i < 5; i++) { const t = tiles[row * 5 + i]; t.textContent = i < typed.length ? typed[i].toUpperCase() : ""; t.className = "a-tile" + (i < typed.length ? " is-typed" : ""); }
+      }
+      newWord();
+      return {
+        key(e) {
+          if (done) return false;
+          if (e.key === "Enter") { press("Enter"); return true; }
+          if (e.key === "Backspace") { press("Backspace"); return true; }
+          const k = String(e.key || "").toLowerCase();
+          if (/^[a-z]$/.test(k)) { press(k); return true; }
+          return false;
+        },
+        destroy() {}
+      };
+    }
+  });
+
   function stop() {
     if (!active) return;
     try { if (active.destroy) active.destroy(); } catch (e) {}
@@ -476,6 +1117,18 @@
         again.addEventListener("click", () => makeGame());
         over.appendChild(again);
         board.appendChild(over);
+      },
+      status(text) {
+        scoreEl.textContent = String(text == null ? "" : text);
+      },
+      best() { return readBest(id); },
+      saveBest(value, lowerIsBetter) {
+        const v = Number(value) || 0;
+        const cur = readBest(id);
+        if (v > 0 && (lowerIsBetter ? (!cur || v < cur) : v > cur)) {
+          writeBest(id, v);
+          bestEl.textContent = "Best " + v;
+        }
       }
     };
     let roomBound = false;
@@ -513,9 +1166,9 @@
     backBtn.addEventListener("click", () => { stop(); if (handlers && handlers.back) handlers.back(); });
     const onKey = (event) => {
       if (!game) return;
+      if (game.key && game.key(event)) { event.preventDefault(); return; }
       if (event.key === "Escape") { if (!isRoomGame) { setPaused(!paused); event.preventDefault(); } return; }
       if (event.key === "r" || event.key === "R") { if (!isRoomGame) { makeGame(); event.preventDefault(); } return; }
-      if (game.key && game.key(event)) event.preventDefault();
     };
     const onHidden = () => { if (document.hidden && !paused) setPaused(true); };
     document.addEventListener("keydown", onKey);

@@ -1,5 +1,5 @@
 {
-  "version": "2.6.23",
+  "version": "2.8.0",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -57,29 +57,53 @@
     { "id": "tictactoe", "title": "Tic-Tac-Toe", "blurb": "Beat the computer or a friend.", "controls": "Tap a square", "icon": "x" },
     { "id": "connect4", "title": "Connect Four", "blurb": "Four in a row wins.", "controls": "Tap a column", "icon": "circle" },
     { "id": "minesweeper", "title": "Minesweeper", "blurb": "Clear the 9×9 board, mind the mines.", "controls": "Tap to clear · Flag mode", "icon": "alert-triangle" },
-    { "id": "gorillatag", "title": "Gorilla Tag", "blurb": "Swing your hands to launch yourself across the jungle parkour. Use camera hand tracking or WASD + Space.", "controls": "Camera hands or WASD + Space", "icon": "gamepad", "badge": "Hands" }
+    { "id": "gorillatag", "title": "Gorilla Tag", "blurb": "Swing your hands to launch yourself across the jungle parkour. Use camera hand tracking or WASD + Space.", "controls": "Camera hands or WASD + Space", "icon": "gamepad", "badge": "Hands" },
+    { "id": "pong", "title": "Pong", "blurb": "Beat the CPU or a friend — first to 7.", "controls": "W/S, arrows, or drag on touch", "icon": "circle" },
+    { "id": "blockstack", "title": "Block Stack", "blurb": "Stack falling blocks, clear lines and level up.", "controls": "Arrows / WASD or on-screen buttons", "icon": "layers" },
+    { "id": "checkers", "title": "Checkers", "blurb": "Jump, capture and crown kings against the CPU.", "controls": "Tap pieces and squares", "icon": "target" },
+    { "id": "simon", "title": "Simon", "blurb": "Repeat the growing light-and-beep pattern.", "controls": "Tap the four colored pads", "icon": "radio" },
+    { "id": "sudoku", "title": "Sudoku", "blurb": "Easy and Medium puzzles with Check and Solve.", "controls": "Tap a cell, then a number", "icon": "hash" },
+    { "id": "wordguess", "title": "Word Guess", "blurb": "Find the five-letter word in six tries.", "controls": "Type or tap the on-screen keyboard", "icon": "keyboard" }
   ],
   "games": {
     "items": [
-      { "id": "fnaf", "title": "Five Nights at Freddy's", "subtitle": "Survival horror • FNAF", "icon": "eye", "url": "https://fnaf.gg/", "keywords": "fnaf five nights freddy horror scott cawthon animatronic" },
-      { "id": "fnf", "title": "Friday Night Funkin'", "subtitle": "Rhythm game • Official itch.io", "icon": "music", "url": "https://ninja-muffin24.itch.io/funkin", "keywords": "fnf friday night funkin rhythm music ninjamuffin" },
-      { "id": "1v1lol", "title": "1v1.LOL", "subtitle": "Build and battle arena", "icon": "crosshair", "url": "https://1v1.lol/", "keywords": "1v1 lol shooter build battle" },
-      { "id": "slither", "title": "Slither.io", "subtitle": "Multiplayer snake arena", "icon": "activity", "url": "https://slither.io/", "keywords": "slither io snake multiplayer .io" },
-      { "id": "chess", "title": "Chess", "subtitle": "Play instantly on Lichess", "icon": "crown", "url": "https://lichess.org/", "keywords": "chess lichess board strategy" },
-      { "id": "ps5-port", "title": "PS5 Port", "subtitle": "Arcade game • browser play", "icon": "gamepad", "route": "ps5", "targetUrl": "https://psclaud.com/", "keywords": "ps5 port arcade game browser play" }
+      { "id": "fnaf", "title": "Five Nights at Freddy's", "subtitle": "Official studio site • Steel Wool Studios", "icon": "eye", "url": "https://steelwoolstudios.com/", "category": "Other", "keywords": "fnaf five nights freddy horror scott cawthon steel wool animatronic official" },
+      { "id": "fnf", "title": "Friday Night Funkin'", "subtitle": "Rhythm game • Official itch.io page", "icon": "music", "url": "https://ninja-muffin24.itch.io/funkin", "category": "Other", "keywords": "fnf friday night funkin rhythm music ninjamuffin official itch" },
+      { "id": "slither", "title": "Slither.io", "subtitle": "Multiplayer snake arena", "icon": "activity", "url": "https://slither.io/", "category": "Action", "keywords": "slither io snake multiplayer .io" },
+      { "id": "chess", "title": "Chess", "subtitle": "Play instantly on Lichess (open source)", "icon": "crown", "url": "https://lichess.org/", "category": "2-player", "keywords": "chess lichess board strategy open source" },
+      { "id": "chess-com", "title": "Chess.com", "subtitle": "Play chess online with friends", "icon": "trophy", "url": "https://www.chess.com/play/online", "category": "2-player", "keywords": "chess.com chess multiplayer online board" },
+      { "id": "skribbl", "title": "Skribbl.io", "subtitle": "Draw and guess with friends", "icon": "sparkles", "url": "https://skribbl.io/", "category": "2-player", "keywords": "skribbl draw guess pictionary multiplayer" },
+      { "id": "gartic", "title": "Gartic Phone", "subtitle": "Telephone drawing game", "icon": "message-circle", "url": "https://garticphone.com/", "category": "2-player", "keywords": "gartic phone drawing telephone multiplayer party" },
+      { "id": "codenames", "title": "Codenames", "subtitle": "Official Codenames online word game", "icon": "hash", "url": "https://codenames.game/", "category": "2-player", "keywords": "codenames word game party official czech games" },
+      { "id": "minesweeper-online", "title": "Minesweeper Online", "subtitle": "Free classic minesweeper puzzles", "icon": "alert-triangle", "url": "https://minesweeper.online/", "category": "Puzzle", "keywords": "minesweeper puzzle flags logic" },
+      { "id": "bloxd", "title": "Bloxd.io", "subtitle": "Blocky sandbox worlds", "icon": "box", "url": "https://bloxd.io/", "category": "Sandbox", "keywords": "bloxd sandbox blocks building multiplayer" },
+      { "id": "moomoo", "title": "MooMoo.io", "subtitle": "Gather, build and survive", "icon": "shield", "url": "https://moomoo.io/", "category": "Sandbox", "keywords": "moomoo io survival build sandbox multiplayer" },
+      { "id": "zombs", "title": "Zombs Royale", "subtitle": "Browser battle royale", "icon": "crosshair", "url": "https://zombsroyale.io/", "category": "Action", "keywords": "zombs royale battle royale shooter .io" },
+      { "id": "shell", "title": "Shell Shockers", "subtitle": "Egg shooter FPS", "icon": "target", "url": "https://shellshock.io/", "category": "Action", "keywords": "shell shockers egg fps shooter multiplayer" },
+      { "id": "smashkarts", "title": "Smash Karts", "subtitle": "Kart battle arena", "icon": "zap", "url": "https://smashkarts.io/", "category": "Action", "keywords": "smash karts racing battle multiplayer" },
+      { "id": "nitrome", "title": "Nitrome", "subtitle": "Free pixel games from Nitrome", "icon": "gamepad", "url": "https://www.nitrome.com/", "category": "Other", "keywords": "nitrome pixel games developer free" }
     ],
     "trendingPool": [
-      { "id": "featured-krunker", "title": "Krunker.io", "subtitle": "Fast browser FPS", "icon": "crosshair", "url": "https://krunker.io/", "keywords": "krunker fps shooter" },
-      { "id": "featured-2048", "title": "2048", "subtitle": "Number puzzle", "icon": "layout-grid", "url": "https://play2048.co/", "keywords": "2048 puzzle numbers" },
-      { "id": "featured-agar", "title": "Agar.io", "subtitle": "Cell-eating arena", "icon": "circle", "url": "https://agar.io/", "keywords": "agar io cells multiplayer" },
-      { "id": "featured-wordle", "title": "Wordle", "subtitle": "Daily word puzzle", "icon": "help-circle", "url": "https://www.nytimes.com/games/wordle/index.html", "keywords": "wordle word puzzle daily" },
-      { "id": "featured-tetris", "title": "Tetris", "subtitle": "Classic block puzzle", "icon": "layout-grid", "url": "https://tetris.com/play-tetris", "keywords": "tetris blocks puzzle classic" }
+      { "id": "featured-krunker", "title": "Krunker.io", "subtitle": "Fast browser FPS", "icon": "crosshair", "url": "https://krunker.io/", "category": "Action", "keywords": "krunker fps shooter" },
+      { "id": "featured-2048", "title": "2048", "subtitle": "Number puzzle (open source)", "icon": "layout-grid", "url": "https://play2048.co/", "category": "Puzzle", "keywords": "2048 puzzle numbers open source" },
+      { "id": "featured-agar", "title": "Agar.io", "subtitle": "Cell-eating arena", "icon": "circle", "url": "https://agar.io/", "category": "Action", "keywords": "agar io cells multiplayer" },
+      { "id": "featured-wordle", "title": "Wordle", "subtitle": "Daily word puzzle on NYTimes.com", "icon": "help-circle", "url": "https://www.nytimes.com/games/wordle/index.html", "category": "Puzzle", "keywords": "wordle word puzzle daily" },
+      { "id": "featured-tetris", "title": "Tetris", "subtitle": "Official Tetris play page", "icon": "layout-grid", "url": "https://tetris.com/play-tetris", "category": "Puzzle", "keywords": "tetris blocks puzzle classic official" },
+      { "id": "featured-diep", "title": "Diep.io", "subtitle": "Tank arena shooter", "icon": "target", "url": "https://diep.io/", "category": "Action", "keywords": "diep io tank shooter multiplayer" },
+      { "id": "featured-paperio", "title": "Paper.io 2", "subtitle": "Claim territory on the map", "icon": "layers", "url": "https://paper-io.com/", "category": "Action", "keywords": "paper io territory multiplayer" },
+      { "id": "featured-openra", "title": "OpenRA", "subtitle": "Open-source Command & Conquer (GPL)", "icon": "shield", "url": "https://www.openra.net/", "category": "Retro", "keywords": "openra strategy rts open source retro" },
+      { "id": "featured-0ad", "title": "0 A.D.", "subtitle": "Open-source ancient RTS", "icon": "crown", "url": "https://play0ad.com/", "category": "Retro", "keywords": "0 ad rts strategy open source retro" },
+      { "id": "featured-pacman", "title": "Pac-Man Doodle", "subtitle": "Google's official Pac-Man Doodle", "icon": "circle", "url": "https://www.google.com/logos/2010/pacman10-i.html", "category": "Retro", "keywords": "pac-man pacman google doodle arcade retro" },
+      { "id": "featured-sudoku", "title": "Sudoku.com", "subtitle": "Daily sudoku puzzles", "icon": "hash", "url": "https://sudoku.com/", "category": "Puzzle", "keywords": "sudoku puzzle numbers daily" }
     ]
   },
   "portals": {
     "items": [
       { "id": "poki", "title": "Poki", "subtitle": "Thousands of free browser games", "icon": "gamepad", "url": "https://poki.com/", "keywords": "poki games portal" },
       { "id": "crazygames", "title": "CrazyGames", "subtitle": "Instant multiplayer and solo games", "icon": "flame", "url": "https://www.crazygames.com/", "keywords": "crazygames games portal multiplayer" },
+      { "id": "coolmathgames", "title": "Coolmath Games", "subtitle": "Puzzle and thinking games", "icon": "layout-grid", "url": "https://www.coolmathgames.com/", "keywords": "coolmath games puzzle portal" },
+      { "id": "armorgames", "title": "Armor Games", "subtitle": "Free indie browser games", "icon": "shield", "url": "https://armorgames.com/", "keywords": "armor games indie portal" },
+      { "id": "kongregate", "title": "Kongregate", "subtitle": "Free web games and badges", "icon": "gamepad", "url": "https://www.kongregate.com/", "keywords": "kongregate games portal badges" },
       { "id": "blooket", "title": "Blooket", "subtitle": "Classroom quiz games", "icon": "graduation-cap", "url": "https://www.blooket.com/", "keywords": "blooket classroom quiz school" },
       { "id": "gimkit", "title": "Gimkit", "subtitle": "Fast classroom game shows", "icon": "zap", "url": "https://www.gimkit.com/", "keywords": "gimkit classroom quiz school" },
       { "id": "kahoot", "title": "Kahoot!", "subtitle": "Join a live quiz room", "icon": "help-circle", "url": "https://kahoot.it/", "keywords": "kahoot quiz classroom join" },
@@ -281,6 +305,17 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-25",
+      "title": "Instant Play games, a curated games list, and the Lobby (2.8.0)",
+      "items": [
+        "Instant Play has six new offline games written in plain JavaScript — no iframes, no network, no extra files: Pong (first to 7, against the CPU or 2 players, with touch drag), Block Stack (line clears, levels, next-piece preview), Checkers (against the CPU or 2 players, legal moves, captures and kings), Simon (WebAudio beeps and a best round), Sudoku (Easy and Medium puzzles with one solution, Check, Solve and a best time), and Word Guess (five letters, six tries, an on-screen keyboard and 300+ common words). The local games count now comes from the catalog instead of a fixed number.",
+        "The online Games page now lists 15 legal entries — official publisher pages or open-source games that allow linking — and the Daily Featured card is unchanged. The old FNAF link to an unofficial unblocked mirror now points to Steel Wool Studios, the dead 1v1.lol entry and the unofficial PS5 Port embed card were removed, and 11 verified games were added (Chess.com, Skribbl.io, Gartic Phone, Codenames, Minesweeper Online, Bloxd.io, MooMoo.io, Zombs Royale, Shell Shockers, Smash Karts and Nitrome). Six more verified games joined the Daily Featured pool (including Diep.io, Paper.io, OpenRA, 0 A.D., Pac-Man and Sudoku.com), and the Portals list gained Coolmath Games, Armor Games and Kongregate.",
+        "The Games page has a search box and category chips (Action, Puzzle, 2-player, Retro, Sandbox, Other) that filter the game cards right away without reloading.",
+        "Messages now has a Lobby tab next to Direct: four public rooms (General, Games, Study, Off-topic), the last 60 messages in each room, plain text up to 300 characters, and the pinned rule Be kind. No spam, no personal info, no links. Messages are rate-limited (3 seconds between messages, 20 per minute), bad words are masked, and only display names — never emails — are stored or shown. Every message has a Report button, and Dev Tools has a Lobby card where reports can be deleted (message removed) or dismissed.",
+        "Lobby polls every 5 seconds only while the Lobby tab is open on screen and stops when you leave or hide the app. If PORTAL_KV is not bound, the Lobby shows a clear notice instead of failing. Direct messages, Multi-AI Hub, Friends, Calls, the Music player, TikTok, Roblox, the proxy and the web tabs are unchanged."
+      ]
+    },
     {
       "date": "2026-12-25",
       "title": "Nexus Lens — AI that knows the page you're viewing (2.6.23)",

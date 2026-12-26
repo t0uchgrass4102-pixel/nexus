@@ -398,7 +398,7 @@
     search: { query: "", results: [], open: false, activeIndex: -1 },
     palette: { open: false, query: "", results: [], activeIndex: 0 },
     proxyModal: null,
-    devtools: { data: null, loading: false, busy: false, lastCodes: [], inspector: "none", lastLoadedAt: 0, codeTier: "B" },
+    devtools: { data: null, loading: false, busy: false, lastCodes: [], inspector: "none", lastLoadedAt: 0, codeTier: "B", lobbyReports: [], lobbyReportsLoaded: false, lobbyReportsLoading: false, lobbyReportsError: "" },
     generatedCodes: [],
     broadcast: null,
     seenBroadcast: "",
@@ -411,6 +411,8 @@
     call: { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null },
     calls: { history: [], loading: false, error: "", loadedAt: 0 },
     friends: { data: null, loading: false, error: "", loadedAt: 0, timer: null, busy: false },
+    lobby: { tab: "direct", room: "general", rooms: [], messages: [], since: 0, loaded: false, loading: false, refreshing: false, error: "", sending: false, kv: true, pollTimer: null, ownIds: new Set() },
+    gamesFilter: { q: "", category: "All" },
     aiDc: { url: "", email: "", token: "", user: null, socket: null, status: "idle", error: "", directory: [], connecting: null, pendingIce: [], ice: null, panelEmail: "", panelMessages: [], panelLoading: false, panelSending: false, panelError: "" },
     gateCheck: null,
     gateCheckPending: false,
@@ -2479,6 +2481,7 @@
     if (route !== "games") stopArcadeGame();
     if (route !== "soundboard") stopSoundboardAudio();
     if (route !== "friends") stopFriendsPolling();
+    if (route !== "messages") stopLobbyPolling();
     if (options.applyParams) applyRouteParams(route, params);
 
     if (!state.catalog) {
@@ -2520,7 +2523,10 @@
     else dom.view.innerHTML = homeViewHtml();
     decorateFullscreenTargets(dom.view);
     if (route === "calls") { markCallsSeen(); loadCallHistory(); }
-    if (route === "messages") renderMessagesPage();
+    if (route === "messages") {
+      renderMessagesPage();
+      if (state.lobby.tab === "lobby" && state.lobby.loaded) refreshLobbyMessages({ silent: true });
+    }
     if (route === "friends") loadFriends();
     if (route === "soundboard") initSoundboardPage();
     if (route === "roblox") initRobloxPage();
@@ -2562,6 +2568,8 @@
     }
     if (route === "devtools" && isAdminUser()) {
       if (!state.devtools.data && !state.devtools.loading) loadAdminOverview();
+      if (!state.devtools.lobbyReportsLoaded && !state.devtools.lobbyReportsLoading) loadLobbyReports();
+      else renderLobbyReports();
       startDevToolsPolling();
       refreshDevToolsDynamic();
     }
@@ -2944,23 +2952,53 @@
       { id: "tictactoe", title: "Tic-Tac-Toe", blurb: "Beat the computer or a friend.", controls: "Tap a square", icon: "x" },
       { id: "connect4", title: "Connect Four", blurb: "Four in a row wins.", controls: "Tap a column", icon: "circle" },
       { id: "minesweeper", title: "Minesweeper", blurb: "Clear the 9×9 board, mind the mines.", controls: "Tap to clear · Flag mode", icon: "alert-triangle" },
-      { id: "gorillatag", title: "Gorilla Tag", blurb: "Swing your hands to launch yourself across the jungle parkour. Use camera hand tracking or WASD + Space.", controls: "Camera hands or WASD + Space", icon: "gamepad", badge: "Hands" }
+      { id: "gorillatag", title: "Gorilla Tag", blurb: "Swing your hands to launch yourself across the jungle parkour. Use camera hand tracking or WASD + Space.", controls: "Camera hands or WASD + Space", icon: "gamepad", badge: "Hands" },
+      { id: "pong", title: "Pong", blurb: "Beat the CPU or a friend — first to 7.", controls: "W/S, arrows, or drag on touch", icon: "circle" },
+      { id: "blockstack", title: "Block Stack", blurb: "Stack falling blocks, clear lines and level up.", controls: "Arrows / WASD or on-screen buttons", icon: "layers" },
+      { id: "checkers", title: "Checkers", blurb: "Jump, capture and crown kings against the CPU.", controls: "Tap pieces and squares", icon: "target" },
+      { id: "simon", title: "Simon", blurb: "Repeat the growing light-and-beep pattern.", controls: "Tap the four colored pads", icon: "radio" },
+      { id: "sudoku", title: "Sudoku", blurb: "Easy and Medium puzzles with Check and Solve.", controls: "Tap a cell, then a number", icon: "hash" },
+      { id: "wordguess", title: "Word Guess", blurb: "Find the five-letter word in six tries.", controls: "Type or tap the on-screen keyboard", icon: "keyboard" }
     ];
+  }
+  const GAME_CATEGORIES = ["All", "Action", "Puzzle", "2-player", "Retro", "Sandbox", "Other"];
+  function onlineGameEntries() {
+    const cat = state.catalog || {};
+    const items = Array.isArray(cat.games?.items) ? cat.games.items : [];
+    const pool = Array.isArray(cat.games?.trendingPool) ? cat.games.trendingPool : [];
+    const norm = (i, prefix) => ({
+      id: `${prefix}${i.id}`, title: i.title || "", subtitle: i.subtitle || "", keywords: i.keywords || "",
+      category: GAME_CATEGORIES.includes(i.category) && i.category !== "All" ? i.category : "Other"
+    });
+    return [...items.map(i => norm(i, "game:")), ...pool.map(i => norm(i, "trending-game:"))];
+  }
+  function onlineGamesGridHtml() {
+    const all = onlineGameEntries();
+    if (!all.length) return `<div class="empty-state">${icon("gamepad")}<h3>No games in the catalog</h3><p>Add entries to <span class="inline-code">catalog.json</span> and redeploy to refresh this launch grid.</p></div>`;
+    const q = String(state.gamesFilter.q || "").trim().toLowerCase();
+    const category = state.gamesFilter.category || "All";
+    const list = all.filter(g => (category === "All" || g.category === category) && (!q || `${g.title} ${g.subtitle} ${g.keywords}`.toLowerCase().includes(q)));
+    if (!list.length) return `<div class="empty-state">${icon("search")}<h3>No games match</h3><p>Try another word, or pick a different category chip above.</p></div>`;
+    const featured = dailyFeaturedGame();
+    const featuredId = featured ? `trending-game:${featured.id}` : "";
+    return list.map(g => toolCardHtml(g.id, { featured: g.id === featuredId })).join("");
+  }
+  function updateOnlineGamesGrid() {
+    const host = document.getElementById("onlineGamesGrid");
+    if (host) host.innerHTML = onlineGamesGridHtml();
+    const chips = document.getElementById("gamesCategoryChips");
+    if (chips) chips.querySelectorAll("[data-games-category]").forEach(b => b.classList.toggle("is-active", b.dataset.gamesCategory === state.gamesFilter.category));
   }
   function gamesViewHtml() {
     const cat = state.catalog;
     const arcade = arcadeListView();
     const featured = dailyFeaturedGame();
     const actionId = featured ? `trending-game:${featured.id}` : "";
-    const allActions = [
-      ...(cat.games?.items || []).map(i => `game:${i.id}`),
-      ...(cat.games?.trendingPool || []).map(i => `trending-game:${i.id}`)
-    ];
     return `
       ${pageHeadHtml("Arcade Games", "Instant Play games run right here with no internet. Open online games open inside the proxy browser or a new tab.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
       <section class="card mt-2" id="arcadeSection" aria-label="Instant Play">
         <div class="card-title">${icon("zap")} Instant Play — works offline <span class="spacer"></span><span class="badge badge-green">Instant · no loading</span></div>
-        <p class="field-help">Nine local games written in plain JavaScript — one of them, Gorilla Tag, is a 3D hand-slap parkour game you play with camera hands or the keyboard. No iframes, no network. Best scores stay on this device.</p>
+        <p class="field-help">${arcade.length} local games written in plain JavaScript — one of them, Gorilla Tag, is a 3D hand-slap parkour game you play with camera hands or the keyboard. No iframes, no network. Best scores stay on this device.</p>
         <div class="tool-grid arcade-grid mt-3">${arcade.map(g => `<button type="button" class="tool-card is-featured arcade-card" data-arcade-game="${attr(g.id)}" aria-label="Play ${attr(g.title)}"><span class="tool-icon">${icon(g.icon || "gamepad")}</span><span class="tool-title">${esc(g.title)}</span><span class="tool-sub">${esc(g.blurb || "Instant Play")}</span><span class="tool-reason">${icon("zap", "icon icon-sm")} Instant · no loading</span></button>`).join("")}</div>
         <div id="arcadeStage" class="arcade-stage" hidden></div>
       </section>
@@ -2977,7 +3015,16 @@
       </section>
       ${featured && actionId ? `<div class="hero-card"><div class="eyebrow">${icon("trending-up")} Daily Featured</div><h2>${esc(featured.title)}</h2><p>${esc(featured.subtitle || "Today's rotating pick from the trending pool.")}</p><div class="cluster"><button type="button" class="btn btn-primary" data-open-item="${attr(actionId)}">${icon("play")} Play today's pick</button><button type="button" class="btn" data-route="games">${icon("refresh-cw")} View full arcade</button></div></div>` : ""}
       <h2 class="card-title mt-4">${icon("globe")} Open online games</h2>
-      <div class="tool-grid mt-2">${allActions.map(id => toolCardHtml(id, { featured: id === actionId })).join("") || `<div class="empty-state">${icon("gamepad")}<h3>No games in the catalog</h3><p>Add entries to <span class="inline-code">catalog.json</span> and redeploy to refresh this launch grid.</p></div>`}</div>`;
+      <div class="card mt-2" aria-label="Search and filter online games">
+        <div class="input-group">
+          <input class="field" id="gamesSearchInput" type="search" placeholder="Search online games…" aria-label="Search online games" value="${attr(state.gamesFilter.q)}" autocomplete="off">
+          <button type="button" class="btn" data-games-clear>${icon("x")} Clear</button>
+        </div>
+        <div class="chip-row mt-2" id="gamesCategoryChips" role="group" aria-label="Game categories">
+          ${GAME_CATEGORIES.map(cat => `<button type="button" class="chip ${state.gamesFilter.category === cat ? "is-active" : ""}" data-games-category="${attr(cat)}">${esc(cat)}</button>`).join("")}
+        </div>
+      </div>
+      <div class="tool-grid mt-2" id="onlineGamesGrid">${onlineGamesGridHtml()}</div>`;
   }
 
   function portalsViewHtml() {
@@ -7721,8 +7768,12 @@
       <span class="row-text"><span class="row-title">${esc(t.email || "")}</span><span class="row-sub">${esc(t.title || "Open conversation")}</span></span>
       <span class="row-end"><button type="button" class="btn btn-sm btn-primary" data-open-msg="${attr(t.email || "")}">${icon("message-circle", "icon icon-sm")} Open</button></span>
     </div>`).join("");
-    return `${pageHeadHtml("Messages", "Message anyone who signs in to Nexus. Messages are delivered instantly and work on the Nexus server and the AI Data Center.", "", "message-circle")}
-      <div class="card">
+    const tab = state.lobby.tab === "lobby" ? "lobby" : "direct";
+    const tabs = `<div class="chip-row" role="tablist" aria-label="Messages views" style="margin-bottom:12px">
+      <button type="button" class="chip ${tab === "direct" ? "is-active" : ""}" role="tab" aria-selected="${tab === "direct" ? "true" : "false"}" data-msg-tab="direct">${icon("message-circle", "icon icon-sm")} Direct</button>
+      <button type="button" class="chip ${tab === "lobby" ? "is-active" : ""}" role="tab" aria-selected="${tab === "lobby" ? "true" : "false"}" data-msg-tab="lobby">${icon("message-square", "icon icon-sm")} Lobby</button>
+    </div>`;
+    const directHtml = `<div class="card">
         <form id="messagesStartForm" class="input-group" autocomplete="off">
           <input class="field" id="messagesStartEmail" type="email" placeholder="name@example.com — email to message" aria-label="Email address to message" required>
           <button class="btn btn-primary" type="submit">${icon("message-circle")} Open chat</button>
@@ -7730,11 +7781,257 @@
         <p class="field-help" style="margin-top:8px">Anyone who signs in to Nexus can be messaged by their email, even while offline — they will see it the next time they open Messages.</p>
       </div>
       ${recents.length ? `<div class="card mt-3"><div class="card-title">${icon("message-circle")} Recent conversations</div><div class="recent-list">${rows}</div></div>` : `<div class="empty-state">${icon("message-circle")}<h3>No messages yet</h3><p>Type an email above to start a private conversation.</p></div>`}`;
+    return `${pageHeadHtml("Messages", "Message anyone who signs in to Nexus. Messages are delivered instantly and work on the Nexus server and the AI Data Center.", "", "message-circle")}
+      ${tabs}
+      ${tab === "lobby" ? lobbyViewHtml() : directHtml}`;
+  }
+  /* ---------- Lobby (public rooms on the Nexus Worker) ---------- */
+
+  const LOBBY_FALLBACK_ROOMS = [
+    { id: "general", name: "General", description: "Anything and everything" },
+    { id: "games", name: "Games", description: "Find someone to play with" },
+    { id: "study", name: "Study", description: "Homework help and focus" },
+    { id: "off-topic", name: "Off-topic", description: "Random chat" }
+  ];
+  function lobbyRoomName(id) {
+    const rooms = state.lobby.rooms.length ? state.lobby.rooms : LOBBY_FALLBACK_ROOMS;
+    const found = rooms.find(r => r.id === id);
+    return found ? (found.name || found.id) : "General";
+  }
+  function lobbyTime(ms) {
+    const n = Number(ms) || 0;
+    if (!n) return "";
+    try { return new Date(n).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+    catch { return ""; }
+  }
+  function lobbyApi(path, options = {}) {
+    return apiFetch(path, {
+      method: options.method || "GET",
+      body: options.body,
+      timeoutMs: Number(options.timeoutMs) || 10000,
+      quiet: true,
+      skipAuthHandling: true
+    });
+  }
+  function lobbyMessagesHtml() {
+    const messages = state.lobby.messages;
+    if (!messages.length) {
+      return `<div class="empty-state lobby-empty">${icon("message-square")}<h3>No messages yet</h3><p>Say hello in ${esc(lobbyRoomName(state.lobby.room))}.</p></div>`;
+    }
+    return messages.map((m) => `<div class="lobby-msg ${state.lobby.ownIds.has(m.id) ? "is-own" : ""}" data-lobby-msg-id="${attr(m.id || "")}">
+        <div class="lobby-msg-head">
+          <strong class="lobby-msg-name">${esc(m.name || m.from || "Member")}</strong>
+          <span class="lobby-msg-time">${esc(lobbyTime(m.at))}</span>
+          <button type="button" class="text-btn lobby-report-btn" data-lobby-action="report" data-room="${attr(state.lobby.room)}" data-msg-id="${attr(m.id || "")}">Report</button>
+        </div>
+        <div class="lobby-msg-text">${esc(m.text || "")}</div>
+      </div>`).join("");
+  }
+  function lobbyViewHtml() {
+    const lobby = state.lobby;
+    const rooms = lobby.rooms.length ? lobby.rooms : LOBBY_FALLBACK_ROOMS;
+    const activeRoom = rooms.find(r => r.id === lobby.room) || rooms[0];
+    if (activeRoom && activeRoom.id !== lobby.room) lobby.room = activeRoom.id;
+    const chips = rooms.map(r => `<button type="button" class="chip ${lobby.room === r.id ? "is-active" : ""}" data-lobby-room="${attr(r.id)}" aria-pressed="${lobby.room === r.id ? "true" : "false"}">${esc(r.name || r.id)}</button>`).join("");
+    let bodyHtml;
+    if (lobby.error) {
+      bodyHtml = `<div class="notice is-danger">${icon("alert-triangle")}<div><strong>Lobby could not be loaded.</strong> ${esc(lobby.error)} <button type="button" class="text-btn" data-lobby-action="retry">Retry</button></div></div>`;
+    } else if (!lobby.loaded) {
+      bodyHtml = `<p class="small muted">Loading the lobby…</p>`;
+    } else {
+      bodyHtml = `<div class="lobby-list" id="lobbyMessages" role="log" aria-live="polite" aria-label="${attr(lobbyRoomName(lobby.room) + " messages")}">${lobbyMessagesHtml()}</div>
+        <form id="lobbySendForm" class="input-group lobby-form" autocomplete="off">
+          <input class="field" id="lobbyMessageInput" type="text" maxlength="300" placeholder="Message ${attr(activeRoom ? (activeRoom.name || activeRoom.id) : "the lobby")}…" aria-label="Lobby message" autocomplete="off" spellcheck="true">
+          <button class="btn btn-primary" type="submit" id="lobbySendBtn">${icon("send")} Send</button>
+        </form>
+        <p class="field-help" style="margin-top:8px">Plain text only, up to 300 characters. Messages show your display name, never your email.</p>`;
+    }
+    const kvNotice = !lobby.kv && (lobby.loaded || lobby.rooms.length) ? `<div class="notice is-warn" style="margin-top:8px">${icon("alert-triangle")}<div><strong>Lobby storage is off.</strong> PORTAL_KV is not bound on the Worker, so messages only last while the Worker stays warm.</div></div>` : "";
+    return `<div class="card lobby-card">
+      <div class="card-title">${icon("message-square")} Lobby <span class="spacer"></span><span class="badge">Public</span></div>
+      <div class="lobby-pinned">${icon("shield", "icon icon-sm")} Be kind. No spam, no personal info, no links.</div>
+      ${kvNotice}
+      <div class="chip-row" role="group" aria-label="Lobby rooms" style="margin:10px 0">${chips}</div>
+      <div class="small muted" style="margin-bottom:8px">${esc(activeRoom && activeRoom.description ? activeRoom.description : "")}</div>
+      ${bodyHtml}
+    </div>`;
+  }
+  function updateLobbyMessageList(scrollToBottom = false) {
+    const host = document.getElementById("lobbyMessages");
+    if (!host) return;
+    const nearBottom = host.scrollHeight - host.scrollTop - host.clientHeight < 80;
+    const last = state.lobby.messages[state.lobby.messages.length - 1];
+    const lastIsOwn = Boolean(last && state.lobby.ownIds.has(last.id));
+    host.innerHTML = lobbyMessagesHtml();
+    if (scrollToBottom && (nearBottom || lastIsOwn)) host.scrollTop = host.scrollHeight;
+  }
+  function lobbyPollingEligible() {
+    return Boolean(state.user && state.token &&
+      currentRoute() === "messages" && state.lobby.tab === "lobby" &&
+      document.visibilityState === "visible" && !document.hidden);
+  }
+  function stopLobbyPolling() {
+    if (state.lobby.pollTimer) { clearInterval(state.lobby.pollTimer); state.lobby.pollTimer = null; }
+  }
+  function startLobbyPolling() {
+    stopLobbyPolling();
+    if (!lobbyPollingEligible()) return;
+    state.lobby.pollTimer = setInterval(() => {
+      if (!lobbyPollingEligible()) {
+        if (document.hidden || currentRoute() !== "messages" || state.lobby.tab !== "lobby") stopLobbyPolling();
+        return;
+      }
+      if (!state.lobby.loaded) return;
+      refreshLobbyMessages({ silent: true });
+    }, 5000);
+  }
+  async function loadLobby(options = {}) {
+    if (!state.user || !state.token) return;
+    const lobby = state.lobby;
+    if (lobby.loading) return;
+    lobby.loading = true;
+    lobby.error = "";
+    if (currentRoute() === "messages" && lobby.tab === "lobby" && !options.silent) renderMessagesPage();
+    try {
+      if (!lobby.rooms.length) {
+        const roomsRes = await lobbyApi("/api/lobby/rooms");
+        if (roomsRes.ok && roomsRes.data && Array.isArray(roomsRes.data.rooms)) {
+          lobby.rooms = roomsRes.data.rooms;
+          lobby.kv = roomsRes.data.kv !== false;
+          if (!lobby.rooms.some(r => r.id === lobby.room) && lobby.rooms.length) lobby.room = lobby.rooms[0].id;
+        } else {
+          lobby.error = (roomsRes.data && roomsRes.data.error) || (roomsRes.networkError ? "Check your connection and try again." : "Could not load the lobby rooms.");
+          return;
+        }
+      }
+      const roomAtStart = lobby.room;
+      const res = await lobbyApi(`/api/lobby/messages?room=${encodeURIComponent(lobby.room)}`);
+      if (roomAtStart !== lobby.room) return;
+      if (res.ok && res.data && Array.isArray(res.data.messages)) {
+        lobby.messages = res.data.messages.slice(-60);
+        lobby.since = lobby.messages.reduce((max, m) => Math.max(max, Number(m.at) || 0), 0);
+        lobby.kv = res.data.kv !== false;
+        lobby.loaded = true;
+        lobby.error = "";
+      } else {
+        lobby.error = (res.data && res.data.error) || (res.networkError ? "Check your connection and try again." : "Could not load the lobby.");
+      }
+    } finally {
+      lobby.loading = false;
+      if (currentRoute() === "messages" && lobby.tab === "lobby") {
+        renderMessagesPage();
+        if (lobby.loaded) {
+          const host = document.getElementById("lobbyMessages");
+          if (host) host.scrollTop = host.scrollHeight;
+          startLobbyPolling();
+        }
+      }
+    }
+  }
+  async function refreshLobbyMessages(options = {}) {
+    const lobby = state.lobby;
+    if (!state.user || !state.token || lobby.refreshing) return;
+    lobby.refreshing = true;
+    const roomAtStart = lobby.room;
+    try {
+      const sincePart = Number(lobby.since) > 0 ? `&since=${Number(lobby.since)}` : "";
+      const res = await lobbyApi(`/api/lobby/messages?room=${encodeURIComponent(lobby.room)}${sincePart}`);
+      if (roomAtStart !== lobby.room) return;
+      if (res.ok && res.data && Array.isArray(res.data.messages)) {
+        const map = new Map(lobby.messages.map(m => [m.id, m]));
+        const before = lobby.messages.length;
+        for (const m of res.data.messages) {
+          if (m && m.id && !map.has(m.id)) map.set(m.id, m);
+        }
+        const merged = [...map.values()]
+          .sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0) || String(a.id).localeCompare(String(b.id)))
+          .slice(-60);
+        const changed = merged.length !== before || merged.some((m, i) => m.id !== lobby.messages[i].id);
+        lobby.messages = merged;
+        lobby.since = merged.reduce((max, m) => Math.max(max, Number(m.at) || 0), 0);
+        lobby.kv = res.data.kv !== false;
+        lobby.loaded = true;
+        lobby.error = "";
+        if (changed && currentRoute() === "messages" && lobby.tab === "lobby") updateLobbyMessageList(true);
+      } else if (!options.silent) {
+        lobby.error = (res.data && res.data.error) || (res.networkError ? "Check your connection and try again." : "Could not refresh the lobby.");
+        if (currentRoute() === "messages" && lobby.tab === "lobby") renderMessagesPage();
+      }
+    } finally {
+      lobby.refreshing = false;
+    }
+  }
+  function switchMessagesTab(tab) {
+    const next = tab === "lobby" ? "lobby" : "direct";
+    if (state.lobby.tab === next) return;
+    state.lobby.tab = next;
+    if (next !== "lobby") stopLobbyPolling();
+    renderMessagesPage();
+    if (next === "lobby" && state.lobby.loaded) { refreshLobbyMessages({ silent: true }); startLobbyPolling(); }
+  }
+  function selectLobbyRoom(roomId) {
+    const id = String(roomId || "").trim().toLowerCase();
+    if (!id || !/^[a-z-]{1,20}$/.test(id)) return;
+    if (state.lobby.room === id && state.lobby.loaded) return;
+    state.lobby.room = id;
+    state.lobby.messages = [];
+    state.lobby.since = 0;
+    state.lobby.loaded = false;
+    state.lobby.error = "";
+    state.lobby.ownIds = new Set();
+    stopLobbyPolling();
+    if (currentRoute() === "messages" && state.lobby.tab === "lobby") renderMessagesPage();
+  }
+  async function sendLobbyMessage() {
+    const lobby = state.lobby;
+    if (lobby.sending || !state.user || !state.token) return;
+    const input = document.getElementById("lobbyMessageInput");
+    if (!input) return;
+    const text = String(input.value || "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+    if (!text) { toast("Type a message first.", "warn", 2400); input.focus(); return; }
+    if (text.length > 300) { toast("Messages can be up to 300 characters.", "warn", 2800); return; }
+    lobby.sending = true;
+    const btn = document.getElementById("lobbySendBtn");
+    if (btn) btn.disabled = true;
+    const res = await lobbyApi("/api/lobby/messages", { method: "POST", body: { room: lobby.room, text } });
+    lobby.sending = false;
+    if (btn) btn.disabled = false;
+    if (res.ok && res.data && res.data.message) {
+      const msg = res.data.message;
+      if (msg.id) lobby.ownIds.add(msg.id);
+      const map = new Map(lobby.messages.map(m => [m.id, m]));
+      map.set(msg.id, msg);
+      lobby.messages = [...map.values()]
+        .sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0) || String(a.id).localeCompare(String(b.id)))
+        .slice(-60);
+      lobby.since = lobby.messages.reduce((max, m) => Math.max(max, Number(m.at) || 0), 0);
+      lobby.kv = res.data.kv !== false;
+      const live = document.getElementById("lobbyMessageInput");
+      if (live) live.value = "";
+      updateLobbyMessageList(true);
+      const host = document.getElementById("lobbyMessages");
+      if (host) host.scrollTop = host.scrollHeight;
+      if (live) live.focus();
+    } else {
+      const message = (res.data && res.data.error) || (res.networkError ? "Check your connection and try again." : "The message could not be sent.");
+      toast(message, "warn", 3200);
+    }
+  }
+  async function reportLobbyMessage(room, messageId) {
+    if (!room || !messageId) return;
+    const res = await lobbyApi("/api/lobby/report", { method: "POST", body: { room, messageId } });
+    if (res.ok && res.data && res.data.ok) toast("Reported. A Dev will take a look.", "success", 2400);
+    else toast((res.data && res.data.error) || (res.networkError ? "Check your connection and try again." : "Could not send the report."), "warn", 3200);
   }
   function renderMessagesPage() {
     if (!dom.view || currentRoute() !== "messages") return;
     dom.view.innerHTML = messagesViewHtml();
     decorateFullscreenTargets(dom.view);
+    if (state.lobby.tab === "lobby") {
+      const lobby = state.lobby;
+      if (lobby.loaded) startLobbyPolling();
+      else if (!lobby.loading && !lobby.error) loadLobby();
+    }
   }
   async function workerMessageApi(path, options = {}) {
     const res = await apiFetch(path, { method: options.method || "GET", body: options.body, timeoutMs: 10000, quiet: true });
@@ -9457,6 +9754,12 @@
             </div>
             <div id="aiDcCardBody"><p class="small muted">Connecting to the AI Data Center…</p></div>
           </section>
+          <section class="card" aria-label="Lobby moderation">
+            <div class="card-title">${icon("message-square")} Lobby <span class="spacer"></span><span class="badge" id="devLobbyReportCount">0 open</span></div>
+            <p class="field-help" style="margin-bottom:10px">Public Lobby messages reported by members. <strong>Delete</strong> removes the message from its room and clears its reports; <strong>Dismiss</strong> only clears the report.</p>
+            <div class="cluster" style="margin-bottom:10px"><button type="button" class="btn btn-sm" data-dev-action="lobby-reload">${icon("refresh-cw")} Refresh</button><button type="button" class="btn btn-sm btn-danger" data-dev-action="lobby-clear-all">${icon("x")} Dismiss all</button></div>
+            <div id="devLobbyReports"><p class="small muted">Loading lobby reports…</p></div>
+          </section>
           <section class="card" aria-label="Activity feed">
             <div class="card-title">${icon("activity")} Activity Feed <span class="spacer"></span><span class="badge">Live</span></div>
             <div class="activity-feed" id="devActivity"><p class="small muted">Loading activity…</p></div>
@@ -9528,6 +9831,86 @@
         loadAdminOverview({ silent: true });
       }
     }, 15000);
+  }
+
+  function lobbyReportRowsHtml() {
+    const reports = state.devtools.lobbyReports || [];
+    if (state.devtools.lobbyReportsLoading && !reports.length) return `<p class="small muted">Loading lobby reports…</p>`;
+    if (state.devtools.lobbyReportsError) return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Lobby reports could not be loaded.</strong> ${esc(state.devtools.lobbyReportsError)} <button type="button" class="text-btn" data-dev-action="lobby-reload">Retry</button></div></div>`;
+    if (!reports.length) return `<p class="small muted">No lobby reports. Reported messages will appear here.</p>`;
+    return `<div class="lobby-report-list">${reports.slice().reverse().map(r => `<div class="lobby-report-row">
+      <div class="lobby-report-main">
+        <div><strong>${esc(lobbyRoomName(r.room))}</strong> • ${esc(r.author || "Member")} <span class="muted small">• reported by ${esc(r.by || "Member")}${r.at ? ` • ${esc(formatDateTime(r.at))}` : ""}</span></div>
+        <div class="lobby-report-preview">${esc(r.preview || "")}</div>
+        <div class="small muted">Reason: ${esc(r.reason || "Reported by a member")}</div>
+      </div>
+      <div class="cluster">
+        <button type="button" class="btn btn-xs btn-danger" data-dev-action="lobby-delete" data-room="${attr(r.room || "")}" data-msg-id="${attr(r.messageId || "")}">${icon("trash-2")} Delete</button>
+        <button type="button" class="btn btn-xs" data-dev-action="lobby-dismiss" data-report-id="${attr(r.id || "")}">${icon("x")} Dismiss</button>
+      </div>
+    </div>`).join("")}</div>`;
+  }
+  function renderLobbyReports() {
+    const host = document.getElementById("devLobbyReports");
+    if (host) host.innerHTML = lobbyReportRowsHtml();
+    const badge = document.getElementById("devLobbyReportCount");
+    if (badge) badge.textContent = `${(state.devtools.lobbyReports || []).length} open`;
+  }
+  async function loadLobbyReports(options = {}) {
+    if (!isAdminUser() || state.devtools.lobbyReportsLoading) return;
+    state.devtools.lobbyReportsLoading = true;
+    state.devtools.lobbyReportsError = "";
+    renderLobbyReports();
+    const res = await apiFetch("/api/lobby/reports", { timeoutMs: 12000, quiet: true });
+    state.devtools.lobbyReportsLoading = false;
+    if (res.ok && res.data && Array.isArray(res.data.reports)) {
+      state.devtools.lobbyReports = res.data.reports;
+      state.devtools.lobbyReportsLoaded = true;
+      state.devtools.lobbyReportsError = "";
+    } else {
+      state.devtools.lobbyReportsError = (res.data && res.data.error) || (res.networkError ? "Check your connection and try again." : "Could not load lobby reports.");
+    }
+    renderLobbyReports();
+    if (!options.silent && state.devtools.lobbyReportsError) toast(state.devtools.lobbyReportsError, "warn", 3200);
+  }
+  async function lobbyAdminDismiss(reportId) {
+    if (!isAdminUser() || !reportId) return;
+    const res = await apiFetch("/api/lobby/reports/clear", { method: "POST", body: { id: reportId }, timeoutMs: 12000, quiet: true });
+    if (res.ok && res.data && Array.isArray(res.data.reports)) {
+      state.devtools.lobbyReports = res.data.reports;
+      renderLobbyReports();
+      toast("Report dismissed", "info", 1800);
+    } else {
+      toast((res.data && res.data.error) || "Could not dismiss the report.", "warn", 3200);
+    }
+  }
+  async function lobbyAdminClearReports() {
+    if (!isAdminUser()) return;
+    const res = await apiFetch("/api/lobby/reports/clear", { method: "POST", body: { all: true }, timeoutMs: 12000, quiet: true });
+    if (res.ok && res.data && Array.isArray(res.data.reports)) {
+      state.devtools.lobbyReports = res.data.reports;
+      renderLobbyReports();
+      toast("Lobby reports cleared", "info", 1800);
+    } else {
+      toast((res.data && res.data.error) || "Could not clear the reports.", "warn", 3200);
+    }
+  }
+  async function lobbyAdminDeleteMessage(room, messageId) {
+    if (!isAdminUser() || !room || !messageId) return;
+    const res = await apiFetch("/api/lobby/messages", { method: "DELETE", body: { room, id: messageId }, timeoutMs: 12000, quiet: true });
+    if (res.ok && res.data && res.data.ok) {
+      state.devtools.lobbyReports = Array.isArray(res.data.reports)
+        ? res.data.reports
+        : (state.devtools.lobbyReports || []).filter(r => !(r.room === room && r.messageId === messageId));
+      renderLobbyReports();
+      toast("Message deleted from the lobby", "success", 2200);
+      if (room === state.lobby.room && state.lobby.messages.some(m => m.id === messageId)) {
+        state.lobby.messages = state.lobby.messages.filter(m => m.id !== messageId);
+        if (currentRoute() === "messages" && state.lobby.tab === "lobby") updateLobbyMessageList(false);
+      }
+    } else {
+      toast((res.data && res.data.error) || "Could not delete the message.", "warn", 3200);
+    }
   }
 
   async function loadAdminOverview(options = {}) {
@@ -9656,6 +10039,7 @@
     renderCodeOutputUI();
     renderRecentGeneratedCodesUI();
     renderAiDcCard();
+    renderLobbyReports();
     if (currentRoute() === "devtools" && isAdminUser() && state.devtools.data) {
       if (!aiReadySafe() && (state.aiDc.status === "idle" || state.aiDc.status === "unconfigured")) aiDcConnect();
       aiDcSyncKnownEmails(state.devtools.data.users.map(u => u.email));
@@ -11290,7 +11674,11 @@
 
   function handleDevAction(action, el) {
     const email = el.dataset.email || "";
-    if (action === "load-overview") { loadAdminOverview(); return; }
+    if (action === "load-overview") { loadAdminOverview(); if (isAdminUser()) loadLobbyReports({ silent: true }); return; }
+    if (action === "lobby-reload") { loadLobbyReports(); return; }
+    if (action === "lobby-clear-all") { lobbyAdminClearReports(); return; }
+    if (action === "lobby-dismiss") { lobbyAdminDismiss(el.dataset.reportId || ""); return; }
+    if (action === "lobby-delete") { lobbyAdminDeleteMessage(el.dataset.room || "", el.dataset.msgId || ""); return; }
     if (action === "save-aidc") { saveAiDcConfig(); return; }
     if (action === "reconnect-aidc" || action === "refresh-aidc") { aiDcReconnect(); return; }
     if (action === "open-aidc") { openAiDcCloaked(); return; }
@@ -11497,6 +11885,17 @@
     }
     const openMsgEl = target.closest("[data-open-msg]");
     if (openMsgEl) { openAiDcMessagePanel(openMsgEl.dataset.openMsg || ""); return; }
+    const msgTabEl = target.closest("[data-msg-tab]");
+    if (msgTabEl) { switchMessagesTab(msgTabEl.dataset.msgTab === "lobby" ? "lobby" : "direct"); return; }
+    const lobbyRoomEl = target.closest("[data-lobby-room]");
+    if (lobbyRoomEl) { selectLobbyRoom(lobbyRoomEl.dataset.lobbyRoom || "general"); return; }
+    const lobbyActionEl = target.closest("[data-lobby-action]");
+    if (lobbyActionEl) {
+      const action = lobbyActionEl.dataset.lobbyAction || "";
+      if (action === "report") reportLobbyMessage(lobbyActionEl.dataset.room || state.lobby.room, lobbyActionEl.dataset.msgId || "");
+      else if (action === "retry") { state.lobby.error = ""; loadLobby(); }
+      return;
+    }
 
     const soundEl = target.closest("[data-sound-id]");
     if (soundEl) { playSound(soundEl.dataset.soundId || ""); return; }
@@ -11504,6 +11903,19 @@
     if (soundCat) {
       state.soundboard.category = soundCat.dataset.soundCategory || "All";
       if (currentRoute() === "soundboard") renderRoute();
+      return;
+    }
+    const gameCat = target.closest("[data-games-category]");
+    if (gameCat) {
+      state.gamesFilter.category = gameCat.dataset.gamesCategory || "All";
+      updateOnlineGamesGrid();
+      return;
+    }
+    if (target.closest("[data-games-clear]")) {
+      state.gamesFilter.q = ""; state.gamesFilter.category = "All";
+      const gi = document.getElementById("gamesSearchInput");
+      if (gi) gi.value = "";
+      updateOnlineGamesGrid();
       return;
     }
     const soundAction = target.closest("[data-sound-action]");
@@ -11645,6 +12057,7 @@
       return;
     }
     if (id === "soundSearchInput") { state.soundboard.query = target.value; debouncedInput("soundSearch", renderSoundGrid); return; }
+    if (id === "gamesSearchInput") { state.gamesFilter.q = target.value; debouncedInput("gamesFilter", updateOnlineGamesGrid); return; }
     if (id === "sbSearchInput") {
       const value = target.value;
       state.soundboard.query = value;
@@ -11834,6 +12247,11 @@
       msgRemember(email, "");
       renderMessagesPage();
       openAiDcMessagePanel(email);
+      return;
+    }
+    if (target.id === "lobbySendForm") {
+      event.preventDefault();
+      sendLobbyMessage();
       return;
     }
     if (target.id === "memeSoundForm") {
@@ -13190,6 +13608,11 @@
     });
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && state.user && state.token && !state.user.localPreview) startHeartbeat();
+      if (document.hidden) stopLobbyPolling();
+      else if (state.user && state.token && currentRoute() === "messages" && state.lobby.tab === "lobby") {
+        refreshLobbyMessages({ silent: true });
+        startLobbyPolling();
+      }
     });
   }
 
