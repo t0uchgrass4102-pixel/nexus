@@ -494,7 +494,7 @@ const COOLDOWN_RULES = {
   lookup: { burst: { size: 40, refillPerSec: 40 / 60 }, ipBurst: { size: 200, refillPerSec: 200 / 60 }, kv: false },
   stream: { burst: { size: 30, refillPerSec: 30 / 60 }, maxInFlight: 3, kv: false },
   write: { gapSec: 1.5, burst: { size: 12, refillPerSec: 12 / 60 }, maxInFlight: 1, kv: true, kvTtlSec: 61 },
-  auth: { mode: "failure", gapSec: 2, fail60: 8, fail120: 5, lockMs: 30000, maxLockMs: 300000, kv: true, kvTtlSec: 610, ipOnly: true, clearOnSuccess: true },
+  auth: { mode: "failure", gapSec: 2, fail60: 8, fail120: 5, lockMs: 30000, maxLockMs: 300000, kv: true, kvTtlSec: 301, ipOnly: true, clearOnSuccess: true },
   guestSession: { burst: { size: 10, refillPerSec: 10 / 600 }, kv: true, kvTtlSec: 601, ipOnly: true },
   sync: { gapSec: 5, burst: { size: 6, refillPerSec: 6 / 60 }, maxInFlight: 1, kv: true, kvTtlSec: 61 },
   default: { gapSec: 1, burst: { size: 20, refillPerSec: 20 / 60 }, maxInFlight: 1, kv: false }
