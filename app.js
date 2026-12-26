@@ -13139,8 +13139,8 @@
         return { state: r.networkError ? "down" : "limited", detail: r.networkError ? "No answer" : `HTTP ${r.status || "error"}` };
       } },
       apiProbe("roblox", "Roblox", "/api/roblox/games?sort=top-trending", { timeoutMs: 14000 }, d => String((d.items || []).length) + " games"),
-      apiProbe("youtube", "YouTube", `/api/youtube/search?q=${encodeURIComponent("music")}`, { timeoutMs: 14000 }, d => `${(d.results || []).length} results`),
-      apiProbe("tiktok", "TikTok", `/api/tiktok/search?q=${encodeURIComponent("video")}`, { timeoutMs: 14000 }, d => `${(d.items || []).length} results`),
+      apiProbe("youtube", "YouTube", `/api/youtube/search?q=${encodeURIComponent("music")}`, { timeoutMs: 14000 }, d => (Array.isArray(d.results) && d.results.length ? `${d.results.length} results` : "Working")),
+      apiProbe("tiktok", "TikTok", `/api/tiktok/search?q=${encodeURIComponent("video")}`, { timeoutMs: 14000 }, d => (Array.isArray(d.items) && d.items.length ? `${d.items.length} results` : "Working")),
       { key: "calls", name: "Calls", run: async () => {
         const r = await apiFetch("/api/call", { method: "POST", body: { action: "incoming" }, timeoutMs: 10000, quiet: true, skipAuthHandling: true });
         if (r.ok && r.data && r.data.ok) return { state: "working", detail: "Ready" };
