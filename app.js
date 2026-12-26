@@ -403,6 +403,7 @@
     generatedCodes: [],
     broadcast: null,
     seenBroadcast: "",
+    guestCooldownUntil: 0,
     apiLog: [],
     clientLog: [],
     modal: null,
@@ -766,6 +767,45 @@
     return `${base}${suffix}`;
   }
 
+  const DEVICE_ID_KEY = "nexus.device";
+  let deviceIdMemo = "";
+  function deviceId() {
+    if (deviceIdMemo) return deviceIdMemo;
+    let stored = "";
+    try { stored = localStorage.getItem(DEVICE_ID_KEY) || ""; } catch { stored = ""; }
+    if (/^[A-Za-z0-9_-]{8,64}$/.test(stored)) {
+      deviceIdMemo = stored;
+      return stored;
+    }
+    let id = "";
+    try {
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      for (let i = 0; i < bytes.length; i += 1) id += bytes[i].toString(16).padStart(2, "0");
+    } catch {}
+    if (!/^[0-9a-f]{32}$/i.test(id)) {
+      id = "";
+      for (let i = 0; i < 32; i += 1) id += Math.floor(Math.random() * 16).toString(16);
+    }
+    deviceIdMemo = id;
+    try { localStorage.setItem(DEVICE_ID_KEY, id); } catch {}
+    return id;
+  }
+  function isWorkerApiUrl(url) {
+    const raw = String(url || "");
+    if (!raw) return false;
+    let base = "";
+    try { base = String(apiUrl("") || ""); } catch { return false; }
+    const baseNoSlash = base.replace(/\/+$/, "");
+    if (!baseNoSlash) return raw.startsWith("/");
+    return raw === baseNoSlash || raw.startsWith(`${baseNoSlash}/`);
+  }
+  function withDeviceHeader(url, headersInit) {
+    const headers = new Headers(headersInit || {});
+    if (isWorkerApiUrl(url) && !headers.has("X-Nexus-Device")) headers.set("X-Nexus-Device", deviceId());
+    return headers;
+  }
+
   function afterPaint(fn) {
     const run = () => { try { fn(); } catch {} };
     if (typeof requestIdleCallback === "function") {
@@ -777,13 +817,15 @@
   function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-    return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+    const headers = withDeviceHeader(url, options.headers);
+    return fetch(url, { ...options, headers, signal: controller.signal }).finally(() => clearTimeout(timer));
   }
 
   async function apiFetch(path, options = {}) {
     const method = String(options.method || "GET").toUpperCase();
     const url = /^https?:\/\//i.test(path) ? path : apiUrl(path);
     const headers = new Headers(options.headers || {});
+    if (isWorkerApiUrl(url) && !headers.has("X-Nexus-Device")) headers.set("X-Nexus-Device", deviceId());
     const isForm = typeof FormData !== "undefined" && options.body instanceof FormData;
     if (options.body !== undefined && !isForm && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
     if (state.token && !options.noAuth) headers.set("Authorization", `Bearer ${state.token}`);
@@ -1600,6 +1642,7 @@
 
   function updateGateConnection() {
     if (!dom.gateHint || !dom.gatePreviewBtn) return;
+    if (state.guestCooldownUntil && state.guestCooldownUntil > Date.now()) return;
     const health = state.workerHealth;
     if (health.ok) {
       dom.gatePreviewBtn.hidden = true;
@@ -1792,9 +1835,12 @@
       dom.loginSubmit.disabled = false;
     }
     if (!res || !res.ok || !res.data || !res.data.ok) {
-      const message = res && res.data && res.data.error ? res.data.error : (res && res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Sign-in failed.");
+      const cooldownWait = coolDownSec(res);
+      const message = cooldownWait
+        ? ((res && res.data && res.data.error) || `Slow down a moment. Try again in ${cooldownWait}s.`)
+        : (res && res.data && res.data.error ? res.data.error : (res && res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Sign-in failed."));
       showLoginError(message);
-      if (res.data && res.data.code === "CODE_REQUIRED" && dom.loginCode) setTimeout(() => { try { dom.loginCode.focus(); } catch {} }, 30);
+      if (res && res.data && res.data.code === "CODE_REQUIRED" && dom.loginCode) setTimeout(() => { try { dom.loginCode.focus(); } catch {} }, 30);
       logClient("warn", `Sign-in failed: ${message}`);
       return;
     }
@@ -13031,8 +13077,35 @@
     });
   }
 
+  function showGuestCooldown(message, seconds) {
+    state.guestCooldownUntil = Date.now() + seconds * 1000;
+    const btn = document.getElementById("guestSessionBtn");
+    if (dom.gateHint) {
+      dom.gateHint.hidden = false;
+      dom.gateHint.textContent = message;
+      dom.gateHint.dataset.guestCooldown = "1";
+    }
+    if (btn) { btn.classList.remove("is-loading"); btn.disabled = true; }
+    runCooldownCountdown("guest-start", seconds, (remaining) => {
+      if (remaining > 0) {
+        state.guestCooldownUntil = Date.now() + remaining * 1000;
+        if (btn) btn.disabled = true;
+        return;
+      }
+      state.guestCooldownUntil = 0;
+      if (btn) btn.disabled = false;
+      if (dom.gateHint && dom.gateHint.dataset.guestCooldown === "1") {
+        dom.gateHint.hidden = true;
+        dom.gateHint.textContent = "";
+        delete dom.gateHint.dataset.guestCooldown;
+        updateGateConnection();
+      }
+    });
+  }
+
   async function startGuestSession() {
     const btn = document.getElementById("guestSessionBtn");
+    if (state.guestCooldownUntil && state.guestCooldownUntil > Date.now()) return;
     if (btn && btn.classList.contains("is-loading")) return;
     if (btn) { btn.classList.add("is-loading"); btn.disabled = true; }
     if (dom.loginError) dom.loginError.hidden = true;
@@ -13042,8 +13115,16 @@
         method: "POST", body: {}, skipAuthHandling: true, noAuth: true, noKeys: true, timeoutMs: 18000, quiet: true
       });
     } finally {
-      if (btn) { btn.classList.remove("is-loading"); btn.disabled = false; }
+      if (btn) btn.classList.remove("is-loading");
     }
+    const gateCooldown = coolDownSec(res);
+    if (gateCooldown) {
+      const message = (res && res.data && res.data.error) || `Slow down a moment. Try again in ${gateCooldown}s.`;
+      logClient("warn", `Guest sign-in waiting: ${message}`);
+      showGuestCooldown(message, gateCooldown);
+      return;
+    }
+    if (btn) btn.disabled = false;
     if (!res || !res.ok || !res.data || !res.data.ok) {
       const message = res && res.data && res.data.error ? res.data.error : (res && res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Guest sign-in failed.");
       showLoginError(message);

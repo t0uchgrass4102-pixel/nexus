@@ -1,5 +1,5 @@
 {
-  "version": "3.1.0",
+  "version": "3.1.1",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -301,6 +301,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-26",
+      "title": "Shared Wi-Fi cool-downs count each device (3.1.1)",
+      "items": [
+        "Cool-downs no longer block a whole school or shared Wi-Fi. Each browser sends its own device ID with Nexus Worker API calls, so guests on the same network get their own cool-downs and guest starts (5 per 10 minutes per device). Signed-in accounts keep their own per-user limits.",
+        "Sign-in failures now lock only that account from that device/network (5 wrong tries in 2 minutes for 30 seconds), and a different account can sign in right away. A single username locks for 60 seconds after 10 failures in 5 minutes, and an IP ceiling of 100 failures per minute is only a short 10-second guard. Huge per-IP ceilings (AI 600/min, Reader 1,000/min, Proxy 6,000 per 10 s, Lookup 3,000/min, Stream 2,000/min, Write 1,200/min, Sync 300/min) replace the old small per-IP caps.",
+        "The guest start button shows the server's “Slow down a moment” message beside it and stays disabled until the countdown ends, and all existing cool-down behavior is unchanged."
+      ]
+    },
     {
       "date": "2026-12-26",
       "title": "Short cool-downs keep heavy actions smooth for everyone (3.1.0)",
