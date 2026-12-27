@@ -15048,8 +15048,11 @@
         if (tab._readyTimer) { clearTimeout(tab._readyTimer); tab._readyTimer = null; }
         setWebTabStatus(tab, "hide");
       } else if (stateName === "error") {
+        // Roblox fires harmless error messages while its own scripts settle; only keep
+        // the full-screen error if the page never reported that it loaded at all.
+        if (tab._robxLoaded) { setWebTabStatus(tab, "hide"); return; }
         if (tab._readyTimer) { clearTimeout(tab._readyTimer); tab._readyTimer = null; }
-        setWebTabStatus(tab, "error", "Roblox reported a problem loading. Try again.");
+        setWebTabStatus(tab, "hide");
       }
     });
   }

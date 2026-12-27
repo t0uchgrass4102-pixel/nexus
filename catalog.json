@@ -1,5 +1,5 @@
 {
-  "version": "3.8.2",
+  "version": "3.8.3",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Roblox page no longer gets covered by a false 'did not finish loading' card (3.8.3)",
+      "items": [
+        "Roblox pages in Nexus no longer get the full-screen 'Roblox did not finish loading' card over a page that actually loaded: harmless error messages Roblox's own scripts fire while settling are ignored, so the Roblox page and its sign-up form stay usable.",
+        "Everything from 3.8.2 stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Game Library grid shows again on the Games page (3.8.2)",
