@@ -16587,12 +16587,12 @@
           if (seq !== movieStreamSeq || !state.moviePlay.open) return;
           const cur = document.getElementById("moviePlayVideo");
           if (!cur) return;
-          const stuck = cur.readyState < 2 || cur.currentTime < 0.05;
+          const stuck = cur.readyState < 2 || cur.currentTime < 0.05 || cur.videoWidth < 2;
           if (!stuck) return;
           const mp2 = state.moviePlay;
           if (Array.isArray(mp2.tried) && mp2.tried.length && mp2.tried.length < 7) { loadMoviePlayStream(); return; }
           updateMoviePlayNote(`The movie file stalled. Tap <strong>Reload</strong> to try another server.`);
-        }, 8000);
+        }, 6500);
       };
       v.addEventListener("playing", () => { if (movieStreamWatch) { clearTimeout(movieStreamWatch); movieStreamWatch = null; } }, { once: true });
       v.addEventListener("loadeddata", () => { if (v.currentTime > 0 && movieStreamWatch) { clearTimeout(movieStreamWatch); movieStreamWatch = null; } });
