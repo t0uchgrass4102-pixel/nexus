@@ -11989,7 +11989,7 @@
     if (action.kind === "url") {
       if (!action.url) { toast("This item has no destination URL.", "warn"); return false; }
       if (/^(game|trending-game):/.test(String(action.id || ""))) {
-        openCloudGameOverlay({ id: action.id, name: action.title, url: normalizeUrl(action.url), proxy: true });
+        openCloudGameOverlay({ id: action.id, name: action.title, url: normalizeUrl(action.url), proxy: false });
         if (options.recordRecent !== false) addRecentAction(action);
         return true;
       }
@@ -16172,7 +16172,18 @@
       frame.addEventListener("load", () => {
         const l = document.getElementById("cloudGameLoading");
         if (l) l.hidden = true;
+        if (window._cgFallback) { clearTimeout(window._cgFallback); window._cgFallback = null; }
       });
+    }
+    if (window._cgFallback) { clearTimeout(window._cgFallback); window._cgFallback = null; }
+    if (!state.cloudGame.proxy) {
+      window._cgFallback = setTimeout(() => {
+        if (!state.cloudGame.open || state.cloudGame.proxy) return;
+        const l = document.getElementById("cloudGameLoading");
+        if (l && l.hidden) return;
+        state.cloudGame.proxy = true;
+        applyCloudGameFrame();
+      }, 5000);
     }
     frame.src = cloudGameFrameUrl();
     if (note) {
