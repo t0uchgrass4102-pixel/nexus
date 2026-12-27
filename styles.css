@@ -2943,3 +2943,281 @@ html[data-theme="dark"] .chip { background: var(--n-surface-2) !important; color
 html[data-theme="dark"] .chip.is-active { background: var(--accent-soft, #2a1a0e) !important; color: var(--accent, #fb923c) !important; border-color: var(--accent, #f97316) !important; }
 html[data-theme="dark"] .notice { background: var(--n-surface-2) !important; border-color: var(--n-border) !important; color: var(--n-text-2) !important; }
 html[data-theme="dark"] .modal-backdrop, html[data-theme="dark"] .scrim { background: rgba(0,0,0,.62) !important; }
+
+
+
+/* ==================== NEXUS 4.1 — "Ember" skin ====================
+   A clearly new look: warm paper canvas, white cards floating on soft shadows,
+   orange pill buttons, orange-accented sidebar, bolder type — and a real dark
+   theme where nothing stays light. Kept orange & white for light mode.        */
+html {
+  --nx-canvas: #f4efe6;
+  --nx-card: #ffffff;
+  --nx-card-2: #faf7f1;
+  --nx-line: #ebe2d4;
+  --nx-line-2: #ded2bf;
+  --nx-ink: #1b1611;
+  --nx-ink-2: #4b4339;
+  --nx-mute: #8d8274;
+  --nx-orange: #f97316;
+  --nx-orange-deep: #ea580c;
+  --nx-orange-soft: #fff0e0;
+  color-scheme: light;
+  --bg: var(--nx-canvas);
+  --sidebar: #fffdf9;
+  --panel: var(--nx-card);
+  --border: var(--nx-line);
+  --border-strong: var(--nx-line-2);
+  --text: var(--nx-ink);
+  --text-2: var(--nx-ink-2);
+  --muted: var(--nx-mute);
+  --hover: var(--nx-card-2);
+  --accent: var(--nx-orange);
+  --accent-soft: var(--nx-orange-soft);
+  --n-bg: var(--nx-canvas);
+  --n-surface: var(--nx-card);
+  --n-surface-2: var(--nx-card-2);
+  --n-border: var(--nx-line);
+  --n-text: var(--nx-ink);
+  --n-text-2: var(--nx-ink-2);
+  --n-muted: var(--nx-mute);
+  --n-hover: var(--nx-card-2);
+}
+html[data-theme="dark"] {
+  --nx-canvas: #0d0f13;
+  --nx-card: #161a21;
+  --nx-card-2: #1c222b;
+  --nx-line: #262d38;
+  --nx-line-2: #34404f;
+  --nx-ink: #eef1f6;
+  --nx-ink-2: #c3cad5;
+  --nx-mute: #8b94a3;
+  --nx-orange: #fb923c;
+  --nx-orange-deep: #f97316;
+  --nx-orange-soft: #2a1a0c;
+  color-scheme: dark;
+  --bg: var(--nx-canvas);
+  --sidebar: #111419;
+  --panel: var(--nx-card);
+  --border: var(--nx-line);
+  --border-strong: var(--nx-line-2);
+  --text: var(--nx-ink);
+  --text-2: var(--nx-ink-2);
+  --muted: var(--nx-mute);
+  --hover: var(--nx-card-2);
+  --blue-soft: #12213a;
+  --green-soft: #0e2a20;
+  --orange-soft: #2a1a0c;
+  --red-soft: #321417;
+  --yellow-soft: #302408;
+  --purple-soft: #241a3d;
+  --pink-soft: #331423;
+  --cyan-soft: #0d2730;
+}
+
+/* Canvas & shell */
+html body {
+  background:
+    radial-gradient(900px 480px at 8% -8%, rgba(249, 115, 22, 0.16) 0, transparent 62%),
+    radial-gradient(700px 420px at 100% 0%, rgba(251, 146, 60, 0.09) 0, transparent 60%),
+    var(--nx-canvas) !important;
+  background-attachment: fixed !important;
+  color: var(--nx-ink) !important;
+}
+html body .app, html body .main-area { background: transparent !important; }
+html body .sidebar {
+  background: var(--sidebar) !important;
+  border-right: 1px solid var(--nx-line) !important;
+}
+html body .topbar {
+  background: color-mix(in srgb, var(--nx-card) 82%, transparent) !important;
+  border-bottom: 1px solid var(--nx-line) !important;
+  height: 62px !important;
+  backdrop-filter: saturate(160%) blur(14px) !important;
+}
+html body .topbar-title { font-weight: 750 !important; font-size: 15px !important; letter-spacing: -0.02em; }
+html body .view { max-width: 1180px !important; padding: 20px 28px 72px !important; }
+
+/* Type */
+html body .page-head { margin: 10px 0 22px !important; }
+html body .page-head h1 {
+  font-size: 32px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.045em !important;
+  color: var(--nx-ink) !important;
+}
+html body .page-head p { font-size: 13px !important; color: var(--nx-mute) !important; }
+html body .page-head .eyebrow, html body .eyebrow {
+  color: var(--nx-orange-deep) !important;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+}
+html[data-theme="dark"] body .page-head .eyebrow, html[data-theme="dark"] body .eyebrow { color: var(--nx-orange) !important; }
+
+/* Cards */
+html body .card,
+html body .tool-card,
+html body .result-card,
+html body .quick-card,
+html body .hero-card,
+html body .stat-card,
+html body .movie-card,
+html body .empty-state,
+html body .modal,
+html body .palette {
+  background: var(--nx-card) !important;
+  border: 1px solid var(--nx-line) !important;
+  border-radius: 18px !important;
+  color: var(--nx-ink) !important;
+  box-shadow: 0 1px 2px rgba(40, 24, 6, 0.04), 0 18px 40px -30px rgba(40, 24, 6, 0.35) !important;
+}
+html body .card { padding: 20px !important; }
+html body .card-title { font-size: 15px !important; font-weight: 780 !important; letter-spacing: -0.02em !important; }
+html body .tool-card, html body .result-card, html body .quick-card { transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
+html body .tool-card:hover, html body .result-card:hover, html body .quick-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--nx-orange) !important;
+  box-shadow: 0 10px 28px -18px rgba(234, 88, 12, 0.45) !important;
+}
+
+/* Buttons — orange pills */
+html body .btn {
+  border-radius: 999px !important;
+  border: 1px solid var(--nx-line-2) !important;
+  background: var(--nx-card) !important;
+  color: var(--nx-ink) !important;
+  font-weight: 680 !important;
+  padding: 0 15px !important;
+  box-shadow: none !important;
+}
+html body .btn:hover { background: var(--nx-orange-soft) !important; border-color: var(--nx-orange) !important; color: var(--nx-orange-deep) !important; }
+html body .btn-primary {
+  background: linear-gradient(180deg, #fb923c, #f97316) !important;
+  border-color: transparent !important;
+  color: #fff !important;
+  box-shadow: 0 8px 20px -10px rgba(249, 115, 22, 0.85) !important;
+}
+html body .btn-primary:hover { background: linear-gradient(180deg, #f97316, #ea580c) !important; color: #fff !important; }
+html body .btn-soft { background: var(--nx-orange-soft) !important; color: var(--nx-orange-deep) !important; border-color: transparent !important; }
+html[data-theme="dark"] body .btn:not(.btn-primary):not(.btn-danger):not(.btn-success) { background: var(--nx-card-2) !important; border-color: var(--nx-line-2) !important; color: var(--nx-ink) !important; }
+html[data-theme="dark"] body .btn-primary { color: #1a0f05 !important; }
+
+/* Inputs */
+html body .field, html body .select, html body .textarea, html body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), html body select, html body textarea {
+  background: var(--nx-card) !important;
+  color: var(--nx-ink) !important;
+  border: 1px solid var(--nx-line-2) !important;
+  border-radius: 12px !important;
+}
+html body .field:focus, html body .select:focus, html body input:focus, html body select:focus, html body textarea:focus {
+  border-color: var(--nx-orange) !important;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.18) !important;
+  outline: none !important;
+}
+html body .field::placeholder, html body input::placeholder, html body textarea::placeholder { color: var(--nx-mute) !important; }
+
+/* Chips & nav */
+html body .chip {
+  border-radius: 999px !important;
+  border: 1px solid var(--nx-line-2) !important;
+  background: var(--nx-card) !important;
+  color: var(--nx-ink-2) !important;
+  font-weight: 620 !important;
+}
+html body .chip.is-active, html body .chip[aria-pressed="true"] {
+  background: var(--nx-orange-soft) !important;
+  border-color: var(--nx-orange) !important;
+  color: var(--nx-orange-deep) !important;
+}
+html[data-theme="dark"] body .chip.is-active, html[data-theme="dark"] body .chip[aria-pressed="true"] { color: var(--nx-orange) !important; }
+html body .nav-item {
+  height: 36px !important;
+  border-radius: 11px !important;
+  font-size: 13px !important;
+  font-weight: 560 !important;
+  color: var(--nx-ink-2) !important;
+  padding: 0 10px !important;
+}
+html body .nav-item:hover { background: var(--nx-card-2) !important; color: var(--nx-ink) !important; }
+html body .nav-item.is-active {
+  background: var(--nx-orange-soft) !important;
+  color: var(--nx-orange-deep) !important;
+  border-color: transparent !important;
+  font-weight: 720 !important;
+  box-shadow: none !important;
+}
+html body .nav-item.is-active > .icon:first-child { color: var(--nx-orange-deep) !important; }
+html[data-theme="dark"] body .nav-item.is-active { color: var(--nx-orange) !important; }
+html[data-theme="dark"] body .nav-item.is-active > .icon:first-child { color: var(--nx-orange) !important; }
+html body .nav-group-title, html body .sidebar-group-label {
+  color: var(--nx-mute) !important;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+}
+
+/* Notices */
+html body .notice {
+  background: var(--nx-card-2) !important;
+  border: 1px solid var(--nx-line) !important;
+  color: var(--nx-ink-2) !important;
+  border-radius: 14px !important;
+}
+
+/* ---------- Dark mode: every remaining light surface goes dark ---------- */
+html[data-theme="dark"] body,
+html[data-theme="dark"] body .app,
+html[data-theme="dark"] body .main-area,
+html[data-theme="dark"] body .view,
+html[data-theme="dark"] body #main { background-color: transparent !important; color: var(--nx-ink) !important; }
+html[data-theme="dark"] body .topbar, html[data-theme="dark"] body .sidebar, html[data-theme="dark"] body .tab-bar, html[data-theme="dark"] body .tabs, html[data-theme="dark"] body .bottombar,
+html[data-theme="dark"] body .call-dock > *, html[data-theme="dark"] body .msg-dock > *, html[data-theme="dark"] body .mini-player, html[data-theme="dark"] body .focus-mini, html[data-theme="dark"] body .call-dock, html[data-theme="dark"] body .msg-dock {
+  background: var(--nx-card) !important;
+  color: var(--nx-ink) !important;
+  border-color: var(--nx-line) !important;
+}
+html[data-theme="dark"] body .card, html[data-theme="dark"] body .tool-card, html[data-theme="dark"] body .result-card, html[data-theme="dark"] body .quick-card,
+html[data-theme="dark"] body .hero-card, html[data-theme="dark"] body .stat-card, html[data-theme="dark"] body .movie-card, html[data-theme="dark"] body .empty-state,
+html[data-theme="dark"] body .modal, html[data-theme="dark"] body .palette, html[data-theme="dark"] body .settings-section, html[data-theme="dark"] body .notice,
+html[data-theme="dark"] body .field, html[data-theme="dark"] body .select, html[data-theme="dark"] body .textarea,
+html[data-theme="dark"] body input, html[data-theme="dark"] body select, html[data-theme="dark"] body textarea,
+html[data-theme="dark"] body .dropdown, html[data-theme="dark"] body .menu, html[data-theme="dark"] body .popover, html[data-theme="dark"] body .workspace-menu, html[data-theme="dark"] body .search-panel {
+  background-color: var(--nx-card) !important;
+  color: var(--nx-ink) !important;
+  border-color: var(--nx-line) !important;
+}
+html[data-theme="dark"] body .field, html[data-theme="dark"] body input, html[data-theme="dark"] body select, html[data-theme="dark"] body textarea { background-color: var(--nx-card-2) !important; }
+html[data-theme="dark"] body h1, html[data-theme="dark"] body h2, html[data-theme="dark"] body h3, html[data-theme="dark"] body h4,
+html[data-theme="dark"] body .card-title, html[data-theme="dark"] body .tool-title, html[data-theme="dark"] body .result-title, html[data-theme="dark"] body .row-title,
+html[data-theme="dark"] body strong, html[data-theme="dark"] body .topbar-title { color: var(--nx-ink) !important; }
+html[data-theme="dark"] body p, html[data-theme="dark"] body .field-help, html[data-theme="dark"] body .muted, html[data-theme="dark"] body .small,
+html[data-theme="dark"] body .tool-sub, html[data-theme="dark"] body .result-author, html[data-theme="dark"] body .result-note, html[data-theme="dark"] body .tool-reason,
+html[data-theme="dark"] body .nav-item, html[data-theme="dark"] body .page-head p, html[data-theme="dark"] body label { color: var(--nx-ink-2) !important; }
+html[data-theme="dark"] body .field-help, html[data-theme="dark"] body .muted, html[data-theme="dark"] body .small, html[data-theme="dark"] body .tool-sub { color: var(--nx-mute) !important; }
+html[data-theme="dark"] body .btn:not(.btn-primary):not(.btn-danger):not(.btn-success), html[data-theme="dark"] body .chip, html[data-theme="dark"] body .icon-btn { background-color: var(--nx-card-2) !important; color: var(--nx-ink) !important; border-color: var(--nx-line-2) !important; }
+html[data-theme="dark"] body .btn-primary { color: #1a0f05 !important; }
+html[data-theme="dark"] body .badge, html[data-theme="dark"] body .tag { background: var(--nx-card-2) !important; color: var(--nx-ink-2) !important; border-color: var(--nx-line) !important; }
+html[data-theme="dark"] body .modal-backdrop, html[data-theme="dark"] body .scrim, html[data-theme="dark"] body .sidebar-scrim { background: rgba(0, 0, 0, 0.66) !important; }
+html[data-theme="dark"] body .divider, html[data-theme="dark"] body hr { border-color: var(--nx-line) !important; }
+html[data-theme="dark"] body ::selection { background: var(--nx-orange); color: #1a0f05; }
+html[data-theme="dark"] body :focus-visible { outline-color: var(--nx-orange) !important; }
+/* kill any lingering white/near-white backgrounds inside dark mode */
+html[data-theme="dark"] body .view [style*="background: #fff"],
+html[data-theme="dark"] body .view [style*="background:#fff"],
+html[data-theme="dark"] body .view [style*="background: white"] { background-color: var(--nx-card) !important; }
+
+html body .tier-badge, html body .badge, html body .tag {
+  border-radius: 999px !important;
+  border: 1px solid var(--nx-line) !important;
+  background: var(--nx-card-2) !important;
+  color: var(--nx-ink-2) !important;
+  font-weight: 700 !important;
+}
+html[data-theme="dark"] body .tier-badge, html[data-theme="dark"] body .tier-badge.tier-guest, html[data-theme="dark"] body .tier-badge.tier-admin {
+  background: var(--nx-card-2) !important;
+  color: var(--nx-orange) !important;
+  border-color: var(--nx-line-2) !important;
+}

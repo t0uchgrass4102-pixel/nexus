@@ -1,5 +1,5 @@
 {
-  "version": "4.0.0",
+  "version": "4.1.0",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Nexus 4.1 — the Ember redesign: warm paper, orange pills, real dark mode (4.1.0)",
+      "items": [
+        "A clearly new Nexus look: warm paper canvas with a soft orange glow, floating white cards with bigger corners and soft shadows, orange pill buttons and chips, bolder page titles with an uppercase orange eyebrow, an orange-highlighted sidebar row and a frosted topbar. Light mode stays orange & white, just far cleaner.",
+        "Dark mode finally goes fully dark: the canvas, cards, topbar, sidebar, inputs, chips, notices, modals, menus and docks all use one deep charcoal palette with an orange accent — the leftover white surfaces and light text are overridden. Includes the movie player Skip intro button, HLS/movie stream fixes, the full game shelf and the game overlay."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Skip intro button on the movie player (3.9.0)",
