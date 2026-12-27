@@ -42,7 +42,8 @@
     shortcuts: "portal.shortcuts.v1",
     gameData: "portal.games.v1",
     theme: "portal.theme.v1",
-    layout: "portal.layout.v1"
+    layout: "portal.layout.v1",
+    movieProgress: "portal.movies.progress.v1"
   };
 
   const MUSIC_STORE = {
@@ -493,6 +494,7 @@
     achromaGames: { loaded: false, loading: false, error: "", items: [], visible: 60, tab: "cloud", query: "", source: "all", favOnly: false },
     cloudGame: { open: false, id: "", name: "", url: "", proxy: false, manualProxy: false, autoProxy: false, probe: null },
     moviePlay: { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0 },
+    movieProgress: { entries: {} },
     achromaMovies: {
       type: "movie", mode: "home", loaded: false, loading: false, error: "",
       hero: [], top10: [], rows: [], query: "", results: [], searchLoading: false, searchError: "", genre: ""
@@ -689,6 +691,7 @@
     loadSimState();
     loadNotesState();
     loadFocusState();
+    loadMovieProgress();
     state.browser.clean = lsGet(LS.browserClean, false) === true;
     loadShortcutsState();
     loadGameDataState();
@@ -13633,6 +13636,14 @@
     if (moviePlayActionEl) { handleMoviePlayAction(moviePlayActionEl.dataset.moviePlayAction || ""); return; }
     const moviePlayProviderEl = target.closest("[data-movie-play-provider]");
     if (moviePlayProviderEl) { setMoviePlayProvider(moviePlayProviderEl.dataset.moviePlayProvider || ""); return; }
+    const movieResumeEl = target.closest("[data-movie-resume]");
+    if (movieResumeEl) { resumeMovieFromProgress(movieResumeEl.dataset.movieResume || ""); return; }
+    const movieProgressRemoveEl = target.closest("[data-movie-progress-remove]");
+    if (movieProgressRemoveEl) {
+      movieProgressRemove(movieProgressRemoveEl.dataset.movieProgressRemove || "");
+      renderAchromaMoviesIntoDom();
+      return;
+    }
     const watchNowEl = target.closest("[data-achroma-watch-now]");
     if (watchNowEl) {
       const watchId = watchNowEl.dataset.achromaWatchNow || "";
@@ -13641,7 +13652,7 @@
         : achromaMovieById(watchId);
       if (!watchItem) { toast("That title is no longer available.", "warn"); return; }
       state.achromaMovies.current = watchItem;
-      openAchromaMoviePlayer(ACHROMA_MOVIE_PROVIDERS[0].id, watchItem);
+      openAchromaMoviePlayer(ACHROMA_MOVIE_PROVIDERS[0].id, watchItem, watchNowEl.dataset.achromaStartOver ? { startOver: true } : null);
       return;
     }
     const achromaMovieEl = target.closest("[data-achroma-movie]");
@@ -16520,7 +16531,7 @@
     if (!all.length) {
       return `<div class="empty-state movie-state">${icon("film")}<h3>Nothing to show yet</h3><p>Try searching for a movie or show above.</p></div>`;
     }
-    return `<div class="achroma-row-head"><h3 class="achroma-row-title">${icon("film", "icon icon-sm")} ${am.type === "tv" ? "TV shows" : "Movies"} <span class="achroma-row-note">${all.length} title${all.length === 1 ? "" : "s"} — tap one to watch in Nexus</span></h3></div>
+    return `${movieProgressRowHtml()}<div class="achroma-row-head"><h3 class="achroma-row-title">${icon("film", "icon icon-sm")} ${am.type === "tv" ? "TV shows" : "Movies"} <span class="achroma-row-note">${all.length} title${all.length === 1 ? "" : "s"} — tap one to watch in Nexus</span></h3></div>
       <div class="achroma-movie-grid mt-3">${all.map(achromaMovieCardHtml).join("")}</div>`;
   }
   function renderAchromaMoviesIntoDom() {
@@ -16548,6 +16559,10 @@
     const isTv = item.media === "tv";
     const genres = Array.isArray(item.genres) ? item.genres : [];
     const seasonFields = isTv ? `<div class="achroma-tv-fields"><div class="field-row"><label class="field-label" for="achromaTvSeason">Season</label><input class="field" id="achromaTvSeason" type="number" min="1" max="99" value="1" inputmode="numeric"></div><div class="field-row"><label class="field-label" for="achromaTvEpisode">Episode</label><input class="field" id="achromaTvEpisode" type="number" min="1" max="999" value="1" inputmode="numeric"></div></div>` : "";
+    const resumeEntry = isTv ? null : movieProgressGet(movieProgressKey("movie", item.id));
+    const watchButtons = resumeEntry
+      ? `<div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-achroma-watch-now="${attr(item.id)}">${icon("play")} Resume at ${esc(formatMovieClock(resumeEntry.time))}</button><button type="button" class="btn btn-lg" data-achroma-watch-now="${attr(item.id)}" data-achroma-start-over="1">${icon("rotate-ccw")} Start over</button></div>`
+      : `<div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-achroma-watch-now="${attr(item.id)}">${icon("play")} Watch now — plays inside Nexus</button></div>`;
     const body = `<div class="achroma-detail">
       <div class="achroma-detail-poster"><img src="${attr(item.poster || "")}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="achroma-movie-fallback" aria-hidden="true">${icon(isTv ? "tv" : "film")}</span></div>
       <div class="achroma-detail-body">
@@ -16555,8 +16570,8 @@
         ${genres.length ? `<div class="chip-row">${genres.map(g => `<span class="chip">${esc(g)}</span>`).join("")}</div>` : ""}
         ${item.overview ? `<p class="field-help achroma-detail-overview">${esc(item.overview)}</p>` : ""}
         ${seasonFields}
-        <div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-achroma-watch-now="${attr(item.id)}">${icon("play")} Watch now — plays inside Nexus</button></div>
-        <p class="field-help">Plays the whole film in Nexus's own video player from its video file stream — a plain video file only, so no third-party pages, scripts, ads or pop-ups load while you watch. Press Watch now and it opens; Reload fetches a fresh file if it ever stalls.</p>
+        ${watchButtons}
+        <p class="field-help">Plays the whole film in Nexus's own video player from its video file stream — a plain video file only, so no third-party pages, scripts, ads or pop-ups load while you watch. Press Watch now and it opens; Reload fetches a fresh file if it ever stalls.${resumeEntry ? ` Nexus saved your spot at ${esc(formatMovieClock(resumeEntry.time))} on this device.` : ""}</p>
       </div>
     </div>`;
     openModal(modalShell({ title: item.title, subtitle: isTv ? "TV Show" : "Movie", iconName: isTv ? "tv" : "film", size: "wide", label: item.title, body, footer: `<button type="button" class="btn" data-modal-close>Close</button>` }), { type: "achromaMovie" });
@@ -16566,7 +16581,123 @@
     if (!item) { toast("Open a movie or show first.", "warn"); return; }
     openAchromaMoviePlayer(providerId, item);
   }
+  const MOVIE_PROGRESS_MAX = 24;
+  function movieProgressKey(type, id, season, episode) {
+    return type === "tv"
+      ? `tv:${id}:${Math.max(1, Number(season) || 1)}:${Math.max(1, Number(episode) || 1)}`
+      : `movie:${id}`;
+  }
+  function loadMovieProgress() {
+    const saved = lsGet(LS.movieProgress, null);
+    const entries = saved && typeof saved === "object" && saved.entries && typeof saved.entries === "object" && !Array.isArray(saved.entries) ? saved.entries : {};
+    state.movieProgress = { entries };
+  }
+  function saveMovieProgress() {
+    try { lsSet(LS.movieProgress, { v: 1, entries: state.movieProgress.entries }); } catch {}
+  }
+  function movieProgressValid(entry) {
+    if (!entry || typeof entry !== "object") return false;
+    const time = Number(entry.time), duration = Number(entry.duration);
+    return Number.isFinite(time) && Number.isFinite(duration) && duration > 60 && time >= 10 && time <= duration - 15;
+  }
+  function movieProgressGet(key) {
+    const entry = state.movieProgress.entries[key];
+    return movieProgressValid(entry) ? entry : null;
+  }
+  function movieProgressList(limit = 6) {
+    return Object.entries(state.movieProgress.entries || {})
+      .filter(([, entry]) => movieProgressValid(entry) && entry.id)
+      .sort((a, b) => Number(b[1].updatedAt || 0) - Number(a[1].updatedAt || 0))
+      .slice(0, limit)
+      .map(([key, entry]) => ({ key, ...entry }));
+  }
+  function movieProgressRemove(key) {
+    if (!key || !state.movieProgress.entries[key]) return;
+    delete state.movieProgress.entries[key];
+    saveMovieProgress();
+  }
+  function movieProgressSave(key, mp, video) {
+    if (!key || !mp || !video) return;
+    const duration = Number(video.duration);
+    const time = Number(video.currentTime);
+    if (!Number.isFinite(duration) || duration <= 60 || !Number.isFinite(time)) return;
+    if (time < 10) return;
+    if (time > duration - 15) { movieProgressRemove(key); return; }
+    const item = mp.item || {};
+    const media = mp.progressKey && mp.progressKey.startsWith("tv:") ? "tv" : "movie";
+    state.movieProgress.entries[key] = {
+      type: media, id: String(mp.itemId || item.id || ""), media,
+      season: Math.max(1, Number(mp.season) || 1), episode: Math.max(1, Number(mp.episode) || 1),
+      title: clamp(String(mp.title || item.title || "Movie"), 90),
+      poster: /^https?:\/\//i.test(String(item.poster || "")) ? String(item.poster) : "",
+      backdrop: /^https?:\/\//i.test(String(item.backdrop || "")) ? String(item.backdrop) : "",
+      year: item.year ? String(item.year) : "",
+      rating: item.rating != null ? item.rating : "",
+      genres: Array.isArray(item.genres) ? item.genres.slice(0, 4).map(g => String(g)) : [],
+      overview: item.overview ? clamp(String(item.overview), 300) : "",
+      time: Math.round(time), duration: Math.round(duration), updatedAt: Date.now()
+    };
+    const keys = Object.keys(state.movieProgress.entries);
+    if (keys.length > MOVIE_PROGRESS_MAX) {
+      keys.sort((a, b) => Number(state.movieProgress.entries[a].updatedAt || 0) - Number(state.movieProgress.entries[b].updatedAt || 0));
+      for (const stale of keys.slice(0, keys.length - MOVIE_PROGRESS_MAX)) delete state.movieProgress.entries[stale];
+    }
+    saveMovieProgress();
+  }
+  function formatMovieClock(seconds) {
+    const total = Math.max(0, Math.floor(Number(seconds) || 0));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+  }
+  function movieProgressCardHtml(entry) {
+    const pct = Math.max(2, Math.min(100, Math.round((Number(entry.time) / Number(entry.duration)) * 100)));
+    const sub = entry.media === "tv"
+      ? `S${entry.season || 1} E${entry.episode || 1} · ${formatMovieClock(entry.time)}`
+      : `${formatMovieClock(entry.time)} of ${formatMovieClock(entry.duration)}`;
+    return `<div class="movie-progress-card">
+      <button type="button" class="achroma-movie-card movie-progress-open" data-movie-resume="${attr(entry.key)}" aria-label="Resume ${attr(entry.title)}">
+        <span class="achroma-movie-poster"><img src="${attr(entry.poster || "")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="achroma-movie-fallback" aria-hidden="true">${icon(entry.media === "tv" ? "tv" : "film")}</span>
+          <span class="movie-progress-bar" aria-hidden="true"><span style="width:${pct}%"></span></span>
+        </span>
+        <span class="achroma-movie-title">${esc(clamp(entry.title || "Movie", 70))}</span>
+        <span class="achroma-movie-meta">${esc(sub)}</span>
+      </button>
+      <button type="button" class="movie-progress-remove" data-movie-progress-remove="${attr(entry.key)}" aria-label="Remove ${attr(entry.title)} from Continue watching" title="Remove from Continue watching">${icon("x", "icon icon-sm")}</button>
+    </div>`;
+  }
+  function movieProgressRowHtml() {
+    const list = movieProgressList(6);
+    if (!list.length) return "";
+    return `<div class="movie-progress-row" aria-label="Continue watching">
+      <div class="achroma-row-head"><h3 class="achroma-row-title">${icon("play-circle", "icon icon-sm")} Continue watching <span class="achroma-row-note">saved on this device — pick up where you left off</span></h3></div>
+      <div class="achroma-movie-grid mt-2">${list.map(movieProgressCardHtml).join("")}</div>
+    </div>`;
+  }
+  function resumeMovieFromProgress(key) {
+    const entry = state.movieProgress.entries[key];
+    if (!movieProgressValid(entry)) { toast("That saved spot is gone.", "warn"); renderAchromaMoviesIntoDom(); return; }
+    const item = {
+      id: entry.id,
+      media: entry.media === "tv" ? "tv" : "movie",
+      title: entry.title || "Movie",
+      poster: entry.poster || "",
+      backdrop: entry.backdrop || "",
+      year: entry.year || "",
+      rating: entry.rating || "",
+      genres: Array.isArray(entry.genres) ? entry.genres : [],
+      overview: entry.overview || ""
+    };
+    state.achromaMovies.current = item;
+    openAchromaMoviePlayer(ACHROMA_MOVIE_PROVIDERS[0].id, item, {
+      season: entry.season || 1,
+      episode: entry.episode || 1,
+      resumeAt: Number(entry.time) || 0
+    });
+  }
   let movieStreamSeq = 0;
+  let movieLoadedMetaHandler = null;
   let movieStreamWatch = null;
   let movieHls = null;
   let hlsLibPromise = null;
@@ -16604,6 +16735,10 @@
   function setMoviePlayMutedUi(muted) {
     const btn = document.getElementById("moviePlayUnmute");
     if (btn) btn.hidden = !muted;
+  }
+  function setMoviePlayRestartUi(show) {
+    const btn = document.getElementById("moviePlayRestart");
+    if (btn) btn.hidden = !show;
   }
   function moviePlayPlayingNote() {
     const mp = state.moviePlay;
@@ -16661,6 +16796,26 @@
     if (source) mp.lastSource = source;
     const v = document.getElementById("moviePlayVideo");
     if (!v) return;
+    const applyResume = () => {
+      const cur = state.moviePlay;
+      if (!cur.open || seq !== movieStreamSeq || cur.resumeApplied) return;
+      const wanted = Number(cur.resumeAt) || 0;
+      if (wanted < 5) return;
+      cur.resumeApplied = true;
+      let target = wanted;
+      const total = Number(v.duration);
+      if (Number.isFinite(total) && total > 40) {
+        if (wanted > total - 10) target = 0;
+        else target = Math.min(wanted, total - 20);
+      }
+      if (target <= 5) return;
+      try { v.currentTime = target; } catch {}
+      setMoviePlayRestartUi(true);
+      updateMoviePlayNote(`Resuming <strong>${esc(cur.title || "your movie")}</strong> at <strong>${formatMovieClock(target)}</strong> — tap <strong>Start over</strong> in the bar to watch from the beginning.`);
+    };
+    if (movieLoadedMetaHandler) { try { v.removeEventListener("loadedmetadata", movieLoadedMetaHandler); } catch {} }
+    movieLoadedMetaHandler = applyResume;
+    v.addEventListener("loadedmetadata", movieLoadedMetaHandler);
     const startPlaying = () => {
       if (seq !== movieStreamSeq || !state.moviePlay.open) return;
       let started = null;
@@ -16686,7 +16841,12 @@
           destroyMovieHls();
           const hls = new HlsLib({ enableWorker: true });
           movieHls = hls;
-          hls.on(HlsLib.Events.MANIFEST_PARSED, () => { if (seq === movieStreamSeq) startPlaying(); });
+          hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
+            if (seq !== movieStreamSeq) return;
+            const cur = state.moviePlay;
+            if (cur.resumeAt >= 5 && !cur.resumeApplied) { try { hls.startLoad(cur.resumeAt); } catch {} }
+            startPlaying();
+          });
           hls.on(HlsLib.Events.ERROR, (_, data) => {
             if (seq !== movieStreamSeq || !state.moviePlay.open) return;
             if (!data || !data.fatal) return;
@@ -16727,6 +16887,7 @@
       try { video.load(); } catch {}
     }
     setMoviePlayMutedUi(false);
+    setMoviePlayRestartUi(Boolean(mp.resumeApplied && Number(mp.resumeAt) >= 5));
     if (reuse && reuse.url) {
       updateMoviePlayNote(`Reconnecting to the last working file for <strong>${esc(mp.title || "your movie")}</strong>…`);
       playMovieStreamUrl(seq, reuse.url, reuse.source || "");
@@ -16778,16 +16939,24 @@
     }
     loadMoviePlayStream();
   }
-  function openAchromaMoviePlayer(providerId, itemOverride) {
+  function openAchromaMoviePlayer(providerId, itemOverride, resumeOpts) {
     const item = itemOverride || state.achromaMovies.current || null;
     if (!item) { toast("Open a movie or show first.", "warn"); return; }
+    const opts = resumeOpts && typeof resumeOpts === "object" ? resumeOpts : {};
     const seasonEl = $("#achromaTvSeason");
     const episodeEl = $("#achromaTvEpisode");
-    const season = Math.max(1, Math.min(99, Math.floor(Number(seasonEl ? seasonEl.value : state.moviePlay.season) || 1)));
-    const episode = Math.max(1, Math.min(999, Math.floor(Number(episodeEl ? episodeEl.value : state.moviePlay.episode) || 1)));
+    const season = Math.max(1, Math.min(99, Math.floor(Number(opts.season != null ? opts.season : (seasonEl ? seasonEl.value : state.moviePlay.season)) || 1)));
+    const episode = Math.max(1, Math.min(999, Math.floor(Number(opts.episode != null ? opts.episode : (episodeEl ? episodeEl.value : state.moviePlay.episode)) || 1)));
+    const mediaType = item.media === "tv" ? "tv" : "movie";
+    const progressKey = movieProgressKey(mediaType, item.id, season, episode);
+    let resumeAt = 0;
+    if (!opts.startOver) {
+      if (Number.isFinite(Number(opts.resumeAt))) resumeAt = Math.max(0, Number(opts.resumeAt));
+      else { const saved = movieProgressGet(progressKey); if (saved) resumeAt = Number(saved.time) || 0; }
+    }
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
     closeMoviePlayOverlay(true);
-    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: "", season, episode, item, tried: [], lastUrl: "", lastSource: "", reuseCount: 0 };
+    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: "", season, episode, item, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey, resumeAt, resumeApplied: false };
     const overlay = document.createElement("div");
     overlay.id = "moviePlayOverlay";
     overlay.className = "cloud-game-overlay movie-play-overlay";
@@ -16800,6 +16969,7 @@
         <span class="cloud-game-title">${icon("film", "icon icon-sm")} <span id="moviePlayTitle"></span></span>
         <span class="cloud-game-tools">
           <button type="button" class="btn btn-sm" id="moviePlayUnmute" data-movie-play-action="unmute" hidden>${icon("volume-2", "icon icon-sm")} Unmute</button>
+          <button type="button" class="btn btn-sm" id="moviePlayRestart" data-movie-play-action="restart" hidden>${icon("rotate-ccw", "icon icon-sm")} Start over</button>
           <button type="button" class="btn btn-sm" data-movie-play-action="skip-intro">${icon("fast-forward", "icon icon-sm")} Skip intro</button>
           <button type="button" class="btn btn-sm" data-movie-play-action="reload">${icon("refresh-cw", "icon icon-sm")} Reload</button>
         </span>
@@ -16814,11 +16984,28 @@
     document.body.classList.add("no-scroll");
     const video = document.getElementById("moviePlayVideo");
     if (video) {
+      let lastProgressAt = 0;
+      const saveSpot = () => {
+        const mp = state.moviePlay;
+        if (!mp.open || !mp.progressKey) return;
+        movieProgressSave(mp.progressKey, mp, video);
+      };
       video.addEventListener("error", () => {
         if (!state.moviePlay.open || !movieStreamWatch || !video.currentSrc) return;
         stopMovieStreamWatch();
         destroyMovieHls();
         retryMoviePlayStream();
+      });
+      video.addEventListener("timeupdate", () => {
+        const now = Date.now();
+        if (now - lastProgressAt < 5000) return;
+        lastProgressAt = now;
+        saveSpot();
+      });
+      video.addEventListener("pause", saveSpot);
+      video.addEventListener("ended", () => {
+        const mp = state.moviePlay;
+        if (mp.open && mp.progressKey) movieProgressRemove(mp.progressKey);
       });
     }
     updateMoviePlayOverlay();
@@ -16837,6 +17024,19 @@
         try { const started = v.play(); if (started && typeof started.catch === "function") started.catch(() => {}); } catch {}
       }
       setMoviePlayMutedUi(false);
+      updateMoviePlayNote(moviePlayPlayingNote());
+      return;
+    }
+    if (action === "restart") {
+      const v = document.getElementById("moviePlayVideo");
+      const mp = state.moviePlay;
+      if (mp.open) { mp.resumeAt = 0; mp.resumeApplied = true; }
+      if (v) {
+        try { v.currentTime = 0; } catch {}
+        const started = v.play();
+        if (started && typeof started.catch === "function") started.catch(() => {});
+      }
+      setMoviePlayRestartUi(false);
       updateMoviePlayNote(moviePlayPlayingNote());
       return;
     }
@@ -16860,23 +17060,36 @@
     if (action === "load-episode") {
       const seasonEl = document.getElementById("moviePlaySeason");
       const episodeEl = document.getElementById("moviePlayEpisode");
-      state.moviePlay.season = Math.max(1, Math.min(99, Math.floor(Number(seasonEl ? seasonEl.value : 1) || 1)));
-      state.moviePlay.episode = Math.max(1, Math.min(999, Math.floor(Number(episodeEl ? episodeEl.value : 1) || 1)));
+      const mp = state.moviePlay;
+      mp.season = Math.max(1, Math.min(99, Math.floor(Number(seasonEl ? seasonEl.value : 1) || 1)));
+      mp.episode = Math.max(1, Math.min(999, Math.floor(Number(episodeEl ? episodeEl.value : 1) || 1)));
+      mp.progressKey = movieProgressKey(mp.item && mp.item.media === "tv" ? "tv" : "movie", mp.itemId, mp.season, mp.episode);
+      const savedEp = movieProgressGet(mp.progressKey);
+      mp.resumeAt = savedEp ? Number(savedEp.time) || 0 : 0;
+      mp.resumeApplied = false;
+      setMoviePlayRestartUi(false);
       updateMoviePlayOverlay();
     }
   }
   function closeMoviePlayOverlay(silent) {
     const mp = state.moviePlay;
+    const closingVideo = document.getElementById("moviePlayVideo");
+    if (mp.open && mp.progressKey && closingVideo && !closingVideo.ended) {
+      movieProgressSave(mp.progressKey, mp, closingVideo);
+    }
     movieStreamSeq++;
+    if (movieLoadedMetaHandler && closingVideo) { try { closingVideo.removeEventListener("loadedmetadata", movieLoadedMetaHandler); } catch {} }
+    movieLoadedMetaHandler = null;
     stopMovieStreamWatch();
     destroyMovieHls();
-    const video = document.getElementById("moviePlayVideo");
+    const video = closingVideo;
     if (video) { try { video.pause(); } catch {} video.removeAttribute("src"); }
     const existing = document.getElementById("moviePlayOverlay");
     if (existing) existing.remove();
     const wasOpen = mp.open;
-    state.moviePlay = { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0 };
+    state.moviePlay = { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey: "", resumeAt: 0, resumeApplied: false };
     if (!silent && wasOpen && (!dom.modalRoot || dom.modalRoot.hidden)) document.body.classList.remove("no-scroll");
+    if (!silent && currentRoute() === "movies") { try { renderAchromaMoviesIntoDom(); } catch {} }
   }
 
   /* ---------- Bootstrap ---------- */

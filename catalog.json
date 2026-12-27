@@ -1,5 +1,5 @@
 {
-  "version": "4.1.2",
+  "version": "4.2.0",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Continue watching: Nexus remembers where you left off in every movie and episode (4.2.0)",
+      "items": [
+        "The movie player now saves your spot every few seconds while you watch, and again when you pause or close the player. Open the same film again and it picks up where you stopped: the note says “Resuming at 1:23:45” and a Start over button appears in the bar to watch from the beginning.",
+        "The Movies page has a new Continue watching row above the shelf with the films and episodes you have not finished yet, each with a progress bar and how far in you are. Tap a card to go straight back into the player at that spot; the × on a card removes it from the row.",
+        "A movie's page in the shelf now shows Resume at 1:23:45 next to Start over when a spot is saved, TV episodes each keep their own spot, and finishing a film clears its saved spot. Everything stays on this device only (localStorage, newest 24 titles), so no account is needed."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "66 games that refused to be embedded now open straight inside Nexus (4.1.2)",

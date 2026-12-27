@@ -3221,3 +3221,14 @@ html[data-theme="dark"] body .tier-badge, html[data-theme="dark"] body .tier-bad
   color: var(--nx-orange) !important;
   border-color: var(--nx-line-2) !important;
 }
+
+/* Continue watching row — saved movie spots */
+.movie-progress-row { margin: 0 0 8px; padding-bottom: 12px; border-bottom: 1px solid var(--n-border); }
+.movie-progress-row .achroma-row-head { margin-top: 0; }
+.movie-progress-card { position: relative; min-width: 0; }
+.movie-progress-card .movie-progress-open { width: 100%; }
+.movie-progress-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; display: block; background: rgba(0, 0, 0, 0.45); }
+.movie-progress-bar > span { display: block; height: 100%; background: var(--accent, #ea580c); border-radius: 0 3px 3px 0; }
+.movie-progress-remove { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 999px; border: 1px solid var(--n-border); background: var(--n-surface); color: var(--n-text-2); cursor: pointer; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
+.movie-progress-remove:hover, .movie-progress-remove:focus-visible { color: var(--n-text); border-color: var(--accent, #ea580c); }
+html[data-theme="dark"] .movie-progress-remove { background: var(--nx-card-2); color: var(--nx-ink); border-color: var(--nx-line-2); }
