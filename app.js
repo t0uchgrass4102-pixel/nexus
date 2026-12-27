@@ -11988,6 +11988,11 @@
     }
     if (action.kind === "url") {
       if (!action.url) { toast("This item has no destination URL.", "warn"); return false; }
+      if (/^(game|trending-game):/.test(String(action.id || ""))) {
+        openCloudGameOverlay({ id: action.id, name: action.title, url: normalizeUrl(action.url), proxy: true });
+        if (options.recordRecent !== false) addRecentAction(action);
+        return true;
+      }
       if (state.settings.cloakAlways) {
         if (!consumeLaunch("proxy")) return false;
         openCloak(normalizeUrl(action.url));
@@ -16160,6 +16165,15 @@
     const frame = document.getElementById("cloudGameFrame");
     const note = document.getElementById("cloudGameNote");
     if (!frame) return;
+    const loading = document.getElementById("cloudGameLoading");
+    if (loading) loading.hidden = false;
+    if (!frame.dataset.loadBound) {
+      frame.dataset.loadBound = "1";
+      frame.addEventListener("load", () => {
+        const l = document.getElementById("cloudGameLoading");
+        if (l) l.hidden = true;
+      });
+    }
     frame.src = cloudGameFrameUrl();
     if (note) {
       note.innerHTML = cg.proxy
@@ -16194,7 +16208,7 @@
           <button type="button" class="btn btn-sm" data-cloud-game-action="browser">${icon("external-link", "icon icon-sm")} Browser</button>
         </span>
       </div>
-      <div class="cloud-game-frame-wrap"><iframe id="cloudGameFrame" class="cloud-game-frame" title="${attr(state.cloudGame.name)}" allow="autoplay; fullscreen; gamepad; clipboard-write" allowfullscreen referrerpolicy="no-referrer"></iframe></div>
+      <div class="cloud-game-frame-wrap"><iframe id="cloudGameFrame" class="cloud-game-frame" title="${attr(state.cloudGame.name)}" allow="autoplay; fullscreen; gamepad; clipboard-write" allowfullscreen referrerpolicy="no-referrer"></iframe><div class="cloud-game-loading" id="cloudGameLoading">${icon("loader", "icon spinner")} Loading ${esc(state.cloudGame.name)}…</div></div>
       <div class="cloud-game-note" id="cloudGameNote"></div>
     </div>`;
     document.body.appendChild(overlay);

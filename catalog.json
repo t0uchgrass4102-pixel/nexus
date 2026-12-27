@@ -1,5 +1,5 @@
 {
-  "version": "3.8.5",
+  "version": "3.8.6",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Games open and play right in Nexus with a quick loading bar — no more website page (3.8.6)",
+      "items": [
+        "Tapping any game in Nexus Game Library now opens it full-screen on Nexus with a short loading bar and then the game itself — routed through the Nexus proxy so the school filter doesn't block it — instead of taking you away to the browser page. Close returns to the Games grid, and the bar still has Via proxy and Browser buttons.",
+        "Everything from 3.8.5 stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Movies play on Chromebook: HLS stream is relayed through Nexus's Worker so Chrome can load it (3.8.5)",
