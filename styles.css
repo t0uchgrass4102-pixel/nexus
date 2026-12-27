@@ -2411,3 +2411,45 @@ body.has-focus-mini:not(.has-mini-player) .call-dock { bottom: calc(max(14px, en
 .sim-linux .sim-search-pill { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.18); color: #e5e7eb; }
 .sim-steamdeck .sim-android-status { background: #0b1f3a; }
 .sim-switch .sim-android-status { background: #b91c1c; }
+
+
+
+/* Nexus 3.3.0 — clean proxy browser, collapsible nodes panel, richer catalogs */
+.browser-card { padding: 10px 10px 12px !important; }
+.browser-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.browser-nav { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.browser-address { flex: 1 1 240px; min-width: 170px; height: 36px; }
+.browser-address input { font-size: 13px; }
+.browser-actions { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.browser-tool { gap: 5px; }
+.browser-card .viewer-frame-wrap { margin-top: 8px; background: var(--n-bg); }
+.browser-card .viewer-frame { height: clamp(430px, 66vh, 880px); height: clamp(430px, 66dvh, 880px); aspect-ratio: auto; background: #fff; }
+.browser-foot { margin-top: 8px; flex-wrap: wrap; gap: 8px; }
+.browser-foot-note { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 5px; }
+.proxy-more { padding: 0 !important; overflow: hidden; }
+.proxy-more > summary { display: flex; align-items: center; gap: 7px; padding: 12px 14px; cursor: pointer; font-size: 12.5px; font-weight: 650; color: var(--n-text); list-style: none; }
+.proxy-more > summary::-webkit-details-marker { display: none; }
+.proxy-more > summary .badge { margin-left: auto; }
+.proxy-more[open] > summary { border-bottom: 1px solid var(--n-border); }
+.proxy-more-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; }
+.proxy-more-grid > section:last-child { grid-column: 1 / -1; }
+.proxy-more-grid .card { box-shadow: none !important; margin-top: 0 !important; }
+.proxy-clean { display: flex; flex-direction: column; gap: 8px; height: calc(100dvh - var(--topbar-h, 56px) - 44px); min-height: 420px; }
+.browser-clean-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 8px; border: 1px solid var(--n-border); border-radius: 12px; background: var(--n-surface); }
+.browser-clean-actions { margin-left: auto; }
+.proxy-clean #browserFrameWrap { flex: 1; min-height: 0; }
+.proxy-clean #browserFrameWrap > .viewer-frame { height: 100%; aspect-ratio: auto; background: #fff; }
+.proxy-clean #readerPane { height: 100%; overflow: auto; }
+.browser-clean-foot { flex-wrap: wrap; gap: 8px; padding: 0 2px; }
+.browser-quick-chips { justify-content: center; max-width: 580px; }
+@media (max-width: 760px) {
+  .browser-btn-label { display: none; }
+  .browser-bar .browser-address { order: 5; flex: 1 1 100%; }
+  .browser-tool { padding: 0 8px !important; }
+  .browser-card .viewer-frame { height: clamp(380px, 62vh, 720px); height: clamp(380px, 62dvh, 720px); }
+  .proxy-more-grid { grid-template-columns: 1fr; }
+  .browser-clean-bar .browser-address { order: 5; flex: 1 1 100%; }
+  .browser-clean-bar .browser-nav { order: 1; }
+  .browser-clean-actions { margin-left: 0; }
+  .proxy-clean { height: calc(100dvh - var(--topbar-h, 56px) - 26px); min-height: 360px; }
+}

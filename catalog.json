@@ -1,5 +1,5 @@
 {
-  "version": "3.2.0",
+  "version": "3.3.0",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -56,7 +56,13 @@
     { "id": "memory", "title": "Memory Match", "blurb": "Find every pair of cards.", "controls": "Tap cards", "icon": "layers" },
     { "id": "tictactoe", "title": "Tic-Tac-Toe", "blurb": "Beat the computer or a friend.", "controls": "Tap a square", "icon": "x" },
     { "id": "connect4", "title": "Connect Four", "blurb": "Four in a row wins.", "controls": "Tap a column", "icon": "circle" },
-    { "id": "minesweeper", "title": "Minesweeper", "blurb": "Clear the 9×9 board, mind the mines.", "controls": "Tap to clear · Flag mode", "icon": "alert-triangle" }
+    { "id": "minesweeper", "title": "Minesweeper", "blurb": "Clear the 9×9 board, mind the mines.", "controls": "Tap to clear · Flag mode", "icon": "alert-triangle" },
+    { "id": "pong", "title": "Pong", "blurb": "Paddle duel against the computer.", "controls": "Arrows / drag the paddle", "icon": "target" },
+    { "id": "blockstack", "title": "Block Stack", "blurb": "Stack falling blocks without gaps.", "controls": "Tap or Space to drop", "icon": "layers" },
+    { "id": "checkers", "title": "Checkers", "blurb": "Classic board game against the computer.", "controls": "Tap a piece and a square", "icon": "circle" },
+    { "id": "simon", "title": "Simon", "blurb": "Repeat the growing colour pattern.", "controls": "Tap the colour pads", "icon": "radio" },
+    { "id": "sudoku", "title": "Sudoku", "blurb": "Fill the grid with digits 1–9.", "controls": "Tap a cell and a number", "icon": "hash" },
+    { "id": "wordguess", "title": "Word Guess", "blurb": "Guess the hidden five-letter word.", "controls": "Type a word and press Enter", "icon": "help-circle" }
   ],
   "games": {
     "items": [
@@ -75,6 +81,28 @@
       { "id": "shell", "title": "Shell Shockers", "subtitle": "Egg shooter FPS", "icon": "target", "url": "https://shellshock.io/", "category": "Action", "keywords": "shell shockers egg fps shooter multiplayer" },
       { "id": "smashkarts", "title": "Smash Karts", "subtitle": "Kart battle arena", "icon": "zap", "url": "https://smashkarts.io/", "category": "Action", "keywords": "smash karts racing battle multiplayer" },
       { "id": "nitrome", "title": "Nitrome", "subtitle": "Free pixel games from Nitrome", "icon": "gamepad", "url": "https://www.nitrome.com/", "category": "Other", "keywords": "nitrome pixel games developer free" },
+      { "id": "surviv", "title": "Surviv.io", "subtitle": "Top-down battle royale in the browser", "icon": "crosshair", "url": "https://surviv.io/", "category": "Action", "keywords": "surviv io battle royale shooter" },
+      { "id": "starblast", "title": "Starblast.io", "subtitle": "Space mining and ship battles", "icon": "rocket", "url": "https://starblast.io/", "category": "Action", "keywords": "starblast io space shooter mining" },
+      { "id": "wings", "title": "Wings.io", "subtitle": "Airplane dogfight arena", "icon": "send", "url": "https://wings.io/", "category": "Action", "keywords": "wings io plane airplane shooter" },
+      { "id": "yohoho", "title": "YoHoHo.io", "subtitle": "Pirate island battle royale", "icon": "target", "url": "https://yohoho.io/", "category": "Action", "keywords": "yohoho io pirate battle royale" },
+      { "id": "bonk", "title": "Bonk.io", "subtitle": "Physics brawler with friends", "icon": "activity", "url": "https://bonk.io/", "category": "2-player", "keywords": "bonk io physics brawler multiplayer" },
+      { "id": "gartic-io", "title": "Gartic.io", "subtitle": "Draw and guess online", "icon": "sparkles", "url": "https://gartic.io/", "category": "2-player", "keywords": "gartic io draw guess pictionary multiplayer" },
+      { "id": "voxiom", "title": "Voxiom.io", "subtitle": "Blocky voxel shooter", "icon": "cube", "url": "https://voxiom.io/", "category": "Sandbox", "keywords": "voxiom io voxel shooter sandbox" },
+      { "id": "jklm", "title": "JKLM.fun", "subtitle": "Party games with friends", "icon": "users", "url": "https://jklm.fun/", "category": "2-player", "keywords": "jklm fun party games multiplayer" },
+      { "id": "typeracer", "title": "TypeRacer", "subtitle": "Race by typing real quotes", "icon": "keyboard", "url": "https://play.typeracer.com/", "category": "Other", "keywords": "typeracer typing race keyboard" },
+      { "id": "freerice", "title": "Free Rice", "subtitle": "Answer quiz questions and help feed people", "icon": "graduation-cap", "url": "https://freerice.com/", "category": "Puzzle", "keywords": "free rice quiz trivia learn donate" },
+      { "id": "littlealchemy2", "title": "Little Alchemy 2", "subtitle": "Combine elements to discover new things", "icon": "sparkles", "url": "https://littlealchemy2.com/", "category": "Puzzle", "keywords": "little alchemy 2 puzzle combine crafting" },
+      { "id": "worldle", "title": "Worldle", "subtitle": "Guess the country from its shape", "icon": "globe", "url": "https://worldle.teuteuf.fr/", "category": "Puzzle", "keywords": "worldle geography country map puzzle daily" },
+      { "id": "globle", "title": "Globle", "subtitle": "Daily mystery country game", "icon": "globe-2", "url": "https://globle-game.com/", "category": "Puzzle", "keywords": "globle geography country puzzle daily" },
+      { "id": "moto-x3m", "title": "Moto X3M", "subtitle": "Time-trial motorcycle stunt racing", "icon": "rocket", "url": "https://www.crazygames.com/game/moto-x3m", "category": "Racing", "keywords": "moto x3m bike racing stunts crazygames" },
+      { "id": "drift-hunters", "title": "Drift Hunters", "subtitle": "Drift and tune cars in the browser", "icon": "gamepad", "url": "https://www.crazygames.com/game/drift-hunters", "category": "Racing", "keywords": "drift hunters cars racing crazygames" },
+      { "id": "basketball-stars", "title": "Basketball Stars", "subtitle": "Arcade basketball one-on-one", "icon": "circle", "url": "https://www.crazygames.com/game/basketball-stars", "category": "Sports", "keywords": "basketball stars sports crazygames" },
+      { "id": "penalty-shooters-2", "title": "Penalty Shooters 2", "subtitle": "Take penalty kicks and save shots", "icon": "target", "url": "https://www.crazygames.com/game/penalty-shooters-2", "category": "Sports", "keywords": "penalty shooters soccer football sports crazygames" },
+      { "id": "rocket-soccer-derby", "title": "Rocket Soccer Derby", "subtitle": "Cars playing soccer", "icon": "zap", "url": "https://www.crazygames.com/game/rocket-soccer-derby", "category": "Sports", "keywords": "rocket soccer derby cars sports crazygames" },
+      { "id": "tunnel-rush", "title": "Tunnel Rush", "subtitle": "Dodge obstacles at high speed", "icon": "activity", "url": "https://www.crazygames.com/game/tunnel-rush", "category": "Action", "keywords": "tunnel rush speed dodge crazygames" },
+      { "id": "stickman-hook", "title": "Stickman Hook", "subtitle": "Swing through tricky levels", "icon": "activity", "url": "https://www.crazygames.com/game/stickman-hook", "category": "Action", "keywords": "stickman hook swing crazygames" },
+      { "id": "checkers-online", "title": "Checkers Online", "subtitle": "Play checkers against others", "icon": "circle", "url": "https://www.checkers.online/", "category": "2-player", "keywords": "checkers draughts board multiplayer" },
+      { "id": "lichess-puzzles", "title": "Lichess Puzzles", "subtitle": "Tactics puzzles from open-source chess", "icon": "crown", "url": "https://lichess.org/training", "category": "Strategy", "keywords": "lichess chess puzzles tactics strategy" },
       { "id": "ps5-port", "title": "PS5 Port", "subtitle": "Browser game launcher (psclaud.com)", "icon": "gamepad", "url": "https://psclaud.com/", "route": "ps5", "category": "Other", "keywords": "ps5 port playstation launcher browser game" }
     ],
     "trendingPool": [
@@ -88,7 +116,11 @@
       { "id": "featured-openra", "title": "OpenRA", "subtitle": "Open-source Command & Conquer (GPL)", "icon": "shield", "url": "https://www.openra.net/", "category": "Retro", "keywords": "openra strategy rts open source retro" },
       { "id": "featured-0ad", "title": "0 A.D.", "subtitle": "Open-source ancient RTS", "icon": "crown", "url": "https://play0ad.com/", "category": "Retro", "keywords": "0 ad rts strategy open source retro" },
       { "id": "featured-pacman", "title": "Pac-Man Doodle", "subtitle": "Google's official Pac-Man Doodle", "icon": "circle", "url": "https://www.google.com/logos/2010/pacman10-i.html", "category": "Retro", "keywords": "pac-man pacman google doodle arcade retro" },
-      { "id": "featured-sudoku", "title": "Sudoku.com", "subtitle": "Daily sudoku puzzles", "icon": "hash", "url": "https://sudoku.com/", "category": "Puzzle", "keywords": "sudoku puzzle numbers daily" }
+      { "id": "featured-sudoku", "title": "Sudoku.com", "subtitle": "Daily sudoku puzzles", "icon": "hash", "url": "https://sudoku.com/", "category": "Puzzle", "keywords": "sudoku puzzle numbers daily" },
+      { "id": "featured-geoguessr", "title": "GeoGuessr", "subtitle": "Guess where you are from street views", "icon": "globe", "url": "https://www.geoguessr.com/", "category": "Puzzle", "keywords": "geoguessr geography maps world game" },
+      { "id": "featured-monkeytype", "title": "Monkeytype", "subtitle": "Clean open-source typing test", "icon": "keyboard", "url": "https://monkeytype.com/", "category": "Other", "keywords": "monkeytype typing test keyboard speed" },
+      { "id": "featured-8ball", "title": "8 Ball Pool", "subtitle": "Miniclip's official pool game", "icon": "circle", "url": "https://www.miniclip.com/games/8-ball-pool/en/", "category": "Sports", "keywords": "8 ball pool billiards miniclip sports" },
+      { "id": "featured-solitr", "title": "Solitr", "subtitle": "Play free solitaire in the browser", "icon": "layers", "url": "https://solitr.com/", "category": "Puzzle", "keywords": "solitaire cards freecell klondike puzzle" }
     ]
   },
   "portals": {
@@ -101,6 +133,19 @@
       { "id": "blooket", "title": "Blooket", "subtitle": "Classroom quiz games", "icon": "graduation-cap", "url": "https://www.blooket.com/", "keywords": "blooket classroom quiz school" },
       { "id": "gimkit", "title": "Gimkit", "subtitle": "Fast classroom game shows", "icon": "zap", "url": "https://www.gimkit.com/", "keywords": "gimkit classroom quiz school" },
       { "id": "kahoot", "title": "Kahoot!", "subtitle": "Join a live quiz room", "icon": "help-circle", "url": "https://kahoot.it/", "keywords": "kahoot quiz classroom join" },
+      { "id": "newgrounds", "title": "Newgrounds", "subtitle": "Classic indie web games and animation", "icon": "flame", "url": "https://www.newgrounds.com/games", "keywords": "newgrounds indie games portal" },
+      { "id": "y8", "title": "Y8 Games", "subtitle": "Hundreds of free browser games", "icon": "gamepad", "url": "https://www.y8.com/", "keywords": "y8 games portal free" },
+      { "id": "miniclip", "title": "Miniclip", "subtitle": "8 Ball Pool, Agar.io and more official games", "icon": "circle", "url": "https://www.miniclip.com/games/en", "keywords": "miniclip games pool portal" },
+      { "id": "silvergames", "title": "Silvergames", "subtitle": "Free online games, no download", "icon": "gamepad", "url": "https://www.silvergames.com/en/", "keywords": "silvergames games portal" },
+      { "id": "lagged", "title": "Lagged", "subtitle": "Play free games with friends", "icon": "users", "url": "https://lagged.com/", "keywords": "lagged games multiplayer portal" },
+      { "id": "gamejolt", "title": "Game Jolt", "subtitle": "Free indie games from independent creators", "icon": "rocket", "url": "https://gamejolt.com/games", "keywords": "game jolt indie games portal" },
+      { "id": "itch", "title": "itch.io Free Games", "subtitle": "Open indie game marketplace", "icon": "box", "url": "https://itch.io/games/free", "keywords": "itch io indie games portal free" },
+      { "id": "friv", "title": "Friv", "subtitle": "Quick free browser games", "icon": "zap", "url": "https://www.friv.com/", "keywords": "friv games portal" },
+      { "id": "kizi", "title": "Kizi", "subtitle": "Free online games for everyone", "icon": "layout-grid", "url": "https://kizi.com/", "keywords": "kizi games portal" },
+      { "id": "mathplayground", "title": "Math Playground", "subtitle": "Math games and logic puzzles", "icon": "graduation-cap", "url": "https://www.mathplayground.com/", "keywords": "math playground school games puzzles" },
+      { "id": "pbskids", "title": "PBS Kids Games", "subtitle": "Free learning games for kids", "icon": "sparkles", "url": "https://pbskids.org/games", "keywords": "pbs kids learning school games" },
+      { "id": "boardgamearena", "title": "Board Game Arena", "subtitle": "Play board games online with friends", "icon": "circle", "url": "https://boardgamearena.com/", "keywords": "board game arena tabletop multiplayer" },
+      { "id": "playingcards", "title": "PlayingCards.io", "subtitle": "Custom multiplayer card tables", "icon": "layers", "url": "https://playingcards.io/", "keywords": "playing cards io tabletop multiplayer" },
       { "id": "quiz-study", "title": "Solo Trivia & Flashcards", "subtitle": "Local quiz sets and custom study decks", "icon": "book-open", "route": "quiz", "keywords": "trivia flashcards study quiz trainer local" }
     ]
   },
@@ -301,6 +346,17 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-26",
+      "title": "Clean proxy browser, resilient cookie jar, bigger games, live radio and richer legal catalogs (3.3.0)",
+      "items": [
+        "The Web Proxies page is now a focused proxy browser: one clean toolbar (back, forward, reload, address, Go, Reader, Open original, Direct, Snap, full screen) over a taller page frame, with proxy nodes, service status and how-it-works tucked into one collapsible panel. A new Clean browser mode (saved on this device) strips the page down to just the bar and the proxied page for fast, distraction-free browsing.",
+        "Internet Cloak's start screen is now a tight hub: a quick-open grid of popular sites, recent pages as one-tap chips (hidden in Private mode), and a compact toolbar on phones. Bookmark, Library, Private and Lens stay one tap away.",
+        "More sites and logins work through the Worker proxy: a private per-user, per-site cookie jar now keeps session cookies for every site (not just TikTok and Roblox), all standard methods (GET, HEAD, POST, PUT, PATCH, DELETE) are allowed, and proxied pages now rewrite dynamic image, iframe, media, object, form and embed URLs plus cross-origin fetch/XHR/beacon/EventSource calls, so JavaScript-heavy pages load their real assets and APIs instead of failing silently.",
+        "Games got much bigger: all 14 built-in Instant Play games are now listed (added Pong, Block Stack, Checkers, Simon, Sudoku and Word Guess), and the online catalog adds 22+ legal game links, 13 more game portals (Newgrounds, Y8, Miniclip, Lagged, Game Jolt, itch.io, Board Game Arena and more), plus new Sports, Strategy and Racing filter chips.",
+        "Music and movies got richer legal catalogs: a Free live radio card plays listener-supported SomaFM and Radio Paradise streams straight in the Nexus player, music search now includes Internet Archive live concert and community audio collections, 5 more official music services are listed, and Movies adds more official free services (Crackle, Vudu Free, Kanopy, Hoopla) plus open film archives and public broadcasters (Internet Archive, NASA, NFB, BBC iPlayer, CBC Gem) and a JustWatch lookup."
+      ]
+    },
     {
       "date": "2026-12-26",
       "title": "Cloak Library, Notes & Planner, focus timer and nine devices (3.2.0)",

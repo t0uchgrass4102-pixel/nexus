@@ -37,7 +37,8 @@
     msgThreads: "portal.msg.threads.v1",
     coreStatus: "portal.coreStatus.v1",
     notes: "portal.notes.v1",
-    focus: "portal.focus.v1"
+    focus: "portal.focus.v1",
+    browserClean: "portal.browserClean.v1"
   };
 
   const MUSIC_STORE = {
@@ -392,7 +393,7 @@
     quiz: { tab: "trivia", session: null, flashIndex: 0, flashFlipped: false, flashOrder: [] },
     yt: { query: "", mode: "embed", videoId: null, currentUrl: "", results: [], source: "", loading: false, error: "", mirrorId: "", paramApplied: "" },
     tiktok: { query: "", mode: "embed", id: null, profile: "", currentUrl: "", info: null, loading: false, error: "", consumedLaunch: "", consumedProxy: "", pendingAuto: false, results: [], searchQuery: "", resultsLoading: false, resultsError: "", resultsNext: null },
-    browser: { input: "", currentUrl: "", proxyUrl: "", stack: [], index: -1, pendingUrl: "", pendingDirect: false, nodeId: "" },
+    browser: { input: "", currentUrl: "", proxyUrl: "", stack: [], index: -1, pendingUrl: "", pendingDirect: false, nodeId: "", clean: false },
     proxySearch: { query: "", lucky: false, loading: false, error: "", source: "", results: [], active: false, seq: 0 },
     movies: { query: "", genre: "", items: [], loading: false, error: "", searched: false, page: 1, hasMore: false, total: 0, current: null, playLoading: false, playError: "", pending: "", pendingTitle: "", pendingYear: "", watchFallback: null, popular: { rows: [], loading: false, error: "" } },
     roblox: { query: "", sort: "top-trending", items: [], loading: false, error: "", searched: false, nextToken: "", source: "" },
@@ -642,6 +643,7 @@
     loadSimState();
     loadNotesState();
     loadFocusState();
+    state.browser.clean = lsGet(LS.browserClean, false) === true;
     loadAiCatalogCache();
     const savedCore = lsGet(LS.coreStatus, null);
     if (savedCore && typeof savedCore === "object" && savedCore.items && savedCore.at) {
@@ -2893,7 +2895,7 @@
           <div class="card-title">${icon("x-circle")} What Nexus does not do</div>
           <ul class="trust-list">
             <li><strong>It is not a VPN.</strong> Your request still goes through the Nexus Worker, and your network can see that you use Nexus. Proxied sites see Cloudflare's connection, not your own address.</li>
-            <li><strong>It does not log you in or take payments for you.</strong> Most cookies and sessions are not kept, so do not enter passwords or payment details. TikTok keeps its own cookies; for logins, accounts and payments use the original site.</li>
+            <li><strong>It does not manage your accounts or take payments for you.</strong> Sites keep their own cookies in a private per-user jar inside the Worker so pages and sessions work better, but do not enter sensitive passwords or payment details. For important accounts and payments, use the original site.</li>
             <li><strong>It does not do bulk scraping.</strong> Use it for normal public pages, not bulk downloads, automated scraping or large files.</li>
             <li><strong>It does not keep your browsing history on the server.</strong> Recents, favorites and playlists live in this browser only; the Worker does not build a profile of what you read.</li>
             <li><strong>It does not add ads or tracking.</strong> Nexus puts no ad slots or third-party tracking scripts on its own pages.</li>
@@ -3080,10 +3082,16 @@
       { id: "memory", title: "Memory Match", blurb: "Find every pair of cards.", controls: "Tap cards", icon: "layers" },
       { id: "tictactoe", title: "Tic-Tac-Toe", blurb: "Beat the computer or a friend.", controls: "Tap a square", icon: "x" },
       { id: "connect4", title: "Connect Four", blurb: "Four in a row wins.", controls: "Tap a column", icon: "circle" },
-      { id: "minesweeper", title: "Minesweeper", blurb: "Clear the 9×9 board, mind the mines.", controls: "Tap to clear · Flag mode", icon: "alert-triangle" }
+      { id: "minesweeper", title: "Minesweeper", blurb: "Clear the 9×9 board, mind the mines.", controls: "Tap to clear · Flag mode", icon: "alert-triangle" },
+      { id: "pong", title: "Pong", blurb: "Paddle duel against the computer.", controls: "Arrows / drag the paddle", icon: "target" },
+      { id: "blockstack", title: "Block Stack", blurb: "Stack falling blocks without gaps.", controls: "Tap or Space to drop", icon: "layers" },
+      { id: "checkers", title: "Checkers", blurb: "Classic board game against the computer.", controls: "Tap a piece and a square", icon: "circle" },
+      { id: "simon", title: "Simon", blurb: "Repeat the growing colour pattern.", controls: "Tap the colour pads", icon: "radio" },
+      { id: "sudoku", title: "Sudoku", blurb: "Fill the grid with digits 1–9.", controls: "Tap a cell and a number", icon: "hash" },
+      { id: "wordguess", title: "Word Guess", blurb: "Guess the hidden five-letter word.", controls: "Type a word and press Enter", icon: "help-circle" }
     ];
   }
-  const GAME_CATEGORIES = ["All", "Action", "Puzzle", "2-player", "Retro", "Sandbox", "Other"];
+  const GAME_CATEGORIES = ["All", "Action", "Puzzle", "2-player", "Retro", "Sandbox", "Sports", "Strategy", "Racing", "Other"];
   function onlineGameEntries() {
     const cat = state.catalog || {};
     const items = Array.isArray(cat.games?.items) ? cat.games.items : [];
@@ -3438,13 +3446,16 @@
       <section class="card mt-4" aria-label="Free official streaming services">
         <div class="card-title">${icon("play")} Watch popular movies free on official sites</div>
         <p class="field-help">Current and 2000s+ popular movies, free with ads on the services' own official sites. Each button opens in the Nexus browser or cloaks the link.</p>
-        <div class="cluster mt-2">
-          <button type="button" class="btn btn-sm" data-browser-action="quick" data-url="https://tubitv.com/">${icon("external-link", "icon icon-sm")} Tubi</button>
-          <button type="button" class="btn btn-sm" data-browser-action="quick" data-url="https://pluto.tv/">${icon("external-link", "icon icon-sm")} Pluto TV</button>
-          <button type="button" class="btn btn-sm" data-browser-action="quick" data-url="https://watch.plex.tv/">${icon("external-link", "icon icon-sm")} Plex</button>
-          <button type="button" class="btn btn-sm" data-browser-action="quick" data-url="https://therokuchannel.roku.com/">${icon("external-link", "icon icon-sm")} The Roku Channel</button>
-          <button type="button" class="btn btn-sm" data-browser-action="quick" data-url="https://www.youtube.com/feed/storefront">${icon("external-link", "icon icon-sm")} YouTube Movies</button>
+        <div class="link-row mt-2">
+          ${MOVIE_SERVICES.map(s => `<button type="button" class="btn btn-sm" data-browser-action="quick" data-url="${attr(s.url)}">${icon("external-link", "icon icon-sm")} ${esc(s.label)}</button>`).join("")}
         </div>
+        <div class="divider"></div>
+        <div class="card-title" style="font-size:12.5px">${icon("film", "icon icon-sm")} Open film archives &amp; public broadcasters</div>
+        <p class="field-help">Legal free collections from public archives and broadcasters. Some services are region-limited or need a free library card.</p>
+        <div class="link-row mt-2">
+          ${MOVIE_COLLECTIONS.map(s => `<button type="button" class="btn btn-sm" data-browser-action="quick" data-url="${attr(s.url)}">${icon("external-link", "icon icon-sm")} ${esc(s.label)}</button>`).join("")}
+        </div>
+        <div class="link-row mt-3"><span class="small muted">Find where to watch any title:</span><button type="button" class="btn btn-sm" data-open-url="https://www.justwatch.com/">${icon("search", "icon icon-sm")} JustWatch</button></div>
       </section>
       <div id="moviePlayerBlock">${moviePlayerHtml()}</div>
       <section class="card mt-4" id="moviesPopular" aria-label="Xies Movies">
@@ -4475,11 +4486,12 @@
   function musicKey(song) { return song ? `${song.source}:${song.id}` : ""; }
   function normalizeMusicSong(raw) {
     if (!raw || typeof raw !== "object") return null;
-    const source = raw.source === "archive" ? "archive" : (raw.source === "audius" ? "audius" : "");
+    const source = raw.source === "archive" ? "archive" : (raw.source === "audius" ? "audius" : (raw.source === "radio" ? "radio" : ""));
     if (!source || !raw.id) return null;
     const artwork = String(raw.artwork || "");
     const pageUrl = String(raw.pageUrl || "");
     const direct = String(raw.direct || "");
+    if (source === "radio" && !/^https:\/\//i.test(direct)) return null;
     return {
       source,
       id: clamp(raw.id, 320),
@@ -4493,7 +4505,7 @@
       direct: /^https:\/\//i.test(direct) ? direct.slice(0, 600) : ""
     };
   }
-  function musicSourceLabel(source) { return source === "archive" ? "Internet Archive" : (source === "audius" ? "Audius" : "Music"); }
+  function musicSourceLabel(source) { return source === "archive" ? "Internet Archive" : (source === "audius" ? "Audius" : (source === "radio" ? "Live radio" : "Music")); }
   function formatMusicTime(seconds) {
     const n = Math.max(0, Math.floor(Number(seconds) || 0));
     const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = n % 60;
@@ -4502,6 +4514,7 @@
   function musicStreamUrl(song) {
     const s = normalizeMusicSong(song);
     if (!s) return "";
+    if (s.source === "radio") return s.direct || "";
     if (state.proxyToken) {
       if (s.source === "audius") return apiUrl(`/api/music/stream?src=audius&id=${encodeURIComponent(s.id)}&pt=${encodeURIComponent(state.proxyToken)}`);
       const slash = s.id.indexOf("/");
@@ -4990,7 +5003,7 @@
     } catch {}
     try {
       const safe = q.replace(/["\\]/g, " ");
-      const aq = `collection:netlabels AND mediatype:audio AND (${safe})`;
+      const aq = `(collection:netlabels OR collection:opensource_audio OR collection:etree) AND mediatype:audio AND (${safe})`;
       const res = await fetchWithTimeout(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(aq)}&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=year&fl%5B%5D=licenseurl&rows=4&page=1&output=json&sort%5B%5D=downloads+desc`, { headers: { Accept: "application/json" } }, 9000);
       if (res.ok) {
         const data = await res.json();
@@ -5118,11 +5131,11 @@
       else if (m.error) panel = `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Search failed:</strong> ${esc(m.error)} <button type="button" class="text-btn" data-music-action="retry-search">Retry</button></div></div>`;
       else if (!m.searched) panel = `<div class="empty-state">${icon("headphones")}<h3>Play full songs, free</h3><p>Search any song, artist, or album. Results come from Audius and Internet Archive netlabels and stream the whole song — no API keys, no previews, every tier including Guest.</p></div>`;
       else if (!m.results.length) panel = `<div class="empty-state">${icon("music")}<h3>No songs found</h3><p>Try another spelling or a different artist, album, or song name.</p></div>`;
-      else panel = `<div class="music-results">${m.results.map(s => songRowHtml(s)).join("")}</div><p class="field-help">${m.counts.audius} from Audius • ${m.counts.archive} from Internet Archive netlabels. Full songs stream in the player below.</p>`;
+      else panel = `<div class="music-results">${m.results.map(s => songRowHtml(s)).join("")}</div><p class="field-help">${m.counts.audius} from Audius • ${m.counts.archive} from Internet Archive netlabels and live archives. Full songs stream in the player below.</p>`;
     } else if (tab === "favorites") panel = musicFavoritesHtml();
     else panel = musicPlaylistsHtml();
     return `
-      ${pageHeadHtml("Music", "Full-length songs for free in one player — Audius and Internet Archive netlabels stream the whole track, with a queue, playlists, favorites, and lock-screen controls. Every tier including Guest can listen.", "", "headphones")}
+      ${pageHeadHtml("Music", "Full-length songs for free in one player — Audius, Internet Archive netlabels and live archives stream the whole track, plus free live radio, with a queue, playlists, favorites, and lock-screen controls. Every tier including Guest can listen.", "", "headphones")}
       <div class="music-shell">
         ${searchBar}
         ${featuredHtml}
@@ -5130,6 +5143,11 @@
           <div class="card-title">${icon("external-link", "icon icon-sm")} More music on official services</div>
           <p class="field-help">Nexus streams free full songs from Audius and Internet Archive above. These official services open in the Nexus browser for their own catalogs and apps.</p>
           <div class="link-row mt-2">${MUSIC_LINKS.map(link => `<button type="button" class="btn btn-sm" data-open-url="${attr(link.url)}">${icon("external-link", "icon icon-sm")} ${esc(link.label)}</button>`).join("")}</div>
+        </section>
+        <section class="card card-quiet" aria-label="Free live radio">
+          <div class="card-title">${icon("radio", "icon icon-sm")} Free live radio <span class="spacer"></span><span class="badge badge-green">Always on • no account</span></div>
+          <p class="field-help">Listener-supported public streams from SomaFM and Radio Paradise play right in the Nexus player like any other song — pick a station and keep browsing while it plays.</p>
+          <div class="link-row mt-2">${RADIO_STATIONS.map(st => `<button type="button" class="btn btn-sm" data-music-action="play-radio" data-radio="${attr(st.id)}">${icon("play", "icon icon-sm")} ${esc(st.title)}</button>`).join("")}</div>
         </section>
         <div class="mode-switch music-tabs" role="tablist" aria-label="Music sections">${tabs}</div>
         ${panel}
@@ -5236,6 +5254,17 @@
     }), { type: "musicInfo" });
   }
   async function loadMusicDetails(song) {
+    if (song && song.source === "radio") {
+      const radioKey = musicKey(song);
+      state.music.detailsLoading = false;
+      state.music.detailsError = "";
+      state.music.details = { track: song, lyrics: "", license: "", year: "", similar: [] };
+      state.music.similar = [];
+      state.musicCache[radioKey] = { at: Date.now(), track: song, lyrics: "", license: "", year: "", similar: [] };
+      saveMusicCache();
+      renderMusicInfoModal();
+      return;
+    }
     const key = musicKey(song);
     state.music.detailsLoading = true;
     state.music.detailsError = "";
@@ -5289,6 +5318,11 @@
       return;
     }
     if (action === "retry-search") { runMusicSearch(state.music.query); return; }
+    if (action === "play-radio") {
+      const st = RADIO_STATIONS.find(x => x.id === (el.dataset.radio || ""));
+      if (st) playSongNow({ ...st, source: "radio" });
+      return;
+    }
     if (action === "retry") { if (state.player.current) loadMusicSong(state.player.current, { position: state.player.currentTime }); return; }
     if (action === "play") {
       if (!song) return;
@@ -5973,9 +6007,43 @@
   const MUSIC_LINKS = [
     { label: "Spotify", url: "https://open.spotify.com/" },
     { label: "YouTube Music", url: "https://music.youtube.com/" },
+    { label: "Apple Music", url: "https://music.apple.com/" },
+    { label: "Deezer", url: "https://www.deezer.com/" },
     { label: "SoundCloud", url: "https://soundcloud.com/" },
     { label: "Audiomack", url: "https://audiomack.com/" },
-    { label: "Bandcamp", url: "https://bandcamp.com/" }
+    { label: "Bandcamp", url: "https://bandcamp.com/" },
+    { label: "Amazon Music", url: "https://music.amazon.com/" },
+    { label: "Tidal", url: "https://listen.tidal.com/" },
+    { label: "Pandora", url: "https://www.pandora.com/" }
+  ];
+  const RADIO_STATIONS = [
+    { id: "somafm-groovesalad", title: "Groove Salad", artist: "SomaFM", album: "Live radio • ambient downtempo", direct: "https://ice1.somafm.com/groovesalad-128-mp3" },
+    { id: "somafm-dronezone", title: "Drone Zone", artist: "SomaFM", album: "Live radio • atmospheric", direct: "https://ice1.somafm.com/dronezone-128-mp3" },
+    { id: "somafm-lush", title: "Lush", artist: "SomaFM", album: "Live radio • mellow vocals", direct: "https://ice1.somafm.com/lush-128-mp3" },
+    { id: "somafm-indiepop", title: "Indie Pop Rocks!", artist: "SomaFM", album: "Live radio • indie pop", direct: "https://ice1.somafm.com/indiepop-128-mp3" },
+    { id: "somafm-beatblender", title: "Beat Blender", artist: "SomaFM", album: "Live radio • late-night beats", direct: "https://ice1.somafm.com/beatblender-128-mp3" },
+    { id: "somafm-secretagent", title: "Secret Agent", artist: "SomaFM", album: "Live radio • spy jazz", direct: "https://ice1.somafm.com/secretagent-128-mp3" },
+    { id: "radioparadise-main", title: "Radio Paradise Main Mix", artist: "Radio Paradise", album: "Live radio • eclectic rock", direct: "https://stream.radioparadise.com/mp3-128" },
+    { id: "radioparadise-mellow", title: "Radio Paradise Mellow Mix", artist: "Radio Paradise", album: "Live radio • mellow", direct: "https://stream.radioparadise.com/mellow-128" }
+  ];
+  const MOVIE_SERVICES = [
+    { label: "Tubi", url: "https://tubitv.com/" },
+    { label: "Pluto TV", url: "https://pluto.tv/" },
+    { label: "Plex", url: "https://watch.plex.tv/" },
+    { label: "The Roku Channel", url: "https://therokuchannel.roku.com/" },
+    { label: "YouTube Movies", url: "https://www.youtube.com/feed/storefront" },
+    { label: "Crackle", url: "https://www.crackle.com/" },
+    { label: "Vudu Free", url: "https://www.vudu.com/content/movies/free" },
+    { label: "Kanopy", url: "https://www.kanopy.com/" },
+    { label: "Hoopla", url: "https://www.hoopladigital.com/" }
+  ];
+  const MOVIE_COLLECTIONS = [
+    { label: "Internet Archive Feature Films", url: "https://archive.org/details/feature_films" },
+    { label: "Classic TV", url: "https://archive.org/details/classic_tv" },
+    { label: "NASA Video Library", url: "https://images.nasa.gov/" },
+    { label: "NFB Films", url: "https://www.nfb.ca/film/" },
+    { label: "BBC iPlayer (UK)", url: "https://www.bbc.co.uk/iplayer" },
+    { label: "CBC Gem (Canada)", url: "https://gem.cbc.ca/" }
   ];
   const DOWNLOAD_LINKS = [
     { label: "Cobalt", url: "https://cobalt.tools/" },
@@ -8979,6 +9047,40 @@
     </div>`).join("");
   }
 
+  function browserQuickChipsHtml() {
+    const sites = [
+      ["Google", "https://www.google.com/"],
+      ["Wikipedia", "https://en.wikipedia.org/wiki/Main_Page"],
+      ["YouTube", "https://www.youtube.com/"],
+      ["TikTok", "https://www.tiktok.com/"],
+      ["Reddit", "https://www.reddit.com/"],
+      ["Scratch", "https://scratch.mit.edu/"],
+      ["Coolmath", "https://www.coolmathgames.com/"],
+      ["example.com", "https://example.com/"]
+    ];
+    return sites.map(([label, url]) => `<button type="button" class="chip" data-browser-action="quick" data-url="${attr(url)}">${icon("external-link", "icon icon-sm")}${esc(label)}</button>`).join("");
+  }
+  function browserNavHtml(current) {
+    return `<button type="button" class="icon-btn" id="browserBackBtn" data-browser-action="back" aria-label="Back" title="Back" ${state.browser.index > 0 ? "" : "disabled"}>${icon("arrow-left")}</button>
+      <button type="button" class="icon-btn" id="browserForwardBtn" data-browser-action="forward" aria-label="Forward" title="Forward" ${state.browser.index < state.browser.stack.length - 1 ? "" : "disabled"}>${icon("arrow-right")}</button>
+      <button type="button" class="icon-btn" data-browser-action="reload" aria-label="Reload page" title="Reload page" ${current ? "" : "disabled"}>${icon("refresh-cw")}</button>`;
+  }
+  function browserAddressHtml(currentInput) {
+    return `<div class="viewer-address browser-address">${icon("globe-2", "icon icon-sm")}<input id="browserAddressInput" type="text" inputmode="url" placeholder="Paste a link or search the web" value="${attr(currentInput)}" autocomplete="off" spellcheck="false" aria-label="URL to open or words to search through the proxy"><button type="button" class="btn btn-sm btn-primary" data-browser-action="go">Go</button></div>`;
+  }
+  function browserFrameHtml() {
+    const current = state.browser.currentUrl;
+    if (state.reader.open && state.reader.target === "browser") {
+      return `<div class="viewer-frame-wrap" id="browserFrameWrap"><div class="reader-pane ${state.reader.dark ? "is-dark" : ""}" id="readerPane">${readerPaneHtml()}</div></div>`;
+    }
+    if (state.proxySearch.active) {
+      return `<div class="viewer-frame-wrap" id="browserFrameWrap"><div class="proxy-search-view" id="proxySearchView">${proxySearchPageHtml()}</div></div>`;
+    }
+    if (state.browser.proxyUrl && current) {
+      return `<div class="viewer-frame-wrap" id="browserFrameWrap"><iframe class="viewer-frame" id="browserFrame" src="${attr(state.browser.proxyUrl)}" title="Proxied web page" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; clipboard-read; encrypted-media; picture-in-picture; web-share; geolocation; pointer-lock; gamepad" allowfullscreen></iframe></div>`;
+    }
+    return `<div class="viewer-frame-wrap" id="browserFrameWrap"><div class="viewer-placeholder" id="browserPlaceholder">${icon("globe")}<h3>Open a page through your proxy</h3><p>Type a URL above and press Go. The Worker strips X-Frame-Options and CSP, rewrites paths, keeps a private cookie jar per site, and forwards realistic headers so complex pages can run inside this frame.</p><div class="chip-row browser-quick-chips">${browserQuickChipsHtml()}</div></div></div>`;
+  }
   function proxiesViewHtml() {
     const nodes = sortProxyNodes(getProxyNodes());
     const showOffline = Boolean(state.showOfflineProxies);
@@ -8987,53 +9089,71 @@
     const hiddenCount = nodes.filter(n => nodeStatus(n.id) === "dead").length;
     const current = state.browser.currentUrl;
     const currentInput = state.browser.input || current || "";
-    let frameHtml;
-    if (state.reader.open && state.reader.target === "browser") {
-      frameHtml = `<div class="viewer-frame-wrap" id="browserFrameWrap"><div class="reader-pane ${state.reader.dark ? "is-dark" : ""}" id="readerPane">${readerPaneHtml()}</div></div>`;
-    } else if (state.proxySearch.active) {
-      frameHtml = `<div class="viewer-frame-wrap" id="browserFrameWrap"><div class="proxy-search-view" id="proxySearchView">${proxySearchPageHtml()}</div></div>`;
-    } else if (state.browser.proxyUrl && current) {
-      frameHtml = `<div class="viewer-frame-wrap" id="browserFrameWrap"><iframe class="viewer-frame" id="browserFrame" src="${attr(state.browser.proxyUrl)}" title="Proxied web page" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; autoplay; clipboard-write; clipboard-read; encrypted-media; picture-in-picture; web-share; geolocation; pointer-lock; gamepad" allowfullscreen></iframe></div>`;
-    } else {
-      frameHtml = `<div class="viewer-frame-wrap" id="browserFrameWrap"><div class="viewer-placeholder" id="browserPlaceholder">${icon("globe")}<h3>Open a page through your proxy</h3><p>Type a URL above and press Go. The Worker strips X-Frame-Options, Frame-Options, and CSP, rewrites relative paths, and forwards realistic headers so the page can run inside this frame.</p><div class="chip-row"><button type="button" class="chip" data-browser-action="quick" data-url="https://example.com/">${icon("external-link")}example.com</button><button type="button" class="chip" data-browser-action="quick" data-url="https://en.wikipedia.org/wiki/Main_Page">${icon("globe")}Wikipedia</button><button type="button" class="chip" data-browser-action="quick" data-url="https://www.youtube.com/">${icon("play")}YouTube</button><button type="button" class="chip" data-browser-action="quick" data-url="https://www.tiktok.com/">${icon("music")}TikTok</button></div></div></div>`;
-    }
+    const frameHtml = browserFrameHtml();
     const currentProxy = state.browser.proxyUrl && current
       ? (state.browser.proxyUrl === current ? { node: null, direct: true } : { node: getProxyNodes().find(n => n.id === state.browser.nodeId) || null, direct: false })
       : { node: null, direct: false };
-    return `
-      ${pageHeadHtml("Web Proxies", "Manage Worker proxy nodes, watch live latency, and browse through the active proxy. Custom proxy URLs stay in this browser.", `<button type="button" class="btn" data-browser-action="cloak">${icon("layers")} Internet Cloak</button><button type="button" class="btn" data-action="refresh-health">${icon("refresh-cw")} Check health</button><button type="button" class="btn btn-primary" data-action="add-proxy">${icon("plus")} Add custom proxy</button>`, "globe")}
-      <p class="trust-note proxy-notice">${icon("shield", "icon icon-sm")} For public pages only. Do not enter passwords or payment details. This is not a VPN. <button type="button" class="text-btn" data-route="trust">How Nexus works</button></p>
-      <div class="proxy-grid">
-        <section class="card" aria-label="Sandbox browser">
-          <div class="card-title">${icon("monitor")} Browser Sandbox <span class="spacer"></span><span id="browserHostBadge" class="badge ${current ? "badge-green" : ""}">${current ? esc(hostLabel(current)) : "Ready"}</span></div>
-          <div class="viewer-toolbar">
-            <button type="button" class="icon-btn" id="browserBackBtn" data-browser-action="back" aria-label="Back" title="Back" ${state.browser.index > 0 ? "" : "disabled"}>${icon("arrow-left")}</button>
-            <button type="button" class="icon-btn" id="browserForwardBtn" data-browser-action="forward" aria-label="Forward" title="Forward" ${state.browser.index < state.browser.stack.length - 1 ? "" : "disabled"}>${icon("arrow-right")}</button>
-            <button type="button" class="icon-btn" data-browser-action="reload" aria-label="Reload page" title="Reload page" ${current ? "" : "disabled"}>${icon("refresh-cw")}</button>
-            <div class="viewer-address">${icon("globe-2", "icon icon-sm")}<input id="browserAddressInput" type="text" inputmode="url" placeholder="Paste a link or search the web" value="${attr(currentInput)}" autocomplete="off" spellcheck="false" aria-label="URL to open or words to search through the proxy"><button type="button" class="btn btn-sm btn-primary" data-browser-action="go">Go</button></div>
-            <button type="button" class="btn btn-sm" data-browser-action="reader" ${current ? "" : "disabled"} title="Read this page as clean text with Read aloud and Page Tutor">${icon("book-open")} Reader</button>
-            <button type="button" class="btn btn-sm" data-browser-action="original" ${current ? "" : "disabled"} title="Open the original site in a new tab">${icon("external-link")} Open original</button>
-            <button type="button" class="btn btn-sm" data-browser-action="direct" ${current ? "" : "disabled"}>${icon("external-link")} Direct</button>
-            <button type="button" class="btn btn-sm" data-browser-action="snap" ${canUseAI() && current ? "" : "disabled"} title="${canUseAI() ? "Capture the screen or this tab and send it to Multi-AI" : "Snap Active Tab is available on C-Tier and above"}">${icon("camera")} Snap</button>
-            <button type="button" class="btn btn-sm" data-browser-action="fullscreen" ${current ? "" : "disabled"}>${icon("maximize")} Full screen</button>
+    const routeInfo = current
+      ? (currentProxy.node ? `Loaded through <strong>${esc(currentProxy.node.name)}</strong> (${esc(nodeLatencyLabel(currentProxy.node).text)}).` : (currentProxy.direct ? "Opened <strong>directly</strong> in the frame — no proxy, so the site runs its real app." : "Opened as a direct URL fallback. Frame headers may block this page."))
+      : "Unlimited proxy pages on every tier. Session cookies stay in a private jar per site.";
+    if (state.browser.clean) {
+      return `<div class="proxy-clean">
+        <div class="browser-clean-bar" role="toolbar" aria-label="Clean proxy browser">
+          <div class="browser-nav">${browserNavHtml(current)}</div>
+          ${browserAddressHtml(currentInput)}
+          <span id="browserHostBadge" class="badge ${current ? "badge-green" : ""}">${current ? esc(hostLabel(current)) : "Ready"}</span>
+          <div class="cluster browser-clean-actions">
+            <button type="button" class="btn btn-sm" data-browser-action="reader" ${current ? "" : "disabled"} title="Reader">${icon("book-open", "icon icon-sm")}</button>
+            <button type="button" class="btn btn-sm" data-browser-action="original" ${current ? "" : "disabled"} title="Open original site">${icon("external-link", "icon icon-sm")}</button>
+            <button type="button" class="btn btn-sm" data-browser-action="snap" ${canUseAI() && current ? "" : "disabled"} title="Snap to Multi-AI">${icon("camera", "icon icon-sm")}</button>
+            <button type="button" class="btn btn-sm" data-browser-action="fullscreen" ${current ? "" : "disabled"} title="Full screen">${icon("maximize", "icon icon-sm")}</button>
+            <button type="button" class="btn btn-sm btn-primary" data-browser-action="clean" title="Exit clean browser">${icon("layout-grid", "icon icon-sm")} Exit clean</button>
           </div>
-          ${frameHtml}
-          <div class="row-between mt-2" style="align-items:flex-start;flex-wrap:wrap;gap:8px">
-            <p class="proxy-help" id="browserRouteInfo">${current ? (currentProxy.node ? `Loaded through <strong>${esc(currentProxy.node.name)}</strong> (${esc(nodeLatencyLabel(currentProxy.node).text)}).` : (currentProxy.direct ? "Opened <strong>directly</strong> in the frame — no proxy, so the site runs its real app." : "Opened as a direct URL fallback. Frame headers may block this page.")) : "Unlimited proxy pages on every tier."}</p>
+        </div>
+        ${frameHtml}
+        <div class="row-between browser-clean-foot">
+          <p class="proxy-help" id="browserRouteInfo">${routeInfo}</p>
+          <span class="badge ${state.browser.proxyUrl === current && current ? "badge-yellow" : (current ? "badge-green" : "")}">${current ? (currentProxy.node ? esc(currentProxy.node.name) : "Direct") : "No page"}</span>
+        </div>
+      </div>`;
+    }
+    return `
+      ${pageHeadHtml("Web Proxies", "A focused proxy browser with a private cookie jar per site, plus Worker nodes and health checks tucked into one collapsible panel.", `<button type="button" class="btn" data-browser-action="cloak">${icon("layers")} Internet Cloak</button><button type="button" class="btn btn-primary" data-browser-action="clean">${icon("layout-dashboard")} Clean browser</button>`, "globe")}
+      <section class="card browser-card" aria-label="Sandbox browser">
+        <div class="browser-bar" role="toolbar" aria-label="Proxy browser controls">
+          <div class="browser-nav">${browserNavHtml(current)}</div>
+          ${browserAddressHtml(currentInput)}
+          <div class="browser-actions">
+            <button type="button" class="btn btn-sm browser-tool" data-browser-action="reader" ${current ? "" : "disabled"} title="Read this page as clean text with Read aloud and Page Tutor">${icon("book-open", "icon icon-sm")}<span class="browser-btn-label"> Reader</span></button>
+            <button type="button" class="btn btn-sm browser-tool" data-browser-action="original" ${current ? "" : "disabled"} title="Open the original site in a new tab">${icon("external-link", "icon icon-sm")}<span class="browser-btn-label"> Open original</span></button>
+            <button type="button" class="btn btn-sm browser-tool" data-browser-action="direct" ${current ? "" : "disabled"} title="Try direct in the frame">${icon("external-link", "icon icon-sm")}<span class="browser-btn-label"> Direct</span></button>
+            <button type="button" class="btn btn-sm browser-tool" data-browser-action="snap" ${canUseAI() && current ? "" : "disabled"} title="${canUseAI() ? "Capture the screen or this tab and send it to Multi-AI" : "Snap Active Tab is available on C-Tier and above"}">${icon("camera", "icon icon-sm")}<span class="browser-btn-label"> Snap</span></button>
+            <button type="button" class="btn btn-sm browser-tool" data-browser-action="fullscreen" ${current ? "" : "disabled"} title="Full screen">${icon("maximize", "icon icon-sm")}<span class="browser-btn-label"> Full screen</span></button>
+            <button type="button" class="btn btn-sm browser-tool" data-browser-action="clean" title="Clean browser mode — just the bar and the page">${icon("layout-dashboard", "icon icon-sm")}<span class="browser-btn-label"> Clean</span></button>
+          </div>
+        </div>
+        ${frameHtml}
+        <div class="row-between browser-foot">
+          <p class="proxy-help" id="browserRouteInfo">${routeInfo}</p>
+          <div class="cluster">
+            <span id="browserHostBadge" class="badge ${current ? "badge-green" : ""}">${current ? esc(hostLabel(current)) : "Ready"}</span>
             <span class="badge ${state.browser.proxyUrl === current && current ? "badge-yellow" : (current ? "badge-green" : "")}">${current ? (currentProxy.node ? esc(currentProxy.node.name) : "Direct") : "No page"}</span>
           </div>
-          <p class="proxy-help">${esc(proxyLimitText())}</p>
-        </section>
+        </div>
+        <p class="proxy-help browser-foot-note">${icon("shield", "icon icon-sm")} Public pages only. Session cookies stay per site in the Worker; do not enter sensitive passwords or payment details. This is not a VPN. <button type="button" class="text-btn" data-route="trust">How Nexus works</button> · ${esc(proxyLimitText())}</p>
+      </section>
 
-        <aside class="stack">
-          <section class="card" aria-label="Proxy nodes">
+      <details class="card proxy-more">
+        <summary>${icon("server", "icon icon-sm")} Proxy nodes, service status &amp; how it works <span class="badge">${nodes.length} node${nodes.length === 1 ? "" : "s"}${state.health.checking ? " • checking…" : ""}</span></summary>
+        <div class="proxy-more-grid">
+          <section class="card card-quiet" aria-label="Proxy nodes">
             <div class="card-title">${icon("server")} Proxy Nodes <span class="spacer"></span><span class="badge ${state.health.checking ? "" : "badge-blue"}">${state.health.checking ? "Checking…" : `${nodes.length} node${nodes.length === 1 ? "" : "s"}`}</span></div>
             <div class="quick-list">${nodeRows || `<div class="empty-state" style="padding:18px 8px"><p>No proxy nodes yet. Add your Worker URL in Settings or add a custom proxy URL.</p></div>`}</div>
-            <button type="button" class="quick-add-btn" data-action="add-proxy">${icon("plus", "icon icon-sm")} Add custom proxy URL</button>
+            <div class="cluster mt-2"><button type="button" class="btn btn-sm" data-action="add-proxy">${icon("plus")} Add custom proxy URL</button><button type="button" class="btn btn-sm" data-action="refresh-health">${icon("refresh-cw")} Check health</button></div>
             ${hiddenCount ? `<label class="switch mt-2"><input type="checkbox" id="showOfflineProxies" ${showOffline ? "checked" : ""}><span class="switch-track"></span><span>Show ${hiddenCount} offline node${hiddenCount === 1 ? "" : "s"}</span></label>` : ""}
             <p class="proxy-help">Health checks run on load and once a day. Fastest working nodes are sorted first and dead nodes are hidden automatically.</p>
           </section>
-          <section class="card" aria-label="Service status">
+          <section class="card card-quiet" aria-label="Service status">
             <div class="card-title">${icon("activity")} Service status <span class="spacer"></span><span class="badge">${state.health.checking ? "Checking…" : (state.health.lastCheckedAt ? esc(`Checked ${formatRelative(state.health.lastCheckedAt)}`) : "No check yet")}</span></div>
             <div class="quick-list" role="list">${proxyServiceRowsHtml()}</div>
             <p class="proxy-help">Uses the saved health check and the daily Worker check — no new network check runs on every page load.</p>
@@ -9043,13 +9163,13 @@
             <ol class="howto-list">
               <li><span class="step-num">1</span><span><strong>You paste a link.</strong> Use the box above, the Home box, or Internet Cloak.</span></li>
               <li><span class="step-num">2</span><span><strong>Nexus fetches the page.</strong> Your browser asks the Nexus Worker, and the Worker fetches the public page from the site.</span></li>
-              <li><span class="step-num">3</span><span><strong>Sites see Nexus instead of you.</strong> The site sees the Worker's connection, not your own address.</span></li>
+              <li><span class="step-num">3</span><span><strong>Sites see Nexus instead of you.</strong> The site sees the Worker's connection, not your own address. Sites keep their own cookies in a private jar between pages.</span></li>
               <li><span class="step-num">4</span><span><strong>Links stay inside Nexus.</strong> Links, forms, styles, scripts and images are rewritten to stay on the Nexus proxy.</span></li>
             </ol>
-            <p class="field-help mt-2"><strong>What it does not do:</strong> no logins, no payments, not a VPN, and no bulk scraping. <button type="button" class="text-btn" data-route="trust">How Nexus works</button></p>
+            <p class="field-help mt-2"><strong>What it does not do:</strong> no payments, not a VPN, and no bulk scraping. <button type="button" class="text-btn" data-route="trust">How Nexus works</button></p>
           </section>
-        </aside>
-      </div>`;
+        </div>
+      </details>`;
   }
 
   function proxySearchPageHtml() {
@@ -12812,6 +12932,12 @@
 
   function handleBrowserAction(action, el) {
     if (action === "fullscreen") { toggleFullscreenElement(viewerFrameFor(el)); return; }
+    if (action === "clean") {
+      state.browser.clean = !state.browser.clean;
+      lsSet(LS.browserClean, state.browser.clean);
+      if (currentRoute() === "proxies") renderRoute({ preserveScroll: true });
+      return;
+    }
     if (action === "go") { handleBrowserGo(); return; }
     if (action === "back") { browserBack(); return; }
     if (action === "forward") { browserForward(); return; }
