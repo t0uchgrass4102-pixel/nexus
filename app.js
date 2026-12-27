@@ -7605,7 +7605,7 @@
     const elapsed = c.phase === "active" && c.startedAt ? formatCallTime(Date.now() - c.startedAt) : "";
     const email = String(c.email || "");
     const sub = c.listenOnly ? `${email} · listening only (mic busy or blocked)` : email;
-    dock.innerHTML = `<div class="call-card is-${esc(c.phase)}"><span class="call-avatar">${esc(email.slice(0, 1).toUpperCase())}</span><div class="call-text"><strong>${esc(label)}${elapsed ? ` • ${esc(elapsed)}` : ""}</strong><span>${esc(sub)}</span></div>${c.phase === "active" && !c.reconnecting && !c.listenOnly ? `<button type="button" class="call-btn ${c.muted ? "is-on" : ""}" data-call-action="mute">${icon(c.muted ? "volume-x" : "mic", "icon icon-sm")} ${c.muted ? "Unmute" : "Mute"}</button>` : ""}<button type="button" class="call-btn is-decline" data-call-action="end">${icon("x", "icon icon-sm")} End</button></div>`;
+    dock.innerHTML = `<div class="call-card is-${esc(c.phase)}"><span class="call-avatar">${esc(email.slice(0, 1).toUpperCase())}</span><div class="call-text"><strong>${esc(label)}${elapsed ? ` • ${esc(elapsed)}` : ""}</strong><span>${esc(sub)}</span></div>${c.phase === "active" && !c.listenOnly ? `<button type="button" class="call-btn ${c.muted ? "is-on" : ""}" data-call-action="mute">${icon(c.muted ? "volume-x" : "mic", "icon icon-sm")} ${c.muted ? "Unmute" : "Mute"}</button>` : ""}<button type="button" class="call-btn is-decline" data-call-action="end">${icon("x", "icon icon-sm")} End</button></div>`;
   }
   function playCallRingTone() {
     stopCallRingTone();
