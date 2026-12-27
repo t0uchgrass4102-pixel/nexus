@@ -1,5 +1,5 @@
 {
-  "version": "3.6.0",
+  "version": "3.7.0",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -346,6 +346,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Nexus stands on its own: own movie shelf, own game library, own endpoints (3.7.0)",
+      "items": [
+        "Nexus no longer pulls its movie shelf or its games from another app's service at runtime. The movie catalog ships inside Nexus's own Worker as its own data file, with its own search, at /api/movies/catalog; streams resolve at /api/movies/stream; and the shelf is a single clean Nexus grid — tap a poster, press Watch now, and it plays in Nexus's own video player from the movie's plain video file.",
+        "Games launch off Nexus only: the other app's 1,035-game hosted library is gone from the Games page. The page is now Nexus's own Instant Play arcade, Nexus's curated Game Library (opens inside Nexus), portals and emulator links — nothing launches off another app.",
+        "The Game Library card is renamed Nexus Game Library with Nexus-native copy. Everything from 3.6.0 stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Movies play as a plain video file in Nexus's own player — no third-party pages (3.6.0)",

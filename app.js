@@ -3185,7 +3185,7 @@
     const ag = state.achromaGames;
     const tab = ag.tab === "cloud" ? "cloud" : "local";
     return `
-      ${pageHeadHtml("Arcade Games", "Instant Play games run right here with no internet. The Game Library holds the hosted local library and the curated cloud grid — both open inside Nexus.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
+      ${pageHeadHtml("Arcade Games", "Instant Play games run right here with no internet. Nexus's own Game Library holds curated games that open inside Nexus — nothing launches off another app.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
       <section class="card mt-2" id="arcadeSection" aria-label="Instant Play">
         <div class="card-title">${icon("zap")} Instant Play — works offline <span class="spacer"></span><span class="badge badge-green">Instant · no loading</span></div>
         <p class="field-help">${arcade.length === 8 ? "Eight" : arcade.length} local games written in plain JavaScript — all ${arcade.length} run right here with no iframes and no network. Best scores stay on this device.</p>
@@ -3213,30 +3213,12 @@
         <p class="field-help">Free web emulators and classic-game libraries that run right in your browser. Each opens in the Nexus browser; Nexus does not host ROMs.</p>
         <div class="link-row mt-2">${EMULATOR_LINKS.map(link => `<button type="button" class="btn btn-sm" data-open-url="${attr(link.url)}">${icon("external-link", "icon icon-sm")} ${esc(link.label)}</button>`).join("")}</div>
       </section>
-      <section class="card mt-4" id="gameLibrary" aria-label="Game Library">
-        <div class="card-title">${icon("gamepad")} Game Library <span class="spacer"></span><span class="badge" data-game-sync>${esc(gameSaveStatusLabel())}</span></div>
-        <p class="field-help"><strong>Local</strong> is the hosted local game library with covers, favorites and play saves. <strong>Cloud</strong> is the curated online grid. Favorites and game saves sync to your account when you sign in; signed out, they stay on this device.</p>
-        <div class="game-lib-tabs mt-3" role="tablist" aria-label="Game library source">
-          <button type="button" class="game-lib-tab ${tab === "local" ? "is-active" : ""}" data-games-tab="local" role="tab" aria-selected="${tab === "local" ? "true" : "false"}">Local · ${ag.loaded ? ag.items.length.toLocaleString() : "1,035"}</button>
-          <button type="button" class="game-lib-tab ${tab === "cloud" ? "is-active" : ""}" data-games-tab="cloud" role="tab" aria-selected="${tab === "cloud" ? "true" : "false"}">Cloud · ${onlineGameEntries().length}</button>
-        </div>
-        <div id="gameLibLocal" class="game-lib-pane" ${tab === "local" ? "" : "hidden"}>
-          <form class="input-group mt-2" id="achromaGamesSearchForm" autocomplete="off">
-            <input class="field" id="achromaGamesSearch" type="search" placeholder="Search 1,035 local games…" aria-label="Search local games" value="${attr(ag.query || "")}">
-            <button type="button" class="btn ${ag.favOnly ? "btn-soft is-active" : ""}" data-games-fav-only aria-pressed="${ag.favOnly ? "true" : "false"}" title="Show favorites only">${icon("heart", "icon icon-sm")} Favorites</button>
-          </form>
-          <div class="chip-row mt-2" role="group" aria-label="Game source filter">
-            <button type="button" class="chip ${(ag.source || "all") === "all" ? "is-active" : ""}" data-games-source="all">All sources</button>
-            <button type="button" class="chip ${ag.source === "selenite" ? "is-active" : ""}" data-games-source="selenite">Selenite</button>
-            <button type="button" class="chip ${ag.source === "quasar" ? "is-active" : ""}" data-games-source="quasar">Quasar</button>
-            <button type="button" class="chip ${ag.source === "truffled" ? "is-active" : ""}" data-games-source="truffled">Truffled</button>
-            <button type="button" class="chip ${ag.source === "web" ? "is-active" : ""}" data-games-source="web">Web</button>
-          </div>
-          <div id="achromaGamesGrid" class="mt-2">${achromaGamesGridHtml()}</div>
-        </div>
-        <div id="gameLibCloud" class="game-lib-pane" ${tab === "cloud" ? "" : "hidden"}>
+      <section class="card mt-4" id="gameLibrary" aria-label="Nexus Game Library">
+        <div class="card-title">${icon("gamepad")} Nexus Game Library <span class="spacer"></span><span class="badge" data-game-sync>${esc(gameSaveStatusLabel())}</span></div>
+        <p class="field-help">Nexus's own games: the Instant Play arcade above runs right here with no internet, and the curated grid below opens its games inside Nexus. Favorites and game saves sync to your account when you sign in; signed out, they stay on this device.</p>
+        <div id="gameLibCloud" class="game-lib-pane">
           <div class="input-group mt-2">
-            <input class="field" id="gamesSearchInput" type="search" placeholder="Search cloud games…" aria-label="Search cloud games" value="${attr(state.gamesFilter.q)}" autocomplete="off">
+            <input class="field" id="gamesSearchInput" type="search" placeholder="Search Nexus games…" aria-label="Search Nexus games" value="${attr(state.gamesFilter.q)}" autocomplete="off">
             <button type="button" class="btn" data-games-clear>${icon("x")} Clear</button>
           </div>
           <div class="chip-row mt-2" id="gamesCategoryChips" role="group" aria-label="Game categories">
@@ -3527,22 +3509,22 @@
     const m = state.movies;
     return `
       ${pageHeadHtml("Movies", "Full films play right here inside Nexus. No redirects, no new tabs: press a poster and the whole film starts in this page.", `<button type="button" class="btn btn-primary" data-movie-action="browse">${icon("film")} Browse all films</button>`, "film")}
-      <section class="card mt-2 achroma-movies-card" id="achromaMoviesSection" aria-label="Movies & TV">
-        <div class="card-title">${icon("film")} Movies &amp; TV <span class="spacer"></span>
+      <section class="card mt-2 achroma-movies-card" id="achromaMoviesSection" aria-label="Nexus Movies">
+        <div class="card-title">${icon("film")} Nexus Movies <span class="spacer"></span>
           <span class="achroma-media-tabs" role="group" aria-label="Movies or TV shows">
             <button type="button" class="chip ${state.achromaMovies.type === "movie" ? "is-active" : ""}" data-achroma-movies-type="movie" aria-pressed="${state.achromaMovies.type === "movie" ? "true" : "false"}">Movies</button>
             <button type="button" class="chip ${state.achromaMovies.type === "tv" ? "is-active" : ""}" data-achroma-movies-type="tv" aria-pressed="${state.achromaMovies.type === "tv" ? "true" : "false"}">TV Shows</button>
           </span>
         </div>
         <form class="input-group mt-2 achroma-movies-search" id="achromaMovieSearchForm" autocomplete="off">
-          <input class="field" id="achromaMovieSearchInput" type="search" maxlength="80" placeholder="Search movies and TV shows…" aria-label="Search movies and TV shows" value="${attr(state.achromaMovies.query || "")}">
+          <input class="field" id="achromaMovieSearchInput" type="search" maxlength="80" placeholder="Search movies and shows…" aria-label="Search movies and shows" value="${attr(state.achromaMovies.query || "")}">
           <button type="submit" class="btn btn-primary">${icon("search")} Search</button>
           <button type="button" class="btn" data-achroma-search-clear ${(!state.achromaMovies.query && state.achromaMovies.mode !== "search") ? "disabled" : ""}>${icon("x")} Clear</button>
         </form>
-        <p class="field-help mt-2">Current movies and TV shows from the movie catalog. Press a poster or Watch now and it plays <strong>right here inside Nexus</strong> — no new tabs or redirects, and a transparent ad blocker blocks pop-up ads and new tabs while you watch. Streams are third-party; availability varies by region and provider.</p>
+        <p class="field-help mt-2">Nexus's own movie shelf. Tap a poster and press Watch now — the movie plays in <strong>Nexus's own video player</strong> straight from its video file stream, so no third-party pages, scripts, ads or pop-ups load. Reload fetches a fresh file if a stream stalls.</p>
         <div id="achromaMoviesBody" class="mt-3">${achromaMoviesBodyHtml()}</div>
       </section>
-      <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Only films from 2000 onward are listed. Press a film to watch it right here, and use the free official streaming services below for current popular movies. Playback in the Internet Archive player uses openly licensed films and official services; the Movies &amp; TV card above opens third-party providers.</div></div>
+      <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Nexus Movies above plays every title in Nexus's own player from the movie's video file stream; the Internet Archive player below uses openly licensed films, and the official streaming services cover current releases.</div></div>
       <section class="card mt-4" aria-label="Free official streaming services">
         <div class="card-title">${icon("play")} Watch popular movies free on official sites</div>
         <p class="field-help">Current and 2000s+ popular movies, free with ads on the services' own official sites. Each button opens in the Nexus browser or cloaks the link.</p>
@@ -16146,8 +16128,6 @@
   }
   function ensureAchromaGamesLoaded() {
     updateGameLibraryTabs();
-    refreshAchromaGamesGrid();
-    if (!state.achromaGames.loaded && !state.achromaGames.loading) loadAchromaGames();
   }
   function switchGameLibraryTab(tab) {
     state.achromaGames.tab = tab === "cloud" ? "cloud" : "local";
@@ -16297,7 +16277,7 @@
     am.error = "";
     if (am.loadedType !== type) { am.hero = []; am.top10 = []; am.rows = []; am.loaded = false; }
     renderAchromaMoviesIntoDom();
-    const res = await apiFetch(`/api/achroma/movies?mode=home&type=${type}`, { timeoutMs: 22000, quiet: true, skipAuthHandling: true });
+    const res = await apiFetch(`/api/movies/catalog?mode=home&type=${type}`, { timeoutMs: 22000, quiet: true, skipAuthHandling: true });
     if (am.loadSeq !== token) return;
     am.loading = false;
     if (am.type !== type) return;
@@ -16334,7 +16314,7 @@
     am.searchError = "";
     am.results = [];
     renderAchromaMoviesIntoDom();
-    const res = await apiFetch(`/api/achroma/movies?mode=search&type=${type}&q=${encodeURIComponent(q)}`, { timeoutMs: 22000, quiet: true, skipAuthHandling: true });
+    const res = await apiFetch(`/api/movies/catalog?mode=search&type=${type}&q=${encodeURIComponent(q)}`, { timeoutMs: 22000, quiet: true, skipAuthHandling: true });
     if (am.mode !== "search" || am.query !== q || am.type !== type) return;
     am.searchLoading = false;
     if (res.ok && res.data && res.data.ok) {
@@ -16470,31 +16450,25 @@
         <div class="achroma-movie-grid mt-2">${am.results.map(achromaMovieCardHtml).join("")}</div>`;
     }
     if (am.loading && !am.rows.length && !am.hero.length && !am.top10.length) {
-      return `<div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Loading Movies &amp; TV…</h3><p>Fetching the featured titles, top 10 and rows.</p></div>`;
+      return `<div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Loading Nexus Movies…</h3><p>Fetching the movie shelf.</p></div>`;
     }
     if (am.error && !am.rows.length && !am.hero.length && !am.top10.length) {
-      return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Movies &amp; TV did not load:</strong> ${esc(am.error)} <button type="button" class="text-btn" data-achroma-movies-retry>Retry</button></div></div>`;
+      return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Nexus Movies did not load:</strong> ${esc(am.error)} <button type="button" class="text-btn" data-achroma-movies-retry>Retry</button></div></div>`;
     }
-    const rows = achromaMovieRows();
-    const activeRow = rows.find(row => row.key === am.genre) || null;
-    const chips = achromaRowChipsHtml();
-    if (activeRow) {
-      const seen = new Set();
-      const items = achromaDedupeItems(activeRow.items, seen, 60);
-      return `<div class="achroma-row-head"><h3 class="achroma-row-title">${icon("film", "icon icon-sm")} ${esc(achromaRowLabel(activeRow.key))} <span class="achroma-row-note">${items.length} title${items.length === 1 ? "" : "s"}</span></h3><button type="button" class="text-btn" data-achroma-genre="">${icon("x", "icon icon-sm")} Variety mix</button></div>
-        ${chips}
-        <div class="achroma-movie-grid mt-3">${items.map(achromaMovieCardHtml).join("")}</div>`;
+    const seen = new Set();
+    const all = [];
+    for (const item of [...(am.hero || []), ...(am.top10 || []), ...achromaMovieRows().flatMap(row => row.items || [])]) {
+      if (!item || !item.id) continue;
+      const id = String(item.id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      all.push(item);
     }
-    const heroList = am.hero && am.hero.length ? am.hero : am.top10;
-    const hero = heroList && heroList.length ? achromaMovieHeroHtml(heroList[0]) : "";
-    const top10 = (am.top10 || []).length ? `<div class="achroma-row"><h3 class="achroma-row-title">${icon("trending-up", "icon icon-sm")} Top 10 today</h3><div class="achroma-strip">${am.top10.map((item, i) => `<span class="achroma-rank-wrap"><span class="achroma-rank">${i + 1}</span>${achromaMovieCardHtml(item)}</span>`).join("")}</div></div>` : "";
-    const mixItems = achromaMovieMixItems(48);
-    const mix = mixItems.length ? `<div class="achroma-row"><h3 class="achroma-row-title">${icon("sparkles", "icon icon-sm")} Variety mix <span class="achroma-row-note">different genres and eras picked across every row</span></h3><div class="achroma-movie-grid">${mixItems.map(achromaMovieCardHtml).join("")}</div></div>` : "";
-    const rowStrips = rows.map(row => `<div class="achroma-row"><h3 class="achroma-row-title">${esc(achromaRowLabel(row.key))}</h3><div class="achroma-strip">${row.items.map(achromaMovieCardHtml).join("")}</div></div>`).join("");
-    if (!hero && !top10 && !mix && !rowStrips) {
+    if (!all.length) {
       return `<div class="empty-state movie-state">${icon("film")}<h3>Nothing to show yet</h3><p>Try searching for a movie or show above.</p></div>`;
     }
-    return `${hero}${chips}${top10}${mix}${rowStrips}`;
+    return `<div class="achroma-row-head"><h3 class="achroma-row-title">${icon("film", "icon icon-sm")} ${am.type === "tv" ? "TV shows" : "Movies"} <span class="achroma-row-note">${all.length} title${all.length === 1 ? "" : "s"} — tap one to watch in Nexus</span></h3></div>
+      <div class="achroma-movie-grid mt-3">${all.map(achromaMovieCardHtml).join("")}</div>`;
   }
   function renderAchromaMoviesIntoDom() {
     const am = state.achromaMovies;
@@ -16553,7 +16527,7 @@
     updateMoviePlayNote(`Loading the video file for <strong>${esc(mp.title || "your movie")}</strong>…`);
     const type = mp.item.media === "tv" ? "tv" : "movie";
     const query = `type=${type}&id=${encodeURIComponent(mp.item.id)}${type === "tv" ? `&s=${mp.season}&e=${mp.episode}` : ""}`;
-    apiFetch(`/api/achroma/stream?${query}`, { timeoutMs: 14000, quiet: true, skipAuthHandling: true }).then(res => {
+    apiFetch(`/api/movies/stream?${query}`, { timeoutMs: 14000, quiet: true, skipAuthHandling: true }).then(res => {
       if (seq !== movieStreamSeq || !state.moviePlay.open) return;
       const data = res && res.ok ? res.data : null;
       const url = data && data.ok && typeof data.url === "string" ? data.url : "";
