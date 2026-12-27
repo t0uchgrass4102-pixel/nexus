@@ -2324,3 +2324,90 @@ kbd { line-height: 1; }
   .core-status-row { gap: 6px; }
   .core-status-item { font-size: 11.5px; padding: 5px 7px; }
 }
+
+
+
+/* Nexus 3.2.0 — Notes & Planner, Study focus timer, official link rows, quick gate proxy, extra simulations */
+.gate-quick { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--n-border); }
+.gate-quick label { font-size: 12px; font-weight: 600; color: var(--n-text-2); }
+.gate-quick .input-group { display: flex; gap: 8px; }
+.gate-quick .field { flex: 1; min-width: 0; }
+.gate-quick .field-help { margin: 0; }
+.notes-shell { display: grid; gap: 12px; }
+.notes-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.notes-toolbar .field { flex: 1 1 220px; min-width: 0; }
+.notes-group { display: flex; flex-direction: column; gap: 10px; }
+.notes-group + .notes-group { margin-top: 16px; }
+.notes-group-title { display: flex; align-items: center; gap: 7px; margin: 4px 0 0; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; color: var(--n-text); }
+.notes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.note-card { display: flex; flex-direction: column; gap: 7px; padding: 13px 14px; border: 1px solid var(--n-border); border-left: 4px solid #94a3b8; border-radius: 10px; background: var(--n-surface); min-width: 0; }
+.note-card.note-color-amber { border-left-color: #f59e0b; }
+.note-card.note-color-rose { border-left-color: #e11d48; }
+.note-card.note-color-emerald { border-left-color: #10b981; }
+.note-card.note-color-sky { border-left-color: #0ea5e9; }
+.note-card.note-color-violet { border-left-color: #8b5cf6; }
+.note-card-head { display: flex; align-items: flex-start; gap: 7px; }
+.note-color-dot { width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; margin-top: 5px; flex: none; display: inline-block; }
+.note-color-option.note-color-amber .note-color-dot { background: #f59e0b; }
+.note-color-option.note-color-rose .note-color-dot { background: #e11d48; }
+.note-color-option.note-color-emerald .note-color-dot { background: #10b981; }
+.note-color-option.note-color-sky .note-color-dot { background: #0ea5e9; }
+.note-color-option.note-color-violet .note-color-dot { background: #8b5cf6; }
+.note-title { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 650; color: var(--n-text); overflow-wrap: anywhere; }
+.note-pin { width: 28px; height: 28px; border: 1px solid var(--n-border); border-radius: 7px; color: var(--n-muted); flex: none; }
+.note-pin.is-on { color: #d97706; background: #fffbeb; border-color: #fcd34d; }
+.note-pin.is-on .icon { fill: currentColor; }
+.note-body { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--n-text-2); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
+.note-card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 4px; }
+.note-due.is-overdue { background: #fef2f2 !important; color: #b42318 !important; }
+.note-due.is-soon { background: #fffbeb !important; color: #b54708 !important; }
+.note-course { align-self: flex-start; }
+.note-card.is-pinned .note-title::after { content: " • pinned"; font-size: 10.5px; font-weight: 600; color: var(--n-muted); }
+.note-color-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.note-color-option { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid var(--n-border); border-radius: 8px; font-size: 12px; cursor: pointer; background: var(--n-surface); color: var(--n-text-2); }
+.note-color-option input { margin: 0; accent-color: var(--accent); }
+.note-color-option .note-color-dot { margin-top: 0; }
+.note-color-option:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); color: var(--n-text); }
+.note-form .field-row { display: flex; flex-direction: column; gap: 5px; }
+.note-form-row { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px; }
+.note-form-row > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+@media (max-width: 560px) {
+  .note-form-row { grid-template-columns: 1fr; }
+  .notes-grid { grid-template-columns: 1fr; }
+}
+.focus-panel { display: flex; flex-direction: column; gap: 8px; }
+.focus-phase { margin: 2px 0 0; font-size: 17px; letter-spacing: -0.02em; }
+.focus-clock { font-size: clamp(34px, 7vw, 48px); font-weight: 760; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; color: var(--n-text); }
+.focus-controls { flex-wrap: wrap; }
+.focus-settings { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.focus-settings > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.focus-mini-root { position: fixed; left: 12px; right: 12px; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 75; display: flex; justify-content: center; pointer-events: none; }
+.focus-mini-root[hidden] { display: none !important; }
+.focus-mini { pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; padding: 7px 10px 7px 12px; border: 1px solid var(--n-border); border-radius: 999px; background: rgba(255,255,255,.97); box-shadow: 0 10px 30px rgba(17,24,39,.14); backdrop-filter: saturate(180%) blur(10px); color: var(--n-text); font-size: 12px; }
+.focus-mini-phase { display: inline-flex; align-items: center; gap: 5px; font-weight: 650; color: var(--n-muted); }
+.focus-mini-clock { font-size: 14px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; min-width: 48px; text-align: center; }
+.focus-mini .icon-btn { width: 30px; height: 30px; border: 1px solid var(--n-border); border-radius: 50%; color: var(--n-text); }
+.focus-mini .text-btn { white-space: nowrap; }
+body.has-mini-player .focus-mini-root { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 78px); }
+body.has-mini-player.has-focus-mini .view { padding-bottom: 168px; }
+body.has-focus-mini:not(.has-mini-player) .view { padding-bottom: 96px; }
+body.has-mini-player.has-focus-mini .call-dock { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 138px); }
+body.has-focus-mini:not(.has-mini-player) .call-dock { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 68px); }
+.link-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.link-row .small { display: inline-flex; align-items: center; gap: 4px; }
+.sim-iphone { background: #f3f4f6; }
+.sim-iphone .sim-tabs-ipad { padding: 4px 6px 0; }
+.sim-iphone .sim-tab { max-width: 108px; }
+.sim-iphone-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 10px 0; background: #f9fafb; border-top: 1px solid #e5e7eb; flex: none; color: #6b7280; }
+.sim-iphone-url { flex: 1; text-align: center; font-size: 11px; font-weight: 600; color: #374151; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sim-handheld-name { font-weight: 650; font-size: 10.5px; letter-spacing: .02em; opacity: .92; }
+.sim-linux { background: #111827; }
+.sim-linux .sim-taskbar { background: #161616; }
+.sim-linux .sim-start-btn { color: #fb923c; }
+.sim-linux .sim-win11-top { background: #1f2937; color: #e5e7eb; border-bottom-color: #374151; }
+.sim-linux .sim-tabs-edge .sim-tab { background: #374151; color: #f9fafb; }
+.sim-linux .sim-tabs-edge .sim-tab.is-active { background: #fff; color: #111827; }
+.sim-linux .sim-omnibox-row { background: #1f2937; border-bottom-color: #374151; }
+.sim-linux .sim-search-pill { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.18); color: #e5e7eb; }
+.sim-steamdeck .sim-android-status { background: #0b1f3a; }
+.sim-switch .sim-android-status { background: #b91c1c; }

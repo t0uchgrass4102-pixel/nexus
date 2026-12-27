@@ -1,5 +1,5 @@
 {
-  "version": "3.1.1",
+  "version": "3.2.0",
   "updated": "2026-12-25",
   "site": {
     "name": "Nexus",
@@ -301,6 +301,18 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-26",
+      "title": "Cloak Library, Notes & Planner, focus timer and nine devices (3.2.0)",
+      "items": [
+        "Internet Cloak now has its own Library: bookmark pages, search your history, remove entries, turn on Private mode so visits and session tabs are not saved, and export or import a JSON backup of bookmarks, history and open tabs. The bar shows Bookmark, Library and Private toggles with clear on/off states.",
+        "New Notes & Planner page: write homework, reminders and class notes with an optional course and due date, pin important notes, tag them with six colours, search everything, see a Due soon group sorted nearest first, and export or import your notes as JSON. Notes stay in this browser and work offline.",
+        "Study focus timer on the Quiz page: pick 15/25/45/60-minute focus and 5/10/15-minute break lengths, start, pause, skip or reset, and see today's completed sessions. It keeps counting while you move around Nexus with a small bottom bar, survives reloads, and plays a gentle chime only when the tab is visible.",
+        "Simulations now covers nine devices — added iPhone, Linux Desktop, Steam Deck, and Nintendo Switch alongside Chromebook, Windows 11, MacBook, iPad, and Android.",
+        "New official-link rows save a step: an Emulator directory on Games (Internet Archive Software Library, EmulatorJS, JSNES, Copy.sh, PCjs, WebRetro), More study tools on Quiz (Quizlet, Kahoot!, Blooket, Gimkit, Khan Academy, Photomath, Desmos, WolframAlpha), official music apps on Music, download tools on YouTube, and a Download button in TikTok mirror mode.",
+        "The sign-in gate has a quick-proxy box: paste a link (or search words) and Nexus starts a Guest pass and opens it right away. All earlier cool-down, tier, proxy and trust behavior is unchanged."
+      ]
+    },
     {
       "date": "2026-12-26",
       "title": "Shared Wi-Fi cool-downs count each device (3.1.1)",

@@ -35,7 +35,9 @@
     soundboardCache: "portal.soundboard.cache.v4",
     msgInbox: "portal.msg.inbox.v1",
     msgThreads: "portal.msg.threads.v1",
-    coreStatus: "portal.coreStatus.v1"
+    coreStatus: "portal.coreStatus.v1",
+    notes: "portal.notes.v1",
+    focus: "portal.focus.v1"
   };
 
   const MUSIC_STORE = {
@@ -55,6 +57,7 @@
     games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox", movies: "Movies",
     social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
     music: "Music", chromebook: "Simulations",
+    notes: "Notes & Planner",
     quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Dev Tools", ps5: "PS5 Port", roblox: "Roblox", trust: "How Nexus Works"
   };
 
@@ -63,6 +66,7 @@
     games: "gamepad", portals: "layout-grid", cloud: "cloud", movies: "film",
     social: "share-2", youtube: "play", tiktok: "music",
     music: "headphones", chromebook: "laptop",
+    notes: "clipboard",
     quiz: "book-open", proxies: "globe", ai: "bot", devtools: "terminal", ps5: "gamepad", roblox: "box", trust: "shield"
   };
 
@@ -404,6 +408,12 @@
     broadcast: null,
     seenBroadcast: "",
     guestCooldownUntil: 0,
+    pendingGateUrl: "",
+    notesList: [], notesQuery: "", notesColor: "All",
+    focus: {
+      phase: "focus", running: false, endsAt: 0, remaining: 25 * 60,
+      focusMin: 25, breakMin: 5, sessions: 0, date: "", sound: true
+    },
     apiLog: [],
     clientLog: [],
     modal: null,
@@ -630,6 +640,8 @@
       : null;
     loadMusicState();
     loadSimState();
+    loadNotesState();
+    loadFocusState();
     loadAiCatalogCache();
     const savedCore = lsGet(LS.coreStatus, null);
     if (savedCore && typeof savedCore === "object" && savedCore.items && savedCore.at) {
@@ -1114,8 +1126,9 @@
     addNavAction("youtube", "Search and embed YouTube without Error 153", "Apps & Tools", "play");
     addNavAction("tiktok", "TikTok embeds, proxy, and mirror modes", "Apps & Tools", "music");
     addNavAction("music", "Full-song music player, queue, playlists, and favorites", "Apps & Tools", "headphones");
-    addNavAction("chromebook", "Simulate a Chromebook, Windows, Mac, iPad, or Android screen", "Apps & Tools", "laptop");
-    addNavAction("quiz", "Solo trivia and flashcard trainer", "Apps & Tools", "book-open");
+    addNavAction("chromebook", "Simulate a Chromebook, Windows, Mac, iPad, Android, iPhone, Linux, Steam Deck, or Switch screen", "Apps & Tools", "laptop");
+    addNavAction("notes", "Notes and homework planner that work offline", "Apps & Tools", "clipboard");
+    addNavAction("quiz", "Solo trivia, flashcard trainer, focus timer, and study tools", "Apps & Tools", "book-open");
     addNavAction("proxies", "Proxy manager and sandbox browser", "Apps & Tools", "globe");
     addNavAction("ai", "Multi-AI assistant with screenshots", "Apps & Tools", "bot");
     addNavAction("devtools", "Admin users, codes, broadcast, and diagnostics", "Dev Tools", "terminal");
@@ -1704,6 +1717,7 @@
     scheduleGateCheck();
     updateGateConnection();
     renderMiniPlayer();
+    renderFocusMini();
   }
 
   function hideGate() {
@@ -2174,6 +2188,11 @@
     initArcade();
     initPageTabs();
     handleRouteChange();
+    if (state.pendingGateUrl) {
+      const gateTarget = state.pendingGateUrl;
+      state.pendingGateUrl = "";
+      setTimeout(() => { openInNexusBrowser(gateTarget); }, 150);
+    }
     // Non-critical setup runs after the first paint, never in front of it.
     afterPaint(() => {
       startHeartbeat();
@@ -2295,6 +2314,7 @@
           { route: "tiktok", label: "TikTok", icon: "music" },
           { route: "roblox", label: "Roblox", icon: "box" }
         ]},
+        { route: "notes", label: "Notes & Planner", icon: "clipboard" },
         { route: "quiz", label: "Quiz & Study Tools", icon: "book-open" },
         { route: "music", label: "Music", icon: "headphones" },
         { route: "chromebook", label: "Simulations", icon: "laptop" },
@@ -2589,6 +2609,7 @@
       dom.view.innerHTML = offlineViewHtml(route);
       decorateFullscreenTargets(dom.view);
       renderMiniPlayer();
+      renderFocusMini();
       return;
     }
     if (route === "home") dom.view.innerHTML = homeViewHtml();
@@ -2605,6 +2626,7 @@
     else if (route === "cloud") dom.view.innerHTML = cloudViewHtml();
     else if (route === "movies") dom.view.innerHTML = moviesViewHtml();
     else if (route === "social") dom.view.innerHTML = socialViewHtml();
+    else if (route === "notes") dom.view.innerHTML = notesViewHtml();
     else if (route === "quiz") dom.view.innerHTML = quizViewHtml();
     else if (route === "proxies") dom.view.innerHTML = proxiesViewHtml();
     else if (route === "youtube") dom.view.innerHTML = youtubeViewHtml();
@@ -2672,6 +2694,7 @@
     }
     if (route === "chromebook") setTimeout(() => { fitSimulation(); bindSimFrameEvents(); }, 0);
     renderMiniPlayer();
+    renderFocusMini();
     if (previousScroll != null) window.scrollTo(0, previousScroll);
   }
 
@@ -2835,6 +2858,7 @@
       { route: "chromebook", label: "Simulations", icon: "laptop" },
       { route: "cloud", label: "Cloud", icon: "cloud" },
       
+      { route: "notes", label: "Notes & Planner", icon: "clipboard" },
       { route: "quiz", label: "Quiz & Study", icon: "book-open" },
       { route: "social", label: "Social", icon: "share-2" },
       { route: "proxies", label: "Proxy Browser", icon: "globe" },
@@ -3112,6 +3136,11 @@
         <div id="arcadeRoomStatus" class="field-help mt-2">${esc(roomStatusLine())}</div>
       </section>
       ${featured && actionId ? `<div class="hero-card"><div class="eyebrow">${icon("trending-up")} Daily Featured</div><h2>${esc(featured.title)}</h2><p>${esc(featured.subtitle || "Today's rotating pick from the trending pool.")}</p><div class="cluster"><button type="button" class="btn btn-primary" data-open-item="${attr(actionId)}">${icon("play")} Play today's pick</button><button type="button" class="btn" data-route="games">${icon("refresh-cw")} View full arcade</button></div></div>` : ""}
+      <section class="card mt-4" id="emulatorDirectory" aria-label="Emulator directory">
+        <div class="card-title">${icon("monitor")} Emulator directory <span class="spacer"></span><span class="badge">Runs in the browser</span></div>
+        <p class="field-help">Free web emulators and classic-game libraries that run right in your browser. Each opens in the Nexus browser; Nexus does not host ROMs.</p>
+        <div class="link-row mt-2">${EMULATOR_LINKS.map(link => `<button type="button" class="btn btn-sm" data-open-url="${attr(link.url)}">${icon("external-link", "icon icon-sm")} ${esc(link.label)}</button>`).join("")}</div>
+      </section>
       <h2 class="card-title mt-4">${icon("globe")} Open online games</h2>
       <div class="card mt-2" aria-label="Search and filter online games">
         <div class="input-group">
@@ -3781,6 +3810,10 @@
             ${yt.mode === "mirror" ? `<button type="button" class="btn btn-sm" data-yt-action="next-mirror">${icon("refresh-cw")} Next mirror</button>` : ""}
             ${yt.videoId ? `<button type="button" class="btn btn-sm btn-soft" data-ai-action="explain-video" data-yt-id="${attr(yt.videoId)}">${icon("sparkles")} Ask AI about this video</button>` : ""}
           </div>
+          <div class="link-row mt-2" aria-label="YouTube download tools">
+            <span class="small muted">${icon("download", "icon icon-sm")} Download tools:</span>
+            ${DOWNLOAD_LINKS.map(link => `<button type="button" class="btn btn-sm" data-open-url="${attr(link.url)}">${icon("external-link", "icon icon-sm")} ${esc(link.label)}</button>`).join("")}
+          </div>
         </div>
         ${resultsHtml}
       </div>`;
@@ -4085,7 +4118,7 @@
       const media = info?.hdUrl || info?.playUrl || "";
       if (id && media) {
         const videoSrc = ttMediaUrl(media);
-        stage = `<div class="viewer-frame-wrap is-portrait"><video class="tiktok-video" controls playsinline preload="metadata" ${info.cover ? `poster="${attr(info.cover)}"` : ""} src="${attr(videoSrc)}" onerror="this.insertAdjacentHTML('afterend','<div class=&quot;notice is-warn mt-2&quot;>This mirror video did not load. Try Embed or open the same video in Proxy.<div class=&quot;cluster mt-2&quot;><button type=&quot;button&quot; class=&quot;btn btn-sm&quot; data-tt-action=&quot;mode&quot; data-mode=&quot;embed&quot;>Try Embed</button><button type=&quot;button&quot; class=&quot;btn btn-sm&quot; data-tt-action=&quot;mode&quot; data-mode=&quot;proxy&quot;>Open in Proxy</button></div></div>')">Your browser cannot play this video.</video><div class="cluster mt-2"><a class="btn btn-sm" href="${attr(videoSrc)}" target="_blank" rel="noopener">${icon("video")} Open video file</a></div>${tiktokMetaHtml(info)}</div>`;
+        stage = `<div class="viewer-frame-wrap is-portrait"><video class="tiktok-video" controls playsinline preload="metadata" ${info.cover ? `poster="${attr(info.cover)}"` : ""} src="${attr(videoSrc)}" onerror="this.insertAdjacentHTML('afterend','<div class=&quot;notice is-warn mt-2&quot;>This mirror video did not load. Try Embed or open the same video in Proxy.<div class=&quot;cluster mt-2&quot;><button type=&quot;button&quot; class=&quot;btn btn-sm&quot; data-tt-action=&quot;mode&quot; data-mode=&quot;embed&quot;>Try Embed</button><button type=&quot;button&quot; class=&quot;btn btn-sm&quot; data-tt-action=&quot;mode&quot; data-mode=&quot;proxy&quot;>Open in Proxy</button></div></div>')">Your browser cannot play this video.</video><div class="cluster mt-2"><a class="btn btn-sm" href="${attr(videoSrc)}" target="_blank" rel="noopener">${icon("video")} Open video file</a><a class="btn btn-sm btn-primary" href="${attr(videoSrc)}" download="nexus-tiktok-video.mp4" target="_blank" rel="noopener">${icon("download")} Download video</a></div>${tiktokMetaHtml(info)}</div>`;
       } else if (id) {
         stage = `<div class="viewer-placeholder">${icon("layers")}<h3>Mirror link not available</h3><p>TikTok's public mirror resolvers are rate-limited right now, so no direct MP4 was returned. The official TikTok player works — play this video in Embed mode instead.</p><div class="cluster"><button type="button" class="btn btn-primary" data-tt-action="mode" data-mode="embed">${icon("play")} Play in official player</button><button type="button" class="btn" data-tt-action="resolve-mirror">${icon("refresh-cw")} Try mirror again</button><button type="button" class="btn" data-tt-action="mode" data-mode="proxy">${icon("globe")} Open in Proxy</button></div></div>`;
       } else {
@@ -5093,6 +5126,11 @@
       <div class="music-shell">
         ${searchBar}
         ${featuredHtml}
+        <section class="card card-quiet" aria-label="Official music services">
+          <div class="card-title">${icon("external-link", "icon icon-sm")} More music on official services</div>
+          <p class="field-help">Nexus streams free full songs from Audius and Internet Archive above. These official services open in the Nexus browser for their own catalogs and apps.</p>
+          <div class="link-row mt-2">${MUSIC_LINKS.map(link => `<button type="button" class="btn btn-sm" data-open-url="${attr(link.url)}">${icon("external-link", "icon icon-sm")} ${esc(link.label)}</button>`).join("")}</div>
+        </section>
         <div class="mode-switch music-tabs" role="tablist" aria-label="Music sections">${tabs}</div>
         ${panel}
         <section class="music-dock" id="musicDock" aria-label="Music player">${musicDockHtml()}</section>
@@ -5390,7 +5428,559 @@
     });
   }
 
-  /* ---------- Device simulations (Chromebook, Windows 11, MacBook, iPad, Android) ---------- */
+  /* ---------- Notes & homework planner ---------- */
+
+  const NOTE_COLORS = [
+    { id: "slate", label: "Slate" },
+    { id: "amber", label: "Amber" },
+    { id: "rose", label: "Rose" },
+    { id: "emerald", label: "Emerald" },
+    { id: "sky", label: "Sky" },
+    { id: "violet", label: "Violet" }
+  ];
+  const NOTE_DUE_WINDOW_DAYS = 7;
+
+  function loadNotesState() {
+    const saved = lsGet(LS.notes, []);
+    state.notesList = Array.isArray(saved)
+      ? saved
+        .filter(n => n && typeof n === "object" && typeof n.id === "string" && n.id && typeof n.title === "string" && n.title.trim())
+        .slice(0, 200)
+        .map(n => ({
+          id: n.id,
+          title: clamp(n.title, 80),
+          body: clamp(n.body || "", 4000),
+          course: clamp(n.course || "", 60),
+          due: /^\d{4}-\d{2}-\d{2}$/.test(String(n.due || "")) ? String(n.due) : "",
+          color: NOTE_COLORS.some(c => c.id === n.color) ? n.color : "slate",
+          pinned: Boolean(n.pinned),
+          createdAt: Number(n.createdAt) || Date.now(),
+          updatedAt: Number(n.updatedAt) || Number(n.createdAt) || Date.now()
+        }))
+      : [];
+  }
+  function saveNotes() { lsSet(LS.notes, state.notesList.slice(0, 200)); }
+
+  function noteDueInfo(due) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(due || "")) return null;
+    const parts = String(due).split("-").map(Number);
+    const dueMs = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+    if (!Number.isFinite(dueMs)) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const days = Math.round((dueMs - today.getTime()) / 86400000);
+    let label = "";
+    if (days < 0) label = days === -1 ? "Overdue by 1 day" : `Overdue by ${Math.abs(days)} days`;
+    else if (days === 0) label = "Due today";
+    else if (days === 1) label = "Due tomorrow";
+    else if (days <= NOTE_DUE_WINDOW_DAYS) label = `Due in ${days} days`;
+    else {
+      try { label = `Due ${new Date(dueMs).toLocaleDateString([], { month: "short", day: "numeric" })}`; }
+      catch { label = `Due ${due}`; }
+    }
+    return { days, label, soon: days <= NOTE_DUE_WINDOW_DAYS };
+  }
+
+  function notesFiltered() {
+    const q = String(state.notesQuery || "").trim().toLowerCase();
+    const color = state.notesColor || "All";
+    return state.notesList.filter(note => {
+      if (color !== "All" && note.color !== color) return false;
+      if (!q) return true;
+      return `${note.title} ${note.body} ${note.course}`.toLowerCase().includes(q);
+    });
+  }
+
+  function noteCardHtml(note) {
+    const due = noteDueInfo(note.due);
+    return `<article class="note-card note-color-${attr(note.color)} ${note.pinned ? "is-pinned" : ""}">
+      <div class="note-card-head">
+        <span class="note-color-dot" aria-hidden="true"></span>
+        <strong class="note-title">${esc(note.title)}</strong>
+        <button type="button" class="icon-btn note-pin ${note.pinned ? "is-on" : ""}" data-notes-action="pin" data-id="${attr(note.id)}" aria-label="${note.pinned ? "Unpin note" : "Pin note"}" aria-pressed="${note.pinned ? "true" : "false"}" title="${note.pinned ? "Unpin note" : "Pin note"}">${icon("star")}</button>
+      </div>
+      ${note.course ? `<span class="badge note-course">${icon("book-open", "icon icon-sm")} ${esc(note.course)}</span>` : ""}
+      ${due ? `<span class="badge note-due ${due.days < 0 ? "is-overdue" : (due.days <= 1 ? "is-soon" : "")}">${icon("clock", "icon icon-sm")} ${esc(due.label)}</span>` : ""}
+      ${note.body ? `<p class="note-body">${esc(note.body)}</p>` : ""}
+      <div class="note-card-foot">
+        <span class="small muted">Updated ${esc(formatRelative(note.updatedAt))}</span>
+        <div class="cluster">
+          <button type="button" class="btn btn-sm" data-notes-action="edit" data-id="${attr(note.id)}">${icon("pencil", "icon icon-sm")} Edit</button>
+          <button type="button" class="btn btn-sm btn-danger" data-notes-action="delete" data-id="${attr(note.id)}">${icon("trash-2", "icon icon-sm")} Delete</button>
+        </div>
+      </div>
+    </article>`;
+  }
+
+  function noteGroupHtml(title, iconName, list) {
+    if (!list.length) return "";
+    return `<section class="notes-group" aria-label="${attr(title)}">
+      <h2 class="notes-group-title">${icon(iconName, "icon icon-sm")} ${esc(title)} <span class="badge">${list.length}</span></h2>
+      <div class="notes-grid">${list.map(noteCardHtml).join("")}</div>
+    </section>`;
+  }
+
+  function notesBodyHtml() {
+    const filtered = notesFiltered();
+    const dueSoon = filtered
+      .filter(note => { const info = noteDueInfo(note.due); return info && info.soon; })
+      .sort((a, b) => a.due.localeCompare(b.due) || b.updatedAt - a.updatedAt);
+    const dueIds = new Set(dueSoon.map(n => n.id));
+    const pinned = filtered.filter(n => n.pinned && !dueIds.has(n.id)).sort((a, b) => b.updatedAt - a.updatedAt);
+    const rest = filtered.filter(n => !n.pinned && !dueIds.has(n.id)).sort((a, b) => b.updatedAt - a.updatedAt);
+    if (!state.notesList.length) {
+      return `<div class="empty-state">${icon("clipboard")}<h3>No notes yet</h3><p>Write homework, reminders, or class notes here. Everything stays in this browser, works offline, and never leaves your device.</p><button type="button" class="btn btn-primary" data-notes-action="new">${icon("plus")} Write your first note</button></div>`;
+    }
+    if (!filtered.length) {
+      return `<div class="empty-state">${icon("search")}<h3>No notes match</h3><p>Try another word or colour tag, or clear the filters.</p><button type="button" class="btn" data-notes-action="clear-filters">${icon("x")} Clear filters</button></div>`;
+    }
+    return `${noteGroupHtml("Due soon", "clock", dueSoon)}${noteGroupHtml("Pinned", "star", pinned)}${noteGroupHtml((String(state.notesQuery || "").trim() || (state.notesColor && state.notesColor !== "All")) ? "Matching notes" : "All notes", "clipboard", rest)}`;
+  }
+
+  function notesViewHtml() {
+    const dueSoonCount = state.notesList.filter(note => { const info = noteDueInfo(note.due); return info && info.soon; }).length;
+    const colorChips = [{ id: "All", label: "All" }, ...NOTE_COLORS].map(c => `<button type="button" class="chip ${state.notesColor === c.id ? "is-active" : ""}" data-notes-action="color" data-color="${attr(c.id)}" aria-pressed="${state.notesColor === c.id ? "true" : "false"}">${esc(c.label)}</button>`).join("");
+    const hasAny = state.notesList.length > 0;
+    const hasFilter = Boolean(String(state.notesQuery || "").trim()) || (state.notesColor && state.notesColor !== "All");
+    return `
+      ${pageHeadHtml("Notes & Planner", "Homework, reminders, and class notes in one place. Create, pin, tag, search, and sort by due date — all stored only in this browser and available offline.", `<button type="button" class="btn btn-primary" data-notes-action="new">${icon("plus")} New note</button><button type="button" class="btn" data-notes-action="export">${icon("download")} Export JSON</button><button type="button" class="btn" data-notes-action="import">${icon("upload")} Import JSON</button>`, "clipboard")}
+      <div class="notes-shell">
+        <section class="card" aria-label="Notes search and colour tags">
+          <div class="notes-toolbar">
+            <input class="field" id="notesSearchInput" type="search" placeholder="Search notes, courses, or due dates..." aria-label="Search notes" value="${attr(state.notesQuery || "")}" autocomplete="off">
+            <button type="button" class="btn" data-notes-action="clear-filters" ${hasFilter ? "" : "disabled"}>${icon("x")} Clear</button>
+          </div>
+          <div class="chip-row mt-2" role="group" aria-label="Filter by colour tag">${colorChips}</div>
+          <input type="file" id="notesImportInput" accept="application/json,.json" hidden>
+          <p class="field-help mt-2">${hasAny ? `${state.notesList.length} note${state.notesList.length === 1 ? "" : "s"} on this device • ${dueSoonCount ? `${dueSoonCount} due soon` : "nothing due in the next 7 days"}` : "Due dates within 7 days show in a Due soon group at the top, nearest first."}</p>
+        </section>
+        <div id="notesBody">${notesBodyHtml()}</div>
+      </div>`;
+  }
+
+  function openNoteModal(noteId) {
+    const existing = noteId ? state.notesList.find(n => n.id === noteId) : null;
+    const note = existing || { id: "", title: "", body: "", course: "", due: "", color: "slate", pinned: false };
+    openModal(modalShell({
+      title: existing ? "Edit note" : "New note",
+      subtitle: "Saved only in this browser. Works offline.",
+      iconName: "clipboard",
+      body: `<form id="noteForm" class="note-form" autocomplete="off" data-id="${attr(note.id)}">
+        <div class="field-row"><label class="field-label" for="noteTitle">Title</label><input class="field" id="noteTitle" name="title" type="text" maxlength="80" required value="${attr(note.title)}" placeholder="Chapter 4 review"></div>
+        <div class="field-row"><label class="field-label" for="noteBody">Note</label><textarea class="textarea" id="noteBody" name="body" rows="7" maxlength="4000" placeholder="Write your homework, reminders, or class notes...">${esc(note.body)}</textarea></div>
+        <div class="field-row note-form-row">
+          <div><label class="field-label" for="noteCourse">Course (optional)</label><input class="field" id="noteCourse" name="course" type="text" maxlength="60" value="${attr(note.course)}" placeholder="Biology"></div>
+          <div><label class="field-label" for="noteDue">Due date (optional)</label><input class="field" id="noteDue" name="due" type="date" value="${attr(note.due)}"></div>
+        </div>
+        <div class="field-row"><span class="field-label">Colour tag</span><div class="note-color-row" role="radiogroup" aria-label="Note colour">${NOTE_COLORS.map(c => `<label class="note-color-option note-color-${c.id}"><input type="radio" name="noteColor" value="${c.id}" ${note.color === c.id ? "checked" : ""}><span class="note-color-dot" aria-hidden="true"></span><span>${esc(c.label)}</span></label>`).join("")}</div></div>
+        <label class="switch"><input type="checkbox" id="notePinned" name="pinned" ${note.pinned ? "checked" : ""}><span class="switch-track"></span><span>Pin this note to the top</span></label>
+      </form>`,
+      footer: `<button type="button" class="btn" data-modal-close>Cancel</button><button type="submit" class="btn btn-primary" form="noteForm">${icon("check")} Save note</button>`
+    }), { type: "note" });
+    setTimeout(() => { const el = $("#noteTitle"); if (el) { try { el.focus(); el.select(); } catch {} } }, 40);
+  }
+
+  function saveNoteFromForm() {
+    const form = $("#noteForm");
+    if (!form) return;
+    const id = form.dataset.id || "";
+    const titleEl = $("#noteTitle"), bodyEl = $("#noteBody"), courseEl = $("#noteCourse"), dueEl = $("#noteDue"), pinnedEl = $("#notePinned");
+    const title = clamp(String(titleEl ? titleEl.value : "").trim(), 80);
+    if (!title) { toast("Give the note a title first.", "warn"); if (titleEl) try { titleEl.focus(); } catch {} return; }
+    const body = clamp(String(bodyEl ? bodyEl.value : ""), 4000);
+    const course = clamp(String(courseEl ? courseEl.value : "").trim(), 60);
+    const dueRaw = String(dueEl ? dueEl.value : "");
+    const due = /^\d{4}-\d{2}-\d{2}$/.test(dueRaw) ? dueRaw : "";
+    const colorInput = form.querySelector('input[name="noteColor"]:checked');
+    const color = colorInput && NOTE_COLORS.some(c => c.id === colorInput.value) ? colorInput.value : "slate";
+    const pinned = Boolean(pinnedEl && pinnedEl.checked);
+    const now = Date.now();
+    const existing = id ? state.notesList.find(n => n.id === id) : null;
+    if (existing) {
+      Object.assign(existing, { title, body, course, due, color, pinned, updatedAt: now });
+      toast("Note saved", "success", 1800);
+    } else {
+      if (state.notesList.length >= 200) { toast("You can keep up to 200 notes on this device.", "warn"); return; }
+      state.notesList.unshift({ id: `note-${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}`, title, body, course, due, color, pinned, createdAt: now, updatedAt: now });
+      toast("Note added", "success", 1800);
+    }
+    saveNotes();
+    closeModal();
+    if (currentRoute() === "notes") renderRoute({ preserveScroll: true });
+  }
+
+  function deleteNote(id) {
+    const note = state.notesList.find(n => n.id === id);
+    if (!note) return;
+    if (!window.confirm(`Delete “${note.title}”? This cannot be undone.`)) return;
+    state.notesList = state.notesList.filter(n => n.id !== id);
+    saveNotes();
+    toast("Note deleted", "info", 1800);
+    if (currentRoute() === "notes") renderRoute({ preserveScroll: true });
+  }
+
+  function toggleNotePin(id) {
+    const note = state.notesList.find(n => n.id === id);
+    if (!note) return;
+    note.pinned = !note.pinned;
+    saveNotes();
+    if (currentRoute() === "notes") renderRoute({ preserveScroll: true });
+  }
+
+  function exportNotes() {
+    if (!state.notesList.length) { toast("Add a note before exporting.", "info", 2000); return; }
+    const payload = { app: "Nexus", kind: "notes", version: 1, exportedAt: new Date().toISOString(), notes: state.notesList };
+    try {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "nexus-notes.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 1500);
+      toast("Notes exported", "success", 2000);
+    } catch { toast("Could not export notes in this browser.", "warn"); }
+  }
+
+  function normalizeImportedNote(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const title = clamp(String(raw.title || "").trim(), 80);
+    if (!title) return null;
+    const now = Date.now();
+    const dueRaw = String(raw.due || "");
+    return {
+      id: typeof raw.id === "string" && raw.id ? clamp(raw.id, 80) : `note-${now.toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      title,
+      body: clamp(String(raw.body || ""), 4000),
+      course: clamp(String(raw.course || "").trim(), 60),
+      due: /^\d{4}-\d{2}-\d{2}$/.test(dueRaw) ? dueRaw : "",
+      color: NOTE_COLORS.some(c => c.id === raw.color) ? raw.color : "slate",
+      pinned: Boolean(raw.pinned),
+      createdAt: Number(raw.createdAt) || now,
+      updatedAt: Number(raw.updatedAt) || Number(raw.createdAt) || now
+    };
+  }
+
+  function importNotesFromFile(file) {
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { toast("That notes file is too large (2 MB max).", "warn", 3000); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const data = safeJson(String(reader.result || ""), null);
+      const list = Array.isArray(data) ? data : (data && Array.isArray(data.notes) ? data.notes : null);
+      if (!list) { toast("That file is not a Nexus notes export.", "warn", 3000); return; }
+      const incoming = list.map(normalizeImportedNote).filter(Boolean);
+      if (!incoming.length) { toast("No notes found in that file.", "warn", 2600); return; }
+      const existingIds = new Set(state.notesList.map(n => n.id));
+      const fresh = incoming.filter(n => !existingIds.has(n.id));
+      const room = Math.max(0, 200 - state.notesList.length);
+      const add = fresh.slice(0, room);
+      if (!add.length) {
+        toast(fresh.length ? "Your notepad is full (200 notes)." : "Those notes are already in this browser.", "info", 2400);
+        return;
+      }
+      state.notesList = [...add, ...state.notesList];
+      saveNotes();
+      toast(`Imported ${add.length} note${add.length === 1 ? "" : "s"}${fresh.length > add.length ? " (200-note limit reached)" : ""}`, "success", 2800);
+      if (currentRoute() === "notes") renderRoute({ preserveScroll: true });
+    };
+    reader.onerror = () => toast("Could not read that file.", "warn");
+    reader.readAsText(file);
+  }
+
+  function handleNotesAction(action, el) {
+    if (action === "new") { openNoteModal(""); return; }
+    if (action === "edit") { openNoteModal(el.dataset.id || ""); return; }
+    if (action === "pin") { toggleNotePin(el.dataset.id || ""); return; }
+    if (action === "delete") { deleteNote(el.dataset.id || ""); return; }
+    if (action === "export") { exportNotes(); return; }
+    if (action === "import") { const input = $("#notesImportInput"); if (input) { input.value = ""; input.click(); } return; }
+    if (action === "color") {
+      const color = el.dataset.color || "All";
+      state.notesColor = color === "All" || NOTE_COLORS.some(c => c.id === color) ? color : "All";
+      if (currentRoute() === "notes") renderRoute({ preserveScroll: true });
+      return;
+    }
+    if (action === "clear-filters") {
+      state.notesQuery = "";
+      state.notesColor = "All";
+      if (currentRoute() === "notes") renderRoute({ preserveScroll: true });
+      return;
+    }
+  }
+
+  /* ---------- Study focus timer ---------- */
+
+  const FOCUS_PHASES = { focus: "Focus", break: "Break" };
+  const FOCUS_MIN_OPTIONS = { focus: [15, 25, 45, 60], break: [5, 10, 15] };
+
+  function focusDurationSec(phase) {
+    const f = state.focus;
+    const mins = phase === "break" ? f.breakMin : f.focusMin;
+    return Math.max(60, Math.round((Number(mins) || (phase === "break" ? 5 : 25)) * 60));
+  }
+  function focusRemainingSec() {
+    const f = state.focus;
+    if (f.running) return Math.max(0, Math.ceil((f.endsAt - Date.now()) / 1000));
+    return Math.max(0, Math.round(Number(f.remaining) || 0));
+  }
+  function focusClock(sec) {
+    const n = Math.max(0, Math.floor(Number(sec) || 0));
+    const m = Math.floor(n / 60), s = n % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+  function saveFocusState() {
+    const f = state.focus;
+    lsSet(LS.focus, {
+      phase: f.phase, running: f.running, endsAt: f.endsAt,
+      remaining: Math.round(f.running ? Math.max(0, (f.endsAt - Date.now()) / 1000) : (Number(f.remaining) || 0)),
+      focusMin: f.focusMin, breakMin: f.breakMin, sessions: f.sessions, date: f.date, sound: f.sound
+    });
+  }
+  function ensureFocusDay() {
+    const f = state.focus;
+    const today = localDay();
+    if (f.date !== today) {
+      f.date = today;
+      f.sessions = 0;
+      saveFocusState();
+      return true;
+    }
+    return false;
+  }
+  function loadFocusState() {
+    const f = state.focus;
+    const saved = lsGet(LS.focus, null);
+    f.phase = "focus";
+    f.running = false;
+    f.endsAt = 0;
+    f.remaining = focusDurationSec("focus");
+    f.date = localDay();
+    f.sessions = 0;
+    f.sound = true;
+    if (!saved || typeof saved !== "object") return;
+    f.phase = saved.phase === "break" ? "break" : "focus";
+    f.focusMin = FOCUS_MIN_OPTIONS.focus.includes(Number(saved.focusMin)) ? Number(saved.focusMin) : 25;
+    f.breakMin = FOCUS_MIN_OPTIONS.break.includes(Number(saved.breakMin)) ? Number(saved.breakMin) : 5;
+    f.sound = saved.sound !== false;
+    f.date = typeof saved.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(saved.date) ? saved.date : localDay();
+    f.sessions = Math.max(0, Math.min(99, Number(saved.sessions) || 0));
+    if (f.date !== localDay()) { f.date = localDay(); f.sessions = 0; }
+    f.running = Boolean(saved.running) && Number(saved.endsAt) > 0;
+    f.endsAt = f.running ? Number(saved.endsAt) : 0;
+    const savedRemaining = Math.max(0, Math.round(Number(saved.remaining) || 0));
+    f.remaining = savedRemaining || focusDurationSec(f.phase);
+    if (f.running && f.endsAt <= Date.now()) {
+      // The phase ended while the page was closed; finish it silently.
+      if (f.phase === "focus") f.sessions = Math.min(99, f.sessions + 1);
+      f.phase = f.phase === "focus" ? "break" : "focus";
+      f.running = false;
+      f.endsAt = 0;
+      f.remaining = focusDurationSec(f.phase);
+    } else if (!f.running) {
+      f.remaining = Math.max(1, Math.min(focusDurationSec(f.phase), f.remaining));
+    }
+    saveFocusState();
+  }
+  function focusChime() {
+    if (document.hidden) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try {
+      const ctx = new Ctx();
+      const now = ctx.currentTime;
+      [523.25, 659.25].forEach((freq, index) => {
+        const start = now + index * 0.22;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.14, start + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.36);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.4);
+      });
+      setTimeout(() => { try { ctx.close(); } catch {} }, 1400);
+    } catch {}
+  }
+  function focusStartPause() {
+    const f = state.focus;
+    ensureFocusDay();
+    if (f.running) {
+      f.remaining = focusRemainingSec();
+      f.running = false;
+      f.endsAt = 0;
+    } else {
+      if (f.remaining <= 0) f.remaining = focusDurationSec(f.phase);
+      f.endsAt = Date.now() + f.remaining * 1000;
+      f.running = true;
+    }
+    saveFocusState();
+    refreshFocusUi();
+  }
+  function focusSetPhase(phase, options = {}) {
+    const f = state.focus;
+    f.phase = phase === "break" ? "break" : "focus";
+    f.running = false;
+    f.endsAt = 0;
+    f.remaining = focusDurationSec(f.phase);
+    saveFocusState();
+    if (!options.silent) refreshFocusUi();
+  }
+  function focusSkipPhase() { focusSetPhase(state.focus.phase === "focus" ? "break" : "focus", { silent: true }); refreshFocusUi(); toast(`Switched to ${FOCUS_PHASES[state.focus.phase].toLowerCase()} time`, "info", 1600); }
+  function focusResetTimer() {
+    state.focus.running = false;
+    state.focus.endsAt = 0;
+    state.focus.phase = "focus";
+    state.focus.remaining = focusDurationSec("focus");
+    saveFocusState();
+    refreshFocusUi();
+  }
+  function focusCompletePhase(options = {}) {
+    const f = state.focus;
+    const finishedPhase = f.phase;
+    ensureFocusDay();
+    f.running = false;
+    f.endsAt = 0;
+    if (finishedPhase === "focus") f.sessions = Math.min(99, (Number(f.sessions) || 0) + 1);
+    f.phase = finishedPhase === "focus" ? "break" : "focus";
+    f.remaining = focusDurationSec(f.phase);
+    saveFocusState();
+    if (options.silent) return;
+    if (f.sound) focusChime();
+    toast(finishedPhase === "focus" ? `Focus session complete — ${f.sessions} today. Time for a break.` : "Break over — ready to focus again?", "success", 3800);
+  }
+  function updateFocusTickDom() {
+    const f = state.focus;
+    const clock = focusClock(focusRemainingSec());
+    $$("[data-focus-clock]").forEach(el => { if (el.textContent !== clock) el.textContent = clock; });
+    const phaseEl = document.querySelector("[data-focus-phase-label]");
+    if (phaseEl) { const phaseText = `${FOCUS_PHASES[f.phase]} time`; if (phaseEl.textContent !== phaseText) phaseEl.textContent = phaseText; }
+  }
+  function refreshFocusUi() {
+    updateFocusTickDom();
+    if (currentRoute() === "quiz" && state.user) {
+      renderQuizView();
+      renderFocusMini();
+      return;
+    }
+    renderFocusMini();
+  }
+  function focusTick() {
+    const f = state.focus;
+    if (!f) return;
+    const dayChanged = ensureFocusDay();
+    if (f.running && Date.now() >= f.endsAt) {
+      focusCompletePhase({ silent: Boolean(document.hidden) });
+      if (currentRoute() === "quiz" && state.user) renderQuizView();
+      renderFocusMini();
+      return;
+    }
+    if (dayChanged && currentRoute() === "quiz" && state.user) renderQuizView();
+    if (!document.hidden) updateFocusTickDom();
+  }
+  function handleFocusAction(action) {
+    if (action === "toggle") focusStartPause();
+    else if (action === "skip") focusSkipPhase();
+    else if (action === "reset") focusResetTimer();
+  }
+  function handleFocusSetting(el) {
+    const f = state.focus;
+    const key = el.dataset.focusSetting || "";
+    if (key === "sound") f.sound = Boolean(el.checked);
+    else if (key === "focus" || key === "break") {
+      const value = Number(el.value);
+      if (!FOCUS_MIN_OPTIONS[key].includes(value)) return;
+      f[key + "Min"] = value;
+      if (!f.running && f.phase === key) f.remaining = focusDurationSec(key);
+    }
+    saveFocusState();
+    refreshFocusUi();
+  }
+  function focusTimerPanelHtml() {
+    const f = state.focus;
+    const sessions = f.date === localDay() ? f.sessions : 0;
+    const phaseText = `${FOCUS_PHASES[f.phase]} time`;
+    return `<section class="card focus-panel" aria-label="Study focus timer">
+      <div class="row-between" style="flex-wrap:wrap;gap:10px">
+        <div><div class="eyebrow">${icon("timer")} Study focus timer</div><h2 class="focus-phase" data-focus-phase-label>${esc(phaseText)}</h2></div>
+        <div class="focus-clock" data-focus-clock aria-live="off">${focusClock(focusRemainingSec())}</div>
+      </div>
+      <div class="focus-controls cluster mt-3">
+        <button type="button" class="btn btn-primary" data-focus-action="toggle">${icon(f.running ? "pause" : "play")} ${f.running ? "Pause" : "Start"}</button>
+        <button type="button" class="btn" data-focus-action="skip">${icon("skip-forward")} Skip</button>
+        <button type="button" class="btn" data-focus-action="reset">${icon("rotate-ccw")} Reset</button>
+        <span class="spacer"></span>
+        <span class="badge badge-green" data-focus-sessions>${icon("check-circle", "icon icon-sm")} ${sessions} session${sessions === 1 ? "" : "s"} today</span>
+      </div>
+      <div class="field-row focus-settings mt-3">
+        <div><label class="field-label" for="focusFocusMin">Focus length</label><select class="select" id="focusFocusMin" data-focus-setting="focus">${FOCUS_MIN_OPTIONS.focus.map(m => `<option value="${m}" ${f.focusMin === m ? "selected" : ""}>${m} minutes</option>`).join("")}</select></div>
+        <div><label class="field-label" for="focusBreakMin">Break length</label><select class="select" id="focusBreakMin" data-focus-setting="break">${FOCUS_MIN_OPTIONS.break.map(m => `<option value="${m}" ${f.breakMin === m ? "selected" : ""}>${m} minutes</option>`).join("")}</select></div>
+      </div>
+      <label class="switch mt-2"><input type="checkbox" id="focusSoundToggle" ${f.sound ? "checked" : ""} data-focus-setting="sound"><span class="switch-track"></span><span>Gentle chime when a phase ends</span></label>
+      <p class="field-help mt-2">Sessions reset each day and stay on this device. The timer keeps counting while you browse other Nexus pages — a small bar shows at the bottom. The chime stays quiet while this tab is hidden.</p>
+    </section>`;
+  }
+  function renderFocusMini() {
+    const slot = document.getElementById("focusMiniSlot");
+    if (!slot) return;
+    const f = state.focus;
+    const active = Boolean(state.user) && (f.running || f.phase === "break" || f.remaining < focusDurationSec(f.phase));
+    const show = active && currentRoute() !== "quiz" && Boolean(state.user);
+    document.body.classList.toggle("has-focus-mini", show);
+    if (!show) {
+      if (!slot.hidden || slot.innerHTML) { slot.hidden = true; slot.innerHTML = ""; }
+      return;
+    }
+    slot.hidden = false;
+    const clock = focusClock(focusRemainingSec());
+    slot.innerHTML = `<div class="focus-mini" role="region" aria-label="Study focus timer">
+      <span class="focus-mini-phase">${icon("timer", "icon icon-sm")} ${esc(FOCUS_PHASES[f.phase])}</span>
+      <strong class="focus-mini-clock" data-focus-clock>${clock}</strong>
+      <button type="button" class="icon-btn" data-focus-action="toggle" aria-label="${f.running ? "Pause focus timer" : "Start focus timer"}" title="${f.running ? "Pause" : "Start"}">${icon(f.running ? "pause" : "play", "icon icon-sm")}</button>
+      <button type="button" class="icon-btn" data-focus-action="skip" aria-label="Skip to next phase" title="Skip">${icon("skip-forward", "icon icon-sm")}</button>
+      <button type="button" class="text-btn" data-route="quiz">Open timer</button>
+    </div>`;
+  }
+
+  /* ---------- Official launch links (emulators, study tools, music, download tools) ---------- */
+
+  const EMULATOR_LINKS = [
+    { label: "Internet Archive Software Library", url: "https://archive.org/details/softwarelibrary" },
+    { label: "EmulatorJS", url: "https://emulatorjs.org/" },
+    { label: "JSNES", url: "https://jsnes.org/" },
+    { label: "Copy.sh", url: "https://copy.sh/" },
+    { label: "PCjs", url: "https://www.pcjs.org/" },
+    { label: "WebRetro", url: "https://webretro.net/" }
+  ];
+  const STUDY_LINKS = [
+    { label: "Quizlet", url: "https://quizlet.com/" },
+    { label: "Kahoot!", url: "https://kahoot.it/" },
+    { label: "Blooket", url: "https://www.blooket.com/" },
+    { label: "Gimkit", url: "https://www.gimkit.com/" },
+    { label: "Khan Academy", url: "https://www.khanacademy.org/" },
+    { label: "Photomath", url: "https://photomath.com/" },
+    { label: "Desmos", url: "https://www.desmos.com/calculator" },
+    { label: "WolframAlpha", url: "https://www.wolframalpha.com/" }
+  ];
+  const MUSIC_LINKS = [
+    { label: "Spotify", url: "https://open.spotify.com/" },
+    { label: "YouTube Music", url: "https://music.youtube.com/" },
+    { label: "SoundCloud", url: "https://soundcloud.com/" },
+    { label: "Audiomack", url: "https://audiomack.com/" },
+    { label: "Bandcamp", url: "https://bandcamp.com/" }
+  ];
+  const DOWNLOAD_LINKS = [
+    { label: "Cobalt", url: "https://cobalt.tools/" },
+    { label: "yt-dlp", url: "https://github.com/yt-dlp/yt-dlp/releases" }
+  ];
+
+  /* ---------- Device simulations (Chromebook, Windows 11, MacBook, iPad, Android, iPhone, Linux, Steam Deck, Switch) ---------- */
 
   const SIM_DEVICES = [
     {
@@ -5435,6 +6025,39 @@
         { id: "1280x800", label: "1280 × 800 — Android tablet" },
         { id: "1920x1200", label: "1920 × 1200 — large tablet" },
         { id: "1024x768", label: "1024 × 768 — small tablet" }
+      ]
+    },
+    {
+      id: "iphone", label: "iPhone", os: "iOS", icon: "smartphone", hint: "iPhone in portrait",
+      sizes: [
+        { id: "390x844", label: "390 × 844 — iPhone 14" },
+        { id: "393x852", label: "393 × 852 — iPhone 15 Pro" },
+        { id: "430x932", label: "430 × 932 — iPhone 15 Pro Max" },
+        { id: "375x667", label: "375 × 667 — iPhone SE" }
+      ]
+    },
+    {
+      id: "linux", label: "Linux Desktop", os: "Linux", icon: "monitor", hint: "Ubuntu-style desktop",
+      sizes: [
+        { id: "1920x1080", label: "1920 × 1080 — full HD" },
+        { id: "1366x768", label: "1366 × 768 — laptop" },
+        { id: "1280x800", label: "1280 × 800 — small laptop" },
+        { id: "2560x1440", label: "2560 × 1440 — QHD" }
+      ]
+    },
+    {
+      id: "steamdeck", label: "Steam Deck", os: "SteamOS", icon: "gamepad", hint: "Handheld gaming PC",
+      sizes: [
+        { id: "1280x800", label: "1280 × 800 — Steam Deck LCD" },
+        { id: "1280x720", label: "1280 × 720 — low power" },
+        { id: "1920x1080", label: "1920 × 1080 — docked" }
+      ]
+    },
+    {
+      id: "switch", label: "Nintendo Switch", os: "Switch", icon: "gamepad", hint: "Handheld console browser",
+      sizes: [
+        { id: "1280x720", label: "1280 × 720 — handheld" },
+        { id: "1920x1080", label: "1920 × 1080 — docked" }
       ]
     }
   ];
@@ -5657,12 +6280,66 @@
         </div>
       </div>`;
   }
+  function simIphoneShell() {
+    return `<div class="sim-device sim-ipados sim-iphone">
+        <div class="sim-ipad-status"><span class="sim-clock" data-sim-clock>—</span><span class="spacer"></span>${icon("wifi", "icon icon-sm")}${icon("battery", "icon icon-sm")}</div>
+        <div class="sim-safari-bar">
+          <button type="button" class="sim-icon-btn" data-sim-action="launcher" aria-label="Tabs and apps">${icon("layout-grid", "icon icon-sm")}</button>
+          <button type="button" class="sim-icon-btn" data-sim-action="back-frame" aria-label="Back">${icon("chevron-left", "icon icon-sm")}</button>
+          ${simOmniboxForm()}
+        </div>
+        <div class="sim-tabs sim-tabs-ipad" data-sim-tabs>${simTabsInnerHtml()}</div>
+        ${simViewportHtml()}
+        <div class="sim-iphone-bar">
+          <button type="button" class="sim-icon-btn" data-sim-action="panel" aria-label="Quick settings">${icon("sliders", "icon icon-sm")}</button>
+          <span class="sim-iphone-url">Nexus</span>
+          <button type="button" class="sim-icon-btn" data-sim-action="launcher" aria-label="Apps">${icon("layout-grid", "icon icon-sm")}</button>
+        </div>
+        <div class="sim-home-bar" aria-hidden="true"></div>
+      </div>`;
+  }
+  function simLinuxShell() {
+    return `<div class="sim-device sim-windows sim-linux">
+        <div class="sim-win11-top">
+          <div class="sim-tabs sim-tabs-edge" data-sim-tabs>${simTabsInnerHtml()}</div>
+          <div class="sim-win-controls" aria-hidden="true"><span class="sim-win-min">${icon("minus", "icon icon-sm")}</span><span class="sim-win-max">${icon("maximize", "icon icon-sm")}</span><span class="sim-win-close">${icon("x", "icon icon-sm")}</span></div>
+        </div>
+        <div class="sim-omnibox-row sim-edge-bar">${simOmniboxForm()}</div>
+        ${simViewportHtml()}
+        <div class="sim-taskbar">
+          <button type="button" class="sim-start-btn" data-sim-action="launcher" aria-label="Applications" title="Applications">${icon("terminal", "icon icon-sm")}</button>
+          <button type="button" class="sim-search-pill" data-sim-action="launcher">${icon("search", "icon icon-sm")} <span>Activities</span></button>
+          ${simDockAppsHtml()}
+          <span class="spacer"></span>
+          ${simStatusHtml()}
+        </div>
+      </div>`;
+  }
+  function simHandheldShell(kind) {
+    const label = kind === "switch" ? "Nintendo Switch" : "Steam Deck";
+    return `<div class="sim-device sim-android sim-${attr(kind)}">
+        <div class="sim-android-status"><span class="sim-clock" data-sim-clock>—</span><span class="sim-handheld-name">${esc(label)}</span><span class="spacer"></span>${icon("wifi", "icon icon-sm")}${icon("battery", "icon icon-sm")}</div>
+        <div class="sim-chrome-bar">
+          <button type="button" class="sim-chrome-tabcount" data-sim-action="launcher" aria-label="Tabs and apps">${icon("box", "icon icon-sm")}<span data-sim-tab-count>${state.sim.tabs.length}</span></button>
+          ${simOmniboxForm()}
+        </div>
+        ${simViewportHtml()}
+        <div class="sim-android-nav">
+          <button type="button" class="sim-nav-btn" data-sim-action="back-frame" aria-label="Back">${icon("chevron-left", "icon icon-sm")}</button>
+          <button type="button" class="sim-nav-btn" data-sim-action="home-frame" aria-label="Home">${icon("circle", "icon icon-sm")}</button>
+          <button type="button" class="sim-nav-btn" data-sim-action="recents-frame" aria-label="Recents">${icon("layout-grid", "icon icon-sm")}</button>
+        </div>
+      </div>`;
+  }
   function simShellHtml() {
     const id = simDevice().id;
     if (id === "windows") return simWindowsShell();
     if (id === "macos") return simMacosShell();
     if (id === "ipados") return simIpadShell();
     if (id === "android") return simAndroidShell();
+    if (id === "iphone") return simIphoneShell();
+    if (id === "linux") return simLinuxShell();
+    if (id === "steamdeck" || id === "switch") return simHandheldShell(id);
     return simChromeosShell();
   }
   function simViewHtml() {
@@ -5676,10 +6353,14 @@
       windows: "Windows 11 desktop with the Start button, search, taskbar, and a Microsoft Edge-style address bar and tabs.",
       macos: "macOS menu bar, Safari-style toolbar, traffic lights, and a Dock. Use the Dock or Launchpad to jump between Nexus apps.",
       ipados: "iPadOS status bar, Safari-style address bar, compact tab bar, and a Home indicator. The dock opens Nexus apps inside the frame.",
-      android: "Android tablet with a Chrome-style tab counter and address bar, plus Back, Home, and Recents buttons that control the Nexus frame."
+      android: "Android tablet with a Chrome-style tab counter and address bar, plus Back, Home, and Recents buttons that control the Nexus frame.",
+      iphone: "iPhone with a compact status bar, Safari-style address bar, tab strip, and Home indicator. The toolbar buttons open Nexus apps and quick settings inside the phone screen.",
+      linux: "Linux desktop with a dark top bar, application launcher, Activities search, taskbar, and a browser window frame around the live Nexus page.",
+      steamdeck: "Steam Deck handheld with SteamOS-style status bar, browser address bar, and Back, Home, and Recents controls around the Nexus frame.",
+      switch: "Nintendo Switch handheld browser with a console-style status bar, address bar, and Back, Home, and Recents controls around the Nexus frame."
     };
     const note = notes[dev.id] || notes.chromeos;
-    return `${pageHeadHtml("Simulations", "Preview Nexus on a school Chromebook, a Windows 11 laptop, a MacBook, an iPad, or an Android tablet. Each simulation draws that device's real window, tabs, address bar, and app dock around a live Nexus screen — with working tabs, an address bar, an app launcher, quick settings, and a lock screen.", `<button type="button" class="btn" data-sim-action="reload">${icon("refresh-cw")} Reload Nexus</button>`, "laptop")}
+    return `${pageHeadHtml("Simulations", "Preview Nexus on nine devices: a school Chromebook, a Windows 11 laptop, a MacBook, an iPad, an Android tablet, an iPhone, a Linux desktop, a Steam Deck, or a Nintendo Switch. Each simulation draws that device's window, tabs, address bar, and controls around a live Nexus screen — with working tabs, an app launcher, quick settings, and a lock screen.", `<button type="button" class="btn" data-sim-action="reload">${icon("refresh-cw")} Reload Nexus</button>`, "laptop")}
       <div class="card sim-controls">
         <div class="sim-device-grid" role="group" aria-label="Choose a device to simulate">${deviceChips}</div>
         <div class="field-row mt-3"><label class="field-label" for="simSizeSelect">Screen size</label><select class="select" id="simSizeSelect">${sizes}</select></div>
@@ -10161,10 +10842,16 @@
 
   function quizViewHtml() {
     return `
-      ${pageHeadHtml("Quiz & Study Tools", "Solo trivia and a flashcard trainer that run locally in this browser. Create your own quiz sets, shuffle cards, and practice at your own pace.", `<button type="button" class="btn btn-primary" data-quiz-action="create-set">${icon("plus")} Create custom set</button>`, "book-open")}
+      ${pageHeadHtml("Quiz & Study Tools", "Solo trivia, a flashcard trainer, and a study focus timer that run locally in this browser. Create your own quiz sets, shuffle cards, and practice at your own pace.", `<button type="button" class="btn btn-primary" data-quiz-action="create-set">${icon("plus")} Create custom set</button>`, "book-open")}
       <div class="quiz-shell">
+        ${focusTimerPanelHtml()}
         <div class="row-between" style="flex-wrap:wrap;gap:10px">${quizTabsHtml()}<span class="badge">${quizDecks(state.quiz.tab).length} local deck${quizDecks(state.quiz.tab).length === 1 ? "" : "s"}</span></div>
         ${quizSessionHtml()}
+        <section class="card" aria-label="More study tools">
+          <div class="card-title">${icon("graduation-cap")} More study tools</div>
+          <p class="field-help">Official study sites open in the Nexus browser. Some need a free account.</p>
+          <div class="link-row mt-2">${STUDY_LINKS.map(link => `<button type="button" class="btn btn-sm" data-open-url="${attr(link.url)}">${icon("external-link", "icon icon-sm")} ${esc(link.label)}</button>`).join("")}</div>
+        </section>
       </div>`;
   }
 
@@ -12598,6 +13285,17 @@
     const actionEl = target.closest("[data-action]");
     if (actionEl) { handleGenericAction(actionEl.dataset.action || ""); return; }
 
+    const notesActionEl = target.closest("[data-notes-action]");
+    if (notesActionEl) { handleNotesAction(notesActionEl.dataset.notesAction || "", notesActionEl); return; }
+    const focusActionEl = target.closest("[data-focus-action]");
+    if (focusActionEl) { handleFocusAction(focusActionEl.dataset.focusAction || ""); return; }
+    const openUrlEl = target.closest("[data-open-url]");
+    if (openUrlEl) {
+      event.preventDefault();
+      const openUrl = openUrlEl.dataset.openUrl || "";
+      if (/^https?:\/\//i.test(openUrl)) openInNexusBrowser(openUrl);
+      return;
+    }
     const routeEl = target.closest("[data-route]");
     if (routeEl) {
       const route = routeEl.dataset.route || "home";
@@ -12652,6 +13350,17 @@
     if (id === "browserAddressInput") { state.browser.input = target.value; return; }
     if (id === "robloxSearchInput") { state.roblox.query = clamp(target.value, 80); return; }
     if (id === "musicSearchInput") { state.music.query = target.value; return; }
+    if (id === "notesSearchInput") {
+      state.notesQuery = clamp(target.value, 160);
+      debouncedInput("notesSearch", () => {
+        if (currentRoute() !== "notes") return;
+        const host = document.getElementById("notesBody");
+        if (host) host.innerHTML = notesBodyHtml();
+        const clearBtn = document.querySelector('[data-notes-action="clear-filters"]');
+        if (clearBtn) clearBtn.disabled = !String(state.notesQuery || "").trim() && state.notesColor === "All";
+      }, 90);
+      return;
+    }
     if (id === "musicPlaylistName") { state.music.newPlaylistName = target.value; return; }
     if (id === "musicSeek") {
       const value = Math.max(0, Number(target.value) || 0);
@@ -12704,6 +13413,13 @@
   function handleGlobalChange(event) {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
+    if (target.id === "notesImportInput") {
+      const file = target.files && target.files[0];
+      importNotesFromFile(file);
+      target.value = "";
+      return;
+    }
+    if (target.matches("[data-focus-setting]")) { handleFocusSetting(target); return; }
     if (target.matches("[data-ai-model-select]")) { setAIModel(target.value); return; }
     if (target.id === "musicSeek") {
       const value = Math.max(0, Number(target.value) || 0);
@@ -12798,6 +13514,16 @@
   function handleGlobalSubmit(event) {
     const target = event.target;
     if (!(target instanceof HTMLFormElement)) return;
+    if (target.id === "gateQuickProxyForm") {
+      event.preventDefault();
+      submitGateQuickProxy();
+      return;
+    }
+    if (target.id === "noteForm") {
+      event.preventDefault();
+      saveNoteFromForm();
+      return;
+    }
     if (target.id === "callsDialForm") {
       event.preventDefault();
       const input = $("#callsDialEmail");
@@ -13103,6 +13829,22 @@
     });
   }
 
+  function submitGateQuickProxy() {
+    const input = $("#gateQuickUrl");
+    const raw = String(input ? input.value : "").trim();
+    if (!raw) { showLoginError("Paste a link or type what to search for."); return; }
+    const target = looksLikeUrl(raw) ? normalizeUrl(raw) : (/^https?:\/\//i.test(raw) ? raw : searchEngineUrl(raw));
+    if (!/^https?:\/\//i.test(target)) { showLoginError("That does not look like a link."); return; }
+    if (state.guestCooldownUntil && state.guestCooldownUntil > Date.now()) {
+      const wait = Math.max(1, Math.ceil((state.guestCooldownUntil - Date.now()) / 1000));
+      showLoginError(`Slow down a moment. Try again in ${wait}s.`);
+      return;
+    }
+    if (dom.loginError) { dom.loginError.hidden = true; dom.loginError.textContent = ""; }
+    state.pendingGateUrl = target;
+    startGuestSession();
+  }
+
   async function startGuestSession() {
     const btn = document.getElementById("guestSessionBtn");
     if (state.guestCooldownUntil && state.guestCooldownUntil > Date.now()) return;
@@ -13120,6 +13862,7 @@
     const gateCooldown = coolDownSec(res);
     if (gateCooldown) {
       const message = (res && res.data && res.data.error) || `Slow down a moment. Try again in ${gateCooldown}s.`;
+      state.pendingGateUrl = "";
       logClient("warn", `Guest sign-in waiting: ${message}`);
       showGuestCooldown(message, gateCooldown);
       return;
@@ -13127,6 +13870,7 @@
     if (btn) btn.disabled = false;
     if (!res || !res.ok || !res.data || !res.data.ok) {
       const message = res && res.data && res.data.error ? res.data.error : (res && res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Guest sign-in failed.");
+      state.pendingGateUrl = "";
       showLoginError(message);
       return;
     }
@@ -13358,7 +14102,7 @@
   }
 
   function offlineViewHtml(route) {
-    return `<div class="empty-state offline-card">${icon("wifi")}<h3>You need internet for this</h3><p><strong>${esc(ROUTE_TITLES[route] || "This page")}</strong> needs a connection. Instant Play games, Quiz and your saved tabs still work offline.</p><div class="cluster"><button type="button" class="btn btn-primary" data-route="games">${icon("zap")} Instant Play</button><button type="button" class="btn" data-route="quiz">${icon("book-open")} Quiz</button><button type="button" class="btn" data-offline-retry="1">${icon("refresh-cw")} Retry</button></div></div>`;
+    return `<div class="empty-state offline-card">${icon("wifi")}<h3>You need internet for this</h3><p><strong>${esc(ROUTE_TITLES[route] || "This page")}</strong> needs a connection. Instant Play games, Notes, Quiz, the focus timer, and your saved tabs still work offline.</p><div class="cluster"><button type="button" class="btn btn-primary" data-route="games">${icon("zap")} Instant Play</button><button type="button" class="btn" data-route="notes">${icon("clipboard")} Notes</button><button type="button" class="btn" data-route="quiz">${icon("book-open")} Quiz</button><button type="button" class="btn" data-offline-retry="1">${icon("refresh-cw")} Retry</button></div></div>`;
   }
   function updateOfflineBar() {
     const offline = navigator.onLine === false;
@@ -14477,6 +15221,7 @@
     });
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && state.user && state.token && !state.user.localPreview) startHeartbeat();
+      if (!document.hidden) focusTick();
       if (document.hidden) stopLobbyPolling();
       else if (state.user && state.token && currentRoute() === "messages" && state.lobby.tab === "lobby") {
         refreshLobbyMessages({ silent: true });
@@ -14532,6 +15277,7 @@
     aiFileInput();
     updateTopbarScroll();
     setInterval(() => { if (document.hidden) return; if (currentRoute() === "chromebook") updateSimClocks(); }, 60000);
+    setInterval(focusTick, 500);
     setInterval(pollMessages, 15000);
     // Hidden-tab exception: one slow incoming-call check so calls can still ring in a background tab.
     setInterval(() => {

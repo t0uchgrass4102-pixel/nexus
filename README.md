@@ -1,6 +1,6 @@
 # Nexus
 
-Nexus is a free-tier Cloudflare portal: a static frontend (served by the Worker itself, or optionally from Cloudflare Pages) plus one lightweight Cloudflare Worker backend. It includes tiered email + access-code sign-in, Admin Dev Tools, daily health checks, web proxies, YouTube/TikTok viewers, a full-song Music player, Device Simulations (Chromebook, Windows 11, MacBook, iPad, Android), a Roblox hub, Multi-AI with 180+ free models and free image generation, a soundboard, a local quiz/flashcard trainer, PS5 Port, and a customizable Website Cloak + panic key.
+Nexus is a free-tier Cloudflare portal: a static frontend (served by the Worker itself, or optionally from Cloudflare Pages) plus one lightweight Cloudflare Worker backend. It includes tiered email + access-code sign-in, Admin Dev Tools, daily health checks, web proxies with an Internet Cloak Library (bookmarks, searchable history, private mode, backup/restore), YouTube/TikTok viewers with download tools, a full-song Music player with official music service links, Device Simulations (nine devices: Chromebook, Windows 11, MacBook, iPad, Android, iPhone, Linux Desktop, Steam Deck, Nintendo Switch), a Notes & Planner and study focus timer, an Emulator directory, a Roblox hub, Multi-AI with 180+ free models and free image generation, a soundboard, a local quiz/flashcard trainer, PS5 Port, and a customizable Website Cloak + panic key.
 
 ## Files
 
