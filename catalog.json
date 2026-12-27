@@ -1,5 +1,5 @@
 {
-  "version": "3.4.5",
+  "version": "3.4.6",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -346,6 +346,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movies play again and ad blocker blocks honeytoon and other ad tabs (3.4.6)",
+      "items": [
+        "Pressing play inside the movie player works again: the full-screen tap blocker that sat over the movie is removed, so play, pause, seeking and volume respond normally on every source.",
+        "Ads stay blocked automatically from the moment a movie opens. Sources that allow it (VidSrc and CineSrc) run with a pop-up and redirect block, so honeytoon, TikTok and other ad tabs cannot open. Every source also has a redirect guard: if the movie page jumps to an ad, the player sends it straight back to the movie, and pop-ups opened while the player is open are stopped.",
+        "Each of the six providers was checked in a test grid: VidSrc and CineSrc play with the block on, VidFast, Videasy, VidSrc.su and VidLink play without the sandbox restriction they reject. Everything from 3.4.5 and earlier stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Transparent ad blocker turns on automatically when a movie opens (3.4.5)",

@@ -16261,12 +16261,12 @@
   /* ---------- Achroma Movies & TV (third-party providers) ---------- */
 
   const ACHROMA_MOVIE_PROVIDERS = [
-    { id: "vidsrc", label: "VidSrc", movie: id => `https://vidsrc.pm/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.pm/embed/tv/${id}/${s}/${e}` },
-    { id: "vidfast", label: "VidFast", movie: id => `https://vidfast.pro/movie/${id}`, tv: (id, s, e) => `https://vidfast.pro/tv/${id}/${s}/${e}` },
-    { id: "videasy", label: "Videasy", movie: id => `https://videasy.net/movie/${id}`, tv: (id, s, e) => `https://videasy.net/tv/${id}/${s}/${e}` },
-    { id: "vidsrcsu", label: "VidSrc.su", movie: id => `https://vidsrc.su/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.su/embed/tv/${id}/${s}/${e}` },
-    { id: "vidlink", label: "VidLink", movie: id => `https://vidlink.pro/movie/${id}`, tv: (id, s, e) => `https://vidlink.pro/tv/${id}/${s}/${e}` },
-    { id: "cinesrc", label: "CineSrc", movie: id => `https://cinesrc.st/embed/movie/${id}`, tv: (id, s, e) => `https://cinesrc.st/embed/tv/${id}?s=${s}&e=${e}` }
+    { id: "vidsrc", label: "VidSrc", sandbox: true, movie: id => `https://vidsrc.pm/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.pm/embed/tv/${id}/${s}/${e}` },
+    { id: "vidfast", label: "VidFast", sandbox: false, movie: id => `https://vidfast.pro/movie/${id}`, tv: (id, s, e) => `https://vidfast.pro/tv/${id}/${s}/${e}` },
+    { id: "videasy", label: "Videasy", sandbox: false, movie: id => `https://videasy.net/movie/${id}`, tv: (id, s, e) => `https://videasy.net/tv/${id}/${s}/${e}` },
+    { id: "vidsrcsu", label: "VidSrc.su", sandbox: false, movie: id => `https://vidsrc.su/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.su/embed/tv/${id}/${s}/${e}` },
+    { id: "vidlink", label: "VidLink", sandbox: false, movie: id => `https://vidlink.pro/movie/${id}`, tv: (id, s, e) => `https://vidlink.pro/tv/${id}/${s}/${e}` },
+    { id: "cinesrc", label: "CineSrc", sandbox: true, movie: id => `https://cinesrc.st/embed/movie/${id}`, tv: (id, s, e) => `https://cinesrc.st/embed/tv/${id}?s=${s}&e=${e}` }
   ];
   function achromaMovieEmbedUrl(providerId, item, season, episode) {
     const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === providerId);
@@ -16553,12 +16553,19 @@
     return achromaMovieEmbedUrl(mp.providerId, mp.item, mp.season, mp.episode);
   }
   let moviePopupGuardPrevOpen = null;
-  function setMovieSandbox(on) {
-    try { document.documentElement.dataset.movieSandbox = on ? "on" : "off"; } catch {}
-    const frame = document.getElementById("moviePlayFrame");
+  let movieFrameNavAt = 0;
+  const MOVIE_SANDBOX_ATTR = "allow-scripts allow-same-origin allow-forms allow-presentation";
+  function setMovieSandboxAttr(frame, provider) {
+    const sandboxed = Boolean(provider && provider.sandbox);
+    try { document.documentElement.dataset.movieSandbox = sandboxed ? "on" : "off"; } catch {}
     if (!frame) return;
-    if (on) frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-presentation");
+    if (sandboxed) frame.setAttribute("sandbox", MOVIE_SANDBOX_ATTR);
     else frame.removeAttribute("sandbox");
+  }
+  function movieFrameLoad(frame, url, provider) {
+    movieFrameNavAt = Date.now();
+    setMovieSandboxAttr(frame, provider);
+    frame.src = url;
   }
   function setMoviePopupGuard(on) {
     try {
@@ -16582,7 +16589,8 @@
     if (!note || !mp.open || !mp.item) return;
     const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === mp.providerId) || ACHROMA_MOVIE_PROVIDERS[0];
     const name = esc(provider ? provider.label : "provider");
-    note.innerHTML = `${icon("shield", "icon icon-sm")}<span>Playing inside Nexus on <strong>${name}</strong> · transparent ad blocker on from the moment the movie opens, so pop-up ads, new tabs and TikTok redirects are blocked. Tap Reload or another provider in the bar if a source will not start.</span>`;
+    const sandboxNote = provider && provider.sandbox ? "pop-up ads and new tabs are blocked while you watch" : "ad redirects are blocked and the movie returns automatically";
+    note.innerHTML = `${icon("shield", "icon icon-sm")}<span>Playing inside Nexus on <strong>${name}</strong> · transparent ad blocker on from the moment the movie opens: ${sandboxNote}. Tap the movie to play, pause or seek; Reload or another provider is in the bar if a source will not start.</span>`;
   }
   function updateMoviePlayOverlay() {
     const mp = state.moviePlay;
@@ -16597,8 +16605,7 @@
     const frame = document.getElementById("moviePlayFrame");
     if (frame && url && frame.dataset.src !== url) {
       frame.dataset.src = url;
-      frame.removeAttribute("sandbox");
-      frame.src = url;
+      movieFrameLoad(frame, url, provider);
     }
     const tools = document.getElementById("moviePlayTools");
     if (tools) {
@@ -16641,15 +16648,24 @@
       <div class="movie-play-tools" id="moviePlayTools"></div>
       <div class="cloud-game-frame-wrap">
         <iframe id="moviePlayFrame" class="cloud-game-frame" title="Movie player" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen referrerpolicy="no-referrer"></iframe>
-        <button type="button" class="movie-play-guard" id="moviePlayGuard" data-movie-play-action="guard-hint" aria-label="Transparent ad blocker is on — pop-up ads and new tabs are blocked while you watch"></button>
       </div>
       <div class="cloud-game-note" id="moviePlayNote"></div>
     </div>`;
     document.body.appendChild(overlay);
     document.body.classList.add("no-scroll");
-    setMovieSandbox(false);
     setMoviePopupGuard(true);
     updateMoviePlayOverlay();
+    const frame = document.getElementById("moviePlayFrame");
+    if (frame) {
+      frame.addEventListener("load", () => {
+        const mp = state.moviePlay;
+        if (!mp.open || !frame.dataset.src) return;
+        if (Date.now() - movieFrameNavAt < 4000) return;
+        const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === mp.providerId);
+        movieFrameLoad(frame, "about:blank", provider);
+        setTimeout(() => { if (frame.isConnected && state.moviePlay.open) movieFrameLoad(frame, frame.dataset.src, provider); }, 60);
+      });
+    }
     overlay.addEventListener("click", event => { if (event.target === overlay) closeMoviePlayOverlay(); });
   }
   function setMoviePlayProvider(providerId) {
@@ -16661,20 +16677,13 @@
   }
   function handleMoviePlayAction(action) {
     if (action === "close") { closeMoviePlayOverlay(); return; }
-    if (action === "guard-hint") {
-      const note = document.getElementById("moviePlayNote");
-      if (!note || !state.moviePlay.open) return;
-      note.innerHTML = `${icon("shield", "icon icon-sm")}<span>Transparent ad blocker is on — taps on the movie are caught so provider ads cannot open a new tab or redirect you. Use Reload or another provider in the bar to restart the movie.</span>`;
-      setTimeout(() => { if (state.moviePlay.open) updateMoviePlayNote(); }, 3000);
-      return;
-    }
     if (action === "reload") {
       const frame = document.getElementById("moviePlayFrame");
       if (frame) {
+        const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === state.moviePlay.providerId);
         const src = frame.dataset.src || frame.src;
-        frame.removeAttribute("sandbox");
-        frame.src = "about:blank";
-        setTimeout(() => { if (frame.isConnected && !frame.closest("[hidden]")) { frame.removeAttribute("sandbox"); frame.src = src; } }, 40);
+        movieFrameLoad(frame, "about:blank", provider);
+        setTimeout(() => { if (frame.isConnected && state.moviePlay.open) movieFrameLoad(frame, src, provider); }, 40);
       }
       return;
     }
@@ -16689,7 +16698,6 @@
   function closeMoviePlayOverlay(silent) {
     const mp = state.moviePlay;
     setMoviePopupGuard(false);
-    setMovieSandbox(true);
     const existing = document.getElementById("moviePlayOverlay");
     if (existing) existing.remove();
     const wasOpen = mp.open;
