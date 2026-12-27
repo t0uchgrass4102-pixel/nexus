@@ -1,5 +1,5 @@
 {
-  "version": "3.5.0",
+  "version": "3.5.1",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -346,6 +346,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movie lookup plays the real full film, not clips or unrelated uploads (3.5.1)",
+      "items": [
+        "Watch now on Movies & TV now only accepts a feature-length Internet Archive film from the curated public film collections (feature films, classic films, sci-fi/horror, film noir and the rest), with its title checked against the title you pressed — no more 1-minute clips, YouTube uploads or unrelated videos playing under a movie's name. If a file is too short to be the film, Nexus says no free full copy was found and shows the official Where to watch button instead.",
+        "The movie player plays the full film's own video track (MP4) in Nexus's own player, with title, year, running time and size shown above it. Everything from 3.5.0 stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Movies play in Nexus's own licensed player — no third-party streamers (3.5.0)",

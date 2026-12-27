@@ -3539,7 +3539,7 @@
           <button type="submit" class="btn btn-primary">${icon("search")} Search</button>
           <button type="button" class="btn" data-achroma-search-clear ${(!state.achromaMovies.query && state.achromaMovies.mode !== "search") ? "disabled" : ""}>${icon("x")} Clear</button>
         </form>
-        <p class="field-help mt-2">Browse movies and TV shows here, then press a poster or Watch now and Nexus looks for a free, openly licensed copy (public domain or Creative Commons) on the Internet Archive and plays it in <strong>Nexus's own video player</strong> — no third-party players, pop-ups or ad tabs. If a title has no free licensed copy yet, Nexus shows official Where to watch options instead.</p>
+        <p class="field-help mt-2">Browse movies and TV shows here, then press a poster or Watch now and Nexus looks for the <strong>full-length</strong> free, openly licensed copy (public domain or Creative Commons) on the Internet Archive and plays it in <strong>Nexus's own video player</strong> — no third-party players, pop-ups or ad tabs, and no short clips standing in for the film. If a title has no free licensed full film yet, Nexus shows official Where to watch options instead.</p>
         <div id="achromaMoviesBody" class="mt-3">${achromaMoviesBodyHtml()}</div>
       </section>
       <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Only films from 2000 onward are listed. Every film plays inside Nexus in its own player from openly licensed copies (public domain or Creative Commons) on the Internet Archive; the Movies &amp; TV card above does the same lookup for any title. Use the free official streaming services below for current popular movies.</div></div>
