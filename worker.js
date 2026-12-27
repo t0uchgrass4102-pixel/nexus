@@ -2292,10 +2292,42 @@ async function handleMovieHls(request, env, url) {
   if (length) headers.set("Content-Length", length);
   return new Response(request.method === "HEAD" ? null : res.body, { status: 200, headers });
 }
+/* Origins Nexus itself is served from — used to tell whether a site's frame-ancestors allows Nexus to embed it. */
+const NEXUS_FRAME_ORIGINS = [
+  "https://nexus-z5gt.freemilk.app",
+  "https://nexus-z5gt--preview.freemilk.app",
+  "https://nexus-z5gt.github.io",
+  "https://t0uchgrass4102-pixel.github.io"
+];
+function frameAncestorTokenAllows(token, origin) {
+  const clean = String(token || "").trim().replace(/\/$/, "").toLowerCase();
+  if (!clean) return false;
+  if (clean === "*" || clean === "https:" || clean === "http:") return true;
+  const target = origin.toLowerCase();
+  const host = target.replace(/^https?:\/\//, "");
+  if (clean === target) return true;
+  if (!clean.includes("://") && clean === host) return true;
+  if (clean.includes("*")) {
+    const escaped = clean.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*");
+    try {
+      if (new RegExp(`^${escaped}$`).test(target)) return true;
+    } catch {}
+    if (!clean.includes("://")) {
+      try { if (new RegExp(`^${escaped}$`).test(host)) return true; } catch {}
+    }
+  }
+  return false;
+}
+function frameAncestorsAllowsNexus(ancestors) {
+  const tokens = String(ancestors || "").trim().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return false;
+  if (tokens.some(t => t.toLowerCase() === "'none'")) return false;
+  return tokens.some(token => NEXUS_FRAME_ORIGINS.some(origin => frameAncestorTokenAllows(token, origin)));
+}
 async function handleGameFrameCheck(request, env, url) {
   const target = String(url.searchParams.get("url") || "");
   if (!/^https?:\/\//i.test(target)) return errorJson("A game URL is required.", 400, "URL_REQUIRED");
-  const key = `gframe1:${target}`;
+  const key = `gframe2:${target}`;
   const cached = await kvGetJson(env, key).catch(() => null);
   if (cached && typeof cached.frameable === "boolean" && Date.now() - Number(cached.at || 0) < 7 * 86400000) {
     return json({ ok: true, url: target, frameable: cached.frameable, xfo: cached.xfo || "", frameAncestors: cached.frameAncestors || "", reason: cached.reason || "", cached: true });
@@ -2318,22 +2350,19 @@ async function handleGameFrameCheck(request, env, url) {
   const ancestorsMatch = /frame-ancestors([^;]*)/i.exec(csp);
   const ancestors = ancestorsMatch ? ancestorsMatch[1].trim() : "";
   let frameable = true;
-  if (xfo) {
+  let reason = "";
+  if (ancestors) {
+    frameable = frameAncestorsAllowsNexus(ancestors);
+    if (!frameable) reason = `frame-ancestors ${ancestors}`;
+  } else if (xfo) {
     const low = xfo.toLowerCase();
-    if (low.includes("deny") || low.includes("sameorigin") || low.includes("allow-from")) frameable = false;
+    if (low.includes("deny") || low.includes("sameorigin")) { frameable = false; reason = `X-Frame-Options: ${xfo}`; }
+    else if (low.startsWith("allow-from")) {
+      const allowed = xfo.slice(xfo.toLowerCase().indexOf("allow-from") + 10).trim().toLowerCase();
+      if (!NEXUS_FRAME_ORIGINS.some(origin => allowed.startsWith(origin))) { frameable = false; reason = `X-Frame-Options: ${xfo}`; }
+    }
   }
-  if (frameable && ancestors) {
-    const low = ancestors.toLowerCase();
-    if (low.includes("'none'") || !low.includes("*")) frameable = false;
-  }
-  const out = {
-    ok: true,
-    url: target,
-    frameable,
-    xfo,
-    frameAncestors: ancestors,
-    reason: frameable ? "" : (xfo ? `X-Frame-Options: ${xfo}` : `frame-ancestors ${ancestors}`)
-  };
+  const out = { ok: true, url: target, frameable, xfo, frameAncestors: ancestors, reason };
   try { await kvPut(env, key, { ...out, at: Date.now() }, { expirationTtl: 7 * 86400 }); } catch {}
   return json(out);
 }
