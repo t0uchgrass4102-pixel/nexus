@@ -1,5 +1,5 @@
 {
-  "version": "3.4.7",
+  "version": "3.4.8",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -346,6 +346,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "VidSrc checked for every title, auto-switch to CineSrc if a title is missing (3.4.8)",
+      "items": [
+        "Opening any movie or show now runs a quick check against VidSrc's own servers (all eight of its streaming servers, cached for a week in the Worker). If VidSrc has no working stream for that title, the player switches to CineSrc automatically and says so, so a missing title never leaves you on a dead player.",
+        "The catalog's movie and TV ids were checked against VidSrc: all are numeric TMDB ids, and titles that fail on VidSrc's first server (for example King and The Hunger Games: Sunrise on the Reaping) play through its other servers, which the player now confirms before you watch. Everything from 3.4.7 and earlier stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Movie ad tabs are finally blocked — pop-up-proof sources kept (3.4.7)",

@@ -16612,6 +16612,29 @@
     }
     updateMoviePlayNote();
   }
+  const movieProviderChecks = {};
+  function verifyVidsrcForMovie(item, season, episode) {
+    const mp = state.moviePlay;
+    if (!mp.open || mp.providerId !== "vidsrc" || !item) return;
+    const type = item.media === "tv" ? "tv" : "movie";
+    const key = `${type}:${item.id}:${season}:${episode}`;
+    const apply = check => {
+      if (!check || check.available !== false) return;
+      const cur = state.moviePlay;
+      if (!cur.open || cur.providerId !== "vidsrc" || String(cur.itemId) !== String(item.id)) return;
+      setMoviePlayProvider("cinesrc");
+      toast("VidSrc doesn't have this title yet — switched to CineSrc.", "info", 3600);
+    };
+    if (movieProviderChecks[key]) { apply(movieProviderChecks[key]); return; }
+    apiFetch(`/api/achroma/check?provider=vidsrc&type=${type}&id=${encodeURIComponent(item.id)}&s=${season}&e=${episode}`, { timeoutMs: 7000, quiet: true, skipAuthHandling: true })
+      .then(res => {
+        if (res && res.ok && res.data && typeof res.data.available === "boolean") {
+          movieProviderChecks[key] = res.data;
+          apply(res.data);
+        }
+      })
+      .catch(() => {});
+  }
   function openAchromaMoviePlayer(providerId, itemOverride) {
     const item = itemOverride || state.achromaMovies.current || null;
     const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === providerId);
@@ -16650,6 +16673,7 @@
     document.body.classList.add("no-scroll");
     setMoviePopupGuard(true);
     updateMoviePlayOverlay();
+    verifyVidsrcForMovie(item, season, episode);
     const frame = document.getElementById("moviePlayFrame");
     if (frame) {
       frame.addEventListener("load", () => {
@@ -16672,6 +16696,7 @@
     if (!provider) return;
     state.moviePlay.providerId = provider.id;
     updateMoviePlayOverlay();
+    verifyVidsrcForMovie(state.moviePlay.item, state.moviePlay.season, state.moviePlay.episode);
   }
   function handleMoviePlayAction(action) {
     if (action === "close") { closeMoviePlayOverlay(); return; }
