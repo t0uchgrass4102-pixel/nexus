@@ -59,7 +59,7 @@
 
   const ROUTE_TITLES = {
     home: "Home", newtab: "New Tab", recents: "Recents", favorites: "Favorites", calls: "Calls", messages: "Messages", friends: "Friends", soundboard: "Soundboard", "whats-new": "What's New",
-    games: "Arcade Games", portals: "Game Portals", cloud: "Cloud & Sandbox", movies: "Movies",
+    games: "Games", portals: "Game Portals", cloud: "Cloud & Sandbox", movies: "Movies",
     social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
     music: "Music", chromebook: "Simulations",
     notes: "Notes & Planner",
@@ -490,7 +490,7 @@
     },
     shortcuts: [],
     gameData: { favorites: [], saves: {}, syncState: "device", syncAt: 0, syncing: false, pushTimer: null },
-    achromaGames: { loaded: false, loading: false, error: "", items: [], visible: 60, tab: "local", query: "", source: "all", favOnly: false },
+    achromaGames: { loaded: false, loading: false, error: "", items: [], visible: 60, tab: "cloud", query: "", source: "all", favOnly: false },
     cloudGame: { open: false, id: "", name: "", url: "", proxy: false },
     moviePlay: { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null },
     achromaMovies: {
@@ -1168,9 +1168,8 @@
     addNavAction("friends", "Friends, requests, and online presence", "Main", "users");
     addNavAction("soundboard", "Real soundboard sounds", "Entertainment", "volume-2");
     addNavAction("whats-new", "Daily changelog and update status", "Main", "sparkles");
-    addNavAction("games", "All arcade games", "Entertainment", "gamepad");
-    addNavAction("portals", "Game portals and classroom games", "Entertainment", "layout-grid");
-    addNavAction("cloud", "Cloud gaming and sandbox", "Entertainment", "cloud");
+    addNavAction("games", "All games", "Entertainment", "gamepad");
+    // Game portals and Cloud & Sandbox now live inside the one Games page.
     // Meme Soundboard removed (2.5.7)
     addNavAction("social", "Social apps and media launchers", "Apps & Tools", "share-2");
     addNavAction("youtube", "Search and embed YouTube without Error 153", "Apps & Tools", "play");
@@ -2359,9 +2358,7 @@
         { route: "whats-new", label: "What's New", icon: "sparkles", badge: "New", badgeClass: "nav-badge" }
       ]},
       { label: "Entertainment", items: [
-        { route: "games", label: "Arcade Games", icon: "gamepad" },
-        { route: "portals", label: "Game Portals", icon: "layout-grid" },
-        { route: "cloud", label: "Cloud & Sandbox", icon: "cloud" },
+        { route: "games", label: "Games", icon: "gamepad" },
         { route: "movies", label: "Movies", icon: "film" },
         { route: "soundboard", label: "Soundboard", icon: "volume-2" }
       ]},
@@ -3185,7 +3182,7 @@
     const ag = state.achromaGames;
     const tab = ag.tab === "cloud" ? "cloud" : "local";
     return `
-      ${pageHeadHtml("Arcade Games", "Real games that open inside Nexus — Nexus's own Game Library of curated games from their real sites, plus two-player rooms and emulators. Nothing is AI-made and nothing launches off another app.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
+      ${pageHeadHtml("Games", "All of Nexus's games in one place — real games from their real sites, laid out in one grid. Cloud & Sandbox has its own button below.", `<button type="button" class="btn" data-route="cloud">${icon("cloud")} Cloud &amp; Sandbox</button><button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
       <section class="card mt-2" id="gameLibrary" aria-label="Nexus Game Library">
         <div class="card-title">${icon("gamepad")} Nexus Game Library <span class="spacer"></span><span class="badge" data-game-sync>${esc(gameSaveStatusLabel())}</span></div>
         <p class="field-help">Real games from their real sites, opening inside Nexus's player. Tap a game to launch it. Favorites and game saves sync to your account when you sign in; signed out, they stay on this device.</p>
@@ -16109,8 +16106,8 @@
     });
     const localPane = document.getElementById("gameLibLocal");
     const cloudPane = document.getElementById("gameLibCloud");
-    if (localPane) localPane.hidden = tab !== "local";
-    if (cloudPane) cloudPane.hidden = tab !== "cloud";
+    if (localPane) localPane.hidden = true;
+    if (cloudPane) cloudPane.hidden = false;
     const localTab = document.querySelector('[data-games-tab="local"]');
     const cloudTab = document.querySelector('[data-games-tab="cloud"]');
     if (localTab) localTab.textContent = `Local · ${ag.loaded ? ag.items.length.toLocaleString() : "1,035"}`;

@@ -1,5 +1,5 @@
 {
-  "version": "3.8.1",
+  "version": "3.8.2",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Game Library grid shows again on the Games page (3.8.2)",
+      "items": [
+        "The Games page was hiding the whole Nexus Game Library grid behind an old tab rule — the card showed its title and description but no games. The grid, search box and category chips now always show, so all 158 games are visible to tap.",
+        "One Games section: the sidebar has a single Games entry now, all the games are laid out in that one grid, and Cloud & Sandbox and Game portals are buttons at the top of the page instead of separate sidebar entries.",
+        "Avengers: Doomsday gets sound: the movie stream lookup now prefers the backup file servers that carry audio and only falls back to the silent server when nothing else answers. Everything from 3.8.1 stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Movie streams now pick an iOS-playable HLS/MP4 file first (3.8.1)",
