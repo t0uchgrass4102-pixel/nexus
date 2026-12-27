@@ -1,5 +1,5 @@
 {
-  "version": "3.9.6",
+  "version": "3.9.7",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -67,7 +67,7 @@
   "games": {
     "items": [
       { "id": "fnaf", "title": "Five Nights at Freddy's", "subtitle": "HTML5 web port — press Run game", "icon": "eye", "url": "https://captainq.itch.io/fnaf-html5-port", "category": "Other", "keywords": "fnaf five nights freddy horror html5 web port itch" },
-      { "id": "fnf", "title": "Friday Night Funkin'", "subtitle": "Rhythm game • Official itch.io page", "icon": "music", "url": "https://ninja-muffin24.itch.io/funkin", "category": "Other", "keywords": "fnf friday night funkin rhythm music ninjamuffin official itch" },
+      { "id": "fnf", "title": "Friday Night Funkin'", "subtitle": "Official Newgrounds playable web version", "icon": "music", "url": "https://www.newgrounds.com/portal/view/770371", "category": "Other", "keywords": "fnf friday night funkin rhythm music newgrounds official playable" },
       { "id": "slither", "title": "Slither.io", "subtitle": "Multiplayer snake arena", "icon": "activity", "url": "https://slither.io/", "category": "Action", "keywords": "slither io snake multiplayer .io" },
       { "id": "chess", "title": "Chess", "subtitle": "Play instantly on Lichess (open source)", "icon": "crown", "url": "https://lichess.org/", "category": "2-player", "keywords": "chess lichess board strategy open source" },
       { "id": "chess-com", "title": "Chess.com", "subtitle": "Play chess online with friends", "icon": "trophy", "url": "https://www.chess.com/play/online", "category": "2-player", "keywords": "chess.com chess multiplayer online board" },
