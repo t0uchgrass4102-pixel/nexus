@@ -1,5 +1,5 @@
 {
-  "version": "3.4.2",
+  "version": "3.4.3",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -346,6 +346,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movie player blocks ad tabs, TikTok redirects and pop-up ads (3.4.3)",
+      "items": [
+        "Pressing a movie inside the Nexus player no longer opens TikTok or other ad tabs: the player iframe is now sandboxed without pop-up or new-tab permission, and top navigation stays blocked, so provider ad clicks cannot leave Nexus or cover the movie. Reload and the provider tabs stay in the player bar if a source stalls.",
+        "The Movies & TV card and player note now say pop-up ads and extra tabs are blocked, and the movie detail sheet makes clear movies still play inside Nexus. In-player banner ads are still controlled by the third-party source. Everything from 3.4.2 stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Watch now plays instantly inside Nexus, calls stay alive in the background, and the catalog name is gone (3.4.2)",

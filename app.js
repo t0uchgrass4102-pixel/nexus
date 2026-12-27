@@ -3539,7 +3539,7 @@
           <button type="submit" class="btn btn-primary">${icon("search")} Search</button>
           <button type="button" class="btn" data-achroma-search-clear ${(!state.achromaMovies.query && state.achromaMovies.mode !== "search") ? "disabled" : ""}>${icon("x")} Clear</button>
         </form>
-        <p class="field-help mt-2">Current movies and TV shows from the movie catalog. Press a poster or Watch now and it plays <strong>right here inside Nexus</strong> — no new tabs or redirects. Streams are third-party; availability varies by region and provider.</p>
+        <p class="field-help mt-2">Current movies and TV shows from the movie catalog. Press a poster or Watch now and it plays <strong>right here inside Nexus</strong> — no new tabs or redirects, and pop-up ads are blocked. Streams are third-party; availability varies by region and provider.</p>
         <div id="achromaMoviesBody" class="mt-3">${achromaMoviesBodyHtml()}</div>
       </section>
       <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Only films from 2000 onward are listed. Press a film to watch it right here, and use the free official streaming services below for current popular movies. Playback in the Internet Archive player uses openly licensed films and official services; the Movies &amp; TV card above opens third-party providers.</div></div>
@@ -16535,7 +16535,7 @@
         ${item.overview ? `<p class="field-help achroma-detail-overview">${esc(item.overview)}</p>` : ""}
         ${seasonFields}
         <div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-achroma-watch-now="${attr(item.id)}">${icon("play")} Watch now — plays inside Nexus</button></div>
-        <p class="field-help">Plays in a full-screen Nexus player — switch providers, reload, or pick a TV season and episode without leaving Nexus.</p>
+        <p class="field-help">Plays in a full-screen Nexus player — pop-up ad tabs cannot open, and you can switch providers, reload, or pick a TV season and episode without leaving Nexus.</p>
         <div class="card-title" style="margin-top:12px">${icon("play")} Or pick another provider</div>
         <div class="link-row mt-1">${providerButtons}</div>
       </div>
@@ -16576,7 +16576,7 @@
       tools.innerHTML = `<span class="movie-play-provider-row">${providerChips}</span>${tvInputs}`;
     }
     const note = document.getElementById("moviePlayNote");
-    if (note) note.innerHTML = `${icon("info", "icon icon-sm")}<span>Playing inside Nexus on <strong>${esc(provider ? provider.label : "provider")}</strong>. If this source does not load, tap another provider above. Third-party stream — availability varies by region.</span>`;
+    if (note) note.innerHTML = `${icon("info", "icon icon-sm")}<span>Playing inside Nexus on <strong>${esc(provider ? provider.label : "provider")}</strong>. Pop-up ads and new tabs are blocked; if this source stalls, tap another provider above or Reload. Third-party stream — availability varies by region.</span>`;
   }
   function openAchromaMoviePlayer(providerId, itemOverride) {
     const item = itemOverride || state.achromaMovies.current || null;
@@ -16607,7 +16607,7 @@
         </span>
       </div>
       <div class="movie-play-tools" id="moviePlayTools"></div>
-      <div class="cloud-game-frame-wrap"><iframe id="moviePlayFrame" class="cloud-game-frame" title="Movie player" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation allow-popups allow-popups-to-escape-sandbox"></iframe></div>
+      <div class="cloud-game-frame-wrap"><iframe id="moviePlayFrame" class="cloud-game-frame" title="Movie player" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"></iframe></div>
       <div class="cloud-game-note" id="moviePlayNote"></div>
     </div>`;
     document.body.appendChild(overlay);
