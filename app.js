@@ -16597,7 +16597,7 @@
       v.addEventListener("playing", () => { if (movieStreamWatch) { clearTimeout(movieStreamWatch); movieStreamWatch = null; } }, { once: true });
       v.addEventListener("loadeddata", () => { if (v.currentTime > 0 && movieStreamWatch) { clearTimeout(movieStreamWatch); movieStreamWatch = null; } });
       watchStall();
-      if (movieStreamIsHls(url) && !nativeHls) {
+      if (movieStreamIsHls(url)) {
         ensureHlsLib().then(HlsLib => {
           if (seq !== movieStreamSeq || !state.moviePlay.open) return;
           if (HlsLib && typeof HlsLib === "function" && HlsLib.isSupported && HlsLib.isSupported()) {
