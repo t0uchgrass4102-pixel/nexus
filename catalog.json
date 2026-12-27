@@ -1,5 +1,5 @@
 {
-  "version": "3.4.4",
+  "version": "3.4.5",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -346,6 +346,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Transparent ad blocker turns on automatically when a movie opens (3.4.5)",
+      "items": [
+        "The Unlock and Lock ads buttons are gone. A transparent ad blocker now sits over the movie from the moment the movie page opens and stays on while you watch, so provider ad clicks, pop-up windows, new tabs and TikTok redirects are always blocked with no toggling.",
+        "Tapping the movie shows a short note that the ad blocker is on and that the bar's provider tabs and Reload restart a source. The sandbox stays off while watching so every source plays, and turns back on when you leave the movie player. Everything from 3.4.4 stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Movies play on every source again with ad blocking kept on (3.4.4)",

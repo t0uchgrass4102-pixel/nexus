@@ -492,7 +492,7 @@
     gameData: { favorites: [], saves: {}, syncState: "device", syncAt: 0, syncing: false, pushTimer: null },
     achromaGames: { loaded: false, loading: false, error: "", items: [], visible: 60, tab: "local", query: "", source: "all", favOnly: false },
     cloudGame: { open: false, id: "", name: "", url: "", proxy: false },
-    moviePlay: { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, guard: true, guardTimer: null },
+    moviePlay: { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null },
     achromaMovies: {
       type: "movie", mode: "home", loaded: false, loading: false, error: "",
       hero: [], top10: [], rows: [], query: "", results: [], searchLoading: false, searchError: "", genre: ""
@@ -3539,7 +3539,7 @@
           <button type="submit" class="btn btn-primary">${icon("search")} Search</button>
           <button type="button" class="btn" data-achroma-search-clear ${(!state.achromaMovies.query && state.achromaMovies.mode !== "search") ? "disabled" : ""}>${icon("x")} Clear</button>
         </form>
-        <p class="field-help mt-2">Current movies and TV shows from the movie catalog. Press a poster or Watch now and it plays <strong>right here inside Nexus</strong> — no new tabs or redirects, and an ad shield blocks pop-up ads while you watch. Streams are third-party; availability varies by region and provider.</p>
+        <p class="field-help mt-2">Current movies and TV shows from the movie catalog. Press a poster or Watch now and it plays <strong>right here inside Nexus</strong> — no new tabs or redirects, and a transparent ad blocker blocks pop-up ads and new tabs while you watch. Streams are third-party; availability varies by region and provider.</p>
         <div id="achromaMoviesBody" class="mt-3">${achromaMoviesBodyHtml()}</div>
       </section>
       <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Only films from 2000 onward are listed. Press a film to watch it right here, and use the free official streaming services below for current popular movies. Playback in the Internet Archive player uses openly licensed films and official services; the Movies &amp; TV card above opens third-party providers.</div></div>
@@ -16535,7 +16535,7 @@
         ${item.overview ? `<p class="field-help achroma-detail-overview">${esc(item.overview)}</p>` : ""}
         ${seasonFields}
         <div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-achroma-watch-now="${attr(item.id)}">${icon("play")} Watch now — plays inside Nexus</button></div>
-        <p class="field-help">Plays in a full-screen Nexus player — an ad shield blocks pop-up ads and new tabs while you watch. Tap Unlock in the player bar to use the source's own controls, or switch providers, reload, and pick a TV season and episode without leaving Nexus.</p>
+        <p class="field-help">Plays in a full-screen Nexus player — a transparent ad blocker turns on as soon as the movie opens and blocks pop-up ads, new tabs and TikTok redirects while you watch. You can switch providers, reload, and pick a TV season and episode without leaving Nexus.</p>
         <div class="card-title" style="margin-top:12px">${icon("play")} Or pick another provider</div>
         <div class="link-row mt-1">${providerButtons}</div>
       </div>
@@ -16566,7 +16566,7 @@
         if (!moviePopupGuardPrevOpen && typeof window.open === "function") {
           moviePopupGuardPrevOpen = window.open;
           window.open = function () {
-            if (state.moviePlay.open && state.moviePlay.guard) return null;
+            if (state.moviePlay.open) return null;
             return moviePopupGuardPrevOpen.apply(window, arguments);
           };
         }
@@ -16582,31 +16582,7 @@
     if (!note || !mp.open || !mp.item) return;
     const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === mp.providerId) || ACHROMA_MOVIE_PROVIDERS[0];
     const name = esc(provider ? provider.label : "provider");
-    if (mp.guard) {
-      note.innerHTML = `${icon("lock", "icon icon-sm")}<span>Playing inside Nexus on <strong>${name}</strong> · ad shield on, so pop-up ads and new tabs are blocked. Tap <strong>Unlock</strong> in the bar to use the player's controls; Reload or another provider is always available.</span>`;
-    } else {
-      note.innerHTML = `${icon("unlock", "icon icon-sm")}<span>Controls unlocked on <strong>${name}</strong> for 15 seconds — the ad shield turns back on automatically, or tap <strong>Lock ads</strong>.</span>`;
-    }
-  }
-  function movieAdGuardSet(on, autoRelockMs) {
-    const mp = state.moviePlay;
-    if (!mp.open) return;
-    mp.guard = Boolean(on);
-    if (mp.guardTimer) { clearTimeout(mp.guardTimer); mp.guardTimer = null; }
-    const guard = document.getElementById("moviePlayGuard");
-    if (guard) guard.hidden = !mp.guard;
-    const btn = document.querySelector('[data-movie-play-action="guard-toggle"]');
-    if (btn) {
-      btn.innerHTML = `${icon(mp.guard ? "lock" : "unlock", "icon icon-sm")} ${mp.guard ? "Unlock" : "Lock ads"}`;
-      btn.setAttribute("aria-pressed", mp.guard ? "true" : "false");
-      btn.classList.toggle("is-active", !mp.guard);
-    }
-    if (!mp.guard && autoRelockMs) {
-      mp.guardTimer = setTimeout(() => {
-        if (state.moviePlay.open && !state.moviePlay.guard) movieAdGuardSet(true);
-      }, autoRelockMs);
-    }
-    updateMoviePlayNote();
+    note.innerHTML = `${icon("shield", "icon icon-sm")}<span>Playing inside Nexus on <strong>${name}</strong> · transparent ad blocker on from the moment the movie opens, so pop-up ads, new tabs and TikTok redirects are blocked. Tap Reload or another provider in the bar if a source will not start.</span>`;
   }
   function updateMoviePlayOverlay() {
     const mp = state.moviePlay;
@@ -16647,7 +16623,7 @@
     if (!url) { toast("That provider link is not available.", "warn"); return; }
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
     closeMoviePlayOverlay(true);
-    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: provider.id, season, episode, item, guard: true, guardTimer: null };
+    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: provider.id, season, episode, item };
     const overlay = document.createElement("div");
     overlay.id = "moviePlayOverlay";
     overlay.className = "cloud-game-overlay movie-play-overlay";
@@ -16659,14 +16635,13 @@
         <button type="button" class="btn btn-sm" data-movie-play-action="close">${icon("arrow-left")} Close</button>
         <span class="cloud-game-title">${icon("film", "icon icon-sm")} <span id="moviePlayTitle"></span></span>
         <span class="cloud-game-tools">
-          <button type="button" class="btn btn-sm" data-movie-play-action="guard-toggle" aria-pressed="true">${icon("lock", "icon icon-sm")} Unlock</button>
           <button type="button" class="btn btn-sm" data-movie-play-action="reload">${icon("refresh-cw", "icon icon-sm")} Reload</button>
         </span>
       </div>
       <div class="movie-play-tools" id="moviePlayTools"></div>
       <div class="cloud-game-frame-wrap">
         <iframe id="moviePlayFrame" class="cloud-game-frame" title="Movie player" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen referrerpolicy="no-referrer"></iframe>
-        <button type="button" class="movie-play-guard" id="moviePlayGuard" data-movie-play-action="guard-hint" aria-label="Ad shield is on — tap Unlock in the top bar to use the player's controls"></button>
+        <button type="button" class="movie-play-guard" id="moviePlayGuard" data-movie-play-action="guard-hint" aria-label="Transparent ad blocker is on — pop-up ads and new tabs are blocked while you watch"></button>
       </div>
       <div class="cloud-game-note" id="moviePlayNote"></div>
     </div>`;
@@ -16675,7 +16650,6 @@
     setMovieSandbox(false);
     setMoviePopupGuard(true);
     updateMoviePlayOverlay();
-    movieAdGuardSet(true);
     overlay.addEventListener("click", event => { if (event.target === overlay) closeMoviePlayOverlay(); });
   }
   function setMoviePlayProvider(providerId) {
@@ -16684,20 +16658,14 @@
     if (!provider) return;
     state.moviePlay.providerId = provider.id;
     updateMoviePlayOverlay();
-    movieAdGuardSet(true);
   }
   function handleMoviePlayAction(action) {
     if (action === "close") { closeMoviePlayOverlay(); return; }
-    if (action === "guard-toggle") {
-      movieAdGuardSet(!state.moviePlay.guard, state.moviePlay.guard ? 0 : 15000);
-      return;
-    }
     if (action === "guard-hint") {
       const note = document.getElementById("moviePlayNote");
       if (!note || !state.moviePlay.open) return;
-      const prev = note.innerHTML;
-      note.innerHTML = `${icon("lock", "icon icon-sm")}<span>Ad shield is on — tap <strong>Unlock</strong> in the top bar to tap inside the movie. This keeps pop-up ads and new tabs blocked.</span>`;
-      setTimeout(() => { if (state.moviePlay.open) updateMoviePlayNote(); }, 2600);
+      note.innerHTML = `${icon("shield", "icon icon-sm")}<span>Transparent ad blocker is on — taps on the movie are caught so provider ads cannot open a new tab or redirect you. Use Reload or another provider in the bar to restart the movie.</span>`;
+      setTimeout(() => { if (state.moviePlay.open) updateMoviePlayNote(); }, 3000);
       return;
     }
     if (action === "reload") {
@@ -16708,7 +16676,6 @@
         frame.src = "about:blank";
         setTimeout(() => { if (frame.isConnected && !frame.closest("[hidden]")) { frame.removeAttribute("sandbox"); frame.src = src; } }, 40);
       }
-      movieAdGuardSet(true);
       return;
     }
     if (action === "load-episode") {
@@ -16717,18 +16684,16 @@
       state.moviePlay.season = Math.max(1, Math.min(99, Math.floor(Number(seasonEl ? seasonEl.value : 1) || 1)));
       state.moviePlay.episode = Math.max(1, Math.min(999, Math.floor(Number(episodeEl ? episodeEl.value : 1) || 1)));
       updateMoviePlayOverlay();
-      movieAdGuardSet(true);
     }
   }
   function closeMoviePlayOverlay(silent) {
     const mp = state.moviePlay;
-    if (mp.guardTimer) { clearTimeout(mp.guardTimer); mp.guardTimer = null; }
     setMoviePopupGuard(false);
     setMovieSandbox(true);
     const existing = document.getElementById("moviePlayOverlay");
     if (existing) existing.remove();
     const wasOpen = mp.open;
-    state.moviePlay = { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, guard: true, guardTimer: null };
+    state.moviePlay = { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null };
     try { document.documentElement.dataset.movieSandbox = "on"; } catch {}
     if (!silent && wasOpen && (!dom.modalRoot || dom.modalRoot.hidden)) document.body.classList.remove("no-scroll");
   }
