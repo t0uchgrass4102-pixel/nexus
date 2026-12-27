@@ -1,5 +1,5 @@
 {
-  "version": "3.4.0",
+  "version": "3.4.1",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -346,6 +346,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movies play inside Nexus, Roblox human verification fix and dark-theme polish (3.4.1)",
+      "items": [
+        "Every Achroma movie and TV show now plays inside Nexus: pressing a title and a provider opens a full-screen in-Nexus player with provider tabs, Reload, and TV season/episode controls. The player iframe is sandboxed so a provider cannot navigate Nexus away, and Close or Escape returns to the Movies page with no new tabs or external redirects.",
+        "Roblox's Human Verification challenge can now finish inside Nexus: the Worker proxy leaves Arkose FunCaptcha (including roblox-api.arkoselabs.com), hCaptcha, reCAPTCHA and Cloudflare Turnstile iframes and scripts on their real sites instead of rewriting them through the proxy, so their origin checks and messages work. The Roblox page adds a short tip with Reload page and Direct fallbacks.",
+        "Dark theme fixes: the Xies Movies Where to watch buttons, Home proxy icon, Music song rows, quiz options and flashcards, tab toggles and Proxy Browser fields no longer stay bright white in dark mode. Everything from 3.4.0 is otherwise unchanged."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Desktop shell, 1,035-game library with account saves, Achroma Movies & TV, dark theme and compact layout (3.4.0)",

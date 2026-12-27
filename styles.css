@@ -2584,6 +2584,19 @@ body.has-focus-mini:not(.has-mini-player) .call-dock { bottom: calc(max(14px, en
   .cloud-game-bar .btn { padding: 0 8px !important; }
 }
 
+/* In-Nexus movie player overlay (reuses the cloud game overlay shell) */
+.movie-play-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; background: var(--n-surface); border-bottom: 1px solid var(--n-border); flex: none; }
+.movie-play-provider-row { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.movie-play-tools .chip { height: 28px !important; font-size: 11.5px !important; }
+.movie-play-tv { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.movie-play-tv label { font-size: 11px; font-weight: 700; color: var(--n-muted); }
+.movie-play-tv .field { width: 58px; min-height: 28px !important; height: 28px !important; padding: 0 6px !important; font-size: 12px !important; }
+.movie-play-tv .btn { height: 28px !important; min-height: 28px !important; }
+@media (max-width: 640px) {
+  .movie-play-provider-row { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+  .movie-play-provider-row .chip { flex: none; }
+}
+
 /* Variety browsing for Achroma Movies & TV */
 .achroma-genre-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
 .achroma-row-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
@@ -2771,6 +2784,31 @@ html[data-theme="dark"] .note-pin.is-on { background: #33290f !important; border
 html[data-theme="dark"] .note-color-option { background: var(--n-surface) !important; border-color: var(--n-border) !important; color: var(--n-text-2) !important; }
 html[data-theme="dark"] .note-body { color: var(--n-text-2) !important; }
 html[data-theme="dark"] .fav-btn:hover { background: var(--n-hover) !important; }
+html[data-theme="dark"] .song-row { background: var(--n-surface) !important; border-color: var(--n-border) !important; color: var(--n-text) !important; }
+html[data-theme="dark"] .song-row.is-current { background: #0d2b22 !important; border-color: #14532d !important; }
+html[data-theme="dark"] .mode-switch { background: var(--n-surface) !important; border-color: var(--n-border) !important; }
+html[data-theme="dark"] .mode-btn { color: var(--n-text-2) !important; }
+html[data-theme="dark"] .mode-btn.is-active { background: var(--accent) !important; color: #fff !important; }
+html[data-theme="dark"] .pill-toggle { background: var(--n-bg) !important; border-color: var(--n-border) !important; }
+html[data-theme="dark"] .pill-toggle button { color: var(--n-text-2) !important; }
+html[data-theme="dark"] .pill-toggle button.is-active { background: var(--n-surface) !important; color: var(--n-text) !important; }
+html[data-theme="dark"] .viewer-address { background: var(--n-surface) !important; border-color: var(--n-border) !important; }
+html[data-theme="dark"] .viewer-address input { color: var(--n-text) !important; }
+html[data-theme="dark"] .viewer-placeholder { background: var(--n-bg) !important; color: var(--n-muted) !important; }
+html[data-theme="dark"] .viewer-placeholder h3 { color: var(--n-text) !important; }
+html[data-theme="dark"] .proxy-latency { background: #0d2b22 !important; color: #6ee7b7 !important; }
+html[data-theme="dark"] .proxy-latency.is-slow { background: #33290f !important; color: #fcd34d !important; }
+html[data-theme="dark"] .proxy-latency.is-down { background: #34161a !important; color: #fca5a5 !important; }
+html[data-theme="dark"] .proxy-latency.is-checking { background: var(--n-hover) !important; color: var(--n-muted) !important; }
+html[data-theme="dark"] .quiz-option { background: var(--n-surface) !important; border-color: var(--n-border) !important; color: var(--n-text) !important; }
+html[data-theme="dark"] .quiz-option:hover { background: var(--n-hover) !important; }
+html[data-theme="dark"] .quiz-option.is-correct { background: #0d2b22 !important; border-color: #14532d !important; }
+html[data-theme="dark"] .quiz-option.is-wrong { background: #34161a !important; border-color: #7f1d1d !important; }
+html[data-theme="dark"] .flashcard { background-color: var(--n-surface) !important; border-color: var(--n-border) !important; }
+html[data-theme="dark"] .proxy-node.is-active { background: #0d2b22 !important; border-color: #14532d !important; }
+html[data-theme="dark"] .quick-row.is-active { background: #0d2b22 !important; }
+html[data-theme="dark"] .movie-row-watch { background: var(--n-surface) !important; border-color: var(--n-border) !important; color: var(--n-muted) !important; }
+html[data-theme="dark"] .home-proxy-icon { background: var(--accent-soft) !important; color: var(--accent) !important; }
 html[data-theme="dark"] .fav-btn.is-fav .icon { fill: #f59e0b; stroke: #f59e0b; }
 html[data-theme="dark"] .achroma-game-fav.is-fav .icon, html[data-theme="dark"] .arcade-card-fav.is-fav .icon, html[data-theme="dark"] .cloud-game-bar .fav-btn.is-fav .icon { fill: currentColor; stroke: currentColor; }
 html[data-theme="dark"] .classroom-status.is-urgent { background: #34161a !important; border-color: #7f1d1d !important; color: #fca5a5 !important; }

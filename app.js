@@ -492,6 +492,7 @@
     gameData: { favorites: [], saves: {}, syncState: "device", syncAt: 0, syncing: false, pushTimer: null },
     achromaGames: { loaded: false, loading: false, error: "", items: [], visible: 60, tab: "local", query: "", source: "all", favOnly: false },
     cloudGame: { open: false, id: "", name: "", url: "", proxy: false },
+    moviePlay: { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null },
     achromaMovies: {
       type: "movie", mode: "home", loaded: false, loading: false, error: "",
       hero: [], top10: [], rows: [], query: "", results: [], searchLoading: false, searchError: "", genre: ""
@@ -1677,6 +1678,7 @@
     stopAllSounds(true);
     resetGameDataSync();
     closeCloudGameOverlay(true);
+    closeMoviePlayOverlay(true);
     closeAIDrawer();
     closePalette();
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
@@ -2084,6 +2086,7 @@
     stopAllSounds(true);
     resetGameDataSync();
     closeCloudGameOverlay(true);
+    closeMoviePlayOverlay(true);
     closeAIDrawer();
     closePalette();
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
@@ -2647,6 +2650,7 @@
     cleanupFullscreenIn(dom.view);
     if (route !== "devtools") stopDevToolsPolling();
     if (route !== "games") { stopArcadeGame(); if (state.cloudGame.open) closeCloudGameOverlay(true); }
+    if (route !== "movies" && state.moviePlay.open) closeMoviePlayOverlay(true);
     if (route !== "soundboard") stopSoundboardAudio();
     if (route !== "friends") stopFriendsPolling();
     if (route !== "messages") stopLobbyPolling();
@@ -3535,7 +3539,7 @@
           <button type="submit" class="btn btn-primary">${icon("search")} Search</button>
           <button type="button" class="btn" data-achroma-search-clear ${(!state.achromaMovies.query && state.achromaMovies.mode !== "search") ? "disabled" : ""}>${icon("x")} Clear</button>
         </form>
-        <p class="field-help mt-2">Current movies and TV shows from the Achroma catalog. “Watch now” opens a third-party provider in the Nexus browser; availability varies by region and provider.</p>
+        <p class="field-help mt-2">Current movies and TV shows from the Achroma catalog. Press a poster, pick a provider, and it plays <strong>right here inside Nexus</strong> — no new tabs or redirects. Streams are third-party; availability varies by region and provider.</p>
         <div id="achromaMoviesBody" class="mt-3">${achromaMoviesBodyHtml()}</div>
       </section>
       <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Only films from 2000 onward are listed. Press a film to watch it right here, and use the free official streaming services below for current popular movies. Playback in the Internet Archive player uses openly licensed films and official services; the Achroma card above opens third-party providers.</div></div>
@@ -6879,6 +6883,7 @@
       </section>
       <div class="card mt-4"><div class="card-title">${icon("info")} Roblox tips</div>
         <ul class="sim-tips">
+          <li><strong>Human verification</strong> — Roblox sometimes asks you to prove you are human. Complete the challenge inside the Roblox tab; the challenge now loads on its own site so it can finish. If it repeats, tap <strong>Reload page</strong> in the tab bar once, or switch the tab to <strong>Direct</strong>.</li>
           <li><strong>Sign in inside the frame</strong> — Roblox loads its own page inside the in-app browser, so sign in there if you want your avatar, friends, and saved games.</li>
           <li><strong>If a page says “Open app”</strong> — close that prompt and tap the game card again; the game page still opens at <span class="inline-code">roblox.com/games</span>, and Roblox's own “Play in browser” button can start the game there.</li>
           <li><strong>Need the link elsewhere?</strong> — use Copy link and paste it into the address bar.</li>
@@ -13464,6 +13469,10 @@
     if (achromaPlayEl) { openAchromaGame(achromaPlayEl.dataset.achromaPlay || ""); return; }
     const cloudGameEl = target.closest("[data-cloud-game-action]");
     if (cloudGameEl) { handleCloudGameAction(cloudGameEl.dataset.cloudGameAction || ""); return; }
+    const moviePlayActionEl = target.closest("[data-movie-play-action]");
+    if (moviePlayActionEl) { handleMoviePlayAction(moviePlayActionEl.dataset.moviePlayAction || ""); return; }
+    const moviePlayProviderEl = target.closest("[data-movie-play-provider]");
+    if (moviePlayProviderEl) { setMoviePlayProvider(moviePlayProviderEl.dataset.moviePlayProvider || ""); return; }
     const achromaMovieEl = target.closest("[data-achroma-movie]");
     if (achromaMovieEl) { openAchromaMovieModal(achromaMovieEl.dataset.achromaMovie || ""); return; }
     const achromaGenreEl = target.closest("[data-achroma-genre]");
@@ -13952,6 +13961,11 @@
 
   function handleGlobalKeydown(event) {
     if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape" && state.moviePlay.open) {
+      event.preventDefault();
+      closeMoviePlayOverlay();
+      return;
+    }
     if (event.key === "Escape" && state.cloudGame.open) {
       event.preventDefault();
       closeCloudGameOverlay();
@@ -16323,8 +16337,8 @@
         ${genres.length ? `<div class="chip-row">${genres.map(g => `<span class="chip">${esc(g)}</span>`).join("")}</div>` : ""}
         ${item.overview ? `<p class="field-help achroma-detail-overview">${esc(item.overview)}</p>` : ""}
         ${seasonFields}
-        <div class="card-title" style="margin-top:12px">${icon("play")} Watch now</div>
-        <p class="field-help">Choose a third-party provider to open in the Nexus browser. Availability varies by region and provider.</p>
+        <div class="card-title" style="margin-top:12px">${icon("play")} Watch now — plays inside Nexus</div>
+        <p class="field-help">Pick a third-party provider below. It plays right here in a full-screen Nexus player — switch providers, reload, or pick a TV season and episode without leaving Nexus.</p>
         <div class="link-row mt-2">${providerButtons}</div>
       </div>
     </div>`;
@@ -16333,14 +16347,108 @@
   function playAchromaProvider(providerId) {
     const item = state.achromaMovies.current;
     if (!item) { toast("Open a movie or show first.", "warn"); return; }
+    openAchromaMoviePlayer(providerId, item);
+  }
+  function moviePlayCurrentUrl() {
+    const mp = state.moviePlay;
+    if (!mp.open || !mp.item) return "";
+    return achromaMovieEmbedUrl(mp.providerId, mp.item, mp.season, mp.episode);
+  }
+  function updateMoviePlayOverlay() {
+    const mp = state.moviePlay;
+    if (!mp.open || !mp.item) return;
+    const item = mp.item;
+    const isTv = item.media === "tv";
+    const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === mp.providerId) || ACHROMA_MOVIE_PROVIDERS[0];
+    if (provider && provider.id !== mp.providerId) mp.providerId = provider.id;
+    const url = achromaMovieEmbedUrl(mp.providerId, item, mp.season, mp.episode);
+    const title = document.getElementById("moviePlayTitle");
+    if (title) title.textContent = item.title || "Movie";
+    const frame = document.getElementById("moviePlayFrame");
+    if (frame && url && frame.dataset.src !== url) {
+      frame.dataset.src = url;
+      frame.src = url;
+    }
+    const tools = document.getElementById("moviePlayTools");
+    if (tools) {
+      const providerChips = ACHROMA_MOVIE_PROVIDERS.map(p => `<button type="button" class="chip ${p.id === mp.providerId ? "is-active" : ""}" data-movie-play-provider="${attr(p.id)}" aria-pressed="${p.id === mp.providerId ? "true" : "false"}">${esc(p.label)}</button>`).join("");
+      const tvInputs = isTv
+        ? `<span class="movie-play-tv"><label for="moviePlaySeason">Season</label><input class="field" id="moviePlaySeason" type="number" min="1" max="99" inputmode="numeric" value="${attr(Math.max(1, mp.season || 1))}" aria-label="Season"><label for="moviePlayEpisode">Episode</label><input class="field" id="moviePlayEpisode" type="number" min="1" max="999" inputmode="numeric" value="${attr(Math.max(1, mp.episode || 1))}" aria-label="Episode"><button type="button" class="btn btn-sm" data-movie-play-action="load-episode">${icon("play", "icon icon-sm")} Load</button></span>`
+        : "";
+      tools.innerHTML = `<span class="movie-play-provider-row">${providerChips}</span>${tvInputs}`;
+    }
+    const note = document.getElementById("moviePlayNote");
+    if (note) note.innerHTML = `${icon("info", "icon icon-sm")} Playing inside Nexus on <strong>${esc(provider ? provider.label : "provider")}</strong>. If this source does not load, tap another provider above. Third-party stream — availability varies by region.`;
+  }
+  function openAchromaMoviePlayer(providerId, itemOverride) {
+    const item = itemOverride || state.achromaMovies.current || null;
+    const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === providerId);
+    if (!item) { toast("Open a movie or show first.", "warn"); return; }
+    if (!provider) { toast("Pick a provider first.", "warn"); return; }
     const seasonEl = $("#achromaTvSeason");
     const episodeEl = $("#achromaTvEpisode");
-    const url = achromaMovieEmbedUrl(providerId, item, seasonEl ? seasonEl.value : 1, episodeEl ? episodeEl.value : 1);
+    const season = Math.max(1, Math.min(99, Math.floor(Number(seasonEl ? seasonEl.value : state.moviePlay.season) || 1)));
+    const episode = Math.max(1, Math.min(999, Math.floor(Number(episodeEl ? episodeEl.value : state.moviePlay.episode) || 1)));
+    const url = achromaMovieEmbedUrl(provider.id, item, season, episode);
     if (!url) { toast("That provider link is not available.", "warn"); return; }
+    if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
+    closeMoviePlayOverlay(true);
+    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: provider.id, season, episode, item };
+    const overlay = document.createElement("div");
+    overlay.id = "moviePlayOverlay";
+    overlay.className = "cloud-game-overlay movie-play-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", state.moviePlay.title);
+    overlay.innerHTML = `<div class="cloud-game-shell">
+      <div class="cloud-game-bar movie-play-bar">
+        <button type="button" class="btn btn-sm" data-movie-play-action="close">${icon("arrow-left")} Close</button>
+        <span class="cloud-game-title">${icon("film", "icon icon-sm")} <span id="moviePlayTitle"></span></span>
+        <span class="cloud-game-tools">
+          <button type="button" class="btn btn-sm" data-movie-play-action="reload">${icon("refresh-cw", "icon icon-sm")} Reload</button>
+        </span>
+      </div>
+      <div class="movie-play-tools" id="moviePlayTools"></div>
+      <div class="cloud-game-frame-wrap"><iframe id="moviePlayFrame" class="cloud-game-frame" title="Movie player" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation allow-popups allow-popups-to-escape-sandbox"></iframe></div>
+      <div class="cloud-game-note" id="moviePlayNote"></div>
+    </div>`;
+    document.body.appendChild(overlay);
+    document.body.classList.add("no-scroll");
+    updateMoviePlayOverlay();
+    overlay.addEventListener("click", event => { if (event.target === overlay) closeMoviePlayOverlay(); });
+  }
+  function setMoviePlayProvider(providerId) {
+    if (!state.moviePlay.open) return;
     const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === providerId);
-    closeModal();
-    toast(`Opening ${item.title} on ${provider ? provider.label : "provider"}…`, "info", 2400);
-    openInNexusBrowser(url);
+    if (!provider) return;
+    state.moviePlay.providerId = provider.id;
+    updateMoviePlayOverlay();
+  }
+  function handleMoviePlayAction(action) {
+    if (action === "close") { closeMoviePlayOverlay(); return; }
+    if (action === "reload") {
+      const frame = document.getElementById("moviePlayFrame");
+      if (frame) {
+        const src = frame.dataset.src || frame.src;
+        frame.src = "about:blank";
+        setTimeout(() => { if (frame.isConnected && !frame.closest("[hidden]")) frame.src = src; }, 40);
+      }
+      return;
+    }
+    if (action === "load-episode") {
+      const seasonEl = document.getElementById("moviePlaySeason");
+      const episodeEl = document.getElementById("moviePlayEpisode");
+      state.moviePlay.season = Math.max(1, Math.min(99, Math.floor(Number(seasonEl ? seasonEl.value : 1) || 1)));
+      state.moviePlay.episode = Math.max(1, Math.min(999, Math.floor(Number(episodeEl ? episodeEl.value : 1) || 1)));
+      updateMoviePlayOverlay();
+    }
+  }
+  function closeMoviePlayOverlay(silent) {
+    const existing = document.getElementById("moviePlayOverlay");
+    if (existing) existing.remove();
+    const wasOpen = state.moviePlay.open;
+    state.moviePlay = { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null };
+    if (!silent && wasOpen && (!dom.modalRoot || dom.modalRoot.hidden)) document.body.classList.remove("no-scroll");
   }
 
   /* ---------- Bootstrap ---------- */
