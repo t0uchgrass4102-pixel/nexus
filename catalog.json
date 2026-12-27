@@ -1,6 +1,6 @@
 {
-  "version": "3.3.0",
-  "updated": "2026-12-25",
+  "version": "3.4.0",
+  "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
     "badge": "Auto-Updated Daily • Free • All-in-One Media, Proxy & Multi-AI Hub",
@@ -346,6 +346,18 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Desktop shell, 1,035-game library with account saves, Achroma Movies & TV, dark theme and compact layout (3.4.0)",
+      "items": [
+        "Nexus now feels like a desktop: Home and New Tab start with a pinned-shortcuts bar (YouTube, Discord, Google, Spotify, Instagram, Games and Music by default) that you can edit, add to (up to 12 sites or Nexus pages) and remove from, and the account menu adds one-tap Dark theme and Compact layout switches next to the new Theme, Layout and Home page choices in Settings.",
+        "Two new Home page styles: Nexus home (the classic dashboard) and a classroom home page with a welcome banner, announcements, upcoming assignments with live due dates, this week's calendar, a weekly plan and subject resource links. The small gear on the classroom page opens Settings.",
+        "Games now has a Game Library with Local and Cloud tabs. Local loads the hosted 1,035-game library with cover art, search, source filters (Selenite, Quasar, Truffled, Web), favorites, play counts, show-more paging and a full-screen player with a Via proxy fallback; Cloud is the curated 53-game online grid with its existing search and category chips. Instant Play keeps all 14 offline games and gains favorite hearts.",
+        "Game favorites and saves are tied to your account: a new Worker /api/games/saves endpoint stores favorites and per-game play counts/best scores in KV per signed-in email and merges them with the copy on your device, so they follow you between sessions and browsers. Signed out, they stay on this device.",
+        "Movies adds an Achroma Movies & TV card at the top with Movie and TV Show tabs, search, a featured hero, a Top 10 row, poster rows and a detail sheet with season/episode fields and Watch now buttons that open third-party providers in the Nexus browser (availability varies by region and provider). The existing Internet Archive films, official services and Xies Movies rows are unchanged.",
+        "Everything new is served by two public cached Worker endpoints (/api/achroma/games and /api/achroma/movies); all existing API shapes, auth, tiers, cool-downs and trust rules are unchanged."
+      ]
+    },
     {
       "date": "2026-12-26",
       "title": "Clean proxy browser, resilient cookie jar, bigger games, live radio and richer legal catalogs (3.3.0)",

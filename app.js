@@ -38,7 +38,11 @@
     coreStatus: "portal.coreStatus.v1",
     notes: "portal.notes.v1",
     focus: "portal.focus.v1",
-    browserClean: "portal.browserClean.v1"
+    browserClean: "portal.browserClean.v1",
+    shortcuts: "portal.shortcuts.v1",
+    gameData: "portal.games.v1",
+    theme: "portal.theme.v1",
+    layout: "portal.layout.v1"
   };
 
   const MUSIC_STORE = {
@@ -236,6 +240,35 @@
     try { document.documentElement.dataset.accent = value; } catch {}
     return value;
   }
+  function themeKey() {
+    try { const saved = localStorage.getItem(LS.theme); return saved === "dark" ? "dark" : "light"; } catch { return "light"; }
+  }
+  function applyThemeMode(key) {
+    const value = key === "dark" ? "dark" : "light";
+    try { document.documentElement.dataset.theme = value; } catch {}
+    try { localStorage.setItem(LS.theme, value); } catch {}
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", value === "dark" ? "#0b0f17" : "#ffffff");
+    return value;
+  }
+  function layoutKey() {
+    try { const saved = localStorage.getItem(LS.layout); return saved === "compact" ? "compact" : "classic"; } catch { return "classic"; }
+  }
+  function applyLayoutMode(key) {
+    const value = key === "compact" ? "compact" : "classic";
+    try { document.documentElement.dataset.layout = value; } catch {}
+    try { localStorage.setItem(LS.layout, value); } catch {}
+    return value;
+  }
+  const DEFAULT_SHORTCUTS = [
+    { label: "YouTube", icon: "play", url: "https://www.youtube.com/" },
+    { label: "Discord", icon: "message-circle", url: "https://discord.com/app" },
+    { label: "Google", icon: "search", url: "https://www.google.com/" },
+    { label: "Spotify", icon: "headphones", url: "https://open.spotify.com/" },
+    { label: "Instagram", icon: "camera", url: "https://www.instagram.com/" },
+    { label: "Games", icon: "gamepad", url: "route:games" },
+    { label: "Music", icon: "music", url: "route:music" }
+  ];
 
   const DISGUISES = {
     docs: { label: "Google Docs", title: "Google Docs", color: "#1a73e8", letter: "D", decoy: "https://docs.google.com/document/u/0/" },
@@ -363,7 +396,8 @@
       disguise: "docs", cloakPreset: "docs", cloakMethod: "off",
       cloakCustomTitle: "", cloakCustomFavicon: "", cloakSafeUrl: "https://www.google.com/",
       panicKey: "Ctrl+Shift+X", panicUrl: "https://www.google.com/",
-      autoBlank: false, autoHealth: true, musicMini: true, cloakAlways: true, searchEngine: "duckduckgo"
+      autoBlank: false, autoHealth: true, musicMini: true, cloakAlways: true, searchEngine: "duckduckgo",
+      theme: "light", layout: "classic", homeStyle: "nexus"
     },
     customProxies: [],
     activeProxyId: "primary",
@@ -453,6 +487,14 @@
     sim: {
       device: "chromeos", zoom: 100, sizes: {}, tabs: ["home"], active: 0,
       launcher: false, panel: false, locked: false
+    },
+    shortcuts: [],
+    gameData: { favorites: [], saves: {}, syncState: "device", syncAt: 0, syncing: false, pushTimer: null },
+    achromaGames: { loaded: false, loading: false, error: "", items: [], visible: 60, tab: "local", query: "", source: "all", favOnly: false },
+    cloudGame: { open: false, id: "", name: "", url: "", proxy: false },
+    achromaMovies: {
+      type: "movie", mode: "home", loaded: false, loading: false, error: "",
+      hero: [], top10: [], rows: [], query: "", results: [], searchLoading: false, searchError: ""
     }
   };
 
@@ -590,7 +632,10 @@
       autoHealth: savedSettings.autoHealth !== false,
       musicMini: savedSettings.musicMini !== false,
       cloakAlways: savedSettings.cloakAlways !== false,
-      searchEngine: SEARCH_ENGINES[savedSettings.searchEngine] ? savedSettings.searchEngine : "duckduckgo"
+      searchEngine: SEARCH_ENGINES[savedSettings.searchEngine] ? savedSettings.searchEngine : "duckduckgo",
+      theme: savedSettings.theme === "dark" ? "dark" : "light",
+      layout: savedSettings.layout === "compact" ? "compact" : "classic",
+      homeStyle: savedSettings.homeStyle === "classroom" ? "classroom" : "nexus"
     };
     const savedFav = lsGet(LS.favorites, []);
     state.favorites = new Set(Array.isArray(savedFav) ? savedFav.filter(x => typeof x === "string") : []);
@@ -644,6 +689,8 @@
     loadNotesState();
     loadFocusState();
     state.browser.clean = lsGet(LS.browserClean, false) === true;
+    loadShortcutsState();
+    loadGameDataState();
     loadAiCatalogCache();
     const savedCore = lsGet(LS.coreStatus, null);
     if (savedCore && typeof savedCore === "object" && savedCore.items && savedCore.at) {
@@ -1628,6 +1675,8 @@
     stopHeartbeat();
     stopDevToolsPolling();
     stopAllSounds(true);
+    resetGameDataSync();
+    closeCloudGameOverlay(true);
     closeAIDrawer();
     closePalette();
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
@@ -2033,6 +2082,8 @@
     aiDcDisconnect();
     stopDevToolsPolling();
     stopAllSounds(true);
+    resetGameDataSync();
+    closeCloudGameOverlay(true);
     closeAIDrawer();
     closePalette();
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
@@ -2206,6 +2257,7 @@
       playGuestUnlockAnimation();
       handleAutoCloakOnBoot();
       consumeProxyContinue();
+      if (state.user && state.token && !state.user.localPreview) syncGameDataFromAccount();
     });
     if (state.catalogSource === "cache") {
       const shownVersion = state.catalog ? state.catalog.version : "";
@@ -2594,7 +2646,7 @@
     const previousScroll = options.preserveScroll ? window.scrollY : null;
     cleanupFullscreenIn(dom.view);
     if (route !== "devtools") stopDevToolsPolling();
-    if (route !== "games") stopArcadeGame();
+    if (route !== "games") { stopArcadeGame(); if (state.cloudGame.open) closeCloudGameOverlay(true); }
     if (route !== "soundboard") stopSoundboardAudio();
     if (route !== "friends") stopFriendsPolling();
     if (route !== "messages") stopLobbyPolling();
@@ -2650,7 +2702,7 @@
     if (route === "friends") loadFriends();
     if (route === "soundboard") initSoundboardPage();
     if (route === "roblox") initRobloxPage();
-    if (route === "games") updateArcadeRoomUi();
+    if (route === "games") { updateArcadeRoomUi(); ensureAchromaGamesLoaded(); }
     if (route === "home") setTimeout(() => { ensureCoreStatusFresh(); updateHomeCoreStatus(); }, 0);
     if (route === "whats-new") setTimeout(injectWhatsNewTools, 0);
 
@@ -2686,6 +2738,7 @@
         bindMoviePlayer();
       }
       if (!state.movies.popular.rows.length && !state.movies.popular.loading) setTimeout(() => loadMoviePopular(), 0);
+      if (!state.achromaMovies.loaded && !state.achromaMovies.loading) setTimeout(() => loadAchromaMovies(), 0);
     }
     if (route === "devtools" && isAdminUser()) {
       if (!state.devtools.data && !state.devtools.loading) loadAdminOverview();
@@ -2911,6 +2964,7 @@
       </div>`;
   }
   function homeViewHtml() {
+    if (state.settings && state.settings.homeStyle === "classroom") return classroomHomeHtml();
     const activeNode = getActiveProxyNode();
     const activeLatency = activeNode ? nodeLatencyLabel(activeNode) : null;
     const proxyNote = activeNode
@@ -2926,6 +2980,7 @@
       { label: "Debug my code", prompt: "Review or debug my code. Ask me to paste the code and tell you what it should do.", icon: "code" }
     ].map(s => `<button type="button" class="chip" data-ai-action="suggestion" data-prompt="${attr(s.prompt)}" data-model="fast">${icon(s.icon, "icon icon-sm")}${esc(s.label)}</button>`).join("");
     return `
+      ${shortcutBarHtml()}
       <section class="home-hero" aria-label="Open a page through the proxy">
         <div class="hero-pill"><span class="status-dot"></span><span>${esc(homeBadgeText())}</span></div>
         <h1 class="hero-title">Open the web, or ask Nexus AI.</h1>
@@ -3120,16 +3175,21 @@
     if (chips) chips.querySelectorAll("[data-games-category]").forEach(b => b.classList.toggle("is-active", b.dataset.gamesCategory === state.gamesFilter.category));
   }
   function gamesViewHtml() {
-    const cat = state.catalog;
     const arcade = arcadeListView();
     const featured = dailyFeaturedGame();
     const actionId = featured ? `trending-game:${featured.id}` : "";
+    const ag = state.achromaGames;
+    const tab = ag.tab === "cloud" ? "cloud" : "local";
     return `
-      ${pageHeadHtml("Arcade Games", "Instant Play games run right here with no internet. Open online games open inside the proxy browser or a new tab.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
+      ${pageHeadHtml("Arcade Games", "Instant Play games run right here with no internet. The Game Library holds the hosted local library and the curated cloud grid — both open inside Nexus.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
       <section class="card mt-2" id="arcadeSection" aria-label="Instant Play">
         <div class="card-title">${icon("zap")} Instant Play — works offline <span class="spacer"></span><span class="badge badge-green">Instant · no loading</span></div>
         <p class="field-help">${arcade.length === 8 ? "Eight" : arcade.length} local games written in plain JavaScript — all ${arcade.length} run right here with no iframes and no network. Best scores stay on this device.</p>
-        <div class="tool-grid arcade-grid mt-3">${arcade.map(g => `<button type="button" class="tool-card is-featured arcade-card" data-arcade-game="${attr(g.id)}" aria-label="Play ${attr(g.title)}"><span class="tool-icon">${icon(g.icon || "gamepad")}</span><span class="tool-title">${esc(g.title)}</span><span class="tool-sub">${esc(g.blurb || "Instant Play")}</span><span class="tool-reason">${icon("zap", "icon icon-sm")} Instant · no loading</span></button>`).join("")}</div>
+        <div class="tool-grid arcade-grid mt-3">${arcade.map(g => {
+          const favId = `arcade:${g.id}`;
+          const fav = isGameFavorite(favId);
+          return `<div class="arcade-card-wrap"><button type="button" class="tool-card is-featured arcade-card" data-arcade-game="${attr(g.id)}" aria-label="Play ${attr(g.title)}"><span class="tool-icon">${icon(g.icon || "gamepad")}</span><span class="tool-title">${esc(g.title)}</span><span class="tool-sub">${esc(g.blurb || "Instant Play")}</span><span class="tool-reason">${icon("zap", "icon icon-sm")} Instant · no loading</span></button><button type="button" class="fav-btn arcade-card-fav ${fav ? "is-fav" : ""}" data-game-fav="${attr(favId)}" aria-label="${fav ? "Remove from favorites" : "Add to favorites"}" aria-pressed="${fav ? "true" : "false"}" title="Favorite">${icon("heart", "icon icon-sm")}</button></div>`;
+        }).join("")}</div>
         <div id="arcadeStage" class="arcade-stage" hidden></div>
       </section>
       <section class="card mt-2" id="arcadeRoomCard" aria-label="Online two-player rooms">
@@ -3149,17 +3209,38 @@
         <p class="field-help">Free web emulators and classic-game libraries that run right in your browser. Each opens in the Nexus browser; Nexus does not host ROMs.</p>
         <div class="link-row mt-2">${EMULATOR_LINKS.map(link => `<button type="button" class="btn btn-sm" data-open-url="${attr(link.url)}">${icon("external-link", "icon icon-sm")} ${esc(link.label)}</button>`).join("")}</div>
       </section>
-      <h2 class="card-title mt-4">${icon("globe")} Open online games</h2>
-      <div class="card mt-2" aria-label="Search and filter online games">
-        <div class="input-group">
-          <input class="field" id="gamesSearchInput" type="search" placeholder="Search online games…" aria-label="Search online games" value="${attr(state.gamesFilter.q)}" autocomplete="off">
-          <button type="button" class="btn" data-games-clear>${icon("x")} Clear</button>
+      <section class="card mt-4" id="gameLibrary" aria-label="Game Library">
+        <div class="card-title">${icon("gamepad")} Game Library <span class="spacer"></span><span class="badge" data-game-sync>${esc(gameSaveStatusLabel())}</span></div>
+        <p class="field-help"><strong>Local</strong> is the hosted local game library with covers, favorites and play saves. <strong>Cloud</strong> is the curated online grid. Favorites and game saves sync to your account when you sign in; signed out, they stay on this device.</p>
+        <div class="game-lib-tabs mt-3" role="tablist" aria-label="Game library source">
+          <button type="button" class="game-lib-tab ${tab === "local" ? "is-active" : ""}" data-games-tab="local" role="tab" aria-selected="${tab === "local" ? "true" : "false"}">Local · ${ag.loaded ? ag.items.length.toLocaleString() : "1,035"}</button>
+          <button type="button" class="game-lib-tab ${tab === "cloud" ? "is-active" : ""}" data-games-tab="cloud" role="tab" aria-selected="${tab === "cloud" ? "true" : "false"}">Cloud · ${onlineGameEntries().length}</button>
         </div>
-        <div class="chip-row mt-2" id="gamesCategoryChips" role="group" aria-label="Game categories">
-          ${GAME_CATEGORIES.map(cat => `<button type="button" class="chip ${state.gamesFilter.category === cat ? "is-active" : ""}" data-games-category="${attr(cat)}">${esc(cat)}</button>`).join("")}
+        <div id="gameLibLocal" class="game-lib-pane" ${tab === "local" ? "" : "hidden"}>
+          <form class="input-group mt-2" id="achromaGamesSearchForm" autocomplete="off">
+            <input class="field" id="achromaGamesSearch" type="search" placeholder="Search 1,035 local games…" aria-label="Search local games" value="${attr(ag.query || "")}">
+            <button type="button" class="btn ${ag.favOnly ? "btn-soft is-active" : ""}" data-games-fav-only aria-pressed="${ag.favOnly ? "true" : "false"}" title="Show favorites only">${icon("heart", "icon icon-sm")} Favorites</button>
+          </form>
+          <div class="chip-row mt-2" role="group" aria-label="Game source filter">
+            <button type="button" class="chip ${(ag.source || "all") === "all" ? "is-active" : ""}" data-games-source="all">All sources</button>
+            <button type="button" class="chip ${ag.source === "selenite" ? "is-active" : ""}" data-games-source="selenite">Selenite</button>
+            <button type="button" class="chip ${ag.source === "quasar" ? "is-active" : ""}" data-games-source="quasar">Quasar</button>
+            <button type="button" class="chip ${ag.source === "truffled" ? "is-active" : ""}" data-games-source="truffled">Truffled</button>
+            <button type="button" class="chip ${ag.source === "web" ? "is-active" : ""}" data-games-source="web">Web</button>
+          </div>
+          <div id="achromaGamesGrid" class="mt-2">${achromaGamesGridHtml()}</div>
         </div>
-      </div>
-      <div class="tool-grid mt-2" id="onlineGamesGrid">${onlineGamesGridHtml()}</div>`;
+        <div id="gameLibCloud" class="game-lib-pane" ${tab === "cloud" ? "" : "hidden"}>
+          <div class="input-group mt-2">
+            <input class="field" id="gamesSearchInput" type="search" placeholder="Search cloud games…" aria-label="Search cloud games" value="${attr(state.gamesFilter.q)}" autocomplete="off">
+            <button type="button" class="btn" data-games-clear>${icon("x")} Clear</button>
+          </div>
+          <div class="chip-row mt-2" id="gamesCategoryChips" role="group" aria-label="Game categories">
+            ${GAME_CATEGORIES.map(cat => `<button type="button" class="chip ${state.gamesFilter.category === cat ? "is-active" : ""}" data-games-category="${attr(cat)}">${esc(cat)}</button>`).join("")}
+          </div>
+          <div class="tool-grid mt-2" id="onlineGamesGrid">${onlineGamesGridHtml()}</div>
+        </div>
+      </section>`;
   }
 
   function portalsViewHtml() {
@@ -3442,7 +3523,22 @@
     const m = state.movies;
     return `
       ${pageHeadHtml("Movies", "Full films play right here inside Nexus. No redirects, no new tabs: press a poster and the whole film starts in this page.", `<button type="button" class="btn btn-primary" data-movie-action="browse">${icon("film")} Browse all films</button>`, "film")}
-      <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Only films from 2000 onward are listed. Press a film to watch it right here, and use the free official streaming services below for current popular movies. No pirated streams or ripped copies: playback uses the openly licensed Internet Archive films and official services.</div></div>
+      <section class="card mt-2 achroma-movies-card" id="achromaMoviesSection" aria-label="Achroma Movies & TV">
+        <div class="card-title">${icon("film")} Achroma Movies &amp; TV <span class="spacer"></span>
+          <span class="achroma-media-tabs" role="group" aria-label="Movies or TV shows">
+            <button type="button" class="chip ${state.achromaMovies.type === "movie" ? "is-active" : ""}" data-achroma-movies-type="movie" aria-pressed="${state.achromaMovies.type === "movie" ? "true" : "false"}">Movies</button>
+            <button type="button" class="chip ${state.achromaMovies.type === "tv" ? "is-active" : ""}" data-achroma-movies-type="tv" aria-pressed="${state.achromaMovies.type === "tv" ? "true" : "false"}">TV Shows</button>
+          </span>
+        </div>
+        <form class="input-group mt-2 achroma-movies-search" id="achromaMovieSearchForm" autocomplete="off">
+          <input class="field" id="achromaMovieSearchInput" type="search" maxlength="80" placeholder="Search movies and TV shows…" aria-label="Search Achroma movies and TV shows" value="${attr(state.achromaMovies.query || "")}">
+          <button type="submit" class="btn btn-primary">${icon("search")} Search</button>
+          <button type="button" class="btn" data-achroma-search-clear ${(!state.achromaMovies.query && state.achromaMovies.mode !== "search") ? "disabled" : ""}>${icon("x")} Clear</button>
+        </form>
+        <p class="field-help mt-2">Current movies and TV shows from the Achroma catalog. “Watch now” opens a third-party provider in the Nexus browser; availability varies by region and provider.</p>
+        <div id="achromaMoviesBody" class="mt-3">${achromaMoviesBodyHtml()}</div>
+      </section>
+      <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Only films from 2000 onward are listed. Press a film to watch it right here, and use the free official streaming services below for current popular movies. Playback in the Internet Archive player uses openly licensed films and official services; the Achroma card above opens third-party providers.</div></div>
       <section class="card mt-4" aria-label="Free official streaming services">
         <div class="card-title">${icon("play")} Watch popular movies free on official sites</div>
         <p class="field-help">Current and 2000s+ popular movies, free with ads on the services' own official sites. Each button opens in the Nexus browser or cloaks the link.</p>
@@ -12089,6 +12185,9 @@
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingMusicMini" ${s.musicMini ? "checked" : ""}><span class="switch-track"></span><span>Show the mini music player on other pages</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingCloakAlways" ${s.cloakAlways ? "checked" : ""}><span class="switch-track"></span><span>Always use Internet Cloak — open every web link in the full-window cloak</span></label></div>
                     <div class="field-row"><label class="field-label" for="settingAccent">Color pattern</label><select class="select" id="settingAccent">${Object.keys(ACCENT_THEMES).map(key => `<option value="${key}" ${accentKey() === key ? "selected" : ""}>${esc(ACCENT_THEMES[key].label)}</option>`).join("")}</select><p class="field-help">Changes only the accent color used for primary buttons, links, the active sidebar row and focus rings. Saved in this browser and reset by Clear local data.</p></div>
+          <div class="field-row"><label class="field-label" for="settingTheme">Theme</label><select class="select" id="settingTheme"><option value="light" ${s.theme !== "dark" ? "selected" : ""}>Light</option><option value="dark" ${s.theme === "dark" ? "selected" : ""}>Dark</option></select><p class="field-help">Dark theme switches every surface, card and text colour. You can also flip it from the account menu at the top of the sidebar.</p></div>
+          <div class="field-row"><label class="field-label" for="settingLayout">Layout</label><select class="select" id="settingLayout"><option value="classic" ${s.layout !== "compact" ? "selected" : ""}>Classic — comfortable spacing</option><option value="compact" ${s.layout === "compact" ? "selected" : ""}>Compact — more on screen</option></select><p class="field-help">Compact shrinks the sidebar, top bar, cards and page padding so more fits on a small screen.</p></div>
+          <div class="field-row"><label class="field-label" for="settingHomeStyle">Home page</label><select class="select" id="settingHomeStyle"><option value="nexus" ${s.homeStyle !== "classroom" ? "selected" : ""}>Nexus home</option><option value="classroom" ${s.homeStyle === "classroom" ? "selected" : ""}>Classroom home page</option></select><p class="field-help">Classroom home shows a school-style welcome page with announcements, upcoming assignments, this week's calendar and subject resources. The gear on that page opens settings.</p></div>
           <div class="field-row"><label class="field-label" for="settingPerfMode">Performance</label><select class="select" id="settingPerfMode"><option value="lite" ${perfMode() === "lite" ? "selected" : ""}>Lite — fewer effects for school Chromebooks</option><option value="full" ${perfMode() === "full" ? "selected" : ""}>Full — blur, shadows and animations</option></select><p class="field-help">Lite turns on by itself on Chromebooks, 4 GB-or-less memory or 4-or-fewer cores. Add <span class="inline-code">?perf=lite</span> or <span class="inline-code">?perf=full</span> to the address to force one.</p></div>
           <div class="field-row"><label class="field-label" for="settingSearchEngine">Search engine</label><select class="select" id="settingSearchEngine">${Object.keys(SEARCH_ENGINES).map(key => `<option value="${key}" ${searchEngineKey() === key ? "selected" : ""}>${esc(SEARCH_ENGINES[key].label)}</option>`).join("")}</select><p class="field-help">Used when you type words into the Home box, Internet Cloak, New Tabs, and Simulations. Bing works best through the proxy; Google and DuckDuckGo can show a captcha.</p></div>
           <p class="field-help" style="margin-bottom:10px">Favorites, recents, custom proxy URLs, custom sounds, custom study sets, and generated codes are all stored locally in this browser. Sign out clears the session, not these preferences.</p>
@@ -12159,6 +12258,13 @@
     }
     const engineEl = $("#settingSearchEngine");
     state.settings.searchEngine = engineEl && SEARCH_ENGINES[engineEl.value] ? engineEl.value : state.settings.searchEngine;
+    const themeEl = $("#settingTheme");
+    state.settings.theme = applyThemeMode(themeEl && themeEl.value === "dark" ? "dark" : "light");
+    const layoutEl = $("#settingLayout");
+    state.settings.layout = applyLayoutMode(layoutEl && layoutEl.value === "compact" ? "compact" : "classic");
+    const homeStyleEl = $("#settingHomeStyle");
+    const oldHomeStyle = state.settings.homeStyle;
+    state.settings.homeStyle = homeStyleEl && homeStyleEl.value === "classroom" ? "classroom" : "nexus";
     saveSettings();
     renderMiniPlayer();
     let cloakRead = null;
@@ -12198,7 +12304,7 @@
       return;
     }
     if (cloakChanged) applyCloakMethod(state.settings.cloakMethod);
-    if (currentRoute() === "home") renderRoute({ preserveScroll: true });
+    if (currentRoute() === "home" || oldHomeStyle !== state.settings.homeStyle) renderRoute({ preserveScroll: true });
     else if (currentRoute() === "ai" || state.ai.drawerOpen) renderAIPanels({ scroll: false });
   }
 
@@ -13345,6 +13451,32 @@
       updateOnlineGamesGrid();
       return;
     }
+    const gameFavEl = target.closest("[data-game-fav]");
+    if (gameFavEl) { toggleGameFavorite(gameFavEl.dataset.gameFav || ""); return; }
+    const gamesTabEl = target.closest("[data-games-tab]");
+    if (gamesTabEl) { switchGameLibraryTab(gamesTabEl.dataset.gamesTab || "local"); return; }
+    if (target.closest("[data-games-more]")) { showMoreAchromaGames(); return; }
+    if (target.closest("[data-games-fav-only]")) { toggleAchromaFavFilter(); return; }
+    const gamesSourceEl = target.closest("[data-games-source]");
+    if (gamesSourceEl) { setAchromaSource(gamesSourceEl.dataset.gamesSource || "all"); return; }
+    if (target.closest("[data-achroma-games-retry]")) { loadAchromaGames(true); return; }
+    const achromaPlayEl = target.closest("[data-achroma-play]");
+    if (achromaPlayEl) { openAchromaGame(achromaPlayEl.dataset.achromaPlay || ""); return; }
+    const cloudGameEl = target.closest("[data-cloud-game-action]");
+    if (cloudGameEl) { handleCloudGameAction(cloudGameEl.dataset.cloudGameAction || ""); return; }
+    const achromaMovieEl = target.closest("[data-achroma-movie]");
+    if (achromaMovieEl) { openAchromaMovieModal(achromaMovieEl.dataset.achromaMovie || ""); return; }
+    const achromaTypeEl = target.closest("[data-achroma-movies-type]");
+    if (achromaTypeEl) { setAchromaMoviesType(achromaTypeEl.dataset.achromaMoviesType || "movie"); return; }
+    const achromaProviderEl = target.closest("[data-achroma-play-provider]");
+    if (achromaProviderEl) { playAchromaProvider(achromaProviderEl.dataset.achromaPlayProvider || ""); return; }
+    if (target.closest("[data-achroma-movies-retry]")) { retryAchromaMovies(); return; }
+    if (target.closest("[data-achroma-search-clear]")) { clearAchromaMovieSearch(); return; }
+    const shortcutOpenEl = target.closest("[data-shortcut-open]");
+    if (shortcutOpenEl) { openPinnedShortcut(shortcutOpenEl.dataset.shortcutOpen || "0"); return; }
+    if (target.closest("[data-shortcut-edit]")) { openPinnedShortcutsModal(); return; }
+    const shortcutRemoveEl = target.closest("[data-shortcut-remove]");
+    if (shortcutRemoveEl) { removePinnedShortcut(shortcutRemoveEl.dataset.shortcutRemove || "0"); return; }
     const soundAction = target.closest("[data-sound-action]");
     if (soundAction) {
       if (soundAction.dataset.soundAction === "remove-custom") removeCustomSound(soundAction.dataset.id || "");
@@ -13355,6 +13487,8 @@
     if (workspaceAction) {
       const action = workspaceAction.dataset.workspaceAction;
       if (action === "settings") { closeWorkspaceMenu(); openSettingsModal(); }
+      else if (action === "theme") { closeWorkspaceMenu(); toggleThemeFromMenu(); }
+      else if (action === "layout") { closeWorkspaceMenu(); toggleLayoutFromMenu(); }
       else if (action === "copy-email") { closeWorkspaceMenu(); copyText(getUserEmail()); }
       else if (action === "signout") { closeWorkspaceMenu(); signOut(); }
       return;
@@ -13507,6 +13641,13 @@
     }
     if (id === "soundSearchInput") { state.soundboard.query = target.value; debouncedInput("soundSearch", renderSoundGrid); return; }
     if (id === "gamesSearchInput") { state.gamesFilter.q = target.value; debouncedInput("gamesFilter", updateOnlineGamesGrid); return; }
+    if (id === "achromaGamesSearch") {
+      state.achromaGames.query = clamp(target.value, 80);
+      state.achromaGames.visible = 60;
+      debouncedInput("achromaGamesSearch", refreshAchromaGamesGrid, 120);
+      return;
+    }
+    if (id === "achromaMovieSearchInput") { state.achromaMovies.query = clamp(target.value, 80); return; }
     if (id === "sbSearchInput") {
       const value = target.value;
       state.soundboard.query = value;
@@ -13726,6 +13867,26 @@
       searchMemeSounds(ms ? ms.value : "");
       return;
     }
+    if (target.id === "achromaGamesSearchForm") {
+      event.preventDefault();
+      const input = $("#achromaGamesSearch");
+      state.achromaGames.query = clamp(input ? input.value : "", 80);
+      state.achromaGames.visible = 60;
+      if (!state.achromaGames.loaded && !state.achromaGames.loading) loadAchromaGames();
+      else refreshAchromaGamesGrid();
+      return;
+    }
+    if (target.id === "shortcutAddForm") {
+      event.preventDefault();
+      addPinnedShortcutFromForm();
+      return;
+    }
+    if (target.id === "achromaMovieSearchForm") {
+      event.preventDefault();
+      const input = $("#achromaMovieSearchInput");
+      runAchromaMovieSearch(input ? input.value : state.achromaMovies.query);
+      return;
+    }
     if (target.id === "newTabForm") {
       event.preventDefault();
       submitNewTabSearch();
@@ -13789,6 +13950,11 @@
 
   function handleGlobalKeydown(event) {
     if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape" && state.cloudGame.open) {
+      event.preventDefault();
+      closeCloudGameOverlay();
+      return;
+    }
     if (event.key === "Escape" && fullscreenActive() && !nativeFullscreenElement()) {
       event.preventDefault();
       $$("[data-fs-active]").forEach(exitFullscreenElement);
@@ -14033,6 +14199,8 @@
     if (!opts || !opts.fromRoom) {
       if (state.arcadeRoom && state.arcadeRoom.code && state.arcadeRoom.game !== id) stopArcadeRoom(true);
     }
+    const gameMeta = arcadeListView().find(g => String(g.id) === String(id));
+    recordGameSave(`arcade:${id}`, gameMeta ? gameMeta.title : String(id), { best: arcadeBestScore(id) });
     const activeRoom = state.arcadeRoom && state.arcadeRoom.code && state.arcadeRoom.game === id ? arcadeRoomBridge(state.arcadeRoom) : null;
     const stage = document.getElementById("arcadeStage");
     if (!stage) return;
@@ -15169,6 +15337,7 @@
       { route: "games", label: "Games", icon: "gamepad" }
     ];
     return `
+      ${shortcutBarHtml()}
       ${pageHeadHtml("New Tab", "Search Nexus and the web, or open a quick tile. Keep as many tabs open as you like.", "", "plus")}
       <section class="card" aria-label="New tab search">
         <form class="input-group" id="newTabForm" autocomplete="off">
@@ -15192,6 +15361,912 @@
     }
     if (!state.token) { toast("Sign in to search the web.", "warn"); return; }
     runProxySearch(raw, false);
+  }
+
+  /* ---------- Pinned shortcuts, classroom home, theme & layout (3.4.0) ---------- */
+
+  function sanitizeShortcut(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const label = clamp(String(raw.label || "").trim(), 30);
+    const urlRaw = String(raw.url || "").trim();
+    if (!label || !urlRaw) return null;
+    let url = "";
+    if (/^route:[a-z0-9-]+$/i.test(urlRaw)) url = urlRaw.toLowerCase();
+    else if (/^https?:\/\//i.test(urlRaw)) url = urlRaw;
+    else if (looksLikeUrl(urlRaw)) url = normalizeUrl(urlRaw);
+    if (!url) return null;
+    const iconRaw = String(raw.icon || "bookmark").trim().toLowerCase();
+    const iconName = /^[a-z0-9-]+$/.test(iconRaw) ? iconRaw : "bookmark";
+    return { label, url, icon: iconName };
+  }
+  function loadShortcutsState() {
+    const saved = lsGet(LS.shortcuts, null);
+    state.shortcuts = Array.isArray(saved)
+      ? saved.map(sanitizeShortcut).filter(Boolean).slice(0, 12)
+      : DEFAULT_SHORTCUTS.map(sanitizeShortcut).filter(Boolean);
+  }
+  function saveShortcutsState() {
+    lsSet(LS.shortcuts, state.shortcuts.slice(0, 12));
+  }
+  const SHORTCUT_ICON_CHOICES = ["bookmark", "globe", "play", "search", "message-circle", "headphones", "camera", "gamepad", "music", "film", "graduation-cap", "sparkles", "monitor", "laptop"];
+  function shortcutBarHtml() {
+    const list = state.shortcuts || [];
+    const tiles = list.map((s, index) => `<button type="button" class="pin-shortcut" data-shortcut-open="${index}" title="${attr(s.url.startsWith("route:") ? "Open in Nexus" : s.url)}">${icon(s.icon)}<span>${esc(s.label)}</span></button>`).join("");
+    return `<section class="pin-bar" id="shortcutBar" data-shortcut-bar aria-label="Pinned shortcuts">
+      <div class="pin-bar-head"><span class="pin-bar-title">${icon("bookmark", "icon icon-sm")} Pinned</span><button type="button" class="text-btn" data-shortcut-edit>${icon("settings", "icon icon-sm")} Edit shortcuts</button></div>
+      <div class="pin-row">${tiles}<button type="button" class="pin-shortcut pin-add" data-shortcut-edit aria-label="Add a pinned shortcut">${icon("plus")}<span>Add</span></button></div>
+    </section>`;
+  }
+  function refreshShortcutBars() {
+    const bar = $("#shortcutBar");
+    if (bar) bar.outerHTML = shortcutBarHtml();
+  }
+  function openPinnedShortcut(index) {
+    const item = state.shortcuts[Number(index)];
+    if (!item) return;
+    if (item.url.startsWith("route:")) { navigate(item.url.slice(6)); return; }
+    openInNexusBrowser(item.url);
+  }
+  function openPinnedShortcutsModal() {
+    const rows = state.shortcuts.map((s, index) => `<div class="pin-manage-row">
+        <span class="pin-manage-icon">${icon(s.icon)}</span>
+        <span class="pin-manage-text"><strong>${esc(s.label)}</strong><span class="field-help">${esc(s.url.startsWith("route:") ? `Nexus page: ${s.url.slice(6)}` : s.url)}</span></span>
+        <button type="button" class="btn btn-sm btn-danger" data-shortcut-remove="${index}">${icon("trash-2", "icon icon-sm")} Remove</button>
+      </div>`).join("");
+    const body = `
+      <p class="field-help">Pin up to 12 sites or Nexus pages to your Home and New Tab. Use a <span class="inline-code">route:games</span> style address for Nexus pages, or a normal https:// address for a website.</p>
+      <div class="pin-manage-list mt-3">${rows || `<div class="field-help">No pinned shortcuts yet. Add one below.</div>`}</div>
+      <form id="shortcutAddForm" class="pin-add-form mt-3" autocomplete="off">
+        <div class="field-row"><label class="field-label" for="shortcutLabel">Name</label><input class="field" id="shortcutLabel" type="text" maxlength="30" placeholder="e.g. YouTube"></div>
+        <div class="field-row"><label class="field-label" for="shortcutUrl">Address or Nexus page</label><input class="field" id="shortcutUrl" type="text" maxlength="300" placeholder="https://www.youtube.com/ or route:games"></div>
+        <div class="field-row"><label class="field-label" for="shortcutIcon">Icon</label><select class="select" id="shortcutIcon">${SHORTCUT_ICON_CHOICES.map(n => `<option value="${n}">${esc(n)}</option>`).join("")}</select></div>
+        <button type="submit" class="btn btn-primary" ${state.shortcuts.length >= 12 ? "disabled" : ""}>${icon("plus")} Add shortcut</button>
+      </form>`;
+    openModal(modalShell({ title: "Pinned shortcuts", subtitle: "The quick row at the top of Home and New Tab.", iconName: "bookmark", size: "", label: "Pinned shortcuts", body, footer: `<button type="button" class="btn" data-modal-close>Done</button>` }), { type: "pins" });
+  }
+  function addPinnedShortcutFromForm() {
+    if (state.shortcuts.length >= 12) { toast("You can pin up to 12 shortcuts.", "warn"); return; }
+    const labelEl = $("#shortcutLabel"), urlEl = $("#shortcutUrl"), iconEl = $("#shortcutIcon");
+    const item = sanitizeShortcut({ label: labelEl ? labelEl.value : "", url: urlEl ? urlEl.value : "", icon: iconEl ? iconEl.value : "bookmark" });
+    if (!item) { toast("Add a name and a valid address (or route: page).", "warn"); return; }
+    state.shortcuts.push(item);
+    saveShortcutsState();
+    if (currentRoute() === "home" || currentRoute() === "newtab") renderRoute({ preserveScroll: true });
+    else refreshShortcutBars();
+    openPinnedShortcutsModal();
+    toast("Shortcut pinned", "success", 1800);
+  }
+  function removePinnedShortcut(index) {
+    const idx = Number(index);
+    if (!Number.isFinite(idx) || idx < 0 || idx >= state.shortcuts.length) return;
+    state.shortcuts.splice(idx, 1);
+    saveShortcutsState();
+    if (currentRoute() === "home" || currentRoute() === "newtab") renderRoute({ preserveScroll: true });
+    else refreshShortcutBars();
+    openPinnedShortcutsModal();
+  }
+  function toggleThemeFromMenu() {
+    const next = applyThemeMode(themeKey() === "dark" ? "light" : "dark");
+    state.settings.theme = next;
+    saveSettings();
+    toast(next === "dark" ? "Dark theme on" : "Light theme on", "success", 1800);
+  }
+  function toggleLayoutFromMenu() {
+    const next = applyLayoutMode(layoutKey() === "compact" ? "classic" : "compact");
+    state.settings.layout = next;
+    saveSettings();
+    toast(next === "compact" ? "Compact layout on" : "Classic layout on", "success", 1800);
+  }
+
+  function classroomRelativeDue(daysAhead, timeLabel) {
+    const d = new Date();
+    d.setDate(d.getDate() + daysAhead);
+    const dateText = d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+    return `${dateText}${timeLabel ? ` • ${timeLabel}` : ""}`;
+  }
+  function classroomWeekDays() {
+    const today = new Date();
+    const mondayOffset = (today.getDay() + 6) % 7;
+    const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - mondayOffset);
+    return ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"].map((name, i) => {
+      const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+      return {
+        name,
+        date: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+        isToday: d.toDateString() === today.toDateString()
+      };
+    });
+  }
+  function classroomHomeHtml() {
+    const todayText = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+    const days = classroomWeekDays();
+    const announcements = [
+      { who: "Mr. Carter", when: "Today, 8:05 AM", text: "Chapter 7 quiz is Friday. Bring your formula sheet — a blank copy is posted under Algebra II resources." },
+      { who: "Mrs. Nguyen", when: "Yesterday, 3:40 PM", text: "Lab groups for Thursday's titration lab are posted. Read the pre-lab before class." },
+      { who: "Front Office", when: "Monday, 9:15 AM", text: "Picture day is next Tuesday during 2nd period. Order forms are in the main office." }
+    ];
+    const assignments = [
+      { subject: "Algebra II", title: "Quadratic functions review", due: classroomRelativeDue(0, "11:59 PM"), status: "Due today", tone: "is-urgent" },
+      { subject: "Chemistry", title: "Titration pre-lab questions", due: classroomRelativeDue(1, "8:00 AM"), status: "Due tomorrow", tone: "is-soon" },
+      { subject: "English 10", title: "The Great Gatsby reading guide ch. 4–5", due: classroomRelativeDue(2, "11:59 PM"), status: "Due in 2 days", tone: "is-soon" },
+      { subject: "World History", title: "Industrial Revolution timeline", due: classroomRelativeDue(4, "11:59 PM"), status: "Due this week", tone: "" },
+      { subject: "Computer Science", title: "Loops practice set 3", due: classroomRelativeDue(6, "11:59 PM"), status: "Next week", tone: "" }
+    ];
+    const weekPlan = [
+      { day: "Monday", items: ["Quadratic graphs warm-up", "Lab safety review", "Vocabulary set 8"] },
+      { day: "Tuesday", items: ["Completing the square", "Molarity notes", "Reading circle"] },
+      { day: "Wednesday", items: ["Quadratic formula", "Titration lab prep", "Timed essay outline"] },
+      { day: "Thursday", items: ["Review stations", "Titration lab", "Peer review workshop"] },
+      { day: "Friday", items: ["Chapter 7 quiz", "Lab data analysis", "Reading quiz ch. 4–5"] }
+    ];
+    const resources = [
+      { label: "Khan Academy", url: "https://www.khanacademy.org/" },
+      { label: "IXL", url: "https://www.ixl.com/" },
+      { label: "Classroom", url: "https://classroom.google.com/" },
+      { label: "Desmos", url: "https://www.desmos.com/calculator" },
+      { label: "Quizlet", url: "https://quizlet.com/" },
+      { label: "World History Encyclopedia", url: "https://www.worldhistory.org/" }
+    ];
+    return `<div class="classroom-home">
+      <header class="classroom-banner">
+        <div>
+          <div class="classroom-kicker">${icon("graduation-cap", "icon icon-sm")} Nexus Classroom</div>
+          <h1>Welcome to your classroom home page</h1>
+          <p>${esc(todayText)} • Period 2 advisory • Room 114</p>
+        </div>
+        <button type="button" class="icon-btn classroom-settings-btn" data-action="settings" aria-label="Open settings" title="Home settings">${icon("settings")}</button>
+      </header>
+      <div class="classroom-grid">
+        <div class="classroom-main">
+          <section class="classroom-card" aria-label="Announcements">
+            <div class="classroom-card-head">${icon("megaphone")} <h2>Announcements</h2></div>
+            <div class="classroom-list">
+              ${announcements.map(a => `<div class="classroom-announce"><span class="classroom-avatar" aria-hidden="true">${esc(a.who.slice(0, 1))}</span><div><div class="classroom-announce-head"><strong>${esc(a.who)}</strong><span>${esc(a.when)}</span></div><p>${esc(a.text)}</p></div></div>`).join("")}
+            </div>
+          </section>
+          <section class="classroom-card" aria-label="Upcoming assignments">
+            <div class="classroom-card-head">${icon("clipboard")} <h2>Upcoming</h2><span class="classroom-head-note">${assignments.length} assignments</span></div>
+            <div class="classroom-list">
+              ${assignments.map(a => `<div class="classroom-assignment">
+                <span class="classroom-subject-badge">${esc(a.subject)}</span>
+                <div class="classroom-assignment-body"><strong>${esc(a.title)}</strong><span>Due ${esc(a.due)}</span></div>
+                <span class="classroom-status ${a.tone}">${esc(a.status)}</span>
+              </div>`).join("")}
+            </div>
+          </section>
+          <section class="classroom-card" aria-label="Weekly plan">
+            <div class="classroom-card-head">${icon("list")} <h2>Weekly plan</h2></div>
+            <div class="classroom-week-plan">
+              ${weekPlan.map(day => `<div class="classroom-plan-day"><strong>${esc(day.day)}</strong><ul>${day.items.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("")}
+            </div>
+          </section>
+        </div>
+        <aside class="classroom-side">
+          <section class="classroom-card" aria-label="This week">
+            <div class="classroom-card-head">${icon("clock")} <h2>This week</h2></div>
+            <div class="classroom-calendar">
+              ${days.map(d => `<div class="classroom-day ${d.isToday ? "is-today" : ""}"><span>${esc(d.name.slice(0, 3))}</span><strong>${esc(d.date)}</strong>${d.isToday ? `<em>Today</em>` : ""}</div>`).join("")}
+            </div>
+          </section>
+          <section class="classroom-card" aria-label="Subject resources">
+            <div class="classroom-card-head">${icon("book-open")} <h2>Subject resources</h2></div>
+            <div class="classroom-resources">
+              ${resources.map(r => `<button type="button" class="classroom-resource" data-open-url="${attr(r.url)}">${icon("external-link", "icon icon-sm")} ${esc(r.label)}</button>`).join("")}
+            </div>
+            <p class="classroom-note">Sample classroom page for Nexus — nothing here is sent to a school.</p>
+          </section>
+        </aside>
+      </div>
+    </div>`;
+  }
+
+  /* ---------- Game favorites and saves tied to the account ---------- */
+
+  function sanitizeLocalGameData(raw) {
+    const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    const favorites = [];
+    for (const id of Array.isArray(src.favorites) ? src.favorites : []) {
+      const clean = clamp(String(id || "").trim(), 120);
+      if (clean && !favorites.includes(clean)) favorites.push(clean);
+      if (favorites.length >= 600) break;
+    }
+    const saves = {};
+    let count = 0;
+    for (const [rawId, rawSave] of Object.entries(src.saves && typeof src.saves === "object" && !Array.isArray(src.saves) ? src.saves : {})) {
+      if (count >= 600) break;
+      const id = clamp(String(rawId || "").trim(), 120);
+      if (!id || !rawSave || typeof rawSave !== "object") continue;
+      const entry = { lastPlayed: Math.max(0, Number(rawSave.lastPlayed) || 0), plays: Math.max(0, Math.floor(Number(rawSave.plays) || 0)) };
+      const name = clamp(String(rawSave.name || ""), 90);
+      if (name) entry.name = name;
+      const best = Number(rawSave.best);
+      if (Number.isFinite(best) && best > 0) entry.best = Math.round(best);
+      saves[id] = entry;
+      count += 1;
+    }
+    return {
+      favorites,
+      saves,
+      updatedAt: Math.max(0, Number(src.updatedAt) || 0),
+      owner: typeof src.owner === "string" ? clamp(src.owner.trim().toLowerCase(), 120) : ""
+    };
+  }
+  function resetGameDataSync() {
+    const gd = state.gameData;
+    if (gd.pushTimer) { clearTimeout(gd.pushTimer); gd.pushTimer = null; }
+    gd.syncing = false;
+    gd.syncState = "device";
+    gd.pendingLocal = false;
+    refreshGameSyncLabels();
+  }
+  function loadGameDataState() {
+    const saved = sanitizeLocalGameData(lsGet(LS.gameData, null));
+    state.gameData.favorites = saved.favorites;
+    state.gameData.saves = saved.saves;
+    state.gameData.updatedAt = saved.updatedAt;
+    state.gameData.owner = saved.owner;
+    state.gameData.syncState = "device";
+    state.gameData.syncAt = 0;
+    state.gameData.syncing = false;
+    state.gameData.pushTimer = null;
+    state.gameData.pendingLocal = false;
+  }
+  function saveGameDataLocal() {
+    const payload = { favorites: state.gameData.favorites.slice(0, 600), saves: state.gameData.saves, updatedAt: Date.now(), owner: state.gameData.owner || "" };
+    state.gameData.updatedAt = payload.updatedAt;
+    lsSet(LS.gameData, payload);
+  }
+  function accountGameDataKey() {
+    const favs = [...state.gameData.favorites].sort();
+    const saves = {};
+    for (const id of Object.keys(state.gameData.saves).sort()) saves[id] = state.gameData.saves[id];
+    return JSON.stringify({ favorites: favs, saves });
+  }
+  function gameDataFromPayload(data) {
+    return sanitizeLocalGameData({ favorites: data && data.favorites, saves: data && data.saves, updatedAt: data && data.updatedAt });
+  }
+  function mergeGameDataLocal(base, incoming) {
+    const favorites = [...base.favorites];
+    for (const id of incoming.favorites) if (!favorites.includes(id)) favorites.push(id);
+    const saves = { ...base.saves };
+    for (const [id, entry] of Object.entries(incoming.saves)) {
+      const cur = saves[id];
+      if (!cur) { saves[id] = entry; continue; }
+      const next = { lastPlayed: Math.max(cur.lastPlayed || 0, entry.lastPlayed || 0), plays: Math.max(cur.plays || 0, entry.plays || 0) };
+      const name = entry.name || cur.name || "";
+      if (name) next.name = name;
+      const best = Math.max(Number(cur.best) || 0, Number(entry.best) || 0);
+      if (best > 0) next.best = best;
+      saves[id] = next;
+    }
+    return { favorites: favorites.slice(0, 600), saves, updatedAt: Math.max(base.updatedAt || 0, incoming.updatedAt || 0), owner: base.owner || incoming.owner || "" };
+  }
+  function gameSaveStatusLabel() {
+    const gd = state.gameData;
+    if (!state.user || !state.token || state.user.localPreview) return "Saved on this device";
+    if (gd.syncing) return "Syncing…";
+    if (gd.syncState === "synced") return "Saved to your account";
+    if (gd.syncState === "pending") return "Saving…";
+    if (gd.syncState === "error") return "Saved on this device — sync failed";
+    return "Saved on this device";
+  }
+  function refreshGameSyncLabels() {
+    const text = gameSaveStatusLabel();
+    $$("[data-game-sync]").forEach(el => { el.textContent = text; });
+  }
+  function isGameFavorite(id) {
+    return state.gameData.favorites.includes(String(id || ""));
+  }
+  function refreshGameFavoriteButtons() {
+    $$("[data-game-fav]").forEach(btn => {
+      const id = btn.dataset.gameFav || "";
+      const fav = isGameFavorite(id);
+      btn.classList.toggle("is-fav", fav);
+      btn.setAttribute("aria-pressed", fav ? "true" : "false");
+      btn.setAttribute("aria-label", fav ? "Remove from favorites" : "Add to favorites");
+    });
+  }
+  function markGameDataDirty() {
+    state.gameData.pendingLocal = true;
+    saveGameDataLocal();
+    refreshGameSyncLabels();
+    scheduleGameDataPush();
+  }
+  function scheduleGameDataPush() {
+    const gd = state.gameData;
+    if (!state.user || !state.token || state.user.localPreview) {
+      gd.syncState = "device";
+      refreshGameSyncLabels();
+      return;
+    }
+    if (gd.pushTimer) clearTimeout(gd.pushTimer);
+    gd.syncState = "pending";
+    refreshGameSyncLabels();
+    gd.pushTimer = setTimeout(() => { gd.pushTimer = null; pushGameDataToAccount(); }, 1800);
+  }
+  async function pushGameDataToAccount() {
+    const gd = state.gameData;
+    if (!state.user || !state.token || state.user.localPreview) {
+      gd.syncState = "device";
+      refreshGameSyncLabels();
+      return;
+    }
+    if (gd.syncing) { scheduleGameDataPush(); return; }
+    gd.syncing = true;
+    refreshGameSyncLabels();
+    const sentKey = accountGameDataKey();
+    const res = await apiFetch("/api/games/saves", {
+      method: "POST",
+      body: { favorites: gd.favorites, saves: gd.saves },
+      timeoutMs: 15000, quiet: true, skipAuthHandling: true
+    });
+    if (res.ok && res.data && res.data.ok) {
+      const server = gameDataFromPayload(res.data);
+      gd.owner = String(state.user.email || "").toLowerCase();
+      if (accountGameDataKey() === sentKey) {
+        gd.favorites = server.favorites;
+        gd.saves = server.saves;
+        gd.pendingLocal = false;
+      } else {
+        const merged = mergeGameDataLocal({ favorites: gd.favorites, saves: gd.saves, updatedAt: 0, owner: gd.owner }, server);
+        gd.favorites = merged.favorites;
+        gd.saves = merged.saves;
+        saveGameDataLocal();
+        gd.pushTimer = setTimeout(() => { gd.pushTimer = null; pushGameDataToAccount(); }, 1200);
+      }
+      gd.syncState = gd.pushTimer ? "pending" : "synced";
+      gd.syncAt = Number(res.data.updatedAt) || Date.now();
+      if (!gd.pendingLocal) saveGameDataLocal();
+    } else {
+      const waitSec = coolDownSec(res);
+      if (waitSec) {
+        gd.syncState = "pending";
+        if (gd.pushTimer) clearTimeout(gd.pushTimer);
+        gd.pushTimer = setTimeout(() => { gd.pushTimer = null; pushGameDataToAccount(); }, waitSec * 1000 + 200);
+      } else {
+        gd.syncState = "error";
+      }
+    }
+    gd.syncing = false;
+    refreshGameSyncLabels();
+  }
+  async function syncGameDataFromAccount() {
+    const gd = state.gameData;
+    if (!state.user || !state.token || state.user.localPreview) {
+      gd.syncState = "device";
+      refreshGameSyncLabels();
+      return;
+    }
+    if (gd.syncing) return;
+    gd.syncing = true;
+    gd.syncState = "pending";
+    refreshGameSyncLabels();
+    const email = String(state.user.email || "").toLowerCase();
+    const res = await apiFetch("/api/games/saves", { timeoutMs: 15000, quiet: true, skipAuthHandling: true });
+    if (!(res.ok && res.data && res.data.ok)) {
+      gd.syncing = false;
+      gd.syncState = "error";
+      refreshGameSyncLabels();
+      return;
+    }
+    const server = gameDataFromPayload(res.data);
+    const serverKey = JSON.stringify({ favorites: [...server.favorites].sort(), saves: Object.fromEntries(Object.keys(server.saves).sort().map(id => [id, server.saves[id]])) });
+    const next = gd.owner && gd.owner !== email
+      ? { favorites: server.favorites, saves: server.saves }
+      : mergeGameDataLocal({ favorites: gd.favorites, saves: gd.saves, updatedAt: 0, owner: email }, server);
+    gd.owner = email;
+    gd.favorites = next.favorites;
+    gd.saves = next.saves;
+    gd.syncAt = Number(res.data.updatedAt) || Date.now();
+    gd.syncing = false;
+    const localKey = accountGameDataKey();
+    if (localKey !== serverKey) {
+      gd.pendingLocal = true;
+      saveGameDataLocal();
+      gd.syncState = "pending";
+      refreshGameSyncLabels();
+      if (gd.pushTimer) clearTimeout(gd.pushTimer);
+      gd.pushTimer = setTimeout(() => { gd.pushTimer = null; pushGameDataToAccount(); }, 600);
+    } else {
+      gd.pendingLocal = false;
+      gd.syncState = "synced";
+      saveGameDataLocal();
+      refreshGameSyncLabels();
+    }
+    if (currentRoute() === "games") refreshAchromaGamesGrid();
+  }
+  function toggleGameFavorite(id) {
+    const key = clamp(String(id || "").trim(), 120);
+    if (!key) return;
+    const idx = state.gameData.favorites.indexOf(key);
+    if (idx >= 0) {
+      state.gameData.favorites.splice(idx, 1);
+      toast("Removed from game favorites", "info", 1600);
+    } else {
+      state.gameData.favorites.push(key);
+      toast("Added to game favorites", "success", 1600);
+    }
+    markGameDataDirty();
+    refreshGameFavoriteButtons();
+    if (currentRoute() === "games") refreshAchromaGamesGrid();
+  }
+  function recordGameSave(id, name, extra = {}) {
+    const key = clamp(String(id || "").trim(), 120);
+    if (!key) return null;
+    const cur = state.gameData.saves[key] && typeof state.gameData.saves[key] === "object" ? state.gameData.saves[key] : {};
+    const entry = { lastPlayed: Date.now(), plays: Math.max(0, Math.floor(Number(cur.plays) || 0)) + 1 };
+    const cleanName = clamp(String(name || cur.name || ""), 90);
+    if (cleanName) entry.name = cleanName;
+    const best = Math.max(Number(cur.best) || 0, Number(extra.best) || 0);
+    if (best > 0) entry.best = Math.round(best);
+    state.gameData.saves[key] = entry;
+    markGameDataDirty();
+    if (currentRoute() === "games") refreshAchromaGamesGrid();
+    return entry;
+  }
+  function arcadeBestScore(id) {
+    try { return Math.max(0, Number(localStorage.getItem("nexus.arcade." + id) || 0) || 0); } catch { return 0; }
+  }
+
+  /* ---------- Achroma local game library (Local tab) ---------- */
+
+  const ACHROMA_SOURCE_LABELS = { selenite: "Selenite", quasar: "Quasar", truffled: "Truffled", web: "Web", other: "Other" };
+  function achromaGameFavId(id) { return `achroma:${id}`; }
+  function achromaGameById(id) {
+    return (state.achromaGames.items || []).find(g => String(g.id) === String(id)) || null;
+  }
+  function achromaSourceBadge(source) {
+    const key = ACHROMA_SOURCE_LABELS[source] ? source : "other";
+    return `<span class="achroma-source is-${key}">${esc(ACHROMA_SOURCE_LABELS[key])}</span>`;
+  }
+  async function loadAchromaGames(force = false) {
+    const ag = state.achromaGames;
+    if (ag.loading) return;
+    if (ag.loaded && !force) return;
+    ag.loading = true;
+    ag.error = "";
+    if (force) { ag.items = []; ag.loaded = false; }
+    refreshAchromaGamesGrid();
+    const res = await apiFetch("/api/achroma/games", { timeoutMs: 22000, quiet: true, skipAuthHandling: true });
+    ag.loading = false;
+    if (res.ok && res.data && res.data.ok && Array.isArray(res.data.items)) {
+      ag.items = res.data.items.map(g => ({
+        id: clamp(String(g.id || ""), 90),
+        name: clamp(String(g.name || ""), 120),
+        image: /^https?:\/\//i.test(String(g.image || "")) ? String(g.image) : "",
+        launch: /^https?:\/\//i.test(String(g.launch || "")) ? String(g.launch) : "",
+        source: ACHROMA_SOURCE_LABELS[g.source] ? g.source : "other",
+        cloud: Boolean(g.cloud)
+      })).filter(g => g.id && g.name && g.launch);
+      ag.loaded = true;
+      ag.error = "";
+    } else {
+      ag.error = (res.data && res.data.error) || "The local game library could not load. Check the Worker and try again.";
+    }
+    refreshAchromaGamesGrid();
+    updateGameLibraryTabs();
+  }
+  function achromaGamesFiltered() {
+    const ag = state.achromaGames;
+    const q = String(ag.query || "").trim().toLowerCase();
+    const source = ag.source || "all";
+    return ag.items.filter(g => {
+      if (source !== "all" && g.source !== source) return false;
+      if (ag.favOnly && !isGameFavorite(achromaGameFavId(g.id))) return false;
+      if (!q) return true;
+      return `${g.name} ${g.id} ${g.source}`.toLowerCase().includes(q);
+    });
+  }
+  function achromaGameCardHtml(g) {
+    const favId = achromaGameFavId(g.id);
+    const fav = isGameFavorite(favId);
+    const save = state.gameData.saves[favId];
+    const plays = save && Number(save.plays) > 0 ? `<span class="achroma-game-plays">${Math.floor(Number(save.plays))} play${Math.floor(Number(save.plays)) === 1 ? "" : "s"}</span>` : "";
+    const cover = g.image
+      ? `<img src="${attr(g.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="achroma-game-fallback" aria-hidden="true">${icon("gamepad")}</span>`
+      : `<span class="achroma-game-fallback is-shown" aria-hidden="true">${icon("gamepad")}</span>`;
+    return `<article class="achroma-game-card" data-achroma-card="${attr(g.id)}">
+      <button type="button" class="achroma-game-open" data-achroma-play="${attr(g.id)}" aria-label="Play ${attr(g.name)}">
+        <span class="achroma-game-cover">${cover}</span>
+        <span class="achroma-game-name">${esc(g.name)}</span>
+      </button>
+      <span class="achroma-game-foot">
+        ${achromaSourceBadge(g.source)}
+        ${plays}
+        <button type="button" class="fav-btn achroma-game-fav ${fav ? "is-fav" : ""}" data-game-fav="${attr(favId)}" aria-label="${fav ? "Remove from favorites" : "Add to favorites"}" aria-pressed="${fav ? "true" : "false"}" title="Favorite">${icon("heart", "icon icon-sm")}</button>
+      </span>
+    </article>`;
+  }
+  function achromaGamesGridHtml() {
+    const ag = state.achromaGames;
+    if (ag.loading && !ag.items.length) {
+      return `<div class="empty-state">${icon("loader", "icon spinner")}<h3>Loading the local game library…</h3><p>Fetching the hosted games from Achroma.</p></div>`;
+    }
+    if (ag.error && !ag.items.length) {
+      return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Game library did not load:</strong> ${esc(ag.error)} <button type="button" class="text-btn" data-achroma-games-retry>Retry</button></div></div>`;
+    }
+    if (!ag.loaded) return `<div class="empty-state">${icon("gamepad")}<h3>Loading games…</h3></div>`;
+    const all = achromaGamesFiltered();
+    if (!all.length) {
+      return `<div class="empty-state">${icon("search")}<h3>No games match</h3><p>Try another search word or source, or turn off the favorites filter.</p></div>`;
+    }
+    const visible = Math.max(60, Number(ag.visible) || 60);
+    const shown = all.slice(0, visible);
+    const remaining = all.length - shown.length;
+    return `<div class="achroma-games-grid-inner">${shown.map(achromaGameCardHtml).join("")}</div>
+      <div class="achroma-games-foot">
+        <span class="field-help">Showing ${shown.length.toLocaleString()} of ${all.length.toLocaleString()} games</span>
+        ${remaining > 0 ? `<button type="button" class="btn btn-sm" data-games-more>${icon("plus", "icon icon-sm")} Show ${Math.min(60, remaining)} more</button>` : ""}
+      </div>`;
+  }
+  function refreshAchromaGamesGrid() {
+    const host = document.getElementById("achromaGamesGrid");
+    if (host) host.innerHTML = achromaGamesGridHtml();
+    const count = document.getElementById("achromaGamesCount");
+    if (count) count.textContent = state.achromaGames.loaded ? state.achromaGames.items.length.toLocaleString() : (state.achromaGames.loading ? "Loading…" : "1,035");
+    const favBtn = document.querySelector("[data-games-fav-only]");
+    if (favBtn) {
+      favBtn.classList.toggle("is-active", Boolean(state.achromaGames.favOnly));
+      favBtn.setAttribute("aria-pressed", state.achromaGames.favOnly ? "true" : "false");
+    }
+    document.querySelectorAll("[data-games-source]").forEach(btn => {
+      btn.classList.toggle("is-active", (btn.dataset.gamesSource || "all") === (state.achromaGames.source || "all"));
+    });
+    refreshGameSyncLabels();
+  }
+  function updateGameLibraryTabs() {
+    const ag = state.achromaGames;
+    const tab = ag.tab === "cloud" ? "cloud" : "local";
+    document.querySelectorAll("[data-games-tab]").forEach(btn => {
+      const active = btn.dataset.gamesTab === tab;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    const localPane = document.getElementById("gameLibLocal");
+    const cloudPane = document.getElementById("gameLibCloud");
+    if (localPane) localPane.hidden = tab !== "local";
+    if (cloudPane) cloudPane.hidden = tab !== "cloud";
+    const localTab = document.querySelector('[data-games-tab="local"]');
+    const cloudTab = document.querySelector('[data-games-tab="cloud"]');
+    if (localTab) localTab.textContent = `Local · ${ag.loaded ? ag.items.length.toLocaleString() : "1,035"}`;
+    if (cloudTab) cloudTab.textContent = `Cloud · ${onlineGameEntries().length}`;
+  }
+  function ensureAchromaGamesLoaded() {
+    updateGameLibraryTabs();
+    refreshAchromaGamesGrid();
+    if (!state.achromaGames.loaded && !state.achromaGames.loading) loadAchromaGames();
+  }
+  function switchGameLibraryTab(tab) {
+    state.achromaGames.tab = tab === "cloud" ? "cloud" : "local";
+    updateGameLibraryTabs();
+    if (state.achromaGames.tab === "local") ensureAchromaGamesLoaded();
+    else updateOnlineGamesGrid();
+  }
+  function showMoreAchromaGames() {
+    state.achromaGames.visible = Math.max(60, Number(state.achromaGames.visible) || 60) + 60;
+    refreshAchromaGamesGrid();
+  }
+  function toggleAchromaFavFilter() {
+    state.achromaGames.favOnly = !state.achromaGames.favOnly;
+    state.achromaGames.visible = 60;
+    refreshAchromaGamesGrid();
+  }
+  function setAchromaSource(source) {
+    state.achromaGames.source = ACHROMA_SOURCE_LABELS[source] ? source : "all";
+    state.achromaGames.visible = 60;
+    refreshAchromaGamesGrid();
+  }
+  function openAchromaGame(id) {
+    const game = achromaGameById(id);
+    if (!game) { toast("That game is no longer in the library.", "warn"); return; }
+    if (!game.launch) { toast("This game does not have a launch link.", "warn"); return; }
+    recordGameSave(achromaGameFavId(game.id), game.name);
+    openCloudGameOverlay({ id: achromaGameFavId(game.id), name: game.name, url: game.launch, proxy: false });
+  }
+  function cloudGameFrameUrl() {
+    const cg = state.cloudGame;
+    if (!cg.open) return "";
+    if (cg.proxy) {
+      const built = getProxyUrl(cg.url, { ua: "desktop" });
+      if (built && built.url && !built.direct) return built.url;
+    }
+    return cg.url;
+  }
+  function applyCloudGameFrame() {
+    const cg = state.cloudGame;
+    const frame = document.getElementById("cloudGameFrame");
+    const note = document.getElementById("cloudGameNote");
+    if (!frame) return;
+    frame.src = cloudGameFrameUrl();
+    if (note) {
+      note.innerHTML = cg.proxy
+        ? `${icon("globe", "icon icon-sm")} Loading through the Nexus proxy. If the page stays blank, switch back to direct.`
+        : `${icon("info", "icon icon-sm")} Direct embed. Some games refuse to be embedded — tap <strong>Via proxy</strong> if this stays blank.`;
+    }
+    const proxyBtn = document.querySelector('[data-cloud-game-action="proxy"]');
+    if (proxyBtn) {
+      proxyBtn.setAttribute("aria-pressed", cg.proxy ? "true" : "false");
+      proxyBtn.classList.toggle("is-active", cg.proxy);
+    }
+  }
+  function openCloudGameOverlay(opts) {
+    const info = opts || {};
+    const target = String(info.url || "");
+    if (!/^https?:\/\//i.test(target)) { toast("This game has no launch link.", "warn"); return; }
+    closeCloudGameOverlay(true);
+    state.cloudGame = { open: true, id: String(info.id || ""), name: clamp(String(info.name || "Game"), 90), url: target, proxy: Boolean(info.proxy) };
+    const overlay = document.createElement("div");
+    overlay.id = "cloudGameOverlay";
+    overlay.className = "cloud-game-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", state.cloudGame.name);
+    overlay.innerHTML = `<div class="cloud-game-shell">
+      <div class="cloud-game-bar">
+        <button type="button" class="btn btn-sm" data-cloud-game-action="close">${icon("arrow-left")} Close</button>
+        <span class="cloud-game-title">${icon("gamepad", "icon icon-sm")} ${esc(state.cloudGame.name)}</span>
+        <span class="cloud-game-tools">
+          <button type="button" class="btn btn-sm" data-cloud-game-action="proxy" aria-pressed="${state.cloudGame.proxy ? "true" : "false"}">${icon("globe", "icon icon-sm")} Via proxy</button>
+          <button type="button" class="fav-btn ${isGameFavorite(state.cloudGame.id) ? "is-fav" : ""}" data-game-fav="${attr(state.cloudGame.id)}" aria-label="Favorite game" aria-pressed="${isGameFavorite(state.cloudGame.id) ? "true" : "false"}">${icon("heart", "icon icon-sm")}</button>
+          <button type="button" class="btn btn-sm" data-cloud-game-action="browser">${icon("external-link", "icon icon-sm")} Browser</button>
+        </span>
+      </div>
+      <div class="cloud-game-frame-wrap"><iframe id="cloudGameFrame" class="cloud-game-frame" title="${attr(state.cloudGame.name)}" allow="autoplay; fullscreen; gamepad; clipboard-write" allowfullscreen referrerpolicy="no-referrer"></iframe></div>
+      <div class="cloud-game-note" id="cloudGameNote"></div>
+    </div>`;
+    document.body.appendChild(overlay);
+    document.body.classList.add("no-scroll");
+    applyCloudGameFrame();
+    overlay.addEventListener("click", event => { if (event.target === overlay) closeCloudGameOverlay(); });
+  }
+  function closeCloudGameOverlay(silent) {
+    const existing = document.getElementById("cloudGameOverlay");
+    if (existing) existing.remove();
+    const wasOpen = state.cloudGame.open;
+    state.cloudGame = { open: false, id: "", name: "", url: "", proxy: false };
+    if (!silent && wasOpen && (!dom.modalRoot || dom.modalRoot.hidden)) document.body.classList.remove("no-scroll");
+  }
+  function handleCloudGameAction(action) {
+    if (action === "close") { closeCloudGameOverlay(); return; }
+    if (action === "proxy") {
+      if (!state.cloudGame.open) return;
+      if (!state.cloudGame.proxy) {
+        const built = getProxyUrl(state.cloudGame.url, { ua: "desktop" });
+        if (!built || built.direct || !state.proxyToken) { toast("Proxy is not available. Sign in or pick a proxy node first.", "warn"); return; }
+      }
+      state.cloudGame.proxy = !state.cloudGame.proxy;
+      applyCloudGameFrame();
+      return;
+    }
+    if (action === "browser") {
+      const url = state.cloudGame.url;
+      closeCloudGameOverlay();
+      if (url) openInNexusBrowser(url);
+    }
+  }
+
+  /* ---------- Achroma Movies & TV (third-party providers) ---------- */
+
+  const ACHROMA_MOVIE_PROVIDERS = [
+    { id: "vidsrc", label: "VidSrc", movie: id => `https://vidsrc.pm/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.pm/embed/tv/${id}/${s}/${e}` },
+    { id: "vidfast", label: "VidFast", movie: id => `https://vidfast.pro/movie/${id}`, tv: (id, s, e) => `https://vidfast.pro/tv/${id}/${s}/${e}` },
+    { id: "videasy", label: "Videasy", movie: id => `https://videasy.net/movie/${id}`, tv: (id, s, e) => `https://videasy.net/tv/${id}/${s}/${e}` },
+    { id: "vidsrcsu", label: "VidSrc.su", movie: id => `https://vidsrc.su/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.su/embed/tv/${id}/${s}/${e}` },
+    { id: "vidzee", label: "Vidzee", movie: id => `https://vidzee.wtf/embed/movie/${id}`, tv: (id, s, e) => `https://vidzee.wtf/embed/tv/${id}/${s}/${e}` },
+    { id: "cinesrc", label: "CineSrc", movie: id => `https://cinesrc.st/embed/movie/${id}`, tv: (id, s, e) => `https://cinesrc.st/embed/tv/${id}?s=${s}&e=${e}` }
+  ];
+  function achromaMovieEmbedUrl(providerId, item, season, episode) {
+    const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === providerId);
+    if (!provider || !item) return "";
+    const id = Math.round(Number(item.id) || 0);
+    if (!id) return "";
+    const s = Math.max(1, Math.min(99, Math.floor(Number(season) || 1)));
+    const e = Math.max(1, Math.min(999, Math.floor(Number(episode) || 1)));
+    try {
+      return item.media === "tv" ? provider.tv(id, s, e) : provider.movie(id);
+    } catch { return ""; }
+  }
+  function achromaMovieById(id) {
+    const want = String(id || "");
+    const am = state.achromaMovies;
+    const pools = [am.hero || [], am.top10 || [], am.results || [], ...(am.rows || []).map(r => r.items || [])];
+    for (const pool of pools) {
+      const found = pool.find(item => item && String(item.id) === want);
+      if (found) return found;
+    }
+    return null;
+  }
+  async function loadAchromaMovies(force = false) {
+    const am = state.achromaMovies;
+    const type = am.type === "tv" ? "tv" : "movie";
+    if (!force && am.mode === "home" && am.loaded && am.loadedType === type) return;
+    if (am.mode === "search" && !force) return;
+    if (am.loading && am.loadingType === type && !force) return;
+    const token = (am.loadSeq || 0) + 1;
+    am.loadSeq = token;
+    am.loadingType = type;
+    am.loading = true;
+    am.error = "";
+    if (am.loadedType !== type) { am.hero = []; am.top10 = []; am.rows = []; am.loaded = false; }
+    renderAchromaMoviesIntoDom();
+    const res = await apiFetch(`/api/achroma/movies?mode=home&type=${type}`, { timeoutMs: 22000, quiet: true, skipAuthHandling: true });
+    if (am.loadSeq !== token) return;
+    am.loading = false;
+    if (am.type !== type) return;
+    if (res.ok && res.data && res.data.ok) {
+      am.hero = Array.isArray(res.data.hero) ? res.data.hero : [];
+      am.top10 = Array.isArray(res.data.top10) ? res.data.top10 : [];
+      am.rows = Array.isArray(res.data.rows) ? res.data.rows.filter(r => r && Array.isArray(r.items) && r.items.length) : [];
+      am.loaded = true;
+      am.loadedType = type;
+      am.error = "";
+    } else {
+      am.error = (res.data && res.data.error) || "Achroma Movies & TV could not load. Check the Worker and try again.";
+      if (!am.rows.length) { am.hero = []; am.top10 = []; }
+    }
+    renderAchromaMoviesIntoDom();
+  }
+  async function runAchromaMovieSearch(rawQuery) {
+    const am = state.achromaMovies;
+    const q = clamp(String(rawQuery == null ? am.query : rawQuery).trim(), 80);
+    am.query = q;
+    if (!q) {
+      am.mode = "home";
+      am.results = [];
+      am.searchError = "";
+      am.searchLoading = false;
+      renderAchromaMoviesIntoDom();
+      loadAchromaMovies();
+      return;
+    }
+    const type = am.type === "tv" ? "tv" : "movie";
+    am.mode = "search";
+    am.searchLoading = true;
+    am.searchError = "";
+    am.results = [];
+    renderAchromaMoviesIntoDom();
+    const res = await apiFetch(`/api/achroma/movies?mode=search&type=${type}&q=${encodeURIComponent(q)}`, { timeoutMs: 22000, quiet: true, skipAuthHandling: true });
+    if (am.mode !== "search" || am.query !== q || am.type !== type) return;
+    am.searchLoading = false;
+    if (res.ok && res.data && res.data.ok) {
+      am.results = Array.isArray(res.data.results) ? res.data.results : [];
+      am.searchError = "";
+    } else {
+      am.results = [];
+      am.searchError = (res.data && res.data.error) || "Search failed. Check the Worker and try again.";
+    }
+    renderAchromaMoviesIntoDom();
+  }
+  function setAchromaMoviesType(type) {
+    const am = state.achromaMovies;
+    const next = type === "tv" ? "tv" : "movie";
+    if (am.type === next) return;
+    am.type = next;
+    am.loaded = false;
+    am.loadedType = "";
+    am.hero = []; am.top10 = []; am.rows = []; am.results = [];
+    am.searchError = ""; am.searchLoading = false; am.error = "";
+    const wasSearch = am.mode === "search" && am.query;
+    if (!wasSearch) am.mode = "home";
+    renderAchromaMoviesIntoDom();
+    if (wasSearch) runAchromaMovieSearch(am.query);
+    else loadAchromaMovies(true);
+  }
+  function clearAchromaMovieSearch() {
+    const am = state.achromaMovies;
+    am.query = "";
+    am.mode = "home";
+    am.results = [];
+    am.searchError = "";
+    am.searchLoading = false;
+    const input = document.getElementById("achromaMovieSearchInput");
+    if (input) input.value = "";
+    renderAchromaMoviesIntoDom();
+    loadAchromaMovies();
+  }
+  function retryAchromaMovies() {
+    const am = state.achromaMovies;
+    if (am.mode === "search" && am.query) runAchromaMovieSearch(am.query);
+    else loadAchromaMovies(true);
+  }
+  function achromaRowLabel(key) {
+    const raw = String(key || "").trim();
+    if (!raw) return "More to watch";
+    if (/\s/.test(raw)) return raw;
+    return raw.replace(/[_-]+/g, " ").replace(/\b\w/g, ch => ch.toUpperCase());
+  }
+  function achromaMovieCardHtml(item) {
+    if (!item || !item.id) return "";
+    const meta = [item.year, item.rating ? `★ ${Number(item.rating).toFixed(1)}` : ""].filter(Boolean).join(" · ");
+    return `<button type="button" class="achroma-movie-card" data-achroma-movie="${attr(item.id)}" aria-label="Open ${attr(item.title)}">
+      <span class="achroma-movie-poster"><img src="${attr(item.poster || "")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="achroma-movie-fallback" aria-hidden="true">${icon(item.media === "tv" ? "tv" : "film")}</span></span>
+      <span class="achroma-movie-title">${esc(clamp(item.title, 70))}</span>
+      ${meta ? `<span class="achroma-movie-meta">${esc(meta)}</span>` : ""}
+    </button>`;
+  }
+  function achromaMovieHeroHtml(item) {
+    if (!item || !item.id) return "";
+    const genres = Array.isArray(item.genres) ? item.genres.slice(0, 3).join(" • ") : "";
+    return `<div class="achroma-hero">
+      <div class="achroma-hero-art"><img src="${attr(item.backdrop || item.poster || "")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken')"></div>
+      <div class="achroma-hero-body">
+        <span class="badge badge-orange">${icon("flame", "icon icon-sm")} Featured ${item.media === "tv" ? "show" : "movie"}</span>
+        <h3>${esc(item.title)}</h3>
+        <p class="achroma-hero-meta">${esc([item.year, item.rating ? `★ ${Number(item.rating).toFixed(1)}` : "", genres].filter(Boolean).join(" · "))}</p>
+        ${item.overview ? `<p class="achroma-hero-overview">${esc(clamp(item.overview, 220))}</p>` : ""}
+        <div class="cluster"><button type="button" class="btn btn-primary" data-achroma-movie="${attr(item.id)}">${icon("play")} Watch now</button></div>
+      </div>
+    </div>`;
+  }
+  function achromaMoviesBodyHtml() {
+    const am = state.achromaMovies;
+    if (am.mode === "search") {
+      if (am.searchLoading) return `<div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Searching…</h3><p>Looking up “${esc(am.query)}”.</p></div>`;
+      if (am.searchError) return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Search did not load:</strong> ${esc(am.searchError)} <button type="button" class="text-btn" data-achroma-movies-retry>Retry</button></div></div>`;
+      if (!am.results.length) return `<div class="empty-state movie-state">${icon("search")}<h3>No results for “${esc(am.query)}”</h3><p>Try a different title, or switch between Movies and TV Shows.</p><button type="button" class="btn" data-achroma-search-clear>${icon("x")} Clear search</button></div>`;
+      return `<div class="row-between" style="flex-wrap:wrap"><div class="eyebrow">${icon("search")} Results for “${esc(am.query)}”</div><button type="button" class="text-btn" data-achroma-search-clear>${icon("x", "icon icon-sm")} Clear</button></div>
+        <div class="achroma-movie-grid mt-2">${am.results.map(achromaMovieCardHtml).join("")}</div>`;
+    }
+    if (am.loading && !am.rows.length && !am.hero.length && !am.top10.length) {
+      return `<div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Loading Achroma Movies &amp; TV…</h3><p>Fetching the featured titles, top 10 and rows.</p></div>`;
+    }
+    if (am.error && !am.rows.length && !am.hero.length && !am.top10.length) {
+      return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Achroma Movies did not load:</strong> ${esc(am.error)} <button type="button" class="text-btn" data-achroma-movies-retry>Retry</button></div></div>`;
+    }
+    const heroList = am.hero && am.hero.length ? am.hero : am.top10;
+    const hero = heroList && heroList.length ? achromaMovieHeroHtml(heroList[0]) : "";
+    const top10 = (am.top10 || []).length ? `<div class="achroma-row"><h3 class="achroma-row-title">${icon("trending-up", "icon icon-sm")} Top 10 today</h3><div class="achroma-strip">${am.top10.map((item, i) => `<span class="achroma-rank-wrap"><span class="achroma-rank">${i + 1}</span>${achromaMovieCardHtml(item)}</span>`).join("")}</div></div>` : "";
+    const rows = (am.rows || []).map(row => `<div class="achroma-row"><h3 class="achroma-row-title">${esc(achromaRowLabel(row.key))}</h3><div class="achroma-strip">${(row.items || []).map(achromaMovieCardHtml).join("")}</div></div>`).join("");
+    if (!hero && !top10 && !rows) {
+      return `<div class="empty-state movie-state">${icon("film")}<h3>Nothing to show yet</h3><p>Try searching for a movie or show above.</p></div>`;
+    }
+    return `${hero}${top10}${rows}`;
+  }
+  function renderAchromaMoviesIntoDom() {
+    const am = state.achromaMovies;
+    const host = document.getElementById("achromaMoviesBody");
+    if (host) host.innerHTML = achromaMoviesBodyHtml();
+    document.querySelectorAll("[data-achroma-movies-type]").forEach(btn => {
+      const active = (btn.dataset.achromaMoviesType === "tv" ? "tv" : "movie") === am.type;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    const toolbarClear = document.querySelector(".achroma-movies-search [data-achroma-search-clear]");
+    if (toolbarClear) toolbarClear.disabled = !String(am.query || "").trim() && am.mode !== "search";
+  }
+  function openAchromaMovieModal(id) {
+    const item = achromaMovieById(id);
+    if (!item) { toast("That title is no longer available.", "warn"); return; }
+    state.achromaMovies.current = item;
+    const isTv = item.media === "tv";
+    const genres = Array.isArray(item.genres) ? item.genres : [];
+    const providerButtons = ACHROMA_MOVIE_PROVIDERS.map(p => `<button type="button" class="btn" data-achroma-play-provider="${attr(p.id)}">${icon("play", "icon icon-sm")} ${esc(p.label)}</button>`).join("");
+    const seasonFields = isTv ? `<div class="achroma-tv-fields"><div class="field-row"><label class="field-label" for="achromaTvSeason">Season</label><input class="field" id="achromaTvSeason" type="number" min="1" max="99" value="1" inputmode="numeric"></div><div class="field-row"><label class="field-label" for="achromaTvEpisode">Episode</label><input class="field" id="achromaTvEpisode" type="number" min="1" max="999" value="1" inputmode="numeric"></div></div>` : "";
+    const body = `<div class="achroma-detail">
+      <div class="achroma-detail-poster"><img src="${attr(item.poster || "")}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="achroma-movie-fallback" aria-hidden="true">${icon(isTv ? "tv" : "film")}</span></div>
+      <div class="achroma-detail-body">
+        <p class="achroma-detail-meta">${esc([item.year, item.rating ? `★ ${Number(item.rating).toFixed(1)}` : "", isTv ? "TV Show" : "Movie"].filter(Boolean).join(" · "))}</p>
+        ${genres.length ? `<div class="chip-row">${genres.map(g => `<span class="chip">${esc(g)}</span>`).join("")}</div>` : ""}
+        ${item.overview ? `<p class="field-help achroma-detail-overview">${esc(item.overview)}</p>` : ""}
+        ${seasonFields}
+        <div class="card-title" style="margin-top:12px">${icon("play")} Watch now</div>
+        <p class="field-help">Choose a third-party provider to open in the Nexus browser. Availability varies by region and provider.</p>
+        <div class="link-row mt-2">${providerButtons}</div>
+      </div>
+    </div>`;
+    openModal(modalShell({ title: item.title, subtitle: isTv ? "TV Show" : "Movie", iconName: isTv ? "tv" : "film", size: "wide", label: item.title, body, footer: `<button type="button" class="btn" data-modal-close>Close</button>` }), { type: "achromaMovie" });
+  }
+  function playAchromaProvider(providerId) {
+    const item = state.achromaMovies.current;
+    if (!item) { toast("Open a movie or show first.", "warn"); return; }
+    const seasonEl = $("#achromaTvSeason");
+    const episodeEl = $("#achromaTvEpisode");
+    const url = achromaMovieEmbedUrl(providerId, item, seasonEl ? seasonEl.value : 1, episodeEl ? episodeEl.value : 1);
+    if (!url) { toast("That provider link is not available.", "warn"); return; }
+    const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === providerId);
+    closeModal();
+    toast(`Opening ${item.title} on ${provider ? provider.label : "provider"}…`, "info", 2400);
+    openInNexusBrowser(url);
   }
 
   /* ---------- Bootstrap ---------- */
@@ -15388,6 +16463,8 @@
   function init() {
     applyAccentTheme(accentKey());
     applyPerfMode();
+    applyThemeMode(themeKey());
+    applyLayoutMode(layoutKey());
     document.documentElement.classList.toggle("is-hidden", document.hidden);
     document.addEventListener("visibilitychange", () => {
       document.documentElement.classList.toggle("is-hidden", document.hidden);
