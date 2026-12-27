@@ -16261,8 +16261,7 @@
   /* ---------- Achroma Movies & TV (third-party providers) ---------- */
 
   const ACHROMA_MOVIE_PROVIDERS = [
-    { id: "vidsrc", label: "VidSrc", sandbox: true, movie: id => `https://vidsrc.pm/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.pm/embed/tv/${id}/${s}/${e}` },
-    { id: "cinesrc", label: "CineSrc", sandbox: true, movie: id => `https://cinesrc.st/embed/movie/${id}`, tv: (id, s, e) => `https://cinesrc.st/embed/tv/${id}?s=${s}&e=${e}` }
+    { id: "stream", label: "Movie file", sandbox: false, movie: id => `https://vidsrc.pm/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.pm/embed/tv/${id}/${s}/${e}` }
   ];
   function achromaMovieEmbedUrl(providerId, item, season, episode) {
     const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === providerId);
@@ -16521,7 +16520,6 @@
     state.achromaMovies.current = item;
     const isTv = item.media === "tv";
     const genres = Array.isArray(item.genres) ? item.genres : [];
-    const providerButtons = ACHROMA_MOVIE_PROVIDERS.map(p => `<button type="button" class="btn" data-achroma-play-provider="${attr(p.id)}">${icon("play", "icon icon-sm")} Play on ${esc(p.label)}</button>`).join("");
     const seasonFields = isTv ? `<div class="achroma-tv-fields"><div class="field-row"><label class="field-label" for="achromaTvSeason">Season</label><input class="field" id="achromaTvSeason" type="number" min="1" max="99" value="1" inputmode="numeric"></div><div class="field-row"><label class="field-label" for="achromaTvEpisode">Episode</label><input class="field" id="achromaTvEpisode" type="number" min="1" max="999" value="1" inputmode="numeric"></div></div>` : "";
     const body = `<div class="achroma-detail">
       <div class="achroma-detail-poster"><img src="${attr(item.poster || "")}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="achroma-movie-fallback" aria-hidden="true">${icon(isTv ? "tv" : "film")}</span></div>
@@ -16531,9 +16529,7 @@
         ${item.overview ? `<p class="field-help achroma-detail-overview">${esc(item.overview)}</p>` : ""}
         ${seasonFields}
         <div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-achroma-watch-now="${attr(item.id)}">${icon("play")} Watch now — plays inside Nexus</button></div>
-        <p class="field-help">Plays in a full-screen Nexus player — a transparent ad blocker turns on as soon as the movie opens and blocks pop-up ads, new tabs and TikTok redirects while you watch. You can switch providers, reload, and pick a TV season and episode without leaving Nexus.</p>
-        <div class="card-title" style="margin-top:12px">${icon("play")} Or pick another provider</div>
-        <div class="link-row mt-1">${providerButtons}</div>
+        <p class="field-help">Plays the whole film in Nexus's own video player from its video file stream — a plain video file only, so no third-party pages, scripts, ads or pop-ups load while you watch. Press Watch now and it opens; Reload fetches a fresh file if it ever stalls.</p>
       </div>
     </div>`;
     openModal(modalShell({ title: item.title, subtitle: isTv ? "TV Show" : "Movie", iconName: isTv ? "tv" : "film", size: "wide", label: item.title, body, footer: `<button type="button" class="btn" data-modal-close>Close</button>` }), { type: "achromaMovie" });
@@ -16543,112 +16539,64 @@
     if (!item) { toast("Open a movie or show first.", "warn"); return; }
     openAchromaMoviePlayer(providerId, item);
   }
-  function moviePlayCurrentUrl() {
-    const mp = state.moviePlay;
-    if (!mp.open || !mp.item) return "";
-    return achromaMovieEmbedUrl(mp.providerId, mp.item, mp.season, mp.episode);
-  }
-  let moviePopupGuardPrevOpen = null;
-  const MOVIE_SANDBOX_ATTR = "allow-scripts allow-same-origin allow-forms allow-presentation";
-  function setMovieSandboxAttr(frame, provider) {
-    const sandboxed = Boolean(provider && provider.sandbox);
-    try { document.documentElement.dataset.movieSandbox = sandboxed ? "on" : "off"; } catch {}
-    if (!frame) return;
-    if (sandboxed) frame.setAttribute("sandbox", MOVIE_SANDBOX_ATTR);
-    else frame.removeAttribute("sandbox");
-  }
-  function movieFrameLoad(frame, url, provider) {
-    frame.dataset.nav = "provider";
-    setMovieSandboxAttr(frame, provider);
-    frame.src = url;
-  }
-  function setMoviePopupGuard(on) {
-    try {
-      if (on) {
-        if (!moviePopupGuardPrevOpen && typeof window.open === "function") {
-          moviePopupGuardPrevOpen = window.open;
-          window.open = function () {
-            if (state.moviePlay.open) return null;
-            return moviePopupGuardPrevOpen.apply(window, arguments);
-          };
-        }
-      } else if (moviePopupGuardPrevOpen) {
-        window.open = moviePopupGuardPrevOpen;
-        moviePopupGuardPrevOpen = null;
-      }
-    } catch {}
-  }
-  function updateMoviePlayNote() {
-    const mp = state.moviePlay;
+  let movieStreamSeq = 0;
+  function updateMoviePlayNote(html) {
     const note = document.getElementById("moviePlayNote");
-    if (!note || !mp.open || !mp.item) return;
-    const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === mp.providerId) || ACHROMA_MOVIE_PROVIDERS[0];
-    const name = esc(provider ? provider.label : "provider");
-    const sandboxNote = "pop-up ads and new tabs are blocked while you watch";
-    note.innerHTML = `${icon("shield", "icon icon-sm")}<span>Playing inside Nexus on <strong>${name}</strong> · transparent ad blocker on from the moment the movie opens: ${sandboxNote}, and any ad redirect returns to the movie. Tap the movie to play, pause or seek; Reload is in the bar if a source will not start.</span>`;
+    if (note && html) note.innerHTML = `${icon("shield", "icon icon-sm")}<span>${html}</span>`;
+  }
+  function loadMoviePlayStream() {
+    const mp = state.moviePlay;
+    if (!mp.open || !mp.item) return;
+    const seq = ++movieStreamSeq;
+    const video = document.getElementById("moviePlayVideo");
+    if (video) { try { video.pause(); } catch {} video.removeAttribute("src"); video.load(); }
+    updateMoviePlayNote(`Loading the video file for <strong>${esc(mp.title || "your movie")}</strong>…`);
+    const type = mp.item.media === "tv" ? "tv" : "movie";
+    const query = `type=${type}&id=${encodeURIComponent(mp.item.id)}${type === "tv" ? `&s=${mp.season}&e=${mp.episode}` : ""}`;
+    apiFetch(`/api/achroma/stream?${query}`, { timeoutMs: 14000, quiet: true, skipAuthHandling: true }).then(res => {
+      if (seq !== movieStreamSeq || !state.moviePlay.open) return;
+      const data = res && res.ok ? res.data : null;
+      const url = data && data.ok && typeof data.url === "string" ? data.url : "";
+      if (!url) {
+        updateMoviePlayNote(`That movie's video file could not be loaded right now. Tap <strong>Reload</strong> to try again.`);
+        return;
+      }
+      const v = document.getElementById("moviePlayVideo");
+      if (!v) return;
+      v.src = url;
+      v.load();
+      updateMoviePlayNote(`Playing <strong>${esc(mp.title || "your movie")}</strong> inside Nexus straight from its video file — no third-party pages, scripts, ads or pop-ups. Use the player's controls; Reload fetches a fresh file if it stalls.`);
+      const started = v.play();
+      if (started && typeof started.catch === "function") started.catch(() => {});
+    }).catch(() => {
+      if (seq === movieStreamSeq && state.moviePlay.open) updateMoviePlayNote(`That movie's video file could not be loaded right now. Tap <strong>Reload</strong> to try again.`);
+    });
   }
   function updateMoviePlayOverlay() {
     const mp = state.moviePlay;
     if (!mp.open || !mp.item) return;
     const item = mp.item;
     const isTv = item.media === "tv";
-    const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === mp.providerId) || ACHROMA_MOVIE_PROVIDERS[0];
-    if (provider && provider.id !== mp.providerId) mp.providerId = provider.id;
-    const url = achromaMovieEmbedUrl(mp.providerId, item, mp.season, mp.episode);
     const title = document.getElementById("moviePlayTitle");
     if (title) title.textContent = item.title || "Movie";
-    const frame = document.getElementById("moviePlayFrame");
-    if (frame && url && frame.dataset.src !== url) {
-      frame.dataset.src = url;
-      movieFrameLoad(frame, url, provider);
-    }
     const tools = document.getElementById("moviePlayTools");
     if (tools) {
-      const providerChips = ACHROMA_MOVIE_PROVIDERS.map(p => `<button type="button" class="chip ${p.id === mp.providerId ? "is-active" : ""}" data-movie-play-provider="${attr(p.id)}" aria-pressed="${p.id === mp.providerId ? "true" : "false"}">${esc(p.label)}</button>`).join("");
-      const tvInputs = isTv
+      tools.innerHTML = isTv
         ? `<span class="movie-play-tv"><label for="moviePlaySeason">Season</label><input class="field" id="moviePlaySeason" type="number" min="1" max="99" inputmode="numeric" value="${attr(Math.max(1, mp.season || 1))}" aria-label="Season"><label for="moviePlayEpisode">Episode</label><input class="field" id="moviePlayEpisode" type="number" min="1" max="999" inputmode="numeric" value="${attr(Math.max(1, mp.episode || 1))}" aria-label="Episode"><button type="button" class="btn btn-sm" data-movie-play-action="load-episode">${icon("play", "icon icon-sm")} Load</button></span>`
         : "";
-      tools.innerHTML = `<span class="movie-play-provider-row">${providerChips}</span>${tvInputs}`;
     }
-    updateMoviePlayNote();
-  }
-  const movieProviderChecks = {};
-  function verifyVidsrcForMovie(item, season, episode) {
-    const mp = state.moviePlay;
-    if (!mp.open || mp.providerId !== "vidsrc" || !item) return;
-    const type = item.media === "tv" ? "tv" : "movie";
-    const key = `${type}:${item.id}:${season}:${episode}`;
-    const apply = check => {
-      if (!check || check.available !== false || check.unknown) return;
-      const cur = state.moviePlay;
-      if (!cur.open || cur.providerId !== "vidsrc" || String(cur.itemId) !== String(item.id)) return;
-      setMoviePlayProvider("cinesrc");
-      toast("VidSrc doesn't have this title yet — switched to CineSrc.", "info", 3600);
-    };
-    if (movieProviderChecks[key]) { apply(movieProviderChecks[key]); return; }
-    apiFetch(`/api/achroma/check?provider=vidsrc&type=${type}&id=${encodeURIComponent(item.id)}&s=${season}&e=${episode}`, { timeoutMs: 7000, quiet: true, skipAuthHandling: true })
-      .then(res => {
-        if (res && res.ok && res.data && typeof res.data.available === "boolean") {
-          movieProviderChecks[key] = res.data;
-          apply(res.data);
-        }
-      })
-      .catch(() => {});
+    loadMoviePlayStream();
   }
   function openAchromaMoviePlayer(providerId, itemOverride) {
     const item = itemOverride || state.achromaMovies.current || null;
-    const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === providerId);
     if (!item) { toast("Open a movie or show first.", "warn"); return; }
-    if (!provider) { toast("Pick a provider first.", "warn"); return; }
     const seasonEl = $("#achromaTvSeason");
     const episodeEl = $("#achromaTvEpisode");
     const season = Math.max(1, Math.min(99, Math.floor(Number(seasonEl ? seasonEl.value : state.moviePlay.season) || 1)));
     const episode = Math.max(1, Math.min(999, Math.floor(Number(episodeEl ? episodeEl.value : state.moviePlay.episode) || 1)));
-    const url = achromaMovieEmbedUrl(provider.id, item, season, episode);
-    if (!url) { toast("That provider link is not available.", "warn"); return; }
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
     closeMoviePlayOverlay(true);
-    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: provider.id, season, episode, item };
+    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: "", season, episode, item };
     const overlay = document.createElement("div");
     overlay.id = "moviePlayOverlay";
     overlay.className = "cloud-game-overlay movie-play-overlay";
@@ -16665,49 +16613,29 @@
       </div>
       <div class="movie-play-tools" id="moviePlayTools"></div>
       <div class="cloud-game-frame-wrap">
-        <iframe id="moviePlayFrame" class="cloud-game-frame" title="Movie player" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen referrerpolicy="no-referrer"></iframe>
+        <video id="moviePlayVideo" class="cloud-game-frame movie-play-video" controls playsinline preload="metadata" title="Movie player"></video>
       </div>
       <div class="cloud-game-note" id="moviePlayNote"></div>
     </div>`;
     document.body.appendChild(overlay);
     document.body.classList.add("no-scroll");
-    setMoviePopupGuard(true);
-    updateMoviePlayOverlay();
-    verifyVidsrcForMovie(item, season, episode);
-    const frame = document.getElementById("moviePlayFrame");
-    if (frame) {
-      frame.addEventListener("load", () => {
-        const mp = state.moviePlay;
-        if (!mp.open || !frame.dataset.src) return;
-        const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === mp.providerId);
-        const nav = frame.dataset.nav;
-        if (nav === "reload") { movieFrameLoad(frame, frame.dataset.src, provider); return; }
-        if (nav === "provider") { frame.dataset.nav = "loaded"; return; }
-        frame.dataset.nav = "reload";
-        setMovieSandboxAttr(frame, provider);
-        frame.src = "about:blank";
+    const video = document.getElementById("moviePlayVideo");
+    if (video) {
+      video.addEventListener("error", () => {
+        if (!state.moviePlay.open || !video.getAttribute("src")) return;
+        updateMoviePlayNote(`The movie file stopped loading. Tap <strong>Reload</strong> to fetch a fresh one.`);
       });
     }
+    updateMoviePlayOverlay();
     overlay.addEventListener("click", event => { if (event.target === overlay) closeMoviePlayOverlay(); });
   }
   function setMoviePlayProvider(providerId) {
     if (!state.moviePlay.open) return;
-    const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === providerId);
-    if (!provider) return;
-    state.moviePlay.providerId = provider.id;
     updateMoviePlayOverlay();
-    verifyVidsrcForMovie(state.moviePlay.item, state.moviePlay.season, state.moviePlay.episode);
   }
   function handleMoviePlayAction(action) {
     if (action === "close") { closeMoviePlayOverlay(); return; }
-    if (action === "reload") {
-      const frame = document.getElementById("moviePlayFrame");
-      if (frame && frame.dataset.src) {
-        frame.dataset.nav = "reload";
-        frame.src = "about:blank";
-      }
-      return;
-    }
+    if (action === "reload") { loadMoviePlayStream(); return; }
     if (action === "load-episode") {
       const seasonEl = document.getElementById("moviePlaySeason");
       const episodeEl = document.getElementById("moviePlayEpisode");
@@ -16718,12 +16646,13 @@
   }
   function closeMoviePlayOverlay(silent) {
     const mp = state.moviePlay;
-    setMoviePopupGuard(false);
+    movieStreamSeq++;
+    const video = document.getElementById("moviePlayVideo");
+    if (video) { try { video.pause(); } catch {} video.removeAttribute("src"); }
     const existing = document.getElementById("moviePlayOverlay");
     if (existing) existing.remove();
     const wasOpen = mp.open;
     state.moviePlay = { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null };
-    try { document.documentElement.dataset.movieSandbox = "on"; } catch {}
     if (!silent && wasOpen && (!dom.modalRoot || dom.modalRoot.hidden)) document.body.classList.remove("no-scroll");
   }
 

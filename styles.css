@@ -2594,6 +2594,7 @@ body.has-focus-mini:not(.has-mini-player) .call-dock { bottom: calc(max(14px, en
 .movie-play-tv label { font-size: 11px; font-weight: 700; color: var(--n-muted); }
 .movie-play-tv .field { width: 58px; min-height: 28px !important; height: 28px !important; padding: 0 6px !important; font-size: 12px !important; }
 .movie-play-tv .btn { height: 28px !important; min-height: 28px !important; }
+.movie-play-video { width: 100%; height: 100%; object-fit: contain; background: #000; }
 @media (max-width: 640px) {
   .movie-play-provider-row { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
   .movie-play-provider-row .chip { flex: none; }

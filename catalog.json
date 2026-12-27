@@ -1,5 +1,5 @@
 {
-  "version": "3.5.2",
+  "version": "3.6.0",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -346,6 +346,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movies play as a plain video file in Nexus's own player — no third-party pages (3.6.0)",
+      "items": [
+        "Watch now plays the real movie as a video file inside Nexus's own player: Nexus asks its Worker for the movie's stream link, the Worker resolves it server-side across all eight movie file servers, and Nexus plays that plain video file in a native video player with full progress, seeking, sound and fullscreen. No third-party pages, scripts, ads or pop-ups load while you watch — only the video itself.",
+        "Every movie and TV title uses the same lookup, TV shows pick their season and episode, and Reload fetches a fresh file if a link expires or stalls. The Internet Archive film player and the official Where to watch links stay further down the Movies page. Everything from 3.5.2 stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Movies & TV plays the real movie again inside Nexus (3.5.2)",
