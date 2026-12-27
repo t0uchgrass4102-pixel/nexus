@@ -491,8 +491,8 @@
     shortcuts: [],
     gameData: { favorites: [], saves: {}, syncState: "device", syncAt: 0, syncing: false, pushTimer: null },
     achromaGames: { loaded: false, loading: false, error: "", items: [], visible: 60, tab: "cloud", query: "", source: "all", favOnly: false },
-    cloudGame: { open: false, id: "", name: "", url: "", proxy: false },
-    moviePlay: { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null },
+    cloudGame: { open: false, id: "", name: "", url: "", proxy: false, manualProxy: false, autoProxy: false, probe: null },
+    moviePlay: { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0 },
     achromaMovies: {
       type: "movie", mode: "home", loaded: false, loading: false, error: "",
       hero: [], top10: [], rows: [], query: "", results: [], searchLoading: false, searchError: "", genre: ""
@@ -16160,6 +16160,41 @@
     }
     return cg.url;
   }
+  let cloudGameSeq = 0;
+  function cloudGameNoteHtml(cg) {
+    if (cg.proxy) {
+      if (cg.autoProxy) return `${icon("globe", "icon icon-sm")}<span>This game site does not allow embedding, so Nexus opened it through its own proxy. If it still looks blank, tap <strong>Browser</strong> to open it full page.</span>`;
+      return `${icon("globe", "icon icon-sm")}<span>Loading through the Nexus proxy. If the page stays blank, switch back to direct.</span>`;
+    }
+    if (cg.probe && cg.probe.frameable === false) {
+      return `${icon("alert-triangle", "icon icon-sm")}<span>This site refuses to be embedded${cg.probe.reason ? ` (${esc(cg.probe.reason)})` : ""}. Tap <strong>Via proxy</strong> to load it through the Nexus proxy, or <strong>Browser</strong> to play it full page.</span>`;
+    }
+    return `${icon("info", "icon icon-sm")}<span>Direct embed. Some games refuse to be embedded — tap <strong>Via proxy</strong> if this stays blank.</span>`;
+  }
+  function updateCloudGameNote() {
+    const cg = state.cloudGame;
+    const note = document.getElementById("cloudGameNote");
+    if (note && cg.open) note.innerHTML = cloudGameNoteHtml(cg);
+  }
+  function probeCloudGameFrame(seq, target) {
+    if (!/^https?:\/\//i.test(target)) return;
+    apiFetch(`/api/games/frame?url=${encodeURIComponent(target)}`, { timeoutMs: 11000, quiet: true, skipAuthHandling: true }).then(res => {
+      if (seq !== cloudGameSeq || !state.cloudGame.open || state.cloudGame.url !== target) return;
+      if (!res.ok || !res.data || !res.data.ok) return;
+      const data = res.data;
+      state.cloudGame.probe = data;
+      if (data.frameable === false && !state.cloudGame.proxy && !state.cloudGame.manualProxy) {
+        const built = getProxyUrl(state.cloudGame.url, { ua: "desktop" });
+        if (built && built.url && !built.direct) {
+          state.cloudGame.proxy = true;
+          state.cloudGame.autoProxy = true;
+          applyCloudGameFrame();
+          return;
+        }
+      }
+      updateCloudGameNote();
+    }).catch(() => {});
+  }
   function applyCloudGameFrame() {
     const cg = state.cloudGame;
     const frame = document.getElementById("cloudGameFrame");
@@ -16182,15 +16217,12 @@
         const l = document.getElementById("cloudGameLoading");
         if (l && l.hidden) return;
         state.cloudGame.proxy = true;
+        state.cloudGame.autoProxy = true;
         applyCloudGameFrame();
       }, 14000);
     }
     frame.src = cloudGameFrameUrl();
-    if (note) {
-      note.innerHTML = cg.proxy
-        ? `${icon("globe", "icon icon-sm")}<span>Loading through the Nexus proxy. If the page stays blank, switch back to direct.</span>`
-        : `${icon("info", "icon icon-sm")}<span>Direct embed. Some games refuse to be embedded — tap <strong>Via proxy</strong> if this stays blank.</span>`;
-    }
+    if (note) note.innerHTML = cloudGameNoteHtml(cg);
     const proxyBtn = document.querySelector('[data-cloud-game-action="proxy"]');
     if (proxyBtn) {
       proxyBtn.setAttribute("aria-pressed", cg.proxy ? "true" : "false");
@@ -16202,7 +16234,8 @@
     const target = String(info.url || "");
     if (!/^https?:\/\//i.test(target)) { toast("This game has no launch link.", "warn"); return; }
     closeCloudGameOverlay(true);
-    state.cloudGame = { open: true, id: String(info.id || ""), name: clamp(String(info.name || "Game"), 90), url: target, proxy: Boolean(info.proxy) };
+    const seq = ++cloudGameSeq;
+    state.cloudGame = { open: true, id: String(info.id || ""), name: clamp(String(info.name || "Game"), 90), url: target, proxy: Boolean(info.proxy), manualProxy: Boolean(info.proxy), autoProxy: false, probe: null };
     const overlay = document.createElement("div");
     overlay.id = "cloudGameOverlay";
     overlay.className = "cloud-game-overlay";
@@ -16225,13 +16258,16 @@
     document.body.appendChild(overlay);
     document.body.classList.add("no-scroll");
     applyCloudGameFrame();
+    probeCloudGameFrame(seq, target);
     overlay.addEventListener("click", event => { if (event.target === overlay) closeCloudGameOverlay(); });
   }
   function closeCloudGameOverlay(silent) {
     const existing = document.getElementById("cloudGameOverlay");
     if (existing) existing.remove();
+    cloudGameSeq++;
+    if (window._cgFallback) { clearTimeout(window._cgFallback); window._cgFallback = null; }
     const wasOpen = state.cloudGame.open;
-    state.cloudGame = { open: false, id: "", name: "", url: "", proxy: false };
+    state.cloudGame = { open: false, id: "", name: "", url: "", proxy: false, manualProxy: false, autoProxy: false, probe: null };
     if (!silent && wasOpen && (!dom.modalRoot || dom.modalRoot.hidden)) document.body.classList.remove("no-scroll");
   }
   function handleCloudGameAction(action) {
@@ -16243,6 +16279,8 @@
         if (!built || built.direct || !state.proxyToken) { toast("Proxy is not available. Sign in or pick a proxy node first.", "warn"); return; }
       }
       state.cloudGame.proxy = !state.cloudGame.proxy;
+      state.cloudGame.manualProxy = true;
+      state.cloudGame.autoProxy = false;
       applyCloudGameFrame();
       return;
     }
@@ -16535,6 +16573,9 @@
   function destroyMovieHls() {
     if (movieHls) { try { movieHls.destroy(); } catch {} movieHls = null; }
   }
+  function stopMovieStreamWatch() {
+    if (movieStreamWatch) { clearInterval(movieStreamWatch); movieStreamWatch = null; }
+  }
   function ensureHlsLib() {
     if (window.Hls) return Promise.resolve(window.Hls);
     if (hlsLibPromise) return hlsLibPromise;
@@ -16560,14 +16601,137 @@
     const note = document.getElementById("moviePlayNote");
     if (note && html) note.innerHTML = `${icon("shield", "icon icon-sm")}<span>${html}</span>`;
   }
-  function loadMoviePlayStream() {
+  function setMoviePlayMutedUi(muted) {
+    const btn = document.getElementById("moviePlayUnmute");
+    if (btn) btn.hidden = !muted;
+  }
+  function moviePlayPlayingNote() {
+    const mp = state.moviePlay;
+    return `Playing <strong>${esc(mp.title || "your movie")}</strong> inside Nexus straight from its video file — no third-party pages, scripts, ads or pop-ups. Use the player's controls; Reload fetches a fresh file if it stalls.`;
+  }
+  function retryMoviePlayStream() {
+    const mp = state.moviePlay;
+    if (!mp.open) return;
+    const tried = Array.isArray(mp.tried) ? mp.tried : [];
+    if (tried.length && tried.length < 7) { loadMoviePlayStream(); return; }
+    if (mp.lastUrl && (mp.reuseCount || 0) < 2) {
+      mp.reuseCount = (mp.reuseCount || 0) + 1;
+      updateMoviePlayNote(`The last file stalled — reconnecting to it…`);
+      loadMoviePlayStream({ url: mp.lastUrl, source: mp.lastSource || "" });
+      return;
+    }
+    updateMoviePlayNote(`The movie file stalled. Tap <strong>Reload</strong> to try another server.`);
+  }
+  function startMovieStreamMonitor(seq) {
+    stopMovieStreamWatch();
+    let startedAt = Date.now();
+    let hiddenSkippedAt = 0;
+    let lastTime = -1;
+    let lastMoveAt = Date.now();
+    movieStreamWatch = setInterval(() => {
+      if (seq !== movieStreamSeq || !state.moviePlay.open) { stopMovieStreamWatch(); return; }
+      const v = document.getElementById("moviePlayVideo");
+      if (!v) { stopMovieStreamWatch(); return; }
+      const now = Date.now();
+      if (document.hidden) { hiddenSkippedAt = now; return; }
+      if (hiddenSkippedAt) { startedAt += now - hiddenSkippedAt; lastMoveAt = now; hiddenSkippedAt = 0; }
+      const time = Number(v.currentTime) || 0;
+      let bufEnd = 0;
+      try { if (v.buffered && v.buffered.length) bufEnd = v.buffered.end(v.buffered.length - 1); } catch {}
+      const loaded = v.readyState >= 2 || bufEnd > 0.5 || time > 0.05;
+      if (loaded) {
+        if (time > lastTime + 0.02) lastMoveAt = now;
+        if (time > lastTime) lastTime = time;
+        if (!v.paused && !v.ended && now - lastMoveAt > 14000) {
+          stopMovieStreamWatch();
+          retryMoviePlayStream();
+        }
+        return;
+      }
+      if (now - startedAt > 14000) {
+        stopMovieStreamWatch();
+        retryMoviePlayStream();
+      }
+    }, 2000);
+  }
+  function playMovieStreamUrl(seq, url, source) {
+    const mp = state.moviePlay;
+    if (seq !== movieStreamSeq || !mp.open || !url) return;
+    mp.lastUrl = url;
+    if (source) mp.lastSource = source;
+    const v = document.getElementById("moviePlayVideo");
+    if (!v) return;
+    const startPlaying = () => {
+      if (seq !== movieStreamSeq || !state.moviePlay.open) return;
+      let started = null;
+      try { started = v.play(); } catch {}
+      if (started && typeof started.catch === "function") {
+        started.catch(err => {
+          if (seq !== movieStreamSeq || !state.moviePlay.open) return;
+          if (err && err.name === "NotAllowedError" && !v.muted) {
+            v.muted = true;
+            setMoviePlayMutedUi(true);
+            try { const again = v.play(); if (again && typeof again.catch === "function") again.catch(() => {}); } catch {}
+            updateMoviePlayNote(`Started muted so the film plays right away — tap <strong>Unmute</strong> in the bar to hear it.`);
+          }
+        });
+      }
+    };
+    updateMoviePlayNote(moviePlayPlayingNote());
+    startMovieStreamMonitor(seq);
+    if (movieStreamIsHls(url)) {
+      ensureHlsLib().then(HlsLib => {
+        if (seq !== movieStreamSeq || !state.moviePlay.open) return;
+        if (HlsLib && typeof HlsLib === "function" && HlsLib.isSupported && HlsLib.isSupported()) {
+          destroyMovieHls();
+          const hls = new HlsLib({ enableWorker: true });
+          movieHls = hls;
+          hls.on(HlsLib.Events.MANIFEST_PARSED, () => { if (seq === movieStreamSeq) startPlaying(); });
+          hls.on(HlsLib.Events.ERROR, (_, data) => {
+            if (seq !== movieStreamSeq || !state.moviePlay.open) return;
+            if (!data || !data.fatal) return;
+            stopMovieStreamWatch();
+            destroyMovieHls();
+            retryMoviePlayStream();
+          });
+          hls.attachMedia(v);
+          hls.loadSource(apiUrl(`/api/movies/hls?url=${encodeURIComponent(url)}`));
+        } else {
+          v.src = url;
+          v.load();
+          startPlaying();
+        }
+      }).catch(() => {
+        if (seq !== movieStreamSeq || !state.moviePlay.open) return;
+        v.src = url;
+        v.load();
+        startPlaying();
+      });
+    } else {
+      v.src = url;
+      v.load();
+      startPlaying();
+    }
+  }
+  function loadMoviePlayStream(reuse) {
     const mp = state.moviePlay;
     if (!mp.open || !mp.item) return;
     const seq = ++movieStreamSeq;
     const video = document.getElementById("moviePlayVideo");
-    if (movieStreamWatch) { clearTimeout(movieStreamWatch); movieStreamWatch = null; }
+    stopMovieStreamWatch();
     destroyMovieHls();
-    if (video) { try { video.pause(); } catch {} video.removeAttribute("src"); video.load(); }
+    if (video) {
+      try { video.pause(); } catch {}
+      video.removeAttribute("src");
+      while (video.firstChild) video.removeChild(video.firstChild);
+      try { video.load(); } catch {}
+    }
+    setMoviePlayMutedUi(false);
+    if (reuse && reuse.url) {
+      updateMoviePlayNote(`Reconnecting to the last working file for <strong>${esc(mp.title || "your movie")}</strong>…`);
+      playMovieStreamUrl(seq, reuse.url, reuse.source || "");
+      return;
+    }
     updateMoviePlayNote(`Loading the video file for <strong>${esc(mp.title || "your movie")}</strong>…`);
     const type = mp.item.media === "tv" ? "tv" : "movie";
     const tried = Array.isArray(mp.tried) ? mp.tried : [];
@@ -16576,71 +16740,25 @@
       if (seq !== movieStreamSeq || !state.moviePlay.open) return;
       const data = res && res.ok ? res.data : null;
       const url = data && data.ok && typeof data.url === "string" ? data.url : "";
+      const cur = state.moviePlay;
       if (!url) {
+        if (cur.lastUrl && (cur.reuseCount || 0) < 2) {
+          cur.reuseCount = (cur.reuseCount || 0) + 1;
+          updateMoviePlayNote(`No other file answered — reconnecting to the last working one…`);
+          playMovieStreamUrl(seq, cur.lastUrl, cur.lastSource || "");
+          return;
+        }
         updateMoviePlayNote(`That movie's video file could not be loaded right now. Tap <strong>Reload</strong> to try again.`);
         return;
       }
       if (data && data.source) {
-        mp.tried = Array.isArray(mp.tried) ? mp.tried : [];
-        if (!mp.tried.includes(data.source)) mp.tried.push(data.source);
+        cur.tried = Array.isArray(cur.tried) ? cur.tried : [];
+        if (!cur.tried.includes(data.source)) cur.tried.push(data.source);
       }
-      const v = document.getElementById("moviePlayVideo");
-      if (!v) return;
-      const startPlaying = () => {
-        const started = v.play();
-        if (started && typeof started.catch === "function") started.catch(() => {});
-      };
-      updateMoviePlayNote(`Playing <strong>${esc(mp.title || "your movie")}</strong> inside Nexus straight from its video file — no third-party pages, scripts, ads or pop-ups. Use the player's controls; Reload fetches a fresh file if it stalls.`);
-      const nativeHls = typeof v.canPlayType === "function" && Boolean(v.canPlayType("application/vnd.apple.mpegurl"));
-      const watchStall = () => {
-        if (movieStreamWatch) clearTimeout(movieStreamWatch);
-        movieStreamWatch = setTimeout(() => {
-          if (seq !== movieStreamSeq || !state.moviePlay.open) return;
-          const cur = document.getElementById("moviePlayVideo");
-          if (!cur) return;
-          const stuck = cur.readyState < 2 || cur.currentTime < 0.05 || cur.videoWidth < 2;
-          if (!stuck) return;
-          const mp2 = state.moviePlay;
-          if (Array.isArray(mp2.tried) && mp2.tried.length && mp2.tried.length < 7) { loadMoviePlayStream(); return; }
-          updateMoviePlayNote(`The movie file stalled. Tap <strong>Reload</strong> to try another server.`);
-        }, 6500);
-      };
-      v.addEventListener("playing", () => { if (movieStreamWatch) { clearTimeout(movieStreamWatch); movieStreamWatch = null; } }, { once: true });
-      v.addEventListener("loadeddata", () => { if (v.currentTime > 0 && movieStreamWatch) { clearTimeout(movieStreamWatch); movieStreamWatch = null; } });
-      watchStall();
-      if (movieStreamIsHls(url)) {
-        ensureHlsLib().then(HlsLib => {
-          if (seq !== movieStreamSeq || !state.moviePlay.open) return;
-          if (HlsLib && typeof HlsLib === "function" && HlsLib.isSupported && HlsLib.isSupported()) {
-            destroyMovieHls();
-            const hls = new HlsLib({ enableWorker: true });
-            movieHls = hls;
-            hls.on(HlsLib.Events.MANIFEST_PARSED, () => { if (seq === movieStreamSeq) startPlaying(); });
-            hls.on(HlsLib.Events.ERROR, (_, data) => {
-              if (seq !== movieStreamSeq) return;
-              if (!data || !data.fatal) return;
-              const cur = state.moviePlay;
-              if (Array.isArray(cur.tried) && cur.tried.length && cur.tried.length < 7) { loadMoviePlayStream(); return; }
-              updateMoviePlayNote(`The movie file stopped loading. Tap <strong>Reload</strong> to fetch a fresh one.`);
-            });
-            hls.attachMedia(v);
-            hls.loadSource(apiUrl(`/api/movies/hls?url=${encodeURIComponent(url)}`));
-          } else {
-            v.src = url;
-            v.load();
-            startPlaying();
-          }
-        }).catch(() => {
-          if (seq !== movieStreamSeq || !state.moviePlay.open) return;
-          v.src = url;
-          v.load();
-          startPlaying();
-        });
-      } else {
-        v.src = url;
-        v.load();
-        startPlaying();
-      }
+      cur.reuseCount = 0;
+      cur.lastUrl = url;
+      cur.lastSource = (data && data.source) || "";
+      playMovieStreamUrl(seq, url, cur.lastSource);
     }).catch(() => {
       if (seq === movieStreamSeq && state.moviePlay.open) updateMoviePlayNote(`That movie's video file could not be loaded right now. Tap <strong>Reload</strong> to try again.`);
     });
@@ -16669,7 +16787,7 @@
     const episode = Math.max(1, Math.min(999, Math.floor(Number(episodeEl ? episodeEl.value : state.moviePlay.episode) || 1)));
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
     closeMoviePlayOverlay(true);
-    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: "", season, episode, item, tried: [] };
+    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: "", season, episode, item, tried: [], lastUrl: "", lastSource: "", reuseCount: 0 };
     const overlay = document.createElement("div");
     overlay.id = "moviePlayOverlay";
     overlay.className = "cloud-game-overlay movie-play-overlay";
@@ -16681,6 +16799,7 @@
         <button type="button" class="btn btn-sm" data-movie-play-action="close">${icon("arrow-left")} Close</button>
         <span class="cloud-game-title">${icon("film", "icon icon-sm")} <span id="moviePlayTitle"></span></span>
         <span class="cloud-game-tools">
+          <button type="button" class="btn btn-sm" id="moviePlayUnmute" data-movie-play-action="unmute" hidden>${icon("volume-2", "icon icon-sm")} Unmute</button>
           <button type="button" class="btn btn-sm" data-movie-play-action="skip-intro">${icon("fast-forward", "icon icon-sm")} Skip intro</button>
           <button type="button" class="btn btn-sm" data-movie-play-action="reload">${icon("refresh-cw", "icon icon-sm")} Reload</button>
         </span>
@@ -16696,10 +16815,10 @@
     const video = document.getElementById("moviePlayVideo");
     if (video) {
       video.addEventListener("error", () => {
-        if (!state.moviePlay.open || !video.getAttribute("src")) return;
-        const mp = state.moviePlay;
-        if (Array.isArray(mp.tried) && mp.tried.length && mp.tried.length < 7) { loadMoviePlayStream(); return; }
-        updateMoviePlayNote(`The movie file stopped loading. Tap <strong>Reload</strong> to fetch a fresh one.`);
+        if (!state.moviePlay.open || !movieStreamWatch || !video.currentSrc) return;
+        stopMovieStreamWatch();
+        destroyMovieHls();
+        retryMoviePlayStream();
       });
     }
     updateMoviePlayOverlay();
@@ -16711,6 +16830,16 @@
   }
   function handleMoviePlayAction(action) {
     if (action === "close") { closeMoviePlayOverlay(); return; }
+    if (action === "unmute") {
+      const v = document.getElementById("moviePlayVideo");
+      if (v) {
+        v.muted = false;
+        try { const started = v.play(); if (started && typeof started.catch === "function") started.catch(() => {}); } catch {}
+      }
+      setMoviePlayMutedUi(false);
+      updateMoviePlayNote(moviePlayPlayingNote());
+      return;
+    }
     if (action === "skip-intro") {
       const v = document.getElementById("moviePlayVideo");
       if (v) {
@@ -16722,7 +16851,12 @@
       }
       return;
     }
-    if (action === "reload") { loadMoviePlayStream(); return; }
+    if (action === "reload") {
+      const mp = state.moviePlay;
+      if (mp.open) { mp.tried = []; mp.reuseCount = 0; }
+      loadMoviePlayStream();
+      return;
+    }
     if (action === "load-episode") {
       const seasonEl = document.getElementById("moviePlaySeason");
       const episodeEl = document.getElementById("moviePlayEpisode");
@@ -16734,13 +16868,14 @@
   function closeMoviePlayOverlay(silent) {
     const mp = state.moviePlay;
     movieStreamSeq++;
+    stopMovieStreamWatch();
     destroyMovieHls();
     const video = document.getElementById("moviePlayVideo");
     if (video) { try { video.pause(); } catch {} video.removeAttribute("src"); }
     const existing = document.getElementById("moviePlayOverlay");
     if (existing) existing.remove();
     const wasOpen = mp.open;
-    state.moviePlay = { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null };
+    state.moviePlay = { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0 };
     if (!silent && wasOpen && (!dom.modalRoot || dom.modalRoot.hidden)) document.body.classList.remove("no-scroll");
   }
 

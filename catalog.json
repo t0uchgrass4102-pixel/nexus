@@ -1,5 +1,5 @@
 {
-  "version": "4.1.0",
+  "version": "4.1.1",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movie player keeps the working film, and games that refuse embedding go through the proxy (4.1.1)",
+      "items": [
+        "Fixed the movie player throwing away a film that was playing fine: the stall check used to fire 6.5 seconds in while the film was still starting, drop the working stream and end on “could not be loaded right now”. It now only steps in when something is really wrong — nothing loaded after 14 seconds, or playback frozen for 14 seconds while playing — and it remembers the last working file, so if no other server answers it reconnects to that one instead of giving up. Reload starts a clean fresh search again.",
+        "If the phone blocks autoplay, the film now starts muted instead of not starting at all, with a note and an Unmute button in the player bar to turn the sound on.",
+        "Games check the site's frame rules first through a new Worker route, /api/games/frame. Sites that send X-Frame-Options or frame-ancestors and refuse to be embedded now open through the Nexus proxy straight away instead of showing a blank frame, and the note under the game says why. Via proxy and Browser still work the same way."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Nexus 4.1 — the Ember redesign: warm paper, orange pills, real dark mode (4.1.0)",
