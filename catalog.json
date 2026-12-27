@@ -1,5 +1,5 @@
 {
-  "version": "3.4.3",
+  "version": "3.4.4",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -346,6 +346,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movies play on every source again with ad blocking kept on (3.4.4)",
+      "items": [
+        "Some movie sources (VidFast, Videasy, VidSrc.su, VidSrc) refused to play inside Nexus because of the player frame's sandbox restriction and showed 'Please Disable Sandbox' or 'Restricted Embed Detected'. The restriction is now turned off while a movie is open so every source plays, and it is turned back on as soon as you leave the movie player.",
+        "Ads stay blocked while the restriction is off: an ad shield covers the movie and catches taps, so provider click ads, pop-up windows and new tabs (including the TikTok redirects) cannot open. Tap Unlock in the player bar to use the source's own controls — the shield turns back on by itself after 15 seconds, or tap Lock ads to lock it right away. The player note says when the shield is on.",
+        "Vidzee was removed from the provider list because its movie pages now answer 404; VidLink takes its place alongside VidSrc, VidFast, Videasy, VidSrc.su and CineSrc. In-player banner ads inside a source are still controlled by that third-party source. Everything from 3.4.3 and earlier stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Movie player blocks ad tabs, TikTok redirects and pop-up ads (3.4.3)",
