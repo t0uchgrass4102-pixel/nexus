@@ -2252,11 +2252,6 @@ async function handleAchromaStream(request, env, url) {
   return json({ ok: true, type, id, source: found.source, title: found.title, url: found.url });
 }
 
-function textResponse(body, status, type, extraHeaders) {
-  const headers = new Headers(extraHeaders || {});
-  headers.set("Content-Type", type || "text/plain; charset=utf-8");
-  return new Response(body, { status: status || 200, headers });
-}
 async function handleMovieHls(request, env, url) {
   const target = url.searchParams.get("url") || "";
   if (!/^https:\/\//i.test(target)) return textResponse("Bad stream url.", 400, "text/plain; charset=utf-8");
@@ -2285,7 +2280,7 @@ async function handleMovieHls(request, env, url) {
       try { return `${url.origin}/api/movies/hls?url=${encodeURIComponent(new URL(trimmed, target).href)}`; }
       catch { return line; }
     });
-    return textResponse(out.join("\n"), 200, "application/vnd.apple.mpegurl", cors);
+    return new Response(out.join("\n"), { status: 200, headers: { "Content-Type": "application/vnd.apple.mpegurl", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" } });
   }
   const headers = new Headers(cors);
   if (ct) headers.set("Content-Type", ct);
