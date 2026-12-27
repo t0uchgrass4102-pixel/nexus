@@ -15996,8 +15996,8 @@
     frame.src = cloudGameFrameUrl();
     if (note) {
       note.innerHTML = cg.proxy
-        ? `${icon("globe", "icon icon-sm")} Loading through the Nexus proxy. If the page stays blank, switch back to direct.`
-        : `${icon("info", "icon icon-sm")} Direct embed. Some games refuse to be embedded — tap <strong>Via proxy</strong> if this stays blank.`;
+        ? `${icon("globe", "icon icon-sm")}<span>Loading through the Nexus proxy. If the page stays blank, switch back to direct.</span>`
+        : `${icon("info", "icon icon-sm")}<span>Direct embed. Some games refuse to be embedded — tap <strong>Via proxy</strong> if this stays blank.</span>`;
     }
     const proxyBtn = document.querySelector('[data-cloud-game-action="proxy"]');
     if (proxyBtn) {
@@ -16378,7 +16378,7 @@
       tools.innerHTML = `<span class="movie-play-provider-row">${providerChips}</span>${tvInputs}`;
     }
     const note = document.getElementById("moviePlayNote");
-    if (note) note.innerHTML = `${icon("info", "icon icon-sm")} Playing inside Nexus on <strong>${esc(provider ? provider.label : "provider")}</strong>. If this source does not load, tap another provider above. Third-party stream — availability varies by region.`;
+    if (note) note.innerHTML = `${icon("info", "icon icon-sm")}<span>Playing inside Nexus on <strong>${esc(provider ? provider.label : "provider")}</strong>. If this source does not load, tap another provider above. Third-party stream — availability varies by region.</span>`;
   }
   function openAchromaMoviePlayer(providerId, itemOverride) {
     const item = itemOverride || state.achromaMovies.current || null;
