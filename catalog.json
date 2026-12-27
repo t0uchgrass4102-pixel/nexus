@@ -1,5 +1,5 @@
 {
-  "version": "3.5.1",
+  "version": "3.5.2",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -346,6 +346,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movies & TV plays the real movie again inside Nexus (3.5.2)",
+      "items": [
+        "Watch now on Movies & TV is back to real movies: pressing any title opens the full-screen Nexus player on VidSrc (with CineSrc as backup and an automatic switch when VidSrc has no copy) so current releases and shows play in full. TV shows get season and episode fields, provider tabs and Reload sit in the bar, and Close returns to the Movies page.",
+        "The transparent ad blocker is on again from the moment the movie opens, blocking pop-up ads and new tabs, and the Internet Archive film player stays further down the page for free openly licensed films. Everything from 3.5.1 stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Movie lookup plays the real full film, not clips or unrelated uploads (3.5.1)",

@@ -3539,10 +3539,10 @@
           <button type="submit" class="btn btn-primary">${icon("search")} Search</button>
           <button type="button" class="btn" data-achroma-search-clear ${(!state.achromaMovies.query && state.achromaMovies.mode !== "search") ? "disabled" : ""}>${icon("x")} Clear</button>
         </form>
-        <p class="field-help mt-2">Browse movies and TV shows here, then press a poster or Watch now and Nexus looks for the <strong>full-length</strong> free, openly licensed copy (public domain or Creative Commons) on the Internet Archive and plays it in <strong>Nexus's own video player</strong> — no third-party players, pop-ups or ad tabs, and no short clips standing in for the film. If a title has no free licensed full film yet, Nexus shows official Where to watch options instead.</p>
+        <p class="field-help mt-2">Current movies and TV shows from the movie catalog. Press a poster or Watch now and it plays <strong>right here inside Nexus</strong> — no new tabs or redirects, and a transparent ad blocker blocks pop-up ads and new tabs while you watch. Streams are third-party; availability varies by region and provider.</p>
         <div id="achromaMoviesBody" class="mt-3">${achromaMoviesBodyHtml()}</div>
       </section>
-      <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Only films from 2000 onward are listed. Every film plays inside Nexus in its own player from openly licensed copies (public domain or Creative Commons) on the Internet Archive; the Movies &amp; TV card above does the same lookup for any title. Use the free official streaming services below for current popular movies.</div></div>
+      <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Only films from 2000 onward are listed. Press a film to watch it right here, and use the free official streaming services below for current popular movies. Playback in the Internet Archive player uses openly licensed films and official services; the Movies &amp; TV card above opens third-party providers.</div></div>
       <section class="card mt-4" aria-label="Free official streaming services">
         <div class="card-title">${icon("play")} Watch popular movies free on official sites</div>
         <p class="field-help">Current and 2000s+ popular movies, free with ads on the services' own official sites. Each button opens in the Nexus browser or cloaks the link.</p>
@@ -16521,14 +16521,19 @@
     state.achromaMovies.current = item;
     const isTv = item.media === "tv";
     const genres = Array.isArray(item.genres) ? item.genres : [];
+    const providerButtons = ACHROMA_MOVIE_PROVIDERS.map(p => `<button type="button" class="btn" data-achroma-play-provider="${attr(p.id)}">${icon("play", "icon icon-sm")} Play on ${esc(p.label)}</button>`).join("");
+    const seasonFields = isTv ? `<div class="achroma-tv-fields"><div class="field-row"><label class="field-label" for="achromaTvSeason">Season</label><input class="field" id="achromaTvSeason" type="number" min="1" max="99" value="1" inputmode="numeric"></div><div class="field-row"><label class="field-label" for="achromaTvEpisode">Episode</label><input class="field" id="achromaTvEpisode" type="number" min="1" max="999" value="1" inputmode="numeric"></div></div>` : "";
     const body = `<div class="achroma-detail">
       <div class="achroma-detail-poster"><img src="${attr(item.poster || "")}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="achroma-movie-fallback" aria-hidden="true">${icon(isTv ? "tv" : "film")}</span></div>
       <div class="achroma-detail-body">
         <p class="achroma-detail-meta">${esc([item.year, item.rating ? `★ ${Number(item.rating).toFixed(1)}` : "", isTv ? "TV Show" : "Movie"].filter(Boolean).join(" · "))}</p>
         ${genres.length ? `<div class="chip-row">${genres.map(g => `<span class="chip">${esc(g)}</span>`).join("")}</div>` : ""}
         ${item.overview ? `<p class="field-help achroma-detail-overview">${esc(item.overview)}</p>` : ""}
+        ${seasonFields}
         <div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-achroma-watch-now="${attr(item.id)}">${icon("play")} Watch now — plays inside Nexus</button></div>
-        <p class="field-help">Plays in Nexus's own player from a free, openly licensed copy (public domain or Creative Commons) on the Internet Archive — no third-party players, pop-ups or ad tabs. If there is no free licensed copy yet, Nexus shows official Where to watch options instead.</p>
+        <p class="field-help">Plays in a full-screen Nexus player — a transparent ad blocker turns on as soon as the movie opens and blocks pop-up ads, new tabs and TikTok redirects while you watch. You can switch providers, reload, and pick a TV season and episode without leaving Nexus.</p>
+        <div class="card-title" style="margin-top:12px">${icon("play")} Or pick another provider</div>
+        <div class="link-row mt-1">${providerButtons}</div>
       </div>
     </div>`;
     openModal(modalShell({ title: item.title, subtitle: isTv ? "TV Show" : "Movie", iconName: isTv ? "tv" : "film", size: "wide", label: item.title, body, footer: `<button type="button" class="btn" data-modal-close>Close</button>` }), { type: "achromaMovie" });
@@ -16630,17 +16635,60 @@
       })
       .catch(() => {});
   }
-  async function openAchromaMoviePlayer(providerId, itemOverride) {
+  function openAchromaMoviePlayer(providerId, itemOverride) {
     const item = itemOverride || state.achromaMovies.current || null;
+    const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === providerId);
     if (!item) { toast("Open a movie or show first.", "warn"); return; }
+    if (!provider) { toast("Pick a provider first.", "warn"); return; }
+    const seasonEl = $("#achromaTvSeason");
+    const episodeEl = $("#achromaTvEpisode");
+    const season = Math.max(1, Math.min(99, Math.floor(Number(seasonEl ? seasonEl.value : state.moviePlay.season) || 1)));
+    const episode = Math.max(1, Math.min(999, Math.floor(Number(episodeEl ? episodeEl.value : state.moviePlay.episode) || 1)));
+    const url = achromaMovieEmbedUrl(provider.id, item, season, episode);
+    if (!url) { toast("That provider link is not available.", "warn"); return; }
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
-    const title = String(item.title || "").trim();
-    const year = String(item.year || "").trim();
-    if (!title) { toast("That title has no name to look up.", "warn"); return; }
-    state.movies.watchFallback = { title, year, watchUrl: "", justWatchUrl: movieJustWatchUrl(title, year) };
-    await playMovieByTitle(title, year);
-    const card = document.getElementById("moviePlayerCard");
-    if (card && typeof card.scrollIntoView === "function") { try { card.scrollIntoView({ block: "center", behavior: "smooth" }); } catch {} }
+    closeMoviePlayOverlay(true);
+    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: provider.id, season, episode, item };
+    const overlay = document.createElement("div");
+    overlay.id = "moviePlayOverlay";
+    overlay.className = "cloud-game-overlay movie-play-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", state.moviePlay.title);
+    overlay.innerHTML = `<div class="cloud-game-shell">
+      <div class="cloud-game-bar movie-play-bar">
+        <button type="button" class="btn btn-sm" data-movie-play-action="close">${icon("arrow-left")} Close</button>
+        <span class="cloud-game-title">${icon("film", "icon icon-sm")} <span id="moviePlayTitle"></span></span>
+        <span class="cloud-game-tools">
+          <button type="button" class="btn btn-sm" data-movie-play-action="reload">${icon("refresh-cw", "icon icon-sm")} Reload</button>
+        </span>
+      </div>
+      <div class="movie-play-tools" id="moviePlayTools"></div>
+      <div class="cloud-game-frame-wrap">
+        <iframe id="moviePlayFrame" class="cloud-game-frame" title="Movie player" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen referrerpolicy="no-referrer"></iframe>
+      </div>
+      <div class="cloud-game-note" id="moviePlayNote"></div>
+    </div>`;
+    document.body.appendChild(overlay);
+    document.body.classList.add("no-scroll");
+    setMoviePopupGuard(true);
+    updateMoviePlayOverlay();
+    verifyVidsrcForMovie(item, season, episode);
+    const frame = document.getElementById("moviePlayFrame");
+    if (frame) {
+      frame.addEventListener("load", () => {
+        const mp = state.moviePlay;
+        if (!mp.open || !frame.dataset.src) return;
+        const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === mp.providerId);
+        const nav = frame.dataset.nav;
+        if (nav === "reload") { movieFrameLoad(frame, frame.dataset.src, provider); return; }
+        if (nav === "provider") { frame.dataset.nav = "loaded"; return; }
+        frame.dataset.nav = "reload";
+        setMovieSandboxAttr(frame, provider);
+        frame.src = "about:blank";
+      });
+    }
+    overlay.addEventListener("click", event => { if (event.target === overlay) closeMoviePlayOverlay(); });
   }
   function setMoviePlayProvider(providerId) {
     if (!state.moviePlay.open) return;
