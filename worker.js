@@ -4321,6 +4321,7 @@ if(privateBtn)privateBtn.addEventListener("click",function(){
   privateMode=!privateMode;
   try{localStorage.setItem(PRIVATE,privateMode?"1":"0");}catch(e){}
   if(privateMode){try{localStorage.setItem(KEY,JSON.stringify({stack:[],index:-1,pt:state.pt,ptAt:state.ptAt,se:state.se}));}catch(e){}}
+  else{save();}
   updateChrome();
   if(libraryPanel&&!libraryPanel.hidden)renderLibrary();
 });
@@ -4336,7 +4337,7 @@ if(backupExportBtn)backupExportBtn.addEventListener("click",function(){
     var blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
     var url=URL.createObjectURL(blob);
     var a=document.createElement("a");
-    a.href=url;a.download="nexus-cloak-backup.json";
+    a.href=url;a.download="nexus-cloak-backup.json";a.target="_blank";a.rel="noopener";
     document.body.appendChild(a);a.click();a.remove();
     setTimeout(function(){try{URL.revokeObjectURL(url);}catch(e){}},1500);
   }catch(e){}
