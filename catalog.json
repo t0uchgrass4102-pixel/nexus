@@ -1,5 +1,5 @@
 {
-  "version": "3.4.9",
+  "version": "3.5.0",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -346,6 +346,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movies play in Nexus's own licensed player — no third-party streamers (3.5.0)",
+      "items": [
+        "Movies & TV no longer opens VidSrc, CineSrc or any other third-party streaming app. Press a poster or Watch now and Nexus looks for a free, openly licensed copy (public domain or Creative Commons) on the Internet Archive and plays the whole film inside Nexus's own video player on the Movies page. If a title has no free licensed copy yet, Nexus shows official Where to watch options instead.",
+        "The unlicensed embed providers and their ad-blocker UI are out of the player, so nothing third-party loads when you watch — safer for licensing and app-store rules. The Internet Archive film browser, the official free streaming services and the Xies Movies rows stay. Everything from 3.4.9 stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "VidSrc check handles busy servers safely and keeps every title playable (3.4.9)",
