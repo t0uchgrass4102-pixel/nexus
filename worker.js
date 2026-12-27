@@ -2106,12 +2106,12 @@ async function handleAchromaMovies(request, env, url) {
 const VIDSRC_CHECK_SOURCES = ["vjej", "x9pv", "w7dn", "p9fx", "h5kq", "b4tz", "c7hw", "d2lx"];
 const VIDSRC_CHECK_KEY = "f3b72e73c80c9a996574379798703796a1936efa3516a7105cb0e43048b46b5a";
 
-async function vidsrcHasTitle(type, id, season, episode) {
+async function vidsrcHasTitle(type, id, season, episode, maxSources = 8) {
   const path = type === "tv"
     ? `/api/vidora/v1/tv/${id}/${season}/${episode}`
     : `/api/vidora/v1/movie/${id}`;
   const tried = [];
-  for (const source of VIDSRC_CHECK_SOURCES) {
+  for (const source of VIDSRC_CHECK_SOURCES.slice(0, maxSources)) {
     let timer = null;
     try {
       const controller = new AbortController();
@@ -2144,6 +2144,44 @@ async function vidsrcHasTitle(type, id, season, episode) {
 }
 
 async function handleAchromaCheck(request, env, url) {
+  if (url.searchParams.get("catalog")) {
+    const all = [];
+    const seenKeys = new Set();
+    for (const cType of ["movie", "tv"]) {
+      const data = await fetchAchromaJson(`/api/movies/home?type=${cType}`);
+      const rowItems = (Array.isArray(data && data.rows) ? data.rows : []).map(r => normalizeAchromaMovieList(r && (r.items || r.results), 30)).flat();
+      const lists = [
+        ...normalizeAchromaMovieList(data && (data.hero || data.featured), 6),
+        ...normalizeAchromaMovieList(data && data.top10, 10),
+        ...rowItems
+      ];
+      for (const item of lists) {
+        if (!item || !item.id) continue;
+        const ck = `${cType}:${item.id}`;
+        if (seenKeys.has(ck)) continue;
+        seenKeys.add(ck);
+        all.push({ type: cType, id: Math.round(Number(item.id) || 0) });
+      }
+    }
+    const offset = Math.max(0, Math.floor(Number(url.searchParams.get("offset")) || 0));
+    const limit = Math.min(14, Math.max(1, Math.floor(Number(url.searchParams.get("limit")) || 14)));
+    const slice = all.slice(offset, offset + limit);
+    const results = [];
+    for (const it of slice) {
+      const ck2 = `mvcheck2:vidsrc:${it.type}:${it.id}`;
+      const cCached = await kvGetJson(env, ck2).catch(() => null);
+      if (cCached && typeof cCached.available === "boolean" && Date.now() - Number(cCached.at || 0) < (cCached.available ? 7 * 86400000 : 6 * 3600000)) {
+        results.push({ key: `${it.type}:${it.id}`, available: cCached.available, source: cCached.source || "", cached: true });
+        continue;
+      }
+      const cRes = await vidsrcHasTitle(it.type, it.id, 1, 1, 3);
+      try {
+        await kvPut(env, ck2, { available: cRes.available, source: cRes.source, at: Date.now() }, { expirationTtl: cRes.available ? 7 * 86400 : 6 * 3600 });
+      } catch {}
+      results.push({ key: `${it.type}:${it.id}`, available: cRes.available, source: cRes.source });
+    }
+    return json({ ok: true, total: all.length, offset, checked: results.length, available: results.filter(r => r.available).length, missing: results.filter(r => !r.available).map(r => r.key) });
+  }
   const batch = String(url.searchParams.get("ids") || "").trim();
   if (batch) {
     const list = batch.split(",").map(s => s.trim()).filter(Boolean).slice(0, 6);
