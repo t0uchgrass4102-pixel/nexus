@@ -3527,22 +3527,22 @@
     const m = state.movies;
     return `
       ${pageHeadHtml("Movies", "Full films play right here inside Nexus. No redirects, no new tabs: press a poster and the whole film starts in this page.", `<button type="button" class="btn btn-primary" data-movie-action="browse">${icon("film")} Browse all films</button>`, "film")}
-      <section class="card mt-2 achroma-movies-card" id="achromaMoviesSection" aria-label="Achroma Movies & TV">
-        <div class="card-title">${icon("film")} Achroma Movies &amp; TV <span class="spacer"></span>
+      <section class="card mt-2 achroma-movies-card" id="achromaMoviesSection" aria-label="Movies & TV">
+        <div class="card-title">${icon("film")} Movies &amp; TV <span class="spacer"></span>
           <span class="achroma-media-tabs" role="group" aria-label="Movies or TV shows">
             <button type="button" class="chip ${state.achromaMovies.type === "movie" ? "is-active" : ""}" data-achroma-movies-type="movie" aria-pressed="${state.achromaMovies.type === "movie" ? "true" : "false"}">Movies</button>
             <button type="button" class="chip ${state.achromaMovies.type === "tv" ? "is-active" : ""}" data-achroma-movies-type="tv" aria-pressed="${state.achromaMovies.type === "tv" ? "true" : "false"}">TV Shows</button>
           </span>
         </div>
         <form class="input-group mt-2 achroma-movies-search" id="achromaMovieSearchForm" autocomplete="off">
-          <input class="field" id="achromaMovieSearchInput" type="search" maxlength="80" placeholder="Search movies and TV shows…" aria-label="Search Achroma movies and TV shows" value="${attr(state.achromaMovies.query || "")}">
+          <input class="field" id="achromaMovieSearchInput" type="search" maxlength="80" placeholder="Search movies and TV shows…" aria-label="Search movies and TV shows" value="${attr(state.achromaMovies.query || "")}">
           <button type="submit" class="btn btn-primary">${icon("search")} Search</button>
           <button type="button" class="btn" data-achroma-search-clear ${(!state.achromaMovies.query && state.achromaMovies.mode !== "search") ? "disabled" : ""}>${icon("x")} Clear</button>
         </form>
-        <p class="field-help mt-2">Current movies and TV shows from the Achroma catalog. Press a poster, pick a provider, and it plays <strong>right here inside Nexus</strong> — no new tabs or redirects. Streams are third-party; availability varies by region and provider.</p>
+        <p class="field-help mt-2">Current movies and TV shows from the movie catalog. Press a poster or Watch now and it plays <strong>right here inside Nexus</strong> — no new tabs or redirects. Streams are third-party; availability varies by region and provider.</p>
         <div id="achromaMoviesBody" class="mt-3">${achromaMoviesBodyHtml()}</div>
       </section>
-      <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Only films from 2000 onward are listed. Press a film to watch it right here, and use the free official streaming services below for current popular movies. Playback in the Internet Archive player uses openly licensed films and official services; the Achroma card above opens third-party providers.</div></div>
+      <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Only films from 2000 onward are listed. Press a film to watch it right here, and use the free official streaming services below for current popular movies. Playback in the Internet Archive player uses openly licensed films and official services; the Movies &amp; TV card above opens third-party providers.</div></div>
       <section class="card mt-4" aria-label="Free official streaming services">
         <div class="card-title">${icon("play")} Watch popular movies free on official sites</div>
         <p class="field-help">Current and 2000s+ popular movies, free with ads on the services' own official sites. Each button opens in the Nexus browser or cloaks the link.</p>
@@ -7173,6 +7173,10 @@
     const ai = state.aiDc;
     socket.on("connect", () => {
       ai.status = "ready"; ai.error = ""; renderAiDcCard();
+      if (state.call.reconnecting && ["active", "connecting"].includes(state.call.phase)) {
+        state.call.reconnecting = false;
+        renderCallDock();
+      }
       try { socket.emit("directory:request"); } catch {}
       if (state.user && state.token) loadCallHistory();
     });
@@ -7180,10 +7184,18 @@
       ai.status = "offline";
       ai.error = "The AI Data Center connection closed. Reconnecting…";
       renderAiDcCard();
-      if (state.call.phase !== "idle" || state.call.incoming) {
-        const had = Boolean(state.call.email || (state.call.incoming && state.call.incoming.from));
+      const c = state.call;
+      if (!c.incoming && (c.phase === "active" || c.phase === "connecting")) {
+        // Call media is peer-to-peer: keep the call and its audio alive while signaling reconnects.
+        c.reconnecting = true;
+        renderCallDock();
+        return;
+      }
+      if (c.phase !== "idle" || c.incoming) {
+        const had = Boolean(c.email || (c.incoming && c.incoming.from));
         stopCallRingTone();
-        if (state.call.pc) { try { state.call.pc.close(); } catch {} }
+        if (c.pc) { try { c.pc.close(); } catch {} }
+        callAudioSessionEnd();
         state.call = callInitialState();
         renderCallDock();
         if (had) toast("Call ended — the AI Data Center connection dropped.", "warn", 3200);
@@ -7239,6 +7251,7 @@
         const from = inc.from;
         stopCallRingTone();
         state.call.incoming = null;
+        callAudioSessionEnd();
         renderCallDock();
         toast(payload.reason === "timeout" ? `Missed call from ${from}` : `Call from ${from} ended`, "info", 2600);
         recordLocalCall({ peer: from, direction: "incoming", status: "missed", durationSeconds: 0 });
@@ -7558,7 +7571,7 @@
   }
 
   function callInitialState() {
-    return { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null, transport: "", direction: "" };
+    return { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null, transport: "", direction: "", listenOnly: false, micError: "", reconnecting: false, recoverTimer: null, recoverCount: 0, keepAlive: null, keepAliveUrl: "", audioSessionPrev: "" };
   }
   function callSupported() { return Boolean(window.RTCPeerConnection && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
   function formatCallTime(ms) {
@@ -7588,15 +7601,15 @@
       dock.innerHTML = `<div class="call-card is-incoming"><span class="call-avatar">${esc(from.slice(0, 1).toUpperCase())}</span><div class="call-text"><strong>Incoming call</strong><span>${esc(from)}</span></div><button type="button" class="call-btn is-answer" data-call-action="answer">${icon("mic", "icon icon-sm")} Answer</button><button type="button" class="call-btn is-decline" data-call-action="decline">${icon("x", "icon icon-sm")} Decline</button></div>`;
       return;
     }
-    const label = c.phase === "starting" ? "Starting call…" : (c.phase === "ringing" ? "Calling…" : (c.phase === "connecting" ? "Connecting…" : "In call"));
+    const label = c.phase === "starting" ? "Starting call…" : (c.phase === "ringing" ? "Calling…" : (c.phase === "connecting" ? "Connecting…" : (c.reconnecting ? "Reconnecting…" : "In call")));
     const elapsed = c.phase === "active" && c.startedAt ? formatCallTime(Date.now() - c.startedAt) : "";
     const email = String(c.email || "");
-    dock.innerHTML = `<div class="call-card is-${esc(c.phase)}"><span class="call-avatar">${esc(email.slice(0, 1).toUpperCase())}</span><div class="call-text"><strong>${esc(label)}${elapsed ? ` • ${esc(elapsed)}` : ""}</strong><span>${esc(email)}</span></div>${c.phase === "active" ? `<button type="button" class="call-btn ${c.muted ? "is-on" : ""}" data-call-action="mute">${icon(c.muted ? "volume-x" : "mic", "icon icon-sm")} ${c.muted ? "Unmute" : "Mute"}</button>` : ""}<button type="button" class="call-btn is-decline" data-call-action="end">${icon("x", "icon icon-sm")} End</button></div>`;
+    const sub = c.listenOnly ? `${email} · listening only (mic busy or blocked)` : email;
+    dock.innerHTML = `<div class="call-card is-${esc(c.phase)}"><span class="call-avatar">${esc(email.slice(0, 1).toUpperCase())}</span><div class="call-text"><strong>${esc(label)}${elapsed ? ` • ${esc(elapsed)}` : ""}</strong><span>${esc(sub)}</span></div>${c.phase === "active" && !c.reconnecting && !c.listenOnly ? `<button type="button" class="call-btn ${c.muted ? "is-on" : ""}" data-call-action="mute">${icon(c.muted ? "volume-x" : "mic", "icon icon-sm")} ${c.muted ? "Unmute" : "Mute"}</button>` : ""}<button type="button" class="call-btn is-decline" data-call-action="end">${icon("x", "icon icon-sm")} End</button></div>`;
   }
   function playCallRingTone() {
     stopCallRingTone();
     const beep = () => {
-      if (document.hidden) return;
       try {
         if (!callRingCtx) callRingCtx = new (window.AudioContext || window.webkitAudioContext)();
         if (callRingCtx.state === "suspended") callRingCtx.resume();
@@ -7639,6 +7652,135 @@
   function stopCallWatch() {
     if (state.call.watchTimer) { clearInterval(state.call.watchTimer); state.call.watchTimer = null; }
   }
+  function ensureCallRemoteAudio() {
+    const c = state.call;
+    if (c.remoteAudio && c.remoteAudio.isConnected) return c.remoteAudio;
+    let audio = document.getElementById("callRemoteAudio");
+    if (!audio) {
+      audio = document.createElement("audio");
+      audio.id = "callRemoteAudio";
+      audio.autoplay = true;
+      audio.setAttribute("playsinline", "");
+      audio.setAttribute("webkit-playsinline", "");
+      audio.setAttribute("aria-hidden", "true");
+      audio.className = "call-remote-audio";
+      document.body.appendChild(audio);
+    }
+    c.remoteAudio = audio;
+    return audio;
+  }
+  function callSilentWavUrl(seconds = 0.35) {
+    try {
+      const rate = 8000;
+      const samples = Math.max(1, Math.floor(rate * seconds));
+      const buf = new ArrayBuffer(44 + samples);
+      const dv = new DataView(buf);
+      const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
+      writeStr(0, "RIFF"); dv.setUint32(4, 36 + samples, true); writeStr(8, "WAVE"); writeStr(12, "fmt ");
+      dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+      dv.setUint32(24, rate, true); dv.setUint32(28, rate, true); dv.setUint16(32, 1, true); dv.setUint16(34, 8, true);
+      writeStr(36, "data"); dv.setUint32(40, samples, true);
+      for (let i = 0; i < samples; i++) dv.setUint8(44 + i, 128);
+      return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+    } catch { return ""; }
+  }
+  function startCallKeepAlive() {
+    const c = state.call;
+    try {
+      if (!c.keepAliveUrl) c.keepAliveUrl = callSilentWavUrl(0.35);
+      let audio = c.keepAlive && c.keepAlive.isConnected ? c.keepAlive : document.getElementById("callKeepAlive");
+      if (!audio) {
+        audio = document.createElement("audio");
+        audio.id = "callKeepAlive";
+        audio.setAttribute("playsinline", "");
+        audio.setAttribute("webkit-playsinline", "");
+        audio.setAttribute("aria-hidden", "true");
+        audio.className = "call-remote-audio";
+        document.body.appendChild(audio);
+      }
+      c.keepAlive = audio;
+      if (c.keepAliveUrl) audio.src = c.keepAliveUrl;
+      audio.loop = true;
+      audio.volume = 0.02;
+      const p = audio.play();
+      if (p && p.catch) p.catch(() => {});
+    } catch {}
+  }
+  function stopCallKeepAlive() {
+    const c = state.call;
+    try { if (c.keepAlive) { c.keepAlive.pause(); c.keepAlive.removeAttribute("src"); if (c.keepAlive.load) c.keepAlive.load(); } } catch {}
+    try { if (c.keepAliveUrl) URL.revokeObjectURL(c.keepAliveUrl); } catch {}
+    c.keepAlive = null; c.keepAliveUrl = "";
+    try { const el = document.getElementById("callKeepAlive"); if (el) el.remove(); } catch {}
+  }
+  function callAudioSessionApply() {
+    try {
+      if (!navigator.audioSession) return;
+      const desired = state.call.listenOnly ? "ambient" : "play-and-record";
+      if (navigator.audioSession.type !== desired) navigator.audioSession.type = desired;
+    } catch {}
+  }
+  function callAudioSessionStart() {
+    try {
+      if (navigator.audioSession && !state.call.audioSessionPrev) state.call.audioSessionPrev = navigator.audioSession.type || "auto";
+    } catch {}
+    try {
+      if ("mediaSession" in navigator && !(state.player && state.player.playing)) {
+        if (typeof MediaMetadata !== "undefined") navigator.mediaSession.metadata = new MediaMetadata({ title: "Nexus call", artist: state.call.email || "On a call" });
+        navigator.mediaSession.playbackState = "playing";
+      }
+    } catch {}
+    callAudioSessionApply();
+    startCallKeepAlive();
+  }
+  function callAudioSessionEnd() {
+    try { if (navigator.audioSession) navigator.audioSession.type = state.call.audioSessionPrev || "auto"; } catch {}
+    try {
+      if ("mediaSession" in navigator && !(state.player && state.player.playing)) {
+        navigator.mediaSession.playbackState = "paused";
+        navigator.mediaSession.metadata = null;
+      }
+    } catch {}
+    stopCallKeepAlive();
+  }
+  function resumeCallAudio() {
+    const c = state.call;
+    if (c.phase === "idle" && !c.incoming) return;
+    if (c.phase !== "idle") callAudioSessionApply();
+    try { if (c.remoteAudio && c.remoteAudio.srcObject) { const p = c.remoteAudio.play(); if (p && p.catch) p.catch(() => {}); } } catch {}
+    try { if (c.keepAlive) { const p = c.keepAlive.play(); if (p && p.catch) p.catch(() => {}); } } catch {}
+    try { if (callRingCtx && callRingCtx.state === "suspended") callRingCtx.resume(); } catch {}
+    if ((c.phase === "active" || c.phase === "connecting") && c.pc) {
+      const st = c.pc.connectionState;
+      if (st === "failed" || st === "disconnected") scheduleCallRecover(c.pc);
+    }
+    if (c.transport === "worker" && ["ringing", "connecting", "active"].includes(c.phase)) callStatusTick();
+  }
+  function scheduleCallRecover(pc) {
+    const c = state.call;
+    if (!pc || c.pc !== pc || c.phase === "idle" || c.recoverTimer) return;
+    c.reconnecting = true;
+    renderCallDock();
+    const tick = () => {
+      if (state.call !== c || c.pc !== pc || c.phase === "idle") return;
+      if (pc.connectionState === "connected") {
+        c.reconnecting = false; c.recoverCount = 0; c.recoverTimer = null; renderCallDock(); return;
+      }
+      if (document.hidden) { c.recoverTimer = setTimeout(tick, 2000); return; }
+      try { if (typeof pc.restartIce === "function") pc.restartIce(); } catch {}
+      try { if (c.remoteAudio && c.remoteAudio.srcObject) { const p = c.remoteAudio.play(); if (p && p.catch) p.catch(() => {}); } } catch {}
+      if (c.transport === "worker") callStatusTick();
+      c.recoverCount = (c.recoverCount || 0) + 1;
+      if (c.recoverCount >= 6) {
+        c.recoverTimer = null;
+        toast("The call lost connection.", "warn", 2400);
+        nexusCallEnd(true);
+        return;
+      }
+      c.recoverTimer = setTimeout(tick, 3000);
+    };
+    c.recoverTimer = setTimeout(tick, 2200);
+  }
   function waitForCallIce(pc) {
     return new Promise(resolve => {
       if (!pc || pc.iceGatheringState === "complete") { resolve(); return; }
@@ -7667,30 +7809,63 @@
     pc.ontrack = (event) => {
       try {
         const stream = event.streams && event.streams[0] ? event.streams[0] : new MediaStream([event.track]);
-        let audio = state.call.remoteAudio;
-        if (!audio) { audio = new Audio(); audio.autoplay = true; state.call.remoteAudio = audio; }
+        const audio = ensureCallRemoteAudio();
+        audio.autoplay = true;
         audio.srcObject = stream;
         const played = audio.play();
         if (played && played.catch) played.catch(() => {});
       } catch {}
     };
     pc.onconnectionstatechange = () => {
+      if (state.call.pc !== pc) return;
       const pcState = pc.connectionState;
       if (pcState === "connected") {
+        if (state.call.recoverTimer) { clearTimeout(state.call.recoverTimer); state.call.recoverTimer = null; }
+        state.call.reconnecting = false;
+        state.call.recoverCount = 0;
         if (state.call.phase !== "active") {
           state.call.phase = "active";
           state.call.startedAt = state.call.startedAt || Date.now();
           stopCallRingTone();
-          renderCallDock();
-          toast(`In call with ${state.call.email}`, "success", 2200);
+          toast(`In call with ${state.call.email}${state.call.listenOnly ? " — listening only" : ""}`, "success", 2400);
         }
-      } else if (pcState === "failed" || pcState === "disconnected") {
-        if (pcState === "failed" && state.call.phase !== "idle") { toast("The call lost connection.", "warn", 2400); nexusCallEnd(true); }
+        renderCallDock();
+      } else if (pcState === "disconnected" || pcState === "failed") {
+        scheduleCallRecover(pc);
       }
     };
   }
-  function prepareCallMedia() {
-    return navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+  async function prepareCallMedia() {
+    const tries = [
+      { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false },
+      { audio: true, video: false }
+    ];
+    let lastErr = null;
+    for (const constraints of tries) {
+      try {
+        const stream = await Promise.race([
+          navigator.mediaDevices.getUserMedia(constraints),
+          new Promise((_, reject) => setTimeout(() => {
+            const err = new Error("Microphone timed out — listening only.");
+            err.name = "TimeoutError";
+            reject(err);
+          }, 6000))
+        ]);
+        state.call.listenOnly = false;
+        state.call.micError = "";
+        callAudioSessionApply();
+        return stream;
+      } catch (err) {
+        lastErr = err;
+        if (err && (err.name === "NotAllowedError" || err.name === "SecurityError")) break;
+      }
+    }
+    state.call.listenOnly = true;
+    state.call.micError = lastErr && (lastErr.name === "NotAllowedError" || lastErr.name === "SecurityError")
+      ? "Microphone access is blocked — listening only."
+      : "Microphone is busy in another app (like FaceTime) — listening only.";
+    callAudioSessionApply();
+    return null;
   }
   async function nexusCallStart(email) {
     const to = String(email || "").trim().toLowerCase();
@@ -7707,16 +7882,18 @@
     state.call.direction = "outgoing";
     state.aiDc.pendingIce = [];
     renderCallDock();
+    callAudioSessionStart();
     try {
       const ok = await Promise.race([aiDcConnect(), new Promise(r => setTimeout(() => r(false), 2500))]);
       if (!ok) { await workerCallStartFlow(callId, to); return; }
       if (state.call.id !== callId) return;
       const stream = await prepareCallMedia();
-      if (state.call.id !== callId || state.call.phase !== "starting") { stream.getTracks().forEach(track => track.stop()); return; }
+      if (state.call.id !== callId || state.call.phase !== "starting") { if (stream) stream.getTracks().forEach(track => track.stop()); return; }
       const pc = new RTCPeerConnection(await callRtcConfig());
-      state.call.localStream = stream;
+      state.call.localStream = stream || null;
       state.call.pc = pc;
-      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      if (stream) stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      else { try { pc.addTransceiver("audio", { direction: "recvonly" }); } catch {} }
       attachCallRemoteAudio(pc);
       pc.onicecandidate = (event) => { if (event.candidate && state.aiDc.socket) state.aiDc.socket.emit("call:ice", { callId, candidate: event.candidate }); };
       const offer = await pc.createOffer({ offerToReceiveAudio: true });
@@ -7785,14 +7962,15 @@
     state.call.startedAt = 0;
     state.call.muted = false;
     renderCallDock();
+    callAudioSessionStart();
     try {
       const ok = await aiDcConnect();
       if (!ok) throw new Error(state.aiDc.error || "The AI Data Center is unreachable.");
       const stream = await prepareCallMedia();
       const pc = new RTCPeerConnection(await callRtcConfig());
-      state.call.localStream = stream;
+      state.call.localStream = stream || null;
       state.call.pc = pc;
-      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      if (stream) stream.getTracks().forEach(track => pc.addTrack(track, stream));
       attachCallRemoteAudio(pc);
       pc.onicecandidate = (event) => { if (event.candidate && state.aiDc.socket) state.aiDc.socket.emit("call:ice", { callId, candidate: event.candidate }); };
       await pc.setRemoteDescription(new RTCSessionDescription(incoming.offer));
@@ -7814,6 +7992,7 @@
     stopCallRingTone();
     state.call.incoming = null;
     renderCallDock();
+    callAudioSessionEnd();
     if (!incoming) return;
     if (incoming.transport === "worker") {
       apiFetch("/api/call", { method: "POST", body: { action: "answer", id: incoming.id, accept: false }, timeoutMs: 9000, quiet: true, skipAuthHandling: true });
@@ -7834,9 +8013,11 @@
     const durationSeconds = active ? Math.max(1, Math.round((Date.now() - state.call.startedAt) / 1000)) : 0;
     stopCallPolling();
     stopCallRingTone();
+    if (state.call.recoverTimer) { clearTimeout(state.call.recoverTimer); state.call.recoverTimer = null; }
     if (state.call.pc) { try { state.call.pc.close(); } catch {} }
     if (state.call.localStream) { try { state.call.localStream.getTracks().forEach(track => track.stop()); } catch {} }
     if (state.call.remoteAudio) { try { state.call.remoteAudio.pause(); state.call.remoteAudio.srcObject = null; } catch {} }
+    callAudioSessionEnd();
     if (callDockEl && callDockEl.isConnected) { callDockEl.hidden = true; callDockEl.innerHTML = ""; }
     const watchTimer = state.call.watchTimer;
     const { watchTimer: _keep, ...rest } = callInitialState();
@@ -7865,6 +8046,7 @@
       return;
     }
     state.call.incoming = { id: call.callId, from: call.from, fromName: call.fromName || "", offer: call.offer, callType: call.callType || "audio", transport: "ai" };
+    callAudioSessionStart();
     playCallRingTone();
     renderCallDock();
     try { if (navigator.vibrate) navigator.vibrate([180, 120, 180]); } catch {}
@@ -7875,6 +8057,7 @@
     if (state.call.incoming) return;
     if (["starting", "ringing", "connecting", "active"].includes(state.call.phase)) return;
     state.call.incoming = { id: call.id, from: call.from, offer: call.offer, callType: "audio", transport: "worker" };
+    callAudioSessionStart();
     playCallRingTone();
     renderCallDock();
     try { if (navigator.vibrate) navigator.vibrate([180, 120, 180]); } catch {}
@@ -7883,13 +8066,13 @@
     if (!state.user || state.user.localPreview || !state.token) return;
     if (state.call.incoming) {
       if (state.call.incoming.transport !== "worker") return;
-      if (document.hidden) return;
       const res = await apiFetch("/api/call", { method: "POST", body: { action: "status", id: state.call.incoming.id }, timeoutMs: 8000, quiet: true, skipAuthHandling: true });
       const call = res.ok && res.data && res.data.ok ? res.data.call : null;
       if (!call || call.state !== "ringing") {
         const from = state.call.incoming.from;
         stopCallRingTone();
         state.call.incoming = null;
+        callAudioSessionEnd();
         renderCallDock();
         if (call && (call.state === "missed" || call.state === "ended")) {
           toast(`Missed call from ${from}`, "info", 2600);
@@ -7981,7 +8164,7 @@
           <input class="field" id="callsDialEmail" type="email" placeholder="name@example.com — email to call" aria-label="Email address to call" required>
           <button class="btn btn-primary" type="submit">${icon("mic")} Call</button>
         </form>
-        <p class="field-help" style="margin-top:8px">Type the email address of anyone who signs in to Nexus. They get a ringing bar with Answer and Decline on any Nexus page.</p>
+        <p class="field-help" style="margin-top:8px">Type the email address of anyone who signs in to Nexus. They get a ringing bar with Answer and Decline on any Nexus page. Calls keep playing audio when you leave Nexus or use other apps; if another call like FaceTime is using the microphone, Nexus connects in listen-only mode instead of failing.</p>
       </div>
       ${state.calls.error ? `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Calls could not be loaded.</strong> ${esc(state.calls.error)} <button type="button" class="text-btn" data-call-action="reload-history">Retry</button></div></div>` : ""}
       ${state.calls.loading && !history.length ? `<div class="card"><p class="small muted">Loading your call history…</p></div>` : ""}
@@ -8050,13 +8233,15 @@
     return { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
   }
   async function workerCallStartFlow(callId, to) {
+    callAudioSessionStart();
     try {
       const stream = await prepareCallMedia();
-      if (state.call.id !== callId || state.call.phase !== "starting") { stream.getTracks().forEach(t => t.stop()); return; }
+      if (state.call.id !== callId || state.call.phase !== "starting") { if (stream) stream.getTracks().forEach(t => t.stop()); return; }
       const pc = new RTCPeerConnection(await callRtcConfigWorker());
-      state.call.localStream = stream;
+      state.call.localStream = stream || null;
       state.call.pc = pc;
-      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      if (stream) stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      else { try { pc.addTransceiver("audio", { direction: "recvonly" }); } catch {} }
       attachCallRemoteAudio(pc);
       const offer = await pc.createOffer({ offerToReceiveAudio: true });
       await pc.setLocalDescription(offer);
@@ -8081,7 +8266,7 @@
   async function workerCallAcceptFlow(incoming) {
     stopCallRingTone();
     state.call.incoming = null;
-    if (!callSupported()) { toast("Calling needs a browser with microphone support.", "warn", 3200); apiFetch("/api/call", { method: "POST", body: { action: "answer", id: incoming.id, accept: false }, timeoutMs: 9000, quiet: true, skipAuthHandling: true }); renderCallDock(); return; }
+    if (!callSupported()) { callAudioSessionEnd(); toast("Calling needs a browser with microphone support.", "warn", 3200); apiFetch("/api/call", { method: "POST", body: { action: "answer", id: incoming.id, accept: false }, timeoutMs: 9000, quiet: true, skipAuthHandling: true }); renderCallDock(); return; }
     state.call.phase = "connecting";
     state.call.id = incoming.id;
     state.call.email = incoming.from;
@@ -8090,12 +8275,13 @@
     state.call.startedAt = 0;
     state.call.muted = false;
     renderCallDock();
+    callAudioSessionStart();
     try {
       const stream = await prepareCallMedia();
       const pc = new RTCPeerConnection(await callRtcConfigWorker());
-      state.call.localStream = stream;
+      state.call.localStream = stream || null;
       state.call.pc = pc;
-      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+      if (stream) stream.getTracks().forEach(track => pc.addTrack(track, stream));
       attachCallRemoteAudio(pc);
       await pc.setRemoteDescription(new RTCSessionDescription({ type: "offer", sdp: incoming.offer }));
       const answer = await pc.createAnswer();
@@ -13473,6 +13659,17 @@
     if (moviePlayActionEl) { handleMoviePlayAction(moviePlayActionEl.dataset.moviePlayAction || ""); return; }
     const moviePlayProviderEl = target.closest("[data-movie-play-provider]");
     if (moviePlayProviderEl) { setMoviePlayProvider(moviePlayProviderEl.dataset.moviePlayProvider || ""); return; }
+    const watchNowEl = target.closest("[data-achroma-watch-now]");
+    if (watchNowEl) {
+      const watchId = watchNowEl.dataset.achromaWatchNow || "";
+      const watchItem = (state.achromaMovies.current && String(state.achromaMovies.current.id) === String(watchId))
+        ? state.achromaMovies.current
+        : achromaMovieById(watchId);
+      if (!watchItem) { toast("That title is no longer available.", "warn"); return; }
+      state.achromaMovies.current = watchItem;
+      openAchromaMoviePlayer(ACHROMA_MOVIE_PROVIDERS[0].id, watchItem);
+      return;
+    }
     const achromaMovieEl = target.closest("[data-achroma-movie]");
     if (achromaMovieEl) { openAchromaMovieModal(achromaMovieEl.dataset.achromaMovie || ""); return; }
     const achromaGenreEl = target.closest("[data-achroma-genre]");
@@ -15896,7 +16093,7 @@
   function achromaGamesGridHtml() {
     const ag = state.achromaGames;
     if (ag.loading && !ag.items.length) {
-      return `<div class="empty-state">${icon("loader", "icon spinner")}<h3>Loading the local game library…</h3><p>Fetching the hosted games from Achroma.</p></div>`;
+      return `<div class="empty-state">${icon("loader", "icon spinner")}<h3>Loading the local game library…</h3><p>Fetching the hosted games.</p></div>`;
     }
     if (ag.error && !ag.items.length) {
       return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Game library did not load:</strong> ${esc(ag.error)} <button type="button" class="text-btn" data-achroma-games-retry>Retry</button></div></div>`;
@@ -16118,7 +16315,7 @@
       am.loadedType = type;
       am.error = "";
     } else {
-      am.error = (res.data && res.data.error) || "Achroma Movies & TV could not load. Check the Worker and try again.";
+      am.error = (res.data && res.data.error) || "Movies & TV could not load. Check the Worker and try again.";
       if (!am.rows.length) { am.hero = []; am.top10 = []; }
     }
     renderAchromaMoviesIntoDom();
@@ -16264,7 +16461,7 @@
         <h3>${esc(item.title)}</h3>
         <p class="achroma-hero-meta">${esc([item.year, item.rating ? `★ ${Number(item.rating).toFixed(1)}` : "", genres].filter(Boolean).join(" · "))}</p>
         ${item.overview ? `<p class="achroma-hero-overview">${esc(clamp(item.overview, 220))}</p>` : ""}
-        <div class="cluster"><button type="button" class="btn btn-primary" data-achroma-movie="${attr(item.id)}">${icon("play")} Watch now</button></div>
+        <div class="cluster"><button type="button" class="btn btn-primary" data-achroma-watch-now="${attr(item.id)}">${icon("play")} Watch now</button></div>
       </div>
     </div>`;
   }
@@ -16278,10 +16475,10 @@
         <div class="achroma-movie-grid mt-2">${am.results.map(achromaMovieCardHtml).join("")}</div>`;
     }
     if (am.loading && !am.rows.length && !am.hero.length && !am.top10.length) {
-      return `<div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Loading Achroma Movies &amp; TV…</h3><p>Fetching the featured titles, top 10 and rows.</p></div>`;
+      return `<div class="empty-state movie-state">${icon("loader", "icon spinner")}<h3>Loading Movies &amp; TV…</h3><p>Fetching the featured titles, top 10 and rows.</p></div>`;
     }
     if (am.error && !am.rows.length && !am.hero.length && !am.top10.length) {
-      return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Achroma Movies did not load:</strong> ${esc(am.error)} <button type="button" class="text-btn" data-achroma-movies-retry>Retry</button></div></div>`;
+      return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Movies &amp; TV did not load:</strong> ${esc(am.error)} <button type="button" class="text-btn" data-achroma-movies-retry>Retry</button></div></div>`;
     }
     const rows = achromaMovieRows();
     const activeRow = rows.find(row => row.key === am.genre) || null;
@@ -16328,7 +16525,7 @@
     state.achromaMovies.current = item;
     const isTv = item.media === "tv";
     const genres = Array.isArray(item.genres) ? item.genres : [];
-    const providerButtons = ACHROMA_MOVIE_PROVIDERS.map(p => `<button type="button" class="btn" data-achroma-play-provider="${attr(p.id)}">${icon("play", "icon icon-sm")} ${esc(p.label)}</button>`).join("");
+    const providerButtons = ACHROMA_MOVIE_PROVIDERS.map(p => `<button type="button" class="btn" data-achroma-play-provider="${attr(p.id)}">${icon("play", "icon icon-sm")} Play on ${esc(p.label)}</button>`).join("");
     const seasonFields = isTv ? `<div class="achroma-tv-fields"><div class="field-row"><label class="field-label" for="achromaTvSeason">Season</label><input class="field" id="achromaTvSeason" type="number" min="1" max="99" value="1" inputmode="numeric"></div><div class="field-row"><label class="field-label" for="achromaTvEpisode">Episode</label><input class="field" id="achromaTvEpisode" type="number" min="1" max="999" value="1" inputmode="numeric"></div></div>` : "";
     const body = `<div class="achroma-detail">
       <div class="achroma-detail-poster"><img src="${attr(item.poster || "")}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="achroma-movie-fallback" aria-hidden="true">${icon(isTv ? "tv" : "film")}</span></div>
@@ -16337,9 +16534,10 @@
         ${genres.length ? `<div class="chip-row">${genres.map(g => `<span class="chip">${esc(g)}</span>`).join("")}</div>` : ""}
         ${item.overview ? `<p class="field-help achroma-detail-overview">${esc(item.overview)}</p>` : ""}
         ${seasonFields}
-        <div class="card-title" style="margin-top:12px">${icon("play")} Watch now — plays inside Nexus</div>
-        <p class="field-help">Pick a third-party provider below. It plays right here in a full-screen Nexus player — switch providers, reload, or pick a TV season and episode without leaving Nexus.</p>
-        <div class="link-row mt-2">${providerButtons}</div>
+        <div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-achroma-watch-now="${attr(item.id)}">${icon("play")} Watch now — plays inside Nexus</button></div>
+        <p class="field-help">Plays in a full-screen Nexus player — switch providers, reload, or pick a TV season and episode without leaving Nexus.</p>
+        <div class="card-title" style="margin-top:12px">${icon("play")} Or pick another provider</div>
+        <div class="link-row mt-1">${providerButtons}</div>
       </div>
     </div>`;
     openModal(modalShell({ title: item.title, subtitle: isTv ? "TV Show" : "Movie", iconName: isTv ? "tv" : "film", size: "wide", label: item.title, body, footer: `<button type="button" class="btn" data-modal-close>Close</button>` }), { type: "achromaMovie" });
@@ -16612,6 +16810,21 @@
         refreshLobbyMessages({ silent: true });
         startLobbyPolling();
       }
+    });
+    const callBackgroundResume = () => {
+      if (document.hidden) {
+        if (state.call.phase !== "idle" || state.call.incoming) callAudioSessionApply();
+        return;
+      }
+      resumeCallAudio();
+    };
+    document.addEventListener("visibilitychange", callBackgroundResume);
+    window.addEventListener("focus", callBackgroundResume);
+    window.addEventListener("pageshow", callBackgroundResume);
+    window.addEventListener("online", () => {
+      if (state.call.phase === "idle" && !state.call.incoming) return;
+      resumeCallAudio();
+      if (state.call.transport === "worker") callStatusTick();
     });
   }
 

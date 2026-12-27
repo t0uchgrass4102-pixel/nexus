@@ -2586,6 +2586,7 @@ body.has-focus-mini:not(.has-mini-player) .call-dock { bottom: calc(max(14px, en
 }
 
 /* In-Nexus movie player overlay (reuses the cloud game overlay shell) */
+.call-remote-audio { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; z-index: -1; }
 .movie-play-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; background: var(--n-surface); border-bottom: 1px solid var(--n-border); flex: none; }
 .movie-play-provider-row { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
 .movie-play-tools .chip { height: 28px !important; font-size: 11.5px !important; }
