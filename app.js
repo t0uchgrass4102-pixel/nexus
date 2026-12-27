@@ -16670,6 +16670,7 @@
         <button type="button" class="btn btn-sm" data-movie-play-action="close">${icon("arrow-left")} Close</button>
         <span class="cloud-game-title">${icon("film", "icon icon-sm")} <span id="moviePlayTitle"></span></span>
         <span class="cloud-game-tools">
+          <button type="button" class="btn btn-sm" data-movie-play-action="skip-intro">${icon("fast-forward", "icon icon-sm")} Skip intro</button>
           <button type="button" class="btn btn-sm" data-movie-play-action="reload">${icon("refresh-cw", "icon icon-sm")} Reload</button>
         </span>
       </div>
@@ -16699,6 +16700,17 @@
   }
   function handleMoviePlayAction(action) {
     if (action === "close") { closeMoviePlayOverlay(); return; }
+    if (action === "skip-intro") {
+      const v = document.getElementById("moviePlayVideo");
+      if (v) {
+        const target = 85;
+        const dur = Number.isFinite(v.duration) && v.duration > 20 ? v.duration - 5 : target + 30;
+        try { v.currentTime = Math.min(dur, Math.max(Number(v.currentTime) || 0, target)); } catch {}
+        const started = v.play();
+        if (started && typeof started.catch === "function") started.catch(() => {});
+      }
+      return;
+    }
     if (action === "reload") { loadMoviePlayStream(); return; }
     if (action === "load-episode") {
       const seasonEl = document.getElementById("moviePlaySeason");

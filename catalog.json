@@ -1,5 +1,5 @@
 {
-  "version": "3.8.9",
+  "version": "3.9.0",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Skip intro button on the movie player (3.9.0)",
+      "items": [
+        "The movie player bar now has a Skip intro button that jumps straight past the opening to about 1:25 into the film (or forward if you are already past it) and keeps playing. The 8-second stall auto-switch from 3.8.9 covers every movie and TV title, not just one.",
+        "Everything before stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Stalled movie files now auto-switch to another server after 8 seconds (3.8.9)",
