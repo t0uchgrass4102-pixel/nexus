@@ -2584,6 +2584,14 @@ body.has-focus-mini:not(.has-mini-player) .call-dock { bottom: calc(max(14px, en
   .cloud-game-bar .btn { padding: 0 8px !important; }
 }
 
+/* Variety browsing for Achroma Movies & TV */
+.achroma-genre-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
+.achroma-row-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.achroma-row-head .achroma-row-title { margin: 0; }
+.achroma-row-note { font-size: 11px; font-weight: 500; color: var(--n-muted); margin-left: 4px; }
+.achroma-movie-grid .achroma-movie-card { min-width: 0; }
+.achroma-row:first-child { margin-top: 0; }
+
 /* Achroma Movies & TV */
 .achroma-movies-card .card-title { flex-wrap: wrap; }
 .achroma-media-tabs { display: inline-flex; gap: 4px; margin-left: auto; }

@@ -494,7 +494,7 @@
     cloudGame: { open: false, id: "", name: "", url: "", proxy: false },
     achromaMovies: {
       type: "movie", mode: "home", loaded: false, loading: false, error: "",
-      hero: [], top10: [], rows: [], query: "", results: [], searchLoading: false, searchError: ""
+      hero: [], top10: [], rows: [], query: "", results: [], searchLoading: false, searchError: "", genre: ""
     }
   };
 
@@ -13466,6 +13466,8 @@
     if (cloudGameEl) { handleCloudGameAction(cloudGameEl.dataset.cloudGameAction || ""); return; }
     const achromaMovieEl = target.closest("[data-achroma-movie]");
     if (achromaMovieEl) { openAchromaMovieModal(achromaMovieEl.dataset.achromaMovie || ""); return; }
+    const achromaGenreEl = target.closest("[data-achroma-genre]");
+    if (achromaGenreEl) { setAchromaMovieGenre(achromaGenreEl.dataset.achromaGenre || ""); return; }
     const achromaTypeEl = target.closest("[data-achroma-movies-type]");
     if (achromaTypeEl) { setAchromaMoviesType(achromaTypeEl.dataset.achromaMoviesType || "movie"); return; }
     const achromaProviderEl = target.closest("[data-achroma-play-provider]");
@@ -16097,6 +16099,7 @@
       am.hero = Array.isArray(res.data.hero) ? res.data.hero : [];
       am.top10 = Array.isArray(res.data.top10) ? res.data.top10 : [];
       am.rows = Array.isArray(res.data.rows) ? res.data.rows.filter(r => r && Array.isArray(r.items) && r.items.length) : [];
+      if (am.genre && !am.rows.some(r => String(r.key || "") === am.genre)) am.genre = "";
       am.loaded = true;
       am.loadedType = type;
       am.error = "";
@@ -16146,6 +16149,7 @@
     am.loadedType = "";
     am.hero = []; am.top10 = []; am.rows = []; am.results = [];
     am.searchError = ""; am.searchLoading = false; am.error = "";
+    am.genre = "";
     const wasSearch = am.mode === "search" && am.query;
     if (!wasSearch) am.mode = "home";
     renderAchromaMoviesIntoDom();
@@ -16174,6 +16178,58 @@
     if (!raw) return "More to watch";
     if (/\s/.test(raw)) return raw;
     return raw.replace(/[_-]+/g, " ").replace(/\b\w/g, ch => ch.toUpperCase());
+  }
+  function achromaMovieRows() {
+    return (state.achromaMovies.rows || [])
+      .map(row => ({ key: String(row && row.key || ""), items: Array.isArray(row && row.items) ? row.items.filter(item => item && item.id) : [] }))
+      .filter(row => row.items.length);
+  }
+  function achromaDedupeItems(items, seen, cap = 60) {
+    const out = [];
+    for (const item of items || []) {
+      if (!item || !item.id) continue;
+      const id = String(item.id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push(item);
+      if (out.length >= cap) break;
+    }
+    return out;
+  }
+  function achromaMovieMixItems(limit = 48) {
+    const am = state.achromaMovies;
+    const pools = [achromaDedupeItems([...(am.hero || []), ...(am.top10 || [])], new Set(), 30)];
+    for (const row of achromaMovieRows()) pools.push((row.items || []).slice());
+    const seen = new Set();
+    const out = [];
+    let addedAny = true;
+    while (out.length < limit && addedAny) {
+      addedAny = false;
+      for (const pool of pools) {
+        let item = null;
+        while (pool.length) {
+          const nextItem = pool.shift();
+          if (nextItem && nextItem.id && !seen.has(String(nextItem.id))) { item = nextItem; break; }
+        }
+        if (!item) continue;
+        seen.add(String(item.id));
+        out.push(item);
+        addedAny = true;
+        if (out.length >= limit) break;
+      }
+    }
+    return out;
+  }
+  function achromaRowChipsHtml() {
+    const rows = achromaMovieRows();
+    if (!rows.length) return "";
+    const am = state.achromaMovies;
+    const active = rows.some(row => row.key === am.genre) ? am.genre : "";
+    const chip = (key, label) => `<button type="button" class="chip ${active === key ? "is-active" : ""}" data-achroma-genre="${attr(key)}" aria-pressed="${active === key ? "true" : "false"}">${esc(label)}</button>`;
+    return `<div class="achroma-genre-row mt-2" role="group" aria-label="${state.achromaMovies.type === "tv" ? "TV categories" : "Movie categories"}">
+      ${chip("", "Variety mix")}
+      ${rows.map(row => chip(row.key, achromaRowLabel(row.key))).join("")}
+    </div>`;
   }
   function achromaMovieCardHtml(item) {
     if (!item || !item.id) return "";
@@ -16213,14 +16269,26 @@
     if (am.error && !am.rows.length && !am.hero.length && !am.top10.length) {
       return `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Achroma Movies did not load:</strong> ${esc(am.error)} <button type="button" class="text-btn" data-achroma-movies-retry>Retry</button></div></div>`;
     }
+    const rows = achromaMovieRows();
+    const activeRow = rows.find(row => row.key === am.genre) || null;
+    const chips = achromaRowChipsHtml();
+    if (activeRow) {
+      const seen = new Set();
+      const items = achromaDedupeItems(activeRow.items, seen, 60);
+      return `<div class="achroma-row-head"><h3 class="achroma-row-title">${icon("film", "icon icon-sm")} ${esc(achromaRowLabel(activeRow.key))} <span class="achroma-row-note">${items.length} title${items.length === 1 ? "" : "s"}</span></h3><button type="button" class="text-btn" data-achroma-genre="">${icon("x", "icon icon-sm")} Variety mix</button></div>
+        ${chips}
+        <div class="achroma-movie-grid mt-3">${items.map(achromaMovieCardHtml).join("")}</div>`;
+    }
     const heroList = am.hero && am.hero.length ? am.hero : am.top10;
     const hero = heroList && heroList.length ? achromaMovieHeroHtml(heroList[0]) : "";
     const top10 = (am.top10 || []).length ? `<div class="achroma-row"><h3 class="achroma-row-title">${icon("trending-up", "icon icon-sm")} Top 10 today</h3><div class="achroma-strip">${am.top10.map((item, i) => `<span class="achroma-rank-wrap"><span class="achroma-rank">${i + 1}</span>${achromaMovieCardHtml(item)}</span>`).join("")}</div></div>` : "";
-    const rows = (am.rows || []).map(row => `<div class="achroma-row"><h3 class="achroma-row-title">${esc(achromaRowLabel(row.key))}</h3><div class="achroma-strip">${(row.items || []).map(achromaMovieCardHtml).join("")}</div></div>`).join("");
-    if (!hero && !top10 && !rows) {
+    const mixItems = achromaMovieMixItems(48);
+    const mix = mixItems.length ? `<div class="achroma-row"><h3 class="achroma-row-title">${icon("sparkles", "icon icon-sm")} Variety mix <span class="achroma-row-note">different genres and eras picked across every row</span></h3><div class="achroma-movie-grid">${mixItems.map(achromaMovieCardHtml).join("")}</div></div>` : "";
+    const rowStrips = rows.map(row => `<div class="achroma-row"><h3 class="achroma-row-title">${esc(achromaRowLabel(row.key))}</h3><div class="achroma-strip">${row.items.map(achromaMovieCardHtml).join("")}</div></div>`).join("");
+    if (!hero && !top10 && !mix && !rowStrips) {
       return `<div class="empty-state movie-state">${icon("film")}<h3>Nothing to show yet</h3><p>Try searching for a movie or show above.</p></div>`;
     }
-    return `${hero}${top10}${rows}`;
+    return `${hero}${chips}${top10}${mix}${rowStrips}`;
   }
   function renderAchromaMoviesIntoDom() {
     const am = state.achromaMovies;
@@ -16233,6 +16301,12 @@
     });
     const toolbarClear = document.querySelector(".achroma-movies-search [data-achroma-search-clear]");
     if (toolbarClear) toolbarClear.disabled = !String(am.query || "").trim() && am.mode !== "search";
+  }
+  function setAchromaMovieGenre(key) {
+    const am = state.achromaMovies;
+    const next = String(key || "");
+    am.genre = achromaMovieRows().some(row => row.key === next) ? next : "";
+    renderAchromaMoviesIntoDom();
   }
   function openAchromaMovieModal(id) {
     const item = achromaMovieById(id);
