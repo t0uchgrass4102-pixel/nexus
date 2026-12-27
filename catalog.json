@@ -1,5 +1,5 @@
 {
-  "version": "3.4.6",
+  "version": "3.4.7",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -346,6 +346,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movie ad tabs are finally blocked — pop-up-proof sources kept (3.4.7)",
+      "items": [
+        "The ad tabs that still popped up (honeytoon, YouTube and others) came from the four sources that refuse the pop-up block: VidFast, Videasy, VidSrc.su and VidLink. The player now uses VidSrc and CineSrc, the sources that were checked playing with the pop-up and redirect block on, so ad tabs cannot open while you watch.",
+        "The redirect guard now tracks the movie page load by load: if an ad takes over the movie frame it is sent straight back to the movie, and Reload replays the source cleanly. Play, pause, seeking and volume work normally. Everything from 3.4.6 and earlier stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Movies play again and ad blocker blocks honeytoon and other ad tabs (3.4.6)",

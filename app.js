@@ -16262,10 +16262,6 @@
 
   const ACHROMA_MOVIE_PROVIDERS = [
     { id: "vidsrc", label: "VidSrc", sandbox: true, movie: id => `https://vidsrc.pm/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.pm/embed/tv/${id}/${s}/${e}` },
-    { id: "vidfast", label: "VidFast", sandbox: false, movie: id => `https://vidfast.pro/movie/${id}`, tv: (id, s, e) => `https://vidfast.pro/tv/${id}/${s}/${e}` },
-    { id: "videasy", label: "Videasy", sandbox: false, movie: id => `https://videasy.net/movie/${id}`, tv: (id, s, e) => `https://videasy.net/tv/${id}/${s}/${e}` },
-    { id: "vidsrcsu", label: "VidSrc.su", sandbox: false, movie: id => `https://vidsrc.su/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.su/embed/tv/${id}/${s}/${e}` },
-    { id: "vidlink", label: "VidLink", sandbox: false, movie: id => `https://vidlink.pro/movie/${id}`, tv: (id, s, e) => `https://vidlink.pro/tv/${id}/${s}/${e}` },
     { id: "cinesrc", label: "CineSrc", sandbox: true, movie: id => `https://cinesrc.st/embed/movie/${id}`, tv: (id, s, e) => `https://cinesrc.st/embed/tv/${id}?s=${s}&e=${e}` }
   ];
   function achromaMovieEmbedUrl(providerId, item, season, episode) {
@@ -16553,7 +16549,6 @@
     return achromaMovieEmbedUrl(mp.providerId, mp.item, mp.season, mp.episode);
   }
   let moviePopupGuardPrevOpen = null;
-  let movieFrameNavAt = 0;
   const MOVIE_SANDBOX_ATTR = "allow-scripts allow-same-origin allow-forms allow-presentation";
   function setMovieSandboxAttr(frame, provider) {
     const sandboxed = Boolean(provider && provider.sandbox);
@@ -16563,7 +16558,7 @@
     else frame.removeAttribute("sandbox");
   }
   function movieFrameLoad(frame, url, provider) {
-    movieFrameNavAt = Date.now();
+    frame.dataset.nav = "provider";
     setMovieSandboxAttr(frame, provider);
     frame.src = url;
   }
@@ -16589,8 +16584,8 @@
     if (!note || !mp.open || !mp.item) return;
     const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === mp.providerId) || ACHROMA_MOVIE_PROVIDERS[0];
     const name = esc(provider ? provider.label : "provider");
-    const sandboxNote = provider && provider.sandbox ? "pop-up ads and new tabs are blocked while you watch" : "ad redirects are blocked and the movie returns automatically";
-    note.innerHTML = `${icon("shield", "icon icon-sm")}<span>Playing inside Nexus on <strong>${name}</strong> · transparent ad blocker on from the moment the movie opens: ${sandboxNote}. Tap the movie to play, pause or seek; Reload or another provider is in the bar if a source will not start.</span>`;
+    const sandboxNote = "pop-up ads and new tabs are blocked while you watch";
+    note.innerHTML = `${icon("shield", "icon icon-sm")}<span>Playing inside Nexus on <strong>${name}</strong> · transparent ad blocker on from the moment the movie opens: ${sandboxNote}, and any ad redirect returns to the movie. Tap the movie to play, pause or seek; Reload is in the bar if a source will not start.</span>`;
   }
   function updateMoviePlayOverlay() {
     const mp = state.moviePlay;
@@ -16660,10 +16655,13 @@
       frame.addEventListener("load", () => {
         const mp = state.moviePlay;
         if (!mp.open || !frame.dataset.src) return;
-        if (Date.now() - movieFrameNavAt < 4000) return;
         const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === mp.providerId);
-        movieFrameLoad(frame, "about:blank", provider);
-        setTimeout(() => { if (frame.isConnected && state.moviePlay.open) movieFrameLoad(frame, frame.dataset.src, provider); }, 60);
+        const nav = frame.dataset.nav;
+        if (nav === "reload") { movieFrameLoad(frame, frame.dataset.src, provider); return; }
+        if (nav === "provider") { frame.dataset.nav = "loaded"; return; }
+        frame.dataset.nav = "reload";
+        setMovieSandboxAttr(frame, provider);
+        frame.src = "about:blank";
       });
     }
     overlay.addEventListener("click", event => { if (event.target === overlay) closeMoviePlayOverlay(); });
@@ -16679,11 +16677,9 @@
     if (action === "close") { closeMoviePlayOverlay(); return; }
     if (action === "reload") {
       const frame = document.getElementById("moviePlayFrame");
-      if (frame) {
-        const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === state.moviePlay.providerId);
-        const src = frame.dataset.src || frame.src;
-        movieFrameLoad(frame, "about:blank", provider);
-        setTimeout(() => { if (frame.isConnected && state.moviePlay.open) movieFrameLoad(frame, src, provider); }, 40);
+      if (frame && frame.dataset.src) {
+        frame.dataset.nav = "reload";
+        frame.src = "about:blank";
       }
       return;
     }
