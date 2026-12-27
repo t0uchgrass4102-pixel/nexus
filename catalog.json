@@ -1,5 +1,5 @@
 {
-  "version": "3.8.4",
+  "version": "3.8.5",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movies play on Chromebook: HLS stream is relayed through Nexus's Worker so Chrome can load it (3.8.5)",
+      "items": [
+        "Chrome on a Chromebook blocks cross-site video segments unless the stream host allows it, so hls.js could not load the movie file. The Worker now relays the movie's HLS playlist and segments through /api/movies/hls (rewriting every segment link), so movies play in Nexus's own player on Chromebook just like on iPhone.",
+        "iPhone and iPad still use native HLS untouched. Everything from 3.8.4 stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Movies work on Chromebook: Nexus now plays HLS streams in Chrome too (3.8.4)",

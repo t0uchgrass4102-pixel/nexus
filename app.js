@@ -16570,7 +16570,7 @@
               if (data && data.fatal) updateMoviePlayNote(`The movie file stopped loading. Tap <strong>Reload</strong> to fetch a fresh one.`);
             });
             hls.attachMedia(v);
-            hls.loadSource(url);
+            hls.loadSource(apiUrl(`/api/movies/hls?url=${encodeURIComponent(url)}`));
           } else {
             v.src = url;
             v.load();
