@@ -2110,28 +2110,37 @@ async function vidsrcHasTitle(type, id, season, episode) {
   const path = type === "tv"
     ? `/api/vidora/v1/tv/${id}/${season}/${episode}`
     : `/api/vidora/v1/movie/${id}`;
+  const tried = [];
   for (const source of VIDSRC_CHECK_SOURCES) {
     let timer = null;
     try {
       const controller = new AbortController();
       timer = setTimeout(() => controller.abort(), 5000);
       const res = await fetch(`https://vidprime.top${path}?source=${source}`, {
-        headers: { "x-player-key": VIDSRC_CHECK_KEY, "Accept": "application/json" },
+        headers: {
+          "x-player-key": VIDSRC_CHECK_KEY,
+          "Accept": "application/json, text/plain, */*",
+          "Referer": "https://vidprime.top/",
+          "Origin": "https://vidprime.top",
+          "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+        },
         signal: controller.signal
       });
       clearTimeout(timer);
+      tried.push(`${source}:${res.status}`);
       if (res.status === 429 || res.status === 502 || res.status === 503) continue;
-      if (!res.ok) break;
+      if (!res.ok) continue;
       const data = await res.json().catch(() => null);
       if (data && data.result && Array.isArray(data.sources) && data.sources[0] && data.sources[0].url) {
-        return { available: true, source };
+        return { available: true, source, tried };
       }
       break;
-    } catch {
+    } catch (err) {
       if (timer) clearTimeout(timer);
+      tried.push(`${source}:${(err && err.name) || "err"}`);
     }
   }
-  return { available: false, source: "" };
+  return { available: false, source: "", tried };
 }
 
 async function handleAchromaCheck(request, env, url) {
@@ -2144,15 +2153,18 @@ async function handleAchromaCheck(request, env, url) {
     return json({ ok: true, provider: "cinesrc", id, type, available: true, source: "cinesrc" });
   }
   const key = `mvcheck:vidsrc:${type}:${id}${type === "tv" ? `:${season}:${episode}` : ""}`;
-  const cached = await kvGetJson(env, key).catch(() => null);
+  const bypass = url.searchParams.get("debug") === "1";
+  const cached = bypass ? null : await kvGetJson(env, key).catch(() => null);
   if (cached && typeof cached.available === "boolean" && Date.now() - Number(cached.at || 0) < (cached.available ? 7 * 86400000 : 6 * 3600000)) {
     return json({ ok: true, provider: "vidsrc", id, type, available: cached.available, source: cached.source || "", cached: true });
   }
   const result = await vidsrcHasTitle(type, id, season, episode);
-  try {
-    await kvPut(env, key, { available: result.available, source: result.source, at: Date.now() }, { expirationTtl: result.available ? 7 * 86400 : 6 * 3600 });
-  } catch {}
-  return json({ ok: true, provider: "vidsrc", id, type, available: result.available, source: result.source });
+  if (!bypass) {
+    try {
+      await kvPut(env, key, { available: result.available, source: result.source, at: Date.now() }, { expirationTtl: result.available ? 7 * 86400 : 6 * 3600 });
+    } catch {}
+  }
+  return json({ ok: true, provider: "vidsrc", id, type, available: result.available, source: result.source, ...(url.searchParams.get("debug") === "1" ? { tried: result.tried } : {}) });
 }
 
 /* ---------- Account game saves (favorites + play stats) ---------- */
