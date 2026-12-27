@@ -16183,7 +16183,7 @@
         if (l && l.hidden) return;
         state.cloudGame.proxy = true;
         applyCloudGameFrame();
-      }, 5000);
+      }, 14000);
     }
     frame.src = cloudGameFrameUrl();
     if (note) {
