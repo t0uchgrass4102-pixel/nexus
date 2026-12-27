@@ -1,5 +1,5 @@
 {
-  "version": "3.4.8",
+  "version": "3.4.9",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -346,6 +346,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "VidSrc check handles busy servers safely and keeps every title playable (3.4.9)",
+      "items": [
+        "If VidSrc's servers are busy and answer with a rate limit, Nexus no longer reads that as a missing movie: the check counts it as unknown, stays on VidSrc and checks again later. It only switches to CineSrc when VidSrc's servers confirm they have no stream for that title, with a message saying so.",
+        "The catalog's 236 titles (120 movies, 116 TV shows) were checked for valid TMDB ids and correct movie/TV routes, and titles whose first VidSrc server was down (King, The Hunger Games: Sunrise on the Reaping, The Dark Knight) play through VidSrc's backup servers, which the check now confirms before you watch. Everything from 3.4.8 stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "VidSrc checked for every title, auto-switch to CineSrc if a title is missing (3.4.8)",

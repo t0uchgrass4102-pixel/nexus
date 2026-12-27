@@ -16619,7 +16619,7 @@
     const type = item.media === "tv" ? "tv" : "movie";
     const key = `${type}:${item.id}:${season}:${episode}`;
     const apply = check => {
-      if (!check || check.available !== false) return;
+      if (!check || check.available !== false || check.unknown) return;
       const cur = state.moviePlay;
       if (!cur.open || cur.providerId !== "vidsrc" || String(cur.itemId) !== String(item.id)) return;
       setMoviePlayProvider("cinesrc");
