@@ -1,5 +1,5 @@
 {
-  "version": "3.8.0",
+  "version": "3.8.1",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movie streams now pick an iOS-playable HLS/MP4 file first (3.8.1)",
+      "items": [
+        "The parallel movie lookup now skips DASH-only files and only returns HLS (.m3u8) or MP4 streams, which play natively in Nexus's video player on iPhone and iPad. That fixes the titles that loaded a file and then refused to play.",
+        "Everything from 3.8.0 stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Real games shelf added and movies load instantly, every title covered (3.8.0)",
