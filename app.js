@@ -16557,7 +16557,8 @@
     if (video) { try { video.pause(); } catch {} video.removeAttribute("src"); video.load(); }
     updateMoviePlayNote(`Loading the video file for <strong>${esc(mp.title || "your movie")}</strong>…`);
     const type = mp.item.media === "tv" ? "tv" : "movie";
-    const query = `type=${type}&id=${encodeURIComponent(mp.item.id)}${type === "tv" ? `&s=${mp.season}&e=${mp.episode}` : ""}`;
+    const tried = Array.isArray(mp.tried) ? mp.tried : [];
+    const query = `type=${type}&id=${encodeURIComponent(mp.item.id)}${type === "tv" ? `&s=${mp.season}&e=${mp.episode}` : ""}${tried.length ? `&fresh=1&exclude=${encodeURIComponent(tried.join(","))}` : ""}`;
     apiFetch(`/api/movies/stream?${query}`, { timeoutMs: 14000, quiet: true, skipAuthHandling: true }).then(res => {
       if (seq !== movieStreamSeq || !state.moviePlay.open) return;
       const data = res && res.ok ? res.data : null;
@@ -16565,6 +16566,10 @@
       if (!url) {
         updateMoviePlayNote(`That movie's video file could not be loaded right now. Tap <strong>Reload</strong> to try again.`);
         return;
+      }
+      if (data && data.source) {
+        mp.tried = Array.isArray(mp.tried) ? mp.tried : [];
+        if (!mp.tried.includes(data.source)) mp.tried.push(data.source);
       }
       const v = document.getElementById("moviePlayVideo");
       if (!v) return;
@@ -16585,6 +16590,8 @@
             hls.on(HlsLib.Events.ERROR, (_, data) => {
               if (seq !== movieStreamSeq) return;
               if (!data || !data.fatal) return;
+              const cur = state.moviePlay;
+              if (Array.isArray(cur.tried) && cur.tried.length && cur.tried.length < 7) { loadMoviePlayStream(); return; }
               updateMoviePlayNote(`The movie file stopped loading. Tap <strong>Reload</strong> to fetch a fresh one.`);
             });
             hls.attachMedia(v);
@@ -16633,7 +16640,7 @@
     const episode = Math.max(1, Math.min(999, Math.floor(Number(episodeEl ? episodeEl.value : state.moviePlay.episode) || 1)));
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
     closeMoviePlayOverlay(true);
-    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: "", season, episode, item };
+    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: "", season, episode, item, tried: [] };
     const overlay = document.createElement("div");
     overlay.id = "moviePlayOverlay";
     overlay.className = "cloud-game-overlay movie-play-overlay";
@@ -16660,6 +16667,8 @@
     if (video) {
       video.addEventListener("error", () => {
         if (!state.moviePlay.open || !video.getAttribute("src")) return;
+        const mp = state.moviePlay;
+        if (Array.isArray(mp.tried) && mp.tried.length && mp.tried.length < 7) { loadMoviePlayStream(); return; }
         updateMoviePlayNote(`The movie file stopped loading. Tap <strong>Reload</strong> to fetch a fresh one.`);
       });
     }

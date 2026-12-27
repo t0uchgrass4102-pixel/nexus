@@ -1,5 +1,5 @@
 {
-  "version": "3.8.7",
+  "version": "3.8.8",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movies auto-switch to the next file server if one won't play (3.8.8)",
+      "items": [
+        "If a movie's first file server gives a stream that won't load on the device (like a file that fails on iPhone), Nexus now automatically asks for the next server and tries again (up to seven servers) before showing an error, instead of leaving a black player. The Worker skips servers that already failed for that title, and Reload still fetches a fresh file.",
+        "Everything before stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Games open and play right in Nexus with a quick loading bar — no more website page (3.8.6)",
