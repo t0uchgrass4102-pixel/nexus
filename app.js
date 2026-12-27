@@ -16527,12 +16527,15 @@
     if (window.Hls) return Promise.resolve(window.Hls);
     if (hlsLibPromise) return hlsLibPromise;
     hlsLibPromise = new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "vendor/hls.min.js";
-      script.async = true;
-      script.onload = () => resolve(window.Hls || null);
-      script.onerror = () => { hlsLibPromise = null; reject(new Error("hls.js did not load")); };
-      document.head.appendChild(script);
+      const loadFrom = (src, onFail) => {
+        const script = document.createElement("script");
+        script.src = src;
+        script.async = true;
+        script.onload = () => resolve(window.Hls || null);
+        script.onerror = () => { if (onFail) onFail(); else { hlsLibPromise = null; reject(new Error("hls.js did not load")); } };
+        document.head.appendChild(script);
+      };
+      loadFrom("vendor/hls.min.js", () => loadFrom("https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"));
     });
     return hlsLibPromise;
   }
@@ -16581,7 +16584,8 @@
             hls.on(HlsLib.Events.MANIFEST_PARSED, () => { if (seq === movieStreamSeq) startPlaying(); });
             hls.on(HlsLib.Events.ERROR, (_, data) => {
               if (seq !== movieStreamSeq) return;
-              if (data && data.fatal) updateMoviePlayNote(`The movie file stopped loading. Tap <strong>Reload</strong> to fetch a fresh one.`);
+              if (!data || !data.fatal) return;
+              updateMoviePlayNote(`The movie file stopped loading. Tap <strong>Reload</strong> to fetch a fresh one.`);
             });
             hls.attachMedia(v);
             hls.loadSource(apiUrl(`/api/movies/hls?url=${encodeURIComponent(url)}`));
