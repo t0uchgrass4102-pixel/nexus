@@ -16504,6 +16504,29 @@
     openAchromaMoviePlayer(providerId, item);
   }
   let movieStreamSeq = 0;
+  let movieHls = null;
+  let hlsLibPromise = null;
+  function destroyMovieHls() {
+    if (movieHls) { try { movieHls.destroy(); } catch {} movieHls = null; }
+  }
+  function ensureHlsLib() {
+    if (window.Hls) return Promise.resolve(window.Hls);
+    if (hlsLibPromise) return hlsLibPromise;
+    hlsLibPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "vendor/hls.min.js";
+      script.async = true;
+      script.onload = () => resolve(window.Hls || null);
+      script.onerror = () => { hlsLibPromise = null; reject(new Error("hls.js did not load")); };
+      document.head.appendChild(script);
+    });
+    return hlsLibPromise;
+  }
+  function movieStreamIsHls(url) {
+    let probe = String(url || "").toLowerCase();
+    try { probe = decodeURIComponent(url).toLowerCase(); } catch {}
+    return probe.includes(".m3u8");
+  }
   function updateMoviePlayNote(html) {
     const note = document.getElementById("moviePlayNote");
     if (note && html) note.innerHTML = `${icon("shield", "icon icon-sm")}<span>${html}</span>`;
@@ -16513,6 +16536,7 @@
     if (!mp.open || !mp.item) return;
     const seq = ++movieStreamSeq;
     const video = document.getElementById("moviePlayVideo");
+    destroyMovieHls();
     if (video) { try { video.pause(); } catch {} video.removeAttribute("src"); video.load(); }
     updateMoviePlayNote(`Loading the video file for <strong>${esc(mp.title || "your movie")}</strong>…`);
     const type = mp.item.media === "tv" ? "tv" : "movie";
@@ -16527,11 +16551,42 @@
       }
       const v = document.getElementById("moviePlayVideo");
       if (!v) return;
-      v.src = url;
-      v.load();
+      const startPlaying = () => {
+        const started = v.play();
+        if (started && typeof started.catch === "function") started.catch(() => {});
+      };
       updateMoviePlayNote(`Playing <strong>${esc(mp.title || "your movie")}</strong> inside Nexus straight from its video file — no third-party pages, scripts, ads or pop-ups. Use the player's controls; Reload fetches a fresh file if it stalls.`);
-      const started = v.play();
-      if (started && typeof started.catch === "function") started.catch(() => {});
+      const nativeHls = typeof v.canPlayType === "function" && Boolean(v.canPlayType("application/vnd.apple.mpegurl"));
+      if (movieStreamIsHls(url) && !nativeHls) {
+        ensureHlsLib().then(HlsLib => {
+          if (seq !== movieStreamSeq || !state.moviePlay.open) return;
+          if (HlsLib && typeof HlsLib === "function" && HlsLib.isSupported && HlsLib.isSupported()) {
+            destroyMovieHls();
+            const hls = new HlsLib({ enableWorker: true });
+            movieHls = hls;
+            hls.on(HlsLib.Events.MANIFEST_PARSED, () => { if (seq === movieStreamSeq) startPlaying(); });
+            hls.on(HlsLib.Events.ERROR, (_, data) => {
+              if (seq !== movieStreamSeq) return;
+              if (data && data.fatal) updateMoviePlayNote(`The movie file stopped loading. Tap <strong>Reload</strong> to fetch a fresh one.`);
+            });
+            hls.attachMedia(v);
+            hls.loadSource(url);
+          } else {
+            v.src = url;
+            v.load();
+            startPlaying();
+          }
+        }).catch(() => {
+          if (seq !== movieStreamSeq || !state.moviePlay.open) return;
+          v.src = url;
+          v.load();
+          startPlaying();
+        });
+      } else {
+        v.src = url;
+        v.load();
+        startPlaying();
+      }
     }).catch(() => {
       if (seq === movieStreamSeq && state.moviePlay.open) updateMoviePlayNote(`That movie's video file could not be loaded right now. Tap <strong>Reload</strong> to try again.`);
     });
@@ -16611,6 +16666,7 @@
   function closeMoviePlayOverlay(silent) {
     const mp = state.moviePlay;
     movieStreamSeq++;
+    destroyMovieHls();
     const video = document.getElementById("moviePlayVideo");
     if (video) { try { video.pause(); } catch {} video.removeAttribute("src"); }
     const existing = document.getElementById("moviePlayOverlay");

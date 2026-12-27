@@ -1,5 +1,5 @@
 {
-  "version": "3.8.3",
+  "version": "3.8.4",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movies work on Chromebook: Nexus now plays HLS streams in Chrome too (3.8.4)",
+      "items": [
+        "Chromebooks (Chrome, Edge, Firefox) cannot play HLS movie streams natively the way iPhones can, which made movies fail there. Nexus now bundles hls.js locally (vendor/hls.min.js) and uses it automatically whenever the browser has no built-in HLS, so the same movie streams play with picture and sound on Chromebook as on iPhone — still inside Nexus's own video player, with no third-party pages or scripts from other sites.",
+        "iPhones and iPads keep using native HLS as before. Everything from 3.8.3 stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Roblox page no longer gets covered by a false 'did not finish loading' card (3.8.3)",
