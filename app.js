@@ -3185,37 +3185,10 @@
     const ag = state.achromaGames;
     const tab = ag.tab === "cloud" ? "cloud" : "local";
     return `
-      ${pageHeadHtml("Arcade Games", "Instant Play games run right here with no internet. Nexus's own Game Library holds curated games that open inside Nexus — nothing launches off another app.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
-      <section class="card mt-2" id="arcadeSection" aria-label="Instant Play">
-        <div class="card-title">${icon("zap")} Instant Play — works offline <span class="spacer"></span><span class="badge badge-green">Instant · no loading</span></div>
-        <p class="field-help">${arcade.length === 8 ? "Eight" : arcade.length} local games written in plain JavaScript — all ${arcade.length} run right here with no iframes and no network. Best scores stay on this device.</p>
-        <div class="tool-grid arcade-grid mt-3">${arcade.map(g => {
-          const favId = `arcade:${g.id}`;
-          const fav = isGameFavorite(favId);
-          return `<div class="arcade-card-wrap"><button type="button" class="tool-card is-featured arcade-card" data-arcade-game="${attr(g.id)}" aria-label="Play ${attr(g.title)}"><span class="tool-icon">${icon(g.icon || "gamepad")}</span><span class="tool-title">${esc(g.title)}</span><span class="tool-sub">${esc(g.blurb || "Instant Play")}</span><span class="tool-reason">${icon("zap", "icon icon-sm")} Instant · no loading</span></button><button type="button" class="fav-btn arcade-card-fav ${fav ? "is-fav" : ""}" data-game-fav="${attr(favId)}" aria-label="${fav ? "Remove from favorites" : "Add to favorites"}" aria-pressed="${fav ? "true" : "false"}" title="Favorite">${icon("heart", "icon icon-sm")}</button></div>`;
-        }).join("")}</div>
-        <div id="arcadeStage" class="arcade-stage" hidden></div>
-      </section>
-      <section class="card mt-2" id="arcadeRoomCard" aria-label="Online two-player rooms">
-        <div class="card-title">${icon("users")} Play online with a friend <span class="spacer"></span><span class="badge">Two-player rooms</span></div>
-        <p class="field-help">Create a room for Tic-Tac-Toe or Connect Four, share the 5-letter code, and your friend joins here. Turns, scores and rematch stay in sync; if the connection drops, the board keeps your moves and tells you when it reconnects.</p>
-        <div class="cluster mt-2">
-          <select class="select" id="arcadeRoomGame" aria-label="Room game" style="max-width:170px"><option value="tictactoe">Tic-Tac-Toe</option><option value="connect4">Connect Four</option></select>
-          <button type="button" class="btn btn-primary" data-room-action="create">${icon("plus")} Create room</button>
-          <input class="field" id="arcadeRoomCodeInput" maxlength="6" placeholder="Room code" aria-label="Room code" style="max-width:140px;text-transform:uppercase">
-          <button type="button" class="btn" data-room-action="join">${icon("users")} Join room</button>
-        </div>
-        <div id="arcadeRoomStatus" class="field-help mt-2">${esc(roomStatusLine())}</div>
-      </section>
-      ${featured && actionId ? `<div class="hero-card"><div class="eyebrow">${icon("trending-up")} Daily Featured</div><h2>${esc(featured.title)}</h2><p>${esc(featured.subtitle || "Today's rotating pick from the trending pool.")}</p><div class="cluster"><button type="button" class="btn btn-primary" data-open-item="${attr(actionId)}">${icon("play")} Play today's pick</button><button type="button" class="btn" data-route="games">${icon("refresh-cw")} View full arcade</button></div></div>` : ""}
-      <section class="card mt-4" id="emulatorDirectory" aria-label="Emulator directory">
-        <div class="card-title">${icon("monitor")} Emulator directory <span class="spacer"></span><span class="badge">Runs in the browser</span></div>
-        <p class="field-help">Free web emulators and classic-game libraries that run right in your browser. Each opens in the Nexus browser; Nexus does not host ROMs.</p>
-        <div class="link-row mt-2">${EMULATOR_LINKS.map(link => `<button type="button" class="btn btn-sm" data-open-url="${attr(link.url)}">${icon("external-link", "icon icon-sm")} ${esc(link.label)}</button>`).join("")}</div>
-      </section>
-      <section class="card mt-4" id="gameLibrary" aria-label="Nexus Game Library">
+      ${pageHeadHtml("Arcade Games", "Real games that open inside Nexus — Nexus's own Game Library of curated games from their real sites, plus two-player rooms and emulators. Nothing is AI-made and nothing launches off another app.", `<button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
+      <section class="card mt-2" id="gameLibrary" aria-label="Nexus Game Library">
         <div class="card-title">${icon("gamepad")} Nexus Game Library <span class="spacer"></span><span class="badge" data-game-sync>${esc(gameSaveStatusLabel())}</span></div>
-        <p class="field-help">Nexus's own games: the Instant Play arcade above runs right here with no internet, and the curated grid below opens its games inside Nexus. Favorites and game saves sync to your account when you sign in; signed out, they stay on this device.</p>
+        <p class="field-help">Real games from their real sites, opening inside Nexus's player. Tap a game to launch it. Favorites and game saves sync to your account when you sign in; signed out, they stay on this device.</p>
         <div id="gameLibCloud" class="game-lib-pane">
           <div class="input-group mt-2">
             <input class="field" id="gamesSearchInput" type="search" placeholder="Search Nexus games…" aria-label="Search Nexus games" value="${attr(state.gamesFilter.q)}" autocomplete="off">
@@ -3226,6 +3199,23 @@
           </div>
           <div class="tool-grid mt-2" id="onlineGamesGrid">${onlineGamesGridHtml()}</div>
         </div>
+      </section>
+      <section class="card mt-4" id="arcadeRoomCard" aria-label="Online two-player rooms">
+        <div class="card-title">${icon("users")} Play online with a friend <span class="spacer"></span><span class="badge">Two-player rooms</span></div>
+        <p class="field-help">Create a room for Tic-Tac-Toe or Connect Four, share the 5-letter code, and your friend joins here. Turns, scores and rematch stay in sync; if the connection drops, the board keeps your moves and tells you when it reconnects.</p>
+        <div class="cluster mt-2">
+          <select class="select" id="arcadeRoomGame" aria-label="Room game" style="max-width:170px"><option value="tictactoe">Tic-Tac-Toe</option><option value="connect4">Connect Four</option></select>
+          <button type="button" class="btn btn-primary" data-room-action="create">${icon("plus")} Create room</button>
+          <input class="field" id="arcadeRoomCodeInput" maxlength="6" placeholder="Room code" aria-label="Room code" style="max-width:140px;text-transform:uppercase">
+          <button type="button" class="btn" data-room-action="join">${icon("users")} Join room</button>
+        </div>
+        <div id="arcadeStage" class="arcade-stage" hidden></div>
+        <div id="arcadeRoomStatus" class="field-help mt-2">${esc(roomStatusLine())}</div>
+      </section>
+      <section class="card mt-4" id="emulatorDirectory" aria-label="Emulator directory">
+        <div class="card-title">${icon("monitor")} Emulator directory <span class="spacer"></span><span class="badge">Runs in the browser</span></div>
+        <p class="field-help">Free web emulators and classic-game libraries that run right in your browser. Each opens in the Nexus browser; Nexus does not host ROMs.</p>
+        <div class="link-row mt-2">${EMULATOR_LINKS.map(link => `<button type="button" class="btn btn-sm" data-open-url="${attr(link.url)}">${icon("external-link", "icon icon-sm")} ${esc(link.label)}</button>`).join("")}</div>
       </section>`;
   }
 

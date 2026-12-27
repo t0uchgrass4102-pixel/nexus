@@ -1,5 +1,5 @@
 {
-  "version": "3.7.0",
+  "version": "3.7.1",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -346,6 +346,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Games page is real games only — AI-made mini games off the shelf (3.7.1)",
+      "items": [
+        "The Games page no longer lists Nexus's AI-written mini games. It opens with Nexus Game Library — real games from their real sites, launched inside Nexus — followed by the two-player rooms, the emulator directory and game portals.",
+        "The two-player room board still opens right in the page when you create or join a room. Everything from 3.7.0 stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Nexus stands on its own: own movie shelf, own game library, own endpoints (3.7.0)",
