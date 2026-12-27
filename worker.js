@@ -2174,11 +2174,14 @@ async function handleAchromaStream(request, env, url) {
   const season = Math.max(1, Math.min(99, Math.floor(Number(url.searchParams.get("s")) || 1)));
   const episode = Math.max(1, Math.min(999, Math.floor(Number(url.searchParams.get("e")) || 1)));
   if (!id) return errorJson("A movie id is required.", 400, "ID_REQUIRED");
-  const cacheKey = `mstream1:${type}:${id}${type === "tv" ? `:${season}:${episode}` : ""}`;
+  const cacheKey = `mstream2:${type}:${id}${type === "tv" ? `:${season}:${episode}` : ""}`;
   const cached = await kvGetJson(env, cacheKey).catch(() => null);
   if (cached && typeof cached.url === "string" && /^https:\/\//i.test(cached.url)) {
+    let cachedNative = cached.url.toLowerCase();
+    try { cachedNative = decodeURIComponent(cached.url).toLowerCase(); } catch {}
+    const cachePlayable = (cachedNative.includes(".m3u8") || cachedNative.includes(".mp4")) && !cachedNative.includes(".mpd");
     const cachedExp = Number(cached.exp || 0);
-    if (!cachedExp || cachedExp - Math.floor(Date.now() / 1000) > 120) {
+    if (cachePlayable && (!cachedExp || cachedExp - Math.floor(Date.now() / 1000) > 120)) {
       return json({ ok: true, type, id, source: cached.source || "", title: cached.title || "", url: cached.url, cached: true });
     }
   }
