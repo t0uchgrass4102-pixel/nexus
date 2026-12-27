@@ -2144,6 +2144,31 @@ async function vidsrcHasTitle(type, id, season, episode) {
 }
 
 async function handleAchromaCheck(request, env, url) {
+  const batch = String(url.searchParams.get("ids") || "").trim();
+  if (batch) {
+    const list = batch.split(",").map(s => s.trim()).filter(Boolean).slice(0, 6);
+    const results = [];
+    for (const item of list) {
+      const parts = item.split(":");
+      const bType = parts[0] === "tv" ? "tv" : "movie";
+      const bId = Math.round(Number(parts[1]) || 0);
+      const bSeason = Math.max(1, Math.min(99, Math.floor(Number(parts[2]) || 1)));
+      const bEpisode = Math.max(1, Math.min(999, Math.floor(Number(parts[3]) || 1)));
+      if (!bId) { results.push({ key: item, available: false }); continue; }
+      const bKey = `mvcheck2:vidsrc:${bType}:${bId}${bType === "tv" ? `:${bSeason}:${bEpisode}` : ""}`;
+      const bCached = await kvGetJson(env, bKey).catch(() => null);
+      if (bCached && typeof bCached.available === "boolean" && Date.now() - Number(bCached.at || 0) < (bCached.available ? 7 * 86400000 : 6 * 3600000)) {
+        results.push({ key: item, available: bCached.available, source: bCached.source || "", cached: true });
+        continue;
+      }
+      const bRes = await vidsrcHasTitle(bType, bId, bSeason, bEpisode);
+      try {
+        await kvPut(env, bKey, { available: bRes.available, source: bRes.source, at: Date.now() }, { expirationTtl: bRes.available ? 7 * 86400 : 6 * 3600 });
+      } catch {}
+      results.push({ key: item, available: bRes.available, source: bRes.source });
+    }
+    return json({ ok: true, checked: results.length, available: results.filter(r => r.available).length, missing: results.filter(r => !r.available).map(r => r.key) });
+  }
   const type = url.searchParams.get("type") === "tv" ? "tv" : "movie";
   const id = Math.round(Number(url.searchParams.get("id")) || 0);
   const season = Math.max(1, Math.min(99, Math.floor(Number(url.searchParams.get("s")) || 1)));
@@ -2152,7 +2177,7 @@ async function handleAchromaCheck(request, env, url) {
   if (url.searchParams.get("provider") === "cinesrc") {
     return json({ ok: true, provider: "cinesrc", id, type, available: true, source: "cinesrc" });
   }
-  const key = `mvcheck:vidsrc:${type}:${id}${type === "tv" ? `:${season}:${episode}` : ""}`;
+  const key = `mvcheck2:vidsrc:${type}:${id}${type === "tv" ? `:${season}:${episode}` : ""}`;
   const bypass = url.searchParams.get("debug") === "1";
   const cached = bypass ? null : await kvGetJson(env, key).catch(() => null);
   if (cached && typeof cached.available === "boolean" && Date.now() - Number(cached.at || 0) < (cached.available ? 7 * 86400000 : 6 * 3600000)) {
