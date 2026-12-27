@@ -2883,3 +2883,63 @@ html[data-layout="compact"] .achroma-games-grid-inner { grid-template-columns: r
   html[data-layout="compact"] .nav-item { height: 34px !important; min-height: 34px !important; font-size: 13px !important; }
   html[data-layout="compact"] .view { padding: 12px 12px 44px !important; }
 }
+
+
+
+/* ============ Nexus 4.0 — full visual refresh ============ */
+:root {
+  color-scheme: light;
+  --n-bg: #faf9f7;
+  --n-surface: #ffffff;
+  --n-surface-2: #f4f3f0;
+  --n-border: #e8e6e2;
+  --n-text: #14161a;
+  --n-text-2: #3c414a;
+  --n-muted: #7a808a;
+  --n-hover: #f1efec;
+  --nx-radius: 14px;
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --n-bg: #0c0e12;
+  --n-surface: #14171d;
+  --n-surface-2: #1b1f27;
+  --n-border: #262b34;
+  --n-text: #eef0f4;
+  --n-text-2: #c3c8d1;
+  --n-muted: #8b919c;
+  --n-hover: #1e232c;
+  --border: #262b34;
+  --muted: #8b919c;
+  --text: #eef0f4;
+  --bg: #0c0e12;
+  --sidebar: #14171d;
+  --surface: #14171d;
+}
+html, body { background: var(--n-bg) !important; color: var(--n-text); }
+.card, .settings-section, .modal, .palette, .tool-card, .result-card, .quick-card, .hero-card, .stat-card, .movie-card, .empty-state {
+  background: var(--n-surface) !important;
+  border: 1px solid var(--n-border) !important;
+  border-radius: var(--nx-radius) !important;
+  box-shadow: none !important;
+}
+.topbar, .sidebar, .tab-bar, .bottombar { background: var(--n-surface) !important; border-color: var(--n-border) !important; }
+.field, input, select, textarea, .input-group .field {
+  background: var(--n-surface-2) !important;
+  color: var(--n-text) !important;
+  border: 1px solid var(--n-border) !important;
+  border-radius: 10px !important;
+}
+.field::placeholder, input::placeholder, textarea::placeholder { color: var(--n-muted) !important; }
+.btn { border-radius: 10px !important; box-shadow: none !important; font-weight: 600; }
+.btn:not(.btn-primary):not(.is-danger):not(.btn-soft) { background: var(--n-surface-2) !important; color: var(--n-text) !important; border: 1px solid var(--n-border) !important; }
+.btn-primary { background: var(--accent, #f97316) !important; color: #fff !important; border-color: transparent !important; }
+.nav-item, .nav-btn { border-radius: 10px !important; }
+.nav-item.is-active, .nav-item[aria-current="page"] { background: var(--accent-soft, #fff1e6) !important; color: var(--accent, #ea580c) !important; }
+h1, h2, h3, .page-head h1 { letter-spacing: -0.02em; }
+html[data-theme="dark"] .page-head h1, html[data-theme="dark"] .card-title, html[data-theme="dark"] .tool-title, html[data-theme="dark"] .result-title, html[data-theme="dark"] .empty-state h3 { color: var(--n-text) !important; }
+html[data-theme="dark"] .field-help, html[data-theme="dark"] .muted, html[data-theme="dark"] .small, html[data-theme="dark"] .tool-sub, html[data-theme="dark"] .result-author, html[data-theme="dark"] .page-head p { color: var(--n-muted) !important; }
+html[data-theme="dark"] .chip { background: var(--n-surface-2) !important; color: var(--n-text-2) !important; border-color: var(--n-border) !important; }
+html[data-theme="dark"] .chip.is-active { background: var(--accent-soft, #2a1a0e) !important; color: var(--accent, #fb923c) !important; border-color: var(--accent, #f97316) !important; }
+html[data-theme="dark"] .notice { background: var(--n-surface-2) !important; border-color: var(--n-border) !important; color: var(--n-text-2) !important; }
+html[data-theme="dark"] .modal-backdrop, html[data-theme="dark"] .scrim { background: rgba(0,0,0,.62) !important; }
