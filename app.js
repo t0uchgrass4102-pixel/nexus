@@ -16518,6 +16518,7 @@
     openAchromaMoviePlayer(providerId, item);
   }
   let movieStreamSeq = 0;
+  let movieStreamWatch = null;
   let movieHls = null;
   let hlsLibPromise = null;
   function destroyMovieHls() {
@@ -16553,6 +16554,7 @@
     if (!mp.open || !mp.item) return;
     const seq = ++movieStreamSeq;
     const video = document.getElementById("moviePlayVideo");
+    if (movieStreamWatch) { clearTimeout(movieStreamWatch); movieStreamWatch = null; }
     destroyMovieHls();
     if (video) { try { video.pause(); } catch {} video.removeAttribute("src"); video.load(); }
     updateMoviePlayNote(`Loading the video file for <strong>${esc(mp.title || "your movie")}</strong>…`);
@@ -16579,6 +16581,22 @@
       };
       updateMoviePlayNote(`Playing <strong>${esc(mp.title || "your movie")}</strong> inside Nexus straight from its video file — no third-party pages, scripts, ads or pop-ups. Use the player's controls; Reload fetches a fresh file if it stalls.`);
       const nativeHls = typeof v.canPlayType === "function" && Boolean(v.canPlayType("application/vnd.apple.mpegurl"));
+      const watchStall = () => {
+        if (movieStreamWatch) clearTimeout(movieStreamWatch);
+        movieStreamWatch = setTimeout(() => {
+          if (seq !== movieStreamSeq || !state.moviePlay.open) return;
+          const cur = document.getElementById("moviePlayVideo");
+          if (!cur) return;
+          const stuck = cur.readyState < 2 || cur.currentTime < 0.05;
+          if (!stuck) return;
+          const mp2 = state.moviePlay;
+          if (Array.isArray(mp2.tried) && mp2.tried.length && mp2.tried.length < 7) { loadMoviePlayStream(); return; }
+          updateMoviePlayNote(`The movie file stalled. Tap <strong>Reload</strong> to try another server.`);
+        }, 8000);
+      };
+      v.addEventListener("playing", () => { if (movieStreamWatch) { clearTimeout(movieStreamWatch); movieStreamWatch = null; } }, { once: true });
+      v.addEventListener("loadeddata", () => { if (v.currentTime > 0 && movieStreamWatch) { clearTimeout(movieStreamWatch); movieStreamWatch = null; } });
+      watchStall();
       if (movieStreamIsHls(url) && !nativeHls) {
         ensureHlsLib().then(HlsLib => {
           if (seq !== movieStreamSeq || !state.moviePlay.open) return;

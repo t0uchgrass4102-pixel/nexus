@@ -1,5 +1,5 @@
 {
-  "version": "3.8.8",
+  "version": "3.8.9",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Stalled movie files now auto-switch to another server after 8 seconds (3.8.9)",
+      "items": [
+        "A black player that never errors (like the Spider-Man: Brand New Day stall) is now caught: if a movie file produces no picture and no progress after 8 seconds, Nexus switches to the next file server automatically (up to seven), instead of sitting on a black screen.",
+        "Everything before stays."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Movies auto-switch to the next file server if one won't play (3.8.8)",
