@@ -2755,6 +2755,7 @@
         bindMoviePlayer();
       }
       if (!state.movies.popular.rows.length && !state.movies.popular.loading) setTimeout(() => loadMoviePopular(), 0);
+      if (!state.achromaMovies.loaded && !state.achromaMovies.loading) setTimeout(() => loadAchromaMovies(), 0);
     }
     if (route === "devtools" && isAdminUser()) {
       if (!state.devtools.data && !state.devtools.loading) loadAdminOverview();
@@ -3512,9 +3513,24 @@
     const m = state.movies;
     const continueList = movieProgressList(6);
     return `
-      ${pageHeadHtml("Movies", "Legal full films play right here inside Nexus — openly licensed films from the Internet Archive, plus official links for everything else.", `<button type="button" class="btn btn-primary" data-movie-action="browse">${icon("film")} Browse all films</button>`, "film")}
+      ${pageHeadHtml("Movies", "Full films play right here inside Nexus. No redirects, no new tabs: press a poster and the whole film starts in this page.", `<button type="button" class="btn btn-primary" data-movie-action="browse">${icon("film")} Browse all films</button>`, "film")}
       ${continueList.length ? `<section class="card mt-2" id="moviesContinueCard" aria-label="Continue watching">${movieProgressRowHtml()}</section>` : ""}
-      <div class="notice is-info">${icon("shield")}<div><strong>Only legal sources.</strong> Every film in Nexus plays from the Internet Archive's openly licensed collections, and current releases open official streaming services through the buttons below — no third-party embeds.</div></div>
+      <section class="card mt-2 achroma-movies-card" id="achromaMoviesSection" aria-label="Nexus Movies">
+        <div class="card-title">${icon("film")} Nexus Movies <span class="spacer"></span>
+          <span class="achroma-media-tabs" role="group" aria-label="Movies or TV shows">
+            <button type="button" class="chip ${state.achromaMovies.type === "movie" ? "is-active" : ""}" data-achroma-movies-type="movie" aria-pressed="${state.achromaMovies.type === "movie" ? "true" : "false"}">Movies</button>
+            <button type="button" class="chip ${state.achromaMovies.type === "tv" ? "is-active" : ""}" data-achroma-movies-type="tv" aria-pressed="${state.achromaMovies.type === "tv" ? "true" : "false"}">TV Shows</button>
+          </span>
+        </div>
+        <form class="input-group mt-2 achroma-movies-search" id="achromaMovieSearchForm" autocomplete="off">
+          <input class="field" id="achromaMovieSearchInput" type="search" maxlength="80" placeholder="Search movies and shows…" aria-label="Search movies and shows" value="${attr(state.achromaMovies.query || "")}">
+          <button type="submit" class="btn btn-primary">${icon("search")} Search</button>
+          <button type="button" class="btn" data-achroma-search-clear ${(!state.achromaMovies.query && state.achromaMovies.mode !== "search") ? "disabled" : ""}>${icon("x")} Clear</button>
+        </form>
+        <p class="field-help mt-2">Nexus's own movie shelf. Tap a poster and press Watch now — the movie plays in <strong>Nexus's own video player</strong> straight from its video file stream, so no third-party pages, scripts, ads or pop-ups load. Reload fetches a fresh file if a stream stalls.</p>
+        <div id="achromaMoviesBody" class="mt-3">${achromaMoviesBodyHtml()}</div>
+      </section>
+      <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Nexus Movies above plays every title in Nexus's own player from the movie's video file stream; the Internet Archive player below uses openly licensed films, and the official streaming services cover current releases.</div></div>
       <section class="card mt-4" aria-label="Free official streaming services">
         <div class="card-title">${icon("play")} Watch popular movies free on official sites</div>
         <p class="field-help">Current and 2000s+ popular movies, free with ads on the services' own official sites. Each button opens in the Nexus browser or cloaks the link.</p>
@@ -16579,7 +16595,7 @@
     if (!all.length) {
       return `<div class="empty-state movie-state">${icon("film")}<h3>Nothing to show yet</h3><p>Try searching for a movie or show above.</p></div>`;
     }
-    return `${movieProgressRowHtml()}<div class="achroma-row-head"><h3 class="achroma-row-title">${icon("film", "icon icon-sm")} ${am.type === "tv" ? "TV shows" : "Movies"} <span class="achroma-row-note">${all.length} title${all.length === 1 ? "" : "s"} — tap one to watch in Nexus</span></h3></div>
+    return `<div class="achroma-row-head"><h3 class="achroma-row-title">${icon("film", "icon icon-sm")} ${am.type === "tv" ? "TV shows" : "Movies"} <span class="achroma-row-note">${all.length} title${all.length === 1 ? "" : "s"} — tap one to watch in Nexus</span></h3></div>
       <div class="achroma-movie-grid mt-3">${all.map(achromaMovieCardHtml).join("")}</div>`;
   }
   function renderAchromaMoviesIntoDom() {
@@ -16701,7 +16717,7 @@
     if (time < 10) return;
     if (time > duration - 15) { movieProgressRemove(key); return; }
     state.movieProgress.entries[key] = {
-      type: "movie", id: String(movie.id), media: "movie",
+      type: "movie", id: String(movie.id), media: "movie", source: "archive",
       season: 1, episode: 1,
       title: clamp(String(movie.title || "Movie"), 90),
       poster: moviePosterUrl(movie.id),
@@ -16755,9 +16771,30 @@
       if (currentRoute() === "movies") renderRoute({ preserveScroll: true });
       return;
     }
-    state.movies.resumeAt = Math.round(Number(entry.time) || 0);
-    state.movies.resumeKey = key;
-    playMovie(entry.id);
+    const isArchive = entry.source === "archive" || !/^\d+$/.test(String(entry.id || ""));
+    if (isArchive) {
+      state.movies.resumeAt = Math.round(Number(entry.time) || 0);
+      state.movies.resumeKey = key;
+      playMovie(entry.id);
+      return;
+    }
+    const item = {
+      id: entry.id,
+      media: entry.media === "tv" ? "tv" : "movie",
+      title: entry.title || "Movie",
+      poster: entry.poster || "",
+      backdrop: entry.backdrop || "",
+      year: entry.year || "",
+      rating: entry.rating || "",
+      genres: Array.isArray(entry.genres) ? entry.genres : [],
+      overview: entry.overview || ""
+    };
+    state.achromaMovies.current = item;
+    openAchromaMoviePlayer(item, {
+      season: entry.season || 1,
+      episode: entry.episode || 1,
+      resumeAt: Number(entry.time) || 0
+    });
   }
   let movieStreamSeq = 0;
   let movieLoadedMetaHandler = null;

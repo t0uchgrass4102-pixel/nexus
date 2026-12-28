@@ -1,5 +1,5 @@
 {
-  "version": "4.2.1",
+  "version": "4.2.2",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Nexus Movies is back — the movie and TV shelf returns (4.2.2)",
+      "items": [
+        "The Nexus Movies shelf is back on the Movies page: the Movies / TV Show tabs, the search box and the full poster grid (120 films and 120 shows) load again, and pressing a poster opens its page with Watch now. The film plays in Nexus's own video player with the resume spot, Skip intro, Reload and Start over controls.",
+        "The Worker brings back the stream lookup (/api/movies/stream and /api/achroma/stream), the HLS relay (/api/movies/hls) and the title check (/api/achroma/check), so every stream server answers again. The Internet Archive shelf, Xies Movies rows and official streaming links stay right below it as before.",
+        "Continue watching covers both shelves: films from Nexus Movies and films from the Internet Archive each save their own spot and both resume from the same Continue watching row. The 4.2.1 security headers, CSP and session-only keys are unchanged."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Safety pass: CSP/HSTS headers, keys kept to the tab session, legal-only Movies (4.2.1)",
