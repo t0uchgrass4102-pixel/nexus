@@ -2233,19 +2233,87 @@ function movieUrlLooksHls(value) {
   try { decoded = decodeURIComponent(value).toLowerCase(); } catch {}
   return decoded.includes(".m3u8");
 }
+/* Some stream servers only answer with the Origin/Referer of the site that listed them. Those
+   headers travel in a #nxh= fragment on the stream URL — the player passes the whole URL back
+   to /api/movies/hls, which strips the fragment before fetching and replays the headers. */
+function streamHintSuffix(referer, origin) {
+  if (!referer && !origin) return "";
+  try {
+    const payload = JSON.stringify({ r: referer || "", o: origin || "" });
+    const b64 = btoa(payload).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    return `#nxh=${b64}`;
+  } catch { return ""; }
+}
+function parseStreamHint(rawUrl) {
+  const raw = String(rawUrl || "");
+  let referer = "", origin = "";
+  const hashAt = raw.indexOf("#");
+  const clean = hashAt >= 0 ? raw.slice(0, hashAt) : raw;
+  if (hashAt >= 0) {
+    const frag = raw.slice(hashAt + 1);
+    const m = /(?:^|&)nxh=([A-Za-z0-9_-]+)/.exec(frag);
+    if (m) {
+      try {
+        let b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
+        while (b64.length % 4) b64 += "=";
+        const parsed = JSON.parse(atob(b64));
+        if (parsed && typeof parsed.r === "string" && /^https?:\/\//i.test(parsed.r)) referer = parsed.r.replace(/[\r\n]/g, "");
+        if (parsed && typeof parsed.o === "string" && /^https?:\/\//i.test(parsed.o)) origin = parsed.o.replace(/[\r\n]/g, "");
+      } catch {}
+    }
+  }
+  return { url: clean, referer, origin };
+}
+function streamTargetHeaders(referer, origin, accept) {
+  const headers = { "User-Agent": DESKTOP_UA, "Accept": accept || "*/*" };
+  if (referer) headers["Referer"] = referer;
+  if (origin) headers["Origin"] = origin;
+  return headers;
+}
+/* vidprime hands out links through cd.lostareyou.lol (Cloudflare-suspended zone that blocks every
+   visitor). The real stream sits in its ?url= parameter, with the headers it needs in ?data=. */
+function unwrapStreamProxy(streamUrl) {
+  try {
+    const u = new URL(streamUrl);
+    if (!/(^|\.)lostareyou\.lol$/i.test(u.hostname) || u.pathname !== "/proxy") return streamUrl;
+    const inner = u.searchParams.get("url") || "";
+    if (!/^https:\/\//i.test(inner)) return streamUrl;
+    let referer = "", origin = "";
+    const data = u.searchParams.get("data") || "";
+    if (data) {
+      try {
+        let b64 = data.replace(/-/g, "+").replace(/_/g, "/");
+        while (b64.length % 4) b64 += "=";
+        const decoded = atob(b64);
+        for (const part of decoded.split("|")) {
+          const eq = part.indexOf("=");
+          if (eq < 0) continue;
+          const k = part.slice(0, eq).trim().toLowerCase();
+          const v = part.slice(eq + 1).trim();
+          if (k === "referer" && /^https?:\/\//i.test(v)) referer = v;
+          if (k === "origin" && /^https?:\/\//i.test(v)) origin = v;
+        }
+      } catch {}
+    }
+    if (!referer && !origin) return streamUrl;
+    return inner + streamHintSuffix(referer, origin);
+  } catch { return streamUrl; }
+}
 /* Ask the stream URL itself whether it answers before handing it to the player (catches dead mirrors). */
 async function validateStreamUrl(streamUrl) {
+  const hint = parseStreamHint(streamUrl);
+  const target = hint.url;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3500);
   try {
-    if (movieUrlLooksHls(streamUrl)) {
-      const res = await fetch(streamUrl, { headers: { "User-Agent": DESKTOP_UA, "Accept": "*/*" }, redirect: "follow", signal: controller.signal });
+    if (movieUrlLooksHls(target)) {
+      const res = await fetch(target, { headers: streamTargetHeaders(hint.referer, hint.origin), redirect: "follow", signal: controller.signal });
       clearTimeout(timer);
       if (!res.ok) return false;
       const text = await res.text().catch(() => "");
       return text.includes("#EXTM3U");
     }
-    const res = await fetch(streamUrl, { headers: { "User-Agent": DESKTOP_UA, "Accept": "*/*", "Range": "bytes=0-1023" }, redirect: "follow", signal: controller.signal });
+    const res = await fetch(target, { headers: streamTargetHeaders(hint.referer, hint.origin, "bytes=0-1023"), redirect: "follow", signal: controller.signal });
     clearTimeout(timer);
     try { if (res.body) await res.body.cancel(); } catch {}
     if (!res.ok && res.status !== 206) return false;
@@ -2298,12 +2366,14 @@ async function handleAchromaStream(request, env, url) {
       const data = await res.json().catch(() => null);
       const streamUrl = data && Array.isArray(data.sources) && data.sources[0] && typeof data.sources[0].url === "string" ? data.sources[0].url : "";
       if (!/^https:\/\//i.test(streamUrl)) { resolve({ status: res.status, result: null }); return; }
-      let decoded = streamUrl.toLowerCase();
-      try { decoded = decodeURIComponent(streamUrl).toLowerCase(); } catch {}
+      const playable = unwrapStreamProxy(streamUrl);
+      const cleanUrl = parseStreamHint(playable).url;
+      let decoded = cleanUrl.toLowerCase();
+      try { decoded = decodeURIComponent(cleanUrl).toLowerCase(); } catch {}
       // DASH manifests cannot be played by the HLS player; playlist proxies without a .m3u8/.mp4
       // ending (…/movie/<id>, /proxy?url=…) are fine — the playlist check below decides.
       const isDash = decoded.includes("dash-mpd") || /\.mpd(\?|$)/i.test(decoded);
-      resolve({ status: res.status, result: isDash ? null : { url: streamUrl, source, title: String(data.title || "") } });
+      resolve({ status: res.status, result: isDash ? null : { url: playable, source, title: String(data.title || "") } });
     }).catch(() => { clearTimeout(timer); resolve({ status: 0, result: null }); });
   });
   const attemptSource = async (source, timeoutMs) => {
@@ -2320,56 +2390,47 @@ async function handleAchromaStream(request, env, url) {
   const found = await new Promise(resolve => {
     let settled = false;
     let fallback = null;
-    let timer = null;
+    let vjejPick = null;
+    let vjejTimer = null;
+    let overallTimer = null;
+    let pending = sources.length;
     const finish = result => {
       if (settled) return;
       settled = true;
-      if (timer) clearTimeout(timer);
+      if (vjejTimer) clearTimeout(vjejTimer);
+      if (overallTimer) clearTimeout(overallTimer);
       resolve(result || null);
     };
-    const consider = async result => {
-      if (settled || !result) return null;
-      if (!fallback) fallback = result;
-      const ok = await validateStreamUrl(result.url).catch(() => false);
-      if (settled || !ok) return null;
-      result.validated = true;
-      finish(result);
-      return result;
+    const noteDone = () => {
+      pending -= 1;
+      if (pending <= 0 && !settled) finish(vjejPick || fallback);
     };
-    timer = setTimeout(() => finish(fallback), 11000);
-    const run = async () => {
-      // 1) vjej on its own first: it is the one source that reliably answers, and asking vidprime for
-      //    one server instead of eight keeps a lookup under its rate limit.
-      if (sources.includes("vjej")) {
-        const vjej = await attemptSource("vjej", 4500);
+    overallTimer = setTimeout(() => finish(vjejPick || fallback), 11500);
+    // Ask every server vidprime lists, staggered slightly so it does not count them as a burst.
+    // The first server whose playlist really answers wins; vjej is held for a moment because the
+    // other servers carry 1080p adaptive streams while vjej only has 720p.
+    sources.forEach((source, i) => {
+      setTimeout(() => {
         if (settled) return;
-        if (vjej) {
-          fallback = vjej;
-          const ok = await consider(vjej);
-          if (ok || settled) return;
-        }
-      }
-      // 2) the remaining sources in parallel (slightly staggered), first playlist that answers wins.
-      const others = sources.filter(s => s !== "vjej");
-      if (!others.length) { finish(fallback); return; }
-      let pending = others.length;
-      others.forEach((source, i) => {
-        setTimeout(() => {
+        attemptSource(source, 4500).then(result => {
           if (settled) return;
-          attemptSource(source, 4500).then(async result => {
-            pending -= 1;
+          if (!result) { noteDone(); return; }
+          if (!fallback) fallback = result;
+          validateStreamUrl(result.url).catch(() => false).then(ok => {
             if (settled) return;
-            if (result) {
-              if (!fallback) fallback = result;
-              const ok = await consider(result);
-              if (ok || settled) return;
+            if (ok) {
+              result.validated = true;
+              if (result.source !== "vjej") { finish(result); return; }
+              if (!vjejPick) {
+                vjejPick = result;
+                vjejTimer = setTimeout(() => finish(vjejPick), 2500);
+              }
             }
-            if (pending === 0) finish(fallback);
+            noteDone();
           });
-        }, i * 120);
-      });
-    };
-    run();
+        });
+      }, i * 110);
+    });
   });
   for (const controller of controllers) { try { controller.abort(); } catch {} }
   if (!found) return errorJson("That movie's video file could not be loaded right now.", 502, "STREAM_UNAVAILABLE");
@@ -2389,9 +2450,12 @@ async function handleAchromaStream(request, env, url) {
 }
 
 async function handleMovieHls(request, env, url) {
-  const target = url.searchParams.get("url") || "";
+  const rawTarget = url.searchParams.get("url") || "";
+  const hint = parseStreamHint(rawTarget);
+  const target = hint.url;
   if (!/^https:\/\//i.test(target)) return textResponse("Bad stream url.", 400, "text/plain; charset=utf-8");
   const cors = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
+  const suffix = streamHintSuffix(hint.referer, hint.origin);
   const debug = url.searchParams.get("debug") === "1";
   if (debug) {
     const tries = [];
@@ -2414,7 +2478,7 @@ async function handleMovieHls(request, env, url) {
   }
   let res;
   try {
-    res = await fetch(target, { headers: { "User-Agent": DESKTOP_UA, "Accept": "*/*" }, redirect: "follow" });
+    res = await fetch(target, { headers: streamTargetHeaders(hint.referer, hint.origin), redirect: "follow" });
   } catch (err) {
     if (debug) return textResponse(`Stream fetch failed: ${(err && err.name) || "Error"} ${(err && err.message) || ""}`, 502, "text/plain; charset=utf-8", cors);
     return textResponse("Stream unavailable.", 502, "text/plain; charset=utf-8", cors);
@@ -2433,11 +2497,11 @@ async function handleMovieHls(request, env, url) {
       if (!trimmed) return line;
       if (trimmed.startsWith("#")) {
         return line.replace(/URI="([^"]+)"/g, (m, uri) => {
-          try { return `URI="${url.origin}/api/movies/hls?url=${encodeURIComponent(new URL(uri, target).href)}"`; }
+          try { return `URI="${url.origin}/api/movies/hls?url=${encodeURIComponent(new URL(uri, target).href + suffix)}"`; }
           catch { return m; }
         });
       }
-      try { return `${url.origin}/api/movies/hls?url=${encodeURIComponent(new URL(trimmed, target).href)}`; }
+      try { return `${url.origin}/api/movies/hls?url=${encodeURIComponent(new URL(trimmed, target).href + suffix)}`; }
       catch { return line; }
     });
     return new Response(out.join("\n"), { status: 200, headers: { "Content-Type": "application/vnd.apple.mpegurl", "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" } });
