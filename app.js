@@ -16896,6 +16896,7 @@
     if (source) mp.lastSource = source;
     const v = document.getElementById("moviePlayVideo");
     if (!v) return;
+    v.dataset.nativeHls = "";
     const applyResume = () => {
       const cur = state.moviePlay;
       if (!cur.open || seq !== movieStreamSeq || cur.resumeApplied) return;
@@ -16935,6 +16936,27 @@
     updateMoviePlayNote(moviePlayPlayingNote());
     startMovieStreamMonitor(seq);
     if (movieStreamIsHls(url)) {
+      const nativeHls = typeof v.canPlayType === "function" && Boolean(v.canPlayType("application/vnd.apple.mpegurl"));
+      const forceHls = Boolean(state.moviePlay.forceHls);
+      if (nativeHls && !forceHls) {
+        // Safari, iOS and other browsers with a native HLS player: let the system player decode the stream
+        // (proper MPEG-TS / AAC audio), and fall back to hls.js below only if it errors.
+        const onNativeError = () => {
+          if (seq !== movieStreamSeq || !state.moviePlay.open) return;
+          try { v.removeEventListener("error", onNativeError); } catch {}
+          state.moviePlay.forceHls = true;
+          v.dataset.nativeHls = "";
+          try { v.pause(); } catch {}
+          playMovieStreamUrl(seq, url, source);
+        };
+        v.addEventListener("error", onNativeError);
+        v.dataset.nativeHls = "1";
+        v.src = apiUrl(`/api/movies/hls?url=${encodeURIComponent(url)}`);
+        v.load();
+        startPlaying();
+        return;
+      }
+      v.dataset.nativeHls = "";
       ensureHlsLib().then(HlsLib => {
         if (seq !== movieStreamSeq || !state.moviePlay.open) return;
         if (HlsLib && typeof HlsLib === "function" && HlsLib.isSupported && HlsLib.isSupported()) {
@@ -17056,7 +17078,7 @@
     }
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
     closeMoviePlayOverlay(true);
-    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: "", season, episode, item, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey, resumeAt, resumeApplied: false };
+    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: "", season, episode, item, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey, resumeAt, resumeApplied: false, forceHls: false };
     const overlay = document.createElement("div");
     overlay.id = "moviePlayOverlay";
     overlay.className = "cloud-game-overlay movie-play-overlay";
@@ -17092,6 +17114,7 @@
       };
       video.addEventListener("error", () => {
         if (!state.moviePlay.open || !movieStreamWatch || !video.currentSrc) return;
+        if (video.dataset.nativeHls === "1") return;
         stopMovieStreamWatch();
         destroyMovieHls();
         retryMoviePlayStream();

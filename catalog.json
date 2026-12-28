@@ -1,5 +1,5 @@
 {
-  "version": "4.2.4",
+  "version": "4.2.5",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movie audio fix for Safari and iPhone: the system HLS player handles playback (4.2.5)",
+      "items": [
+        "On Safari and iPhone (any browser whose video element has a built-in HLS player) the movie player now hands the stream to that built-in player instead of decoding it through hls.js and Media Source. The system player reads the MPEG-TS stream and its AAC audio directly, which restores clean, undistorted sound — the deep, warped voices came from hls.js/MSE audio decoding on those browsers. Chromebook and other desktop Chrome browsers keep using hls.js as before.",
+        "If the built-in player ever errors on a stream, the player automatically falls back to hls.js for the same link, so nothing gets stuck. Watch now, Reload, Skip intro, Start over, episodes and Continue watching are unchanged."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Movie player audio fix: hls.js updated to 1.7.5 (4.2.4)",
