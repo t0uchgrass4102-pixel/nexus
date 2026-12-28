@@ -2364,13 +2364,18 @@ async function handleMovieHls(request, env, url) {
   const target = url.searchParams.get("url") || "";
   if (!/^https:\/\//i.test(target)) return textResponse("Bad stream url.", 400, "text/plain; charset=utf-8");
   const cors = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
+  const debug = url.searchParams.get("debug") === "1";
   let res;
   try {
     res = await fetch(target, { headers: { "User-Agent": DESKTOP_UA, "Accept": "*/*" }, redirect: "follow" });
-  } catch {
+  } catch (err) {
+    if (debug) return textResponse(`Stream fetch failed: ${(err && err.name) || "Error"} ${(err && err.message) || ""}`, 502, "text/plain; charset=utf-8", cors);
     return textResponse("Stream unavailable.", 502, "text/plain; charset=utf-8", cors);
   }
-  if (!res.ok) return textResponse("Stream unavailable.", res.status === 404 ? 404 : 502, "text/plain; charset=utf-8", cors);
+  if (!res.ok) {
+    if (debug) return textResponse(`Upstream ${res.status} ct=${res.headers.get("content-type") || ""} final=${res.url || ""}`, 502, "text/plain; charset=utf-8", cors);
+    return textResponse("Stream unavailable.", res.status === 404 ? 404 : 502, "text/plain; charset=utf-8", cors);
+  }
   const ct = String(res.headers.get("content-type") || "");
   const looksPlaylist = /mpegurl/i.test(ct) || /\.m3u8(\?|$)/i.test(target);
   if (looksPlaylist) {
