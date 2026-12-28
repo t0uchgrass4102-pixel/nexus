@@ -2186,6 +2186,8 @@ async function handleAchromaMovies(request, env, url) {
 /* ---------- Nexus Movies stream lookup (vidprime sources, HLS relay) ---------- */
 
 const VIDSRC_CHECK_SOURCES = ["vjej", "x9pv", "w7dn", "p9fx", "h5kq", "b4tz", "c7hw", "d2lx"];
+/* Lookup order: the servers that hand out 1080p streams first, the 720p one after them. */
+const STREAM_SOURCE_ORDER = ["w7dn", "x9pv", "vjej", "p9fx", "h5kq", "b4tz", "c7hw", "d2lx"];
 const VIDSRC_CHECK_KEY = "f3b72e73c80c9a996574379798703796a1936efa3516a7105cb0e43048b46b5a";
 
 async function vidsrcHasTitle(type, id, season, episode, maxSources = 8) {
@@ -2378,11 +2380,17 @@ async function handleAchromaStream(request, env, url) {
       resolve({ status: res.status, result: isDash ? null : { url: playable, source, title: String(data.title || "") } });
     }).catch(() => { clearTimeout(timer); debugTries.push(`${source}:err`); resolve({ status: 0, result: null }); });
   });
+  let limitedSeen = 0;
   const attemptSource = async (source, timeoutMs) => {
     const first = await askSource(source, timeoutMs);
     if (first.result) return first.result;
-    // vidprime's upstreams flap (429 / 502): one quick retry usually lands.
-    if (first.status === 429 || first.status >= 500) {
+    // vidprime's upstreams flap (429 / 502): a short wait and one more ask usually lands.
+    if (first.status === 429 && limitedSeen < 2) {
+      limitedSeen += 1;
+      await new Promise(r => setTimeout(r, 900 + Math.floor(Math.random() * 400)));
+      const second = await askSource(source, timeoutMs);
+      if (second.result) return second.result;
+    } else if (first.status >= 500) {
       await new Promise(r => setTimeout(r, 350 + Math.floor(Math.random() * 350)));
       const second = await askSource(source, timeoutMs);
       if (second.result) return second.result;
@@ -2392,47 +2400,34 @@ async function handleAchromaStream(request, env, url) {
   const found = await new Promise(resolve => {
     let settled = false;
     let fallback = null;
-    let vjejPick = null;
-    let vjejTimer = null;
     let overallTimer = null;
-    let pending = sources.length;
     const finish = result => {
       if (settled) return;
       settled = true;
-      if (vjejTimer) clearTimeout(vjejTimer);
       if (overallTimer) clearTimeout(overallTimer);
       resolve(result || null);
     };
-    const noteDone = () => {
-      pending -= 1;
-      if (pending <= 0 && !settled) finish(vjejPick || fallback);
-    };
-    overallTimer = setTimeout(() => finish(vjejPick || fallback), 11500);
-    // Ask every server vidprime lists, staggered slightly so it does not count them as a burst.
-    // The first server whose playlist really answers wins; vjej is held for a moment because the
-    // other servers carry 1080p adaptive streams while vjej only has 720p.
-    sources.forEach((source, i) => {
-      setTimeout(() => {
-        if (settled) return;
-        attemptSource(source, 4500).then(result => {
-          if (settled) return;
-          if (!result) { noteDone(); return; }
-          if (!fallback) fallback = result;
-          validateStreamUrl(result.url).catch(() => false).then(ok => {
-            if (settled) return;
-            if (ok) {
-              result.validated = true;
-              if (result.source !== "vjej") { finish(result); return; }
-              if (!vjejPick) {
-                vjejPick = result;
-                vjejTimer = setTimeout(() => finish(vjejPick), 2500);
-              }
-            }
-            noteDone();
-          });
-        });
-      }, i * 110);
+    overallTimer = setTimeout(() => finish(fallback), 11000);
+    // One server at a time, best picture first: w7dn and x9pv carry 1080p streams, vjej only 720p.
+    // Asking vidprime for one server per lookup instead of all eight keeps us under its rate limit.
+    const order = sources.slice().sort((a, b) => {
+      const ia = STREAM_SOURCE_ORDER.indexOf(a), ib = STREAM_SOURCE_ORDER.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     });
+    const tryAt = async i => {
+      if (settled) return;
+      if (i >= order.length) { finish(fallback); return; }
+      const result = await attemptSource(order[i], 4000);
+      if (settled) return;
+      if (result) {
+        if (!fallback) fallback = result;
+        const ok = await validateStreamUrl(result.url).catch(() => false);
+        if (settled) return;
+        if (ok) { result.validated = true; finish(result); return; }
+      }
+      return tryAt(i + 1);
+    };
+    tryAt(0);
   });
   for (const controller of controllers) { try { controller.abort(); } catch {} }
   const debugStream = url.searchParams.get("debug") === "1";

@@ -17271,7 +17271,7 @@
         if ((cur.lookupRetries || 0) < 1) {
           cur.lookupRetries = (cur.lookupRetries || 0) + 1;
           updateMoviePlayNote(`No file answered yet — asking the servers again for <strong>${esc(mp.title || "your movie")}</strong>…`);
-          setTimeout(() => { if (seq === movieStreamSeq && state.moviePlay.open) loadMoviePlayStream(); }, 900);
+          setTimeout(() => { if (seq === movieStreamSeq && state.moviePlay.open) loadMoviePlayStream(); }, 2500);
           return;
         }
         updateMoviePlayNote(`That movie's video file could not be loaded right now. Tap <strong>Reload</strong> to try again.`);
