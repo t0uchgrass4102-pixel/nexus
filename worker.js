@@ -2365,6 +2365,25 @@ async function handleMovieHls(request, env, url) {
   if (!/^https:\/\//i.test(target)) return textResponse("Bad stream url.", 400, "text/plain; charset=utf-8");
   const cors = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
   const debug = url.searchParams.get("debug") === "1";
+  if (debug) {
+    const tries = [];
+    const variants = [
+      { name: "plain", headers: { "User-Agent": DESKTOP_UA, "Accept": "*/*" } },
+      { name: "vidrockRef", headers: { "User-Agent": DESKTOP_UA, "Accept": "*/*", "Referer": "https://vidrock.to/", "Origin": "https://vidrock.to" } },
+      { name: "browserUA", headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Accept": "*/*" } },
+      { name: "refBrowserUA", headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Accept": "application/vnd.apple.mpegurl,application/x-mpegURL,*/*", "Referer": "https://vidrock.to/", "Origin": "https://vidrock.to" } }
+    ];
+    for (const v of variants) {
+      try {
+        const r = await fetch(target, { headers: v.headers, redirect: "follow" });
+        const t = await r.text().catch(() => "");
+        tries.push(`${v.name}: ${r.status} ct=${r.headers.get("content-type") || ""} body=${t.slice(0, 90).replace(/\s+/g, " ")}`);
+      } catch (err) {
+        tries.push(`${v.name}: err ${(err && err.name) || ""} ${(err && err.message) || ""}`);
+      }
+    }
+    return textResponse(tries.join("\n"), 200, "text/plain; charset=utf-8", cors);
+  }
   let res;
   try {
     res = await fetch(target, { headers: { "User-Agent": DESKTOP_UA, "Accept": "*/*" }, redirect: "follow" });
