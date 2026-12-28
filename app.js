@@ -16819,7 +16819,7 @@
         script.onerror = () => { if (onFail) onFail(); else { hlsLibPromise = null; reject(new Error("hls.js did not load")); } };
         document.head.appendChild(script);
       };
-      loadFrom("vendor/hls.min.js", () => loadFrom("https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"));
+      loadFrom("vendor/hls.min.js", () => loadFrom("https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js"));
     });
     return hlsLibPromise;
   }

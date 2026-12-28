@@ -1,5 +1,5 @@
 {
-  "version": "4.2.3",
+  "version": "4.2.4",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Movie player audio fix: hls.js updated to 1.7.5 (4.2.4)",
+      "items": [
+        "The movie player's HLS engine is now hls.js 1.7.5 (was 1.5.20) — the bundled copy in vendor/hls.min.js and the jsDelivr fallback both moved up. Newer hls.js releases include fixes for garbled or pitch-warped AAC audio in Media Source playback (the corrupted, overly deep voices some films had), alongside timestamp and demuxer fixes for MPEG-TS streams.",
+        "No API or UI changes: Watch now, Reload, Skip intro, Start over, episode loading and Continue watching work as before, now on the newer player engine."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "TV shows play: the stream picker now checks a server really answers (4.2.3)",
