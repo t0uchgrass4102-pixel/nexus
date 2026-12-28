@@ -2346,6 +2346,7 @@ async function handleAchromaStream(request, env, url) {
     }
   }
   const path = type === "tv" ? `/api/vidora/v1/tv/${id}/${season}/${episode}` : `/api/vidora/v1/movie/${id}`;
+  const debugTries = [];
   const controllers = [];
   const askSource = (source, timeoutMs) => new Promise(resolve => {
     const controller = new AbortController();
@@ -2362,10 +2363,10 @@ async function handleAchromaStream(request, env, url) {
       signal: controller.signal
     }).then(async res => {
       clearTimeout(timer);
-      if (!res.ok) { resolve({ status: res.status, result: null }); return; }
+      if (!res.ok) { debugTries.push(`${source}:${res.status}`); resolve({ status: res.status, result: null }); return; }
       const data = await res.json().catch(() => null);
       const streamUrl = data && Array.isArray(data.sources) && data.sources[0] && typeof data.sources[0].url === "string" ? data.sources[0].url : "";
-      if (!/^https:\/\//i.test(streamUrl)) { resolve({ status: res.status, result: null }); return; }
+      if (!/^https:\/\//i.test(streamUrl)) { debugTries.push(`${source}:empty`); resolve({ status: res.status, result: null }); return; }
       const playable = unwrapStreamProxy(streamUrl);
       const cleanUrl = parseStreamHint(playable).url;
       let decoded = cleanUrl.toLowerCase();
@@ -2373,8 +2374,9 @@ async function handleAchromaStream(request, env, url) {
       // DASH manifests cannot be played by the HLS player; playlist proxies without a .m3u8/.mp4
       // ending (…/movie/<id>, /proxy?url=…) are fine — the playlist check below decides.
       const isDash = decoded.includes("dash-mpd") || /\.mpd(\?|$)/i.test(decoded);
+      debugTries.push(`${source}:${res.status}${isDash ? ":dash" : ""}`);
       resolve({ status: res.status, result: isDash ? null : { url: playable, source, title: String(data.title || "") } });
-    }).catch(() => { clearTimeout(timer); resolve({ status: 0, result: null }); });
+    }).catch(() => { clearTimeout(timer); debugTries.push(`${source}:err`); resolve({ status: 0, result: null }); });
   });
   const attemptSource = async (source, timeoutMs) => {
     const first = await askSource(source, timeoutMs);
@@ -2433,7 +2435,11 @@ async function handleAchromaStream(request, env, url) {
     });
   });
   for (const controller of controllers) { try { controller.abort(); } catch {} }
-  if (!found) return errorJson("That movie's video file could not be loaded right now.", 502, "STREAM_UNAVAILABLE");
+  const debugStream = url.searchParams.get("debug") === "1";
+  if (!found) {
+    if (debugStream) return json({ ok: false, error: "That movie's video file could not be loaded right now.", code: "STREAM_UNAVAILABLE", tries: debugTries }, 502);
+    return errorJson("That movie's video file could not be loaded right now.", 502, "STREAM_UNAVAILABLE");
+  }
   let exp = 0;
   try {
     const parsed = new URL(found.url);
@@ -2446,7 +2452,7 @@ async function handleAchromaStream(request, env, url) {
       await kvPut(env, cacheKey, { url: found.url, source: found.source, title: found.title, exp }, { expirationTtl: ttl });
     } catch {}
   }
-  return json({ ok: true, type, id, source: found.source, title: found.title, url: found.url });
+  return json({ ok: true, type, id, source: found.source, title: found.title, url: found.url, ...(debugStream ? { validated: Boolean(found.validated), tries: debugTries } : {}) });
 }
 
 async function handleMovieHls(request, env, url) {
