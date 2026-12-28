@@ -1,5 +1,5 @@
 {
-  "version": "4.2.0",
+  "version": "4.2.1",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "Safety pass: CSP/HSTS headers, keys kept to the tab session, legal-only Movies (4.2.1)",
+      "items": [
+        "Security headers are real now: every Worker response sends Strict-Transport-Security, Permissions-Policy, X-Content-Type-Options and Referrer-Policy, the bundled frontend pages add a Content-Security-Policy (scripts same-origin or https, no plugins or objects, frames limited to Nexus-friendly origins), and /cloak gets its own CSP. index.html carries the same CSP as a meta tag for the static host, and the public _headers file (which never applied) is gone.",
+        "API keys and generated access codes now live in sessionStorage instead of localStorage: they last for this tab session, are moved out of localStorage automatically on first load, and are cleared when the tab closes. That covers the AI provider keys (Gemini, Hugging Face, Pollinations, LLM7, Freebuff), the AI Data Center bridge key and the Dev Tools generated codes.",
+        "Movies is legal-only now: the vidsrc.pm provider list (ACHROMA_MOVIE_PROVIDERS) and the third-party stream shelf are removed from the page, and the Worker no longer has the vidprime stream endpoints (/api/movies/stream, /api/achroma/stream, /api/movies/hls, /api/achroma/check). Movies plays the Internet Archive shelf in Nexus's own player, the Xies Movies rows (which look up free licensed copies on the Archive) and official Where-to-watch links — nothing else.",
+        "Continue watching works on the legal shelf: the Internet Archive player saves your spot, resumes it with a note and a Start over button, and the Movies page shows the Continue watching row for films you have not finished. Game covers are served through the Worker's new /api/achroma/cover route (edge-cached, handykit.site only) instead of loading from the image host directly. The old 4.0.0 service worker cache is deleted on activate, and the frontend and Worker are both 4.2.1."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Continue watching: Nexus remembers where you left off in every movie and episode (4.2.0)",

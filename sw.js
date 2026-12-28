@@ -1,5 +1,5 @@
 /* Nexus service worker — keeps the app shell for offline use. Never caches /api/* or proxy pages. */
-const VERSION = "4.2.0";
+const VERSION = "4.2.1";
 const CACHE = "nexus-shell-" + VERSION;
 const PRECACHE = [
   "./", "./styles.css?v=" + VERSION, "./app.js?v=" + VERSION,
@@ -40,7 +40,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.indexOf("nexus-shell-") === 0 && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => (k.indexOf("nexus-shell-") === 0 && k !== CACHE) || k === "nexus-shell-4.0.0").map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

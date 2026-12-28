@@ -430,7 +430,7 @@
     tiktok: { query: "", mode: "embed", id: null, profile: "", currentUrl: "", info: null, loading: false, error: "", consumedLaunch: "", consumedProxy: "", pendingAuto: false, results: [], searchQuery: "", resultsLoading: false, resultsError: "", resultsNext: null },
     browser: { input: "", currentUrl: "", proxyUrl: "", stack: [], index: -1, pendingUrl: "", pendingDirect: false, nodeId: "", clean: false },
     proxySearch: { query: "", lucky: false, loading: false, error: "", source: "", results: [], active: false, seq: 0 },
-    movies: { query: "", genre: "", items: [], loading: false, error: "", searched: false, page: 1, hasMore: false, total: 0, current: null, playLoading: false, playError: "", pending: "", pendingTitle: "", pendingYear: "", watchFallback: null, popular: { rows: [], loading: false, error: "" } },
+    movies: { query: "", genre: "", items: [], loading: false, error: "", searched: false, page: 1, hasMore: false, total: 0, current: null, playLoading: false, playError: "", pending: "", pendingTitle: "", pendingYear: "", watchFallback: null, resumeAt: 0, resumeKey: "", resumedFrom: 0, popular: { rows: [], loading: false, error: "" } },
     roblox: { query: "", sort: "top-trending", items: [], loading: false, error: "", searched: false, nextToken: "", source: "" },
     arcadeRoom: { code: "", playerId: "", game: "", seat: 0, room: null, timer: null, polling: false, error: "", bridge: null, onUpdate: null },
     tabs: { list: [], activeId: "", ready: false, pending: null },
@@ -516,6 +516,17 @@
   function lsGet(key, fallback) { try { const raw = localStorage.getItem(key); return raw == null ? fallback : JSON.parse(raw); } catch { return fallback; } }
   function lsSet(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} }
   function lsRemove(key) { try { localStorage.removeItem(key); } catch {} }
+  function ssGet(key, fallback) { try { const raw = sessionStorage.getItem(key); return raw == null ? fallback : JSON.parse(raw); } catch { return fallback; } }
+  function ssSet(key, value) { try { sessionStorage.setItem(key, JSON.stringify(value)); } catch {} }
+  function ssAdopt(key) {
+    // Keys and generated codes belong to this tab session only: move any old localStorage copy into sessionStorage once and drop it.
+    try {
+      const legacy = localStorage.getItem(key);
+      if (legacy == null) return;
+      if (sessionStorage.getItem(key) == null) sessionStorage.setItem(key, legacy);
+      localStorage.removeItem(key);
+    } catch {}
+  }
   function localDay(ms = Date.now()) {
     const d = new Date(ms);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -610,7 +621,8 @@
     state.apiBase = String(lsGet(LS.apiBase, "") || "").replace(/\/+$/, "");
     const meta = $('meta[name="portal-api-base"]');
     if (meta && meta.content && !state.apiBase) state.apiBase = meta.content.trim().replace(/\/+$/, "");
-    const savedKeys = lsGet(LS.keys, {});
+    ssAdopt(LS.keys);
+    const savedKeys = ssGet(LS.keys, {});
     CLIENT_KEYS.forEach(k => { state.keys[k] = typeof savedKeys[k] === "string" ? savedKeys[k] : ""; });
     const savedSettings = lsGet(LS.settings, {});
     const validPreset = (savedSettings.cloakPreset && (DISGUISES[savedSettings.cloakPreset] || savedSettings.cloakPreset === "custom")) ? savedSettings.cloakPreset : (DISGUISES[savedSettings.disguise] ? savedSettings.disguise : "docs");
@@ -668,7 +680,8 @@
     state.customSounds = Array.isArray(savedSounds) ? savedSounds.filter(s => s && s.id && s.url && s.name).slice(-40) : [];
     const savedQuiz = lsGet(LS.customQuiz, []);
     state.customQuiz = Array.isArray(savedQuiz) ? savedQuiz.filter(s => s && s.id && s.type && s.title).slice(-30) : [];
-    const savedCodes = lsGet(LS.generatedCodes, []);
+    ssAdopt(LS.generatedCodes);
+    const savedCodes = ssGet(LS.generatedCodes, []);
     state.generatedCodes = Array.isArray(savedCodes) ? savedCodes.filter(c => c && c.code).slice(0, 30) : [];
     try { state.seenBroadcast = localStorage.getItem(LS.broadcastSeen) || ""; } catch { state.seenBroadcast = ""; }
     try { state.token = localStorage.getItem(LS.session) || ""; } catch { state.token = ""; }
@@ -716,7 +729,7 @@
     lsSet(LS.settings, state.settings);
     try { if (state.settings.panicKey) localStorage.setItem(LS.panicKey, state.settings.panicKey); } catch {}
   }
-  function saveKeys() { lsSet(LS.keys, state.keys); }
+  function saveKeys() { ssSet(LS.keys, state.keys); }
   function saveFavorites() { lsSet(LS.favorites, [...state.favorites]); }
   function saveRecents() { lsSet(LS.recents, state.recents.slice(0, 50)); }
   function saveHealth() {
@@ -737,7 +750,7 @@
   function saveActiveProxy() { try { localStorage.setItem(LS.activeProxy, state.activeProxyId); } catch {} }
   function saveCustomSounds() { lsSet(LS.customSounds, state.customSounds); }
   function saveCustomQuiz() { lsSet(LS.customQuiz, state.customQuiz); }
-  function saveGeneratedCodes() { lsSet(LS.generatedCodes, state.generatedCodes.slice(0, 30)); }
+  function saveGeneratedCodes() { ssSet(LS.generatedCodes, state.generatedCodes.slice(0, 30)); }
 
   /* ---------- Client logging (Dev Tools inspector) ---------- */
 
@@ -2742,7 +2755,6 @@
         bindMoviePlayer();
       }
       if (!state.movies.popular.rows.length && !state.movies.popular.loading) setTimeout(() => loadMoviePopular(), 0);
-      if (!state.achromaMovies.loaded && !state.achromaMovies.loading) setTimeout(() => loadAchromaMovies(), 0);
     }
     if (route === "devtools" && isAdminUser()) {
       if (!state.devtools.data && !state.devtools.loading) loadAdminOverview();
@@ -3372,8 +3384,9 @@
       <div class="movie-meta">${esc(bits.join(" • "))}</div>
       <div class="movie-stage"><video id="moviePlayer" class="movie-player" controls playsinline preload="metadata" src="${attr(stream)}"></video></div>
       <div id="moviePlayError">${moviePlayerErrorHtml()}</div>
+      <div id="movieResumeNote" class="field-help mt-2"></div>
       ${movie.description ? `<p class="field-help mt-2 movie-player-desc">${esc(clamp(movie.description, 400))}</p>` : ""}
-      <div class="cluster mt-2"><button type="button" class="btn btn-sm" data-movie-action="reload">${icon("refresh-cw")} Reload player</button><button type="button" class="btn btn-sm" data-movie-action="close">${icon("film")} All movies</button></div>
+      <div class="cluster mt-2"><button type="button" class="btn btn-sm" id="movieRestartBtn" data-movie-action="restart" hidden>${icon("rotate-ccw")} Start over</button><button type="button" class="btn btn-sm" data-movie-action="reload">${icon("refresh-cw")} Reload player</button><button type="button" class="btn btn-sm" data-movie-action="close">${icon("film")} All movies</button></div>
     </section>`;
   }
   function moviesResultsHtml() {
@@ -3497,24 +3510,11 @@
   }
   function moviesViewHtml() {
     const m = state.movies;
+    const continueList = movieProgressList(6);
     return `
-      ${pageHeadHtml("Movies", "Full films play right here inside Nexus. No redirects, no new tabs: press a poster and the whole film starts in this page.", `<button type="button" class="btn btn-primary" data-movie-action="browse">${icon("film")} Browse all films</button>`, "film")}
-      <section class="card mt-2 achroma-movies-card" id="achromaMoviesSection" aria-label="Nexus Movies">
-        <div class="card-title">${icon("film")} Nexus Movies <span class="spacer"></span>
-          <span class="achroma-media-tabs" role="group" aria-label="Movies or TV shows">
-            <button type="button" class="chip ${state.achromaMovies.type === "movie" ? "is-active" : ""}" data-achroma-movies-type="movie" aria-pressed="${state.achromaMovies.type === "movie" ? "true" : "false"}">Movies</button>
-            <button type="button" class="chip ${state.achromaMovies.type === "tv" ? "is-active" : ""}" data-achroma-movies-type="tv" aria-pressed="${state.achromaMovies.type === "tv" ? "true" : "false"}">TV Shows</button>
-          </span>
-        </div>
-        <form class="input-group mt-2 achroma-movies-search" id="achromaMovieSearchForm" autocomplete="off">
-          <input class="field" id="achromaMovieSearchInput" type="search" maxlength="80" placeholder="Search movies and shows…" aria-label="Search movies and shows" value="${attr(state.achromaMovies.query || "")}">
-          <button type="submit" class="btn btn-primary">${icon("search")} Search</button>
-          <button type="button" class="btn" data-achroma-search-clear ${(!state.achromaMovies.query && state.achromaMovies.mode !== "search") ? "disabled" : ""}>${icon("x")} Clear</button>
-        </form>
-        <p class="field-help mt-2">Nexus's own movie shelf. Tap a poster and press Watch now — the movie plays in <strong>Nexus's own video player</strong> straight from its video file stream, so no third-party pages, scripts, ads or pop-ups load. Reload fetches a fresh file if a stream stalls.</p>
-        <div id="achromaMoviesBody" class="mt-3">${achromaMoviesBodyHtml()}</div>
-      </section>
-      <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Nexus Movies above plays every title in Nexus's own player from the movie's video file stream; the Internet Archive player below uses openly licensed films, and the official streaming services cover current releases.</div></div>
+      ${pageHeadHtml("Movies", "Legal full films play right here inside Nexus — openly licensed films from the Internet Archive, plus official links for everything else.", `<button type="button" class="btn btn-primary" data-movie-action="browse">${icon("film")} Browse all films</button>`, "film")}
+      ${continueList.length ? `<section class="card mt-2" id="moviesContinueCard" aria-label="Continue watching">${movieProgressRowHtml()}</section>` : ""}
+      <div class="notice is-info">${icon("shield")}<div><strong>Only legal sources.</strong> Every film in Nexus plays from the Internet Archive's openly licensed collections, and current releases open official streaming services through the buttons below — no third-party embeds.</div></div>
       <section class="card mt-4" aria-label="Free official streaming services">
         <div class="card-title">${icon("play")} Watch popular movies free on official sites</div>
         <p class="field-help">Current and 2000s+ popular movies, free with ads on the services' own official sites. Each button opens in the Nexus browser or cloaks the link.</p>
@@ -3594,6 +3594,43 @@
       const box = document.getElementById("moviePlayError");
       if (box) box.innerHTML = "";
     });
+    const movie = state.movies.current;
+    if (movie && movie.id) {
+      const key = movieProgressKey("movie", movie.id);
+      let lastSavedAt = 0;
+      const saveSpot = () => movieProgressSaveArchive(movie, video);
+      video.addEventListener("timeupdate", () => {
+        const now = Date.now();
+        if (now - lastSavedAt < 5000) return;
+        lastSavedAt = now;
+        saveSpot();
+      });
+      video.addEventListener("pause", saveSpot);
+      video.addEventListener("ended", () => movieProgressRemove(key));
+      const saved = movieProgressGet(key);
+      const wanted = Math.max(Number(state.movies.resumeAt) || 0, saved ? Number(saved.time) || 0 : 0);
+      if (wanted > 5) {
+        const applyResume = () => {
+          if (video.dataset.resumeApplied === "1") return;
+          video.dataset.resumeApplied = "1";
+          let target = wanted;
+          const total = Number(video.duration);
+          if (Number.isFinite(total) && total > 40) {
+            if (wanted > total - 10) target = 0;
+            else target = Math.min(wanted, total - 20);
+          }
+          if (target <= 5) return;
+          try { video.currentTime = target; } catch {}
+          state.movies.resumedFrom = target;
+          const note = document.getElementById("movieResumeNote");
+          if (note) note.innerHTML = `${icon("play-circle", "icon icon-sm")} Resumed at <strong>${esc(formatMovieClock(target))}</strong> — press <strong>Start over</strong> to watch from the beginning.`;
+          const restart = document.getElementById("movieRestartBtn");
+          if (restart) restart.hidden = false;
+        };
+        if (video.readyState >= 1) applyResume();
+        else video.addEventListener("loadedmetadata", applyResume, { once: true });
+      }
+    }
     try {
       const started = video.play();
       if (started && typeof started.catch === "function") started.catch(() => {});
@@ -3602,6 +3639,7 @@
   async function playMovie(id) {
     const movieId = clamp(String(id || "").trim(), 120);
     if (!movieId) return;
+    if (state.movies.resumeKey !== movieProgressKey("movie", movieId)) { state.movies.resumeAt = 0; state.movies.resumeKey = ""; }
     if (currentRoute() !== "movies") {
       state.movies.pending = movieId;
       navigate("movies");
@@ -3629,6 +3667,8 @@
   async function playMovieByTitle(title, year) {
     const cleanTitle = clamp(String(title || "").trim(), 90);
     if (!cleanTitle) return;
+    state.movies.resumeAt = 0;
+    state.movies.resumeKey = "";
     const cleanYear = /^\d{4}$/.test(String(year || "").trim()) ? String(year).trim() : "";
     if (currentRoute() !== "movies") {
       state.movies.pendingTitle = cleanTitle;
@@ -3729,7 +3769,27 @@
     }
     if (action === "more") { loadMovies(false); return; }
     if (action === "play") { playMovie(el && el.dataset ? el.dataset.id || "" : ""); return; }
+    if (action === "restart") {
+      const video = document.getElementById("moviePlayer");
+      const movie = m.current;
+      if (movie && movie.id) movieProgressRemove(movieProgressKey("movie", movie.id));
+      m.resumeAt = 0;
+      m.resumeKey = "";
+      m.resumedFrom = 0;
+      if (video) {
+        try { video.currentTime = 0; } catch {}
+        const started = video.play();
+        if (started && typeof started.catch === "function") started.catch(() => {});
+      }
+      const note = document.getElementById("movieResumeNote");
+      if (note) note.innerHTML = "";
+      const restart = document.getElementById("movieRestartBtn");
+      if (restart) restart.hidden = true;
+      return;
+    }
     if (action === "close") {
+      const closingVideo = document.getElementById("moviePlayer");
+      if (m.current && m.current.id && closingVideo) movieProgressSaveArchive(m.current, closingVideo);
       m.current = null;
       m.playError = "";
       m.playLoading = false;
@@ -6983,7 +7043,8 @@
     let key = String(cat.key || site.aiDataCenterKey || "").trim();
     try {
       const u = localStorage.getItem(LS.aiDcUrl);
-      const k = localStorage.getItem(LS.aiDcKey);
+      ssAdopt(LS.aiDcKey);
+      const k = sessionStorage.getItem(LS.aiDcKey);
       if (u && u.trim()) url = u.trim();
       if (k) key = k.trim();
     } catch {}
@@ -7281,7 +7342,8 @@
     const key = String(keyInput ? keyInput.value.trim() : "");
     try {
       if (url) localStorage.setItem(LS.aiDcUrl, url); else localStorage.removeItem(LS.aiDcUrl);
-      if (key) localStorage.setItem(LS.aiDcKey, key); else localStorage.removeItem(LS.aiDcKey);
+      if (key) sessionStorage.setItem(LS.aiDcKey, key); else sessionStorage.removeItem(LS.aiDcKey);
+      localStorage.removeItem(LS.aiDcKey);
     } catch {}
     aiDcDisconnect();
     state.aiDc.status = "idle";
@@ -13641,7 +13703,7 @@
     const movieProgressRemoveEl = target.closest("[data-movie-progress-remove]");
     if (movieProgressRemoveEl) {
       movieProgressRemove(movieProgressRemoveEl.dataset.movieProgressRemove || "");
-      renderAchromaMoviesIntoDom();
+      if (currentRoute() === "movies") renderRoute({ preserveScroll: true });
       return;
     }
     const watchNowEl = target.closest("[data-achroma-watch-now]");
@@ -13652,7 +13714,7 @@
         : achromaMovieById(watchId);
       if (!watchItem) { toast("That title is no longer available.", "warn"); return; }
       state.achromaMovies.current = watchItem;
-      openAchromaMoviePlayer(ACHROMA_MOVIE_PROVIDERS[0].id, watchItem, watchNowEl.dataset.achromaStartOver ? { startOver: true } : null);
+      openAchromaMoviePlayer(watchItem, watchNowEl.dataset.achromaStartOver ? { startOver: true } : null);
       return;
     }
     const achromaMovieEl = target.closest("[data-achroma-movie]");
@@ -16302,22 +16364,8 @@
     }
   }
 
-  /* ---------- Achroma Movies & TV (third-party providers) ---------- */
+  /* ---------- Movie shelf helpers (catalog metadata only) ---------- */
 
-  const ACHROMA_MOVIE_PROVIDERS = [
-    { id: "stream", label: "Movie file", sandbox: false, movie: id => `https://vidsrc.pm/embed/movie/${id}`, tv: (id, s, e) => `https://vidsrc.pm/embed/tv/${id}/${s}/${e}` }
-  ];
-  function achromaMovieEmbedUrl(providerId, item, season, episode) {
-    const provider = ACHROMA_MOVIE_PROVIDERS.find(p => p.id === providerId);
-    if (!provider || !item) return "";
-    const id = Math.round(Number(item.id) || 0);
-    if (!id) return "";
-    const s = Math.max(1, Math.min(99, Math.floor(Number(season) || 1)));
-    const e = Math.max(1, Math.min(999, Math.floor(Number(episode) || 1)));
-    try {
-      return item.media === "tv" ? provider.tv(id, s, e) : provider.movie(id);
-    } catch { return ""; }
-  }
   function achromaMovieById(id) {
     const want = String(id || "");
     const am = state.achromaMovies;
@@ -16576,10 +16624,10 @@
     </div>`;
     openModal(modalShell({ title: item.title, subtitle: isTv ? "TV Show" : "Movie", iconName: isTv ? "tv" : "film", size: "wide", label: item.title, body, footer: `<button type="button" class="btn" data-modal-close>Close</button>` }), { type: "achromaMovie" });
   }
-  function playAchromaProvider(providerId) {
+  function playAchromaProvider() {
     const item = state.achromaMovies.current;
     if (!item) { toast("Open a movie or show first.", "warn"); return; }
-    openAchromaMoviePlayer(providerId, item);
+    openAchromaMoviePlayer(item);
   }
   const MOVIE_PROGRESS_MAX = 24;
   function movieProgressKey(type, id, season, episode) {
@@ -16644,6 +16692,31 @@
     }
     saveMovieProgress();
   }
+  function movieProgressSaveArchive(movie, video) {
+    if (!movie || !movie.id || !video) return;
+    const key = movieProgressKey("movie", movie.id);
+    const duration = Number(video.duration);
+    const time = Number(video.currentTime);
+    if (!Number.isFinite(duration) || duration <= 60 || !Number.isFinite(time)) return;
+    if (time < 10) return;
+    if (time > duration - 15) { movieProgressRemove(key); return; }
+    state.movieProgress.entries[key] = {
+      type: "movie", id: String(movie.id), media: "movie",
+      season: 1, episode: 1,
+      title: clamp(String(movie.title || "Movie"), 90),
+      poster: moviePosterUrl(movie.id),
+      backdrop: "", year: movie.year ? String(movie.year) : "",
+      rating: "", genres: [],
+      overview: movie.description ? clamp(String(movie.description), 300) : "",
+      time: Math.round(time), duration: Math.round(duration), updatedAt: Date.now()
+    };
+    const keys = Object.keys(state.movieProgress.entries);
+    if (keys.length > MOVIE_PROGRESS_MAX) {
+      keys.sort((a, b) => Number(state.movieProgress.entries[a].updatedAt || 0) - Number(state.movieProgress.entries[b].updatedAt || 0));
+      for (const stale of keys.slice(0, keys.length - MOVIE_PROGRESS_MAX)) delete state.movieProgress.entries[stale];
+    }
+    saveMovieProgress();
+  }
   function formatMovieClock(seconds) {
     const total = Math.max(0, Math.floor(Number(seconds) || 0));
     const h = Math.floor(total / 3600);
@@ -16677,24 +16750,14 @@
   }
   function resumeMovieFromProgress(key) {
     const entry = state.movieProgress.entries[key];
-    if (!movieProgressValid(entry)) { toast("That saved spot is gone.", "warn"); renderAchromaMoviesIntoDom(); return; }
-    const item = {
-      id: entry.id,
-      media: entry.media === "tv" ? "tv" : "movie",
-      title: entry.title || "Movie",
-      poster: entry.poster || "",
-      backdrop: entry.backdrop || "",
-      year: entry.year || "",
-      rating: entry.rating || "",
-      genres: Array.isArray(entry.genres) ? entry.genres : [],
-      overview: entry.overview || ""
-    };
-    state.achromaMovies.current = item;
-    openAchromaMoviePlayer(ACHROMA_MOVIE_PROVIDERS[0].id, item, {
-      season: entry.season || 1,
-      episode: entry.episode || 1,
-      resumeAt: Number(entry.time) || 0
-    });
+    if (!movieProgressValid(entry)) {
+      toast("That saved spot is gone.", "warn");
+      if (currentRoute() === "movies") renderRoute({ preserveScroll: true });
+      return;
+    }
+    state.movies.resumeAt = Math.round(Number(entry.time) || 0);
+    state.movies.resumeKey = key;
+    playMovie(entry.id);
   }
   let movieStreamSeq = 0;
   let movieLoadedMetaHandler = null;
@@ -16939,7 +17002,7 @@
     }
     loadMoviePlayStream();
   }
-  function openAchromaMoviePlayer(providerId, itemOverride, resumeOpts) {
+  function openAchromaMoviePlayer(itemOverride, resumeOpts) {
     const item = itemOverride || state.achromaMovies.current || null;
     if (!item) { toast("Open a movie or show first.", "warn"); return; }
     const opts = resumeOpts && typeof resumeOpts === "object" ? resumeOpts : {};
