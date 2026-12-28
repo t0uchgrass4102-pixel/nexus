@@ -17268,10 +17268,11 @@
           playMovieStreamUrl(seq, cur.lastUrl, cur.lastSource || "");
           return;
         }
-        if ((cur.lookupRetries || 0) < 1) {
+        if ((cur.lookupRetries || 0) < 2) {
           cur.lookupRetries = (cur.lookupRetries || 0) + 1;
+          const waitMs = cur.lookupRetries === 1 ? 2500 : 6000;
           updateMoviePlayNote(`No file answered yet — asking the servers again for <strong>${esc(mp.title || "your movie")}</strong>…`);
-          setTimeout(() => { if (seq === movieStreamSeq && state.moviePlay.open) loadMoviePlayStream(); }, 2500);
+          setTimeout(() => { if (seq === movieStreamSeq && state.moviePlay.open) loadMoviePlayStream(); }, waitMs);
           return;
         }
         updateMoviePlayNote(`That movie's video file could not be loaded right now. Tap <strong>Reload</strong> to try again.`);

@@ -2380,22 +2380,16 @@ async function handleAchromaStream(request, env, url) {
       resolve({ status: res.status, result: isDash ? null : { url: playable, source, title: String(data.title || "") } });
     }).catch(() => { clearTimeout(timer); debugTries.push(`${source}:err`); resolve({ status: 0, result: null }); });
   });
-  let limitedSeen = 0;
   const attemptSource = async (source, timeoutMs) => {
     const first = await askSource(source, timeoutMs);
-    if (first.result) return first.result;
-    // vidprime's upstreams flap (429 / 502): a short wait and one more ask usually lands.
-    if (first.status === 429 && limitedSeen < 2) {
-      limitedSeen += 1;
-      await new Promise(r => setTimeout(r, 900 + Math.floor(Math.random() * 400)));
+    if (first.result) return { result: first.result, status: first.status };
+    // vidprime limits per IP. On a 429 wait a beat and try once more; on anything else just move on.
+    if (first.status === 429) {
+      await new Promise(r => setTimeout(r, 1100 + Math.floor(Math.random() * 400)));
       const second = await askSource(source, timeoutMs);
-      if (second.result) return second.result;
-    } else if (first.status >= 500) {
-      await new Promise(r => setTimeout(r, 350 + Math.floor(Math.random() * 350)));
-      const second = await askSource(source, timeoutMs);
-      if (second.result) return second.result;
+      return { result: second.result || null, status: second.status };
     }
-    return null;
+    return { result: null, status: first.status };
   };
   const found = await new Promise(resolve => {
     let settled = false;
@@ -2417,8 +2411,10 @@ async function handleAchromaStream(request, env, url) {
     const tryAt = async i => {
       if (settled) return;
       if (i >= order.length) { finish(fallback); return; }
-      const result = await attemptSource(order[i], 4000);
+      const attempt = await attemptSource(order[i], 4000);
       if (settled) return;
+      if (attempt.status === 429) { finish(fallback); return; }
+      const result = attempt.result;
       if (result) {
         if (!fallback) fallback = result;
         const ok = await validateStreamUrl(result.url).catch(() => false);
