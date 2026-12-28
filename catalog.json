@@ -1,5 +1,5 @@
 {
-  "version": "4.2.2",
+  "version": "4.2.3",
   "updated": "2026-12-27",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-27",
+      "title": "TV shows play: the stream picker now checks a server really answers (4.2.3)",
+      "items": [
+        "TV shows were landing on a dead stream server: the first server that answered for a show handed back a stream URL that did not load, so episodes opened black or failed. The Worker now fetches each candidate's playlist before choosing it and skips dead ones, so a show falls through to the next server that really plays. The check also runs when a cached stream URL is reused, and the cache moved to a fresh key so old dead TV URLs are ignored.",
+        "Episode controls keep working as before: change Season / Episode and press Load, and every episode keeps its own Continue watching spot. Movies use the same validated lookup."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Nexus Movies is back — the movie and TV shelf returns (4.2.2)",
