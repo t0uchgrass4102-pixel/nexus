@@ -2335,6 +2335,7 @@ async function handleAchromaStream(request, env, url) {
           validating -= 1;
           if (settled) return;
           if (!ok) { if (!fallback) fallback = result; maybeDone(); return; }
+          result.validated = true;
           if (result.source !== "vjej") { finish(result); return; }
           if (!vjejPick) {
             vjejPick = result;
@@ -2354,9 +2355,11 @@ async function handleAchromaStream(request, env, url) {
     if (rawExp > 0) exp = rawExp;
   } catch {}
   const ttl = Math.max(300, Math.min(3600, exp ? Math.max(300, exp - Math.floor(Date.now() / 1000) - 120) : 1800));
-  try {
-    await kvPut(env, cacheKey, { url: found.url, source: found.source, title: found.title, exp }, { expirationTtl: ttl });
-  } catch {}
+  if (found.validated) {
+    try {
+      await kvPut(env, cacheKey, { url: found.url, source: found.source, title: found.title, exp }, { expirationTtl: ttl });
+    } catch {}
+  }
   return json({ ok: true, type, id, source: found.source, title: found.title, url: found.url });
 }
 
