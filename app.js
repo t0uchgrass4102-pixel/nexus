@@ -17189,7 +17189,7 @@
     const wasOpen = mp.open;
     state.moviePlay = { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey: "", resumeAt: 0, resumeApplied: false };
     if (!silent && wasOpen && (!dom.modalRoot || dom.modalRoot.hidden)) document.body.classList.remove("no-scroll");
-    if (!silent && currentRoute() === "movies") { try { renderAchromaMoviesIntoDom(); } catch {} }
+    if (!silent && currentRoute() === "movies") { try { renderRoute({ preserveScroll: true }); } catch {} }
   }
 
   /* ---------- Bootstrap ---------- */
