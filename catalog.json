@@ -1,6 +1,6 @@
 {
-  "version": "4.2.5",
-  "updated": "2026-12-27",
+  "version": "4.2.6",
+  "updated": "2026-12-28",
   "site": {
     "name": "Nexus",
     "badge": "Auto-Updated Daily • Free • All-in-One Media, Proxy & Multi-AI Hub",
@@ -451,6 +451,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-28",
+      "title": "Movie audio isolation, picture boost, full screen and steadier playback (4.2.6)",
+      "items": [
+        "New Clean audio button in the movie player (on by default) runs the film's sound through a dialogue isolation filter: it keeps the centre channel where voices sit, pulls wide background noise (crowd coughing, laughing, room tone, score) down, cuts the rumble and hiss outside the speech band, lifts consonant clarity and levels the dialogue so loud bursts no longer bury it. Tap Clean audio again to hear the original mix.",
+        "New Enhance picture button (on by default) sharpens the video and lifts contrast, colour and brightness, so soft low-bitrate streams look closer to a real movie. A Full screen button fills the screen on Chromebook/desktop and opens the phone's full-screen player on iPhone. If a browser cannot process a stream, the player falls back to the untouched audio on its own.",
+        "Movies load more reliably: the Worker now asks vidprime for the one server that answers (vjej) first instead of firing all eight at once, retries a server once when it answers 429 / 502, accepts playlist links that have no .m3u8 ending, and the player asks again by itself when a lookup comes back empty. That makes far fewer films stop at 'the video file could not be loaded'.",
+        "Both buttons live in the row under the movie title (next to the TV Season/Episode controls) with their state highlighted, and they are remembered on this device."
+      ]
+    },
     {
       "date": "2026-12-27",
       "title": "Movie audio fix for Safari and iPhone: the system HLS player handles playback (4.2.5)",

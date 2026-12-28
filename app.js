@@ -493,7 +493,7 @@
     gameData: { favorites: [], saves: {}, syncState: "device", syncAt: 0, syncing: false, pushTimer: null },
     achromaGames: { loaded: false, loading: false, error: "", items: [], visible: 60, tab: "cloud", query: "", source: "all", favOnly: false },
     cloudGame: { open: false, id: "", name: "", url: "", proxy: false, manualProxy: false, autoProxy: false, probe: null },
-    moviePlay: { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0 },
+    moviePlay: { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, audioFxCapable: false, audioFxOff: false },
     movieProgress: { entries: {} },
     achromaMovies: {
       type: "movie", mode: "home", loaded: false, loading: false, error: "",
@@ -646,6 +646,8 @@
       autoBlank: Boolean(savedSettings.autoBlank),
       autoHealth: savedSettings.autoHealth !== false,
       musicMini: savedSettings.musicMini !== false,
+      movieCleanAudio: savedSettings.movieCleanAudio !== false,
+      moviePictureBoost: savedSettings.moviePictureBoost !== false,
       cloakAlways: savedSettings.cloakAlways !== false,
       searchEngine: SEARCH_ENGINES[savedSettings.searchEngine] ? savedSettings.searchEngine : "duckduckgo",
       theme: savedSettings.theme === "dark" ? "dark" : "light",
@@ -16870,6 +16872,7 @@
       const now = Date.now();
       if (document.hidden) { hiddenSkippedAt = now; return; }
       if (hiddenSkippedAt) { startedAt += now - hiddenSkippedAt; lastMoveAt = now; hiddenSkippedAt = 0; }
+      if (!movieAudioFxTick(v)) return;
       const time = Number(v.currentTime) || 0;
       let bufEnd = 0;
       try { if (v.buffered && v.buffered.length) bufEnd = v.buffered.end(v.buffered.length - 1); } catch {}
@@ -16888,6 +16891,225 @@
         retryMoviePlayStream();
       }
     }, 2000);
+  }
+  /* ---------- Movie audio isolation (dialogue clean-up) and picture boost ---------- */
+  let movieAudioFx = null;
+  let movieAudioCtxSeed = null;
+  function movieCleanAudioOn() { return !state.settings || state.settings.movieCleanAudio !== false; }
+  function moviePictureBoostOn() { return !state.settings || state.settings.moviePictureBoost !== false; }
+  function movieStreamSameOrigin(url) {
+    try { return new URL(url, window.location.href).origin === window.location.origin; } catch { return false; }
+  }
+  function seedMovieAudioContext() {
+    if (movieAudioCtxSeed || movieAudioFx) return;
+    if (!movieCleanAudioOn()) return;
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return;
+    try {
+      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+      const ctx = new Ctor();
+      movieAudioCtxSeed = ctx;
+      try { const p = ctx.resume(); if (p && typeof p.catch === "function") p.catch(() => {}); } catch {}
+    } catch { movieAudioCtxSeed = null; }
+  }
+  function destroyMovieAudioFx() {
+    const fx = movieAudioFx;
+    movieAudioFx = null;
+    if (fx) { try { if (fx.ctx && fx.ctx.state !== "closed") fx.ctx.close(); } catch {} }
+    const seed = movieAudioCtxSeed;
+    movieAudioCtxSeed = null;
+    if (seed) { try { if (seed.state !== "closed") seed.close(); } catch {} }
+  }
+  function movieAudioFxResume() {
+    const fx = movieAudioFx;
+    if (!fx || !fx.ctx) return;
+    if (fx.ctx.state === "suspended") {
+      try { const p = fx.ctx.resume(); if (p && typeof p.catch === "function") p.catch(() => {}); } catch {}
+    }
+  }
+  function setMovieAudioFxRoute(throughFilter) {
+    const fx = movieAudioFx;
+    if (!fx) return;
+    try { fx.source.disconnect(); } catch {}
+    if (throughFilter) {
+      try { fx.source.connect(fx.splitter); } catch {}
+      fx.active = true;
+    } else {
+      // Bypass: straight to the analyser (which feeds the speakers), no filtering.
+      try { fx.source.connect(fx.analyser); } catch {}
+      fx.active = false;
+    }
+    fx.silentTicks = 0;
+  }
+  function ensureMovieAudioFx(video) {
+    if (!video) return;
+    const mp = state.moviePlay;
+    const want = movieCleanAudioOn() && mp.audioFxCapable === true && !mp.audioFxOff;
+    if (movieAudioFx && movieAudioFx.video === video) {
+      setMovieAudioFxRoute(want);
+      if (want) movieAudioFxResume();
+      return;
+    }
+    if (!want) return;
+    destroyMovieAudioFx();
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) { mp.audioFxOff = true; return; }
+    try {
+      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+      const ctx = movieAudioCtxSeed || new Ctor();
+      movieAudioCtxSeed = null;
+      const source = ctx.createMediaElementSource(video);
+      // Dialogue sits in the centre of a stereo film mix: keep the centre, pull the wide
+      // ambience (audience noise, room tone, score) down to a fraction of its level.
+      const splitter = ctx.createChannelSplitter(2);
+      const merger = ctx.createChannelMerger(2);
+      const side = 0.18;
+      const gLL = ctx.createGain(); gLL.gain.value = 0.5 * (1 + side);
+      const gLR = ctx.createGain(); gLR.gain.value = 0.5 * (1 - side);
+      const gRL = ctx.createGain(); gRL.gain.value = 0.5 * (1 - side);
+      const gRR = ctx.createGain(); gRR.gain.value = 0.5 * (1 + side);
+      splitter.connect(gLL, 0, 0); splitter.connect(gLR, 0, 0);
+      splitter.connect(gRL, 1, 0); splitter.connect(gRR, 1, 0);
+      gLL.connect(merger, 0, 0); gRL.connect(merger, 0, 0);
+      gLR.connect(merger, 0, 1); gRR.connect(merger, 0, 1);
+      // Speech band: drop the rumble below the voice and the hiss above it, lift the consonants.
+      const highpass = ctx.createBiquadFilter(); highpass.type = "highpass"; highpass.frequency.value = 150; highpass.Q.value = 0.7;
+      const lowpass = ctx.createBiquadFilter(); lowpass.type = "lowpass"; lowpass.frequency.value = 6800; lowpass.Q.value = 0.7;
+      const voice = ctx.createBiquadFilter(); voice.type = "peaking"; voice.frequency.value = 2400; voice.Q.value = 0.9; voice.gain.value = 4;
+      // Level the dialogue up and hold the loud bursts (laughs, bangs) down.
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -30; comp.knee.value = 20; comp.ratio.value = 6; comp.attack.value = 0.005; comp.release.value = 0.22;
+      const makeup = ctx.createGain(); makeup.gain.value = 2;
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -3; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.002; limiter.release.value = 0.12;
+      const analyser = ctx.createAnalyser(); analyser.fftSize = 512;
+      merger.connect(highpass); highpass.connect(lowpass); lowpass.connect(voice);
+      voice.connect(comp); comp.connect(makeup); makeup.connect(limiter);
+      limiter.connect(analyser); analyser.connect(ctx.destination);
+      movieAudioFx = { ctx, video, source, splitter, analyser, active: false, bypassed: false, silentTicks: 0, suspendTicks: 0 };
+      setMovieAudioFxRoute(true);
+      movieAudioFxResume();
+    } catch (err) {
+      destroyMovieAudioFx();
+      state.moviePlay.audioFxOff = true;
+    }
+  }
+  function failMovieAudioFx(video) {
+    const mp = state.moviePlay;
+    mp.audioFxOff = true;
+    const at = video ? Number(video.currentTime) || 0 : 0;
+    if (at > 3) { mp.resumeAt = at; mp.resumeApplied = false; }
+    destroyMovieAudioFx();
+    const fresh = rebuildMovieVideoElement();
+    if (fresh && mp.lastUrl) {
+      updateMoviePlayNote(moviePlayPlayingNote());
+      playMovieStreamUrl(movieStreamSeq, mp.lastUrl, mp.lastSource || "");
+    }
+  }
+  function movieAudioFxTick(video) {
+    const fx = movieAudioFx;
+    const mp = state.moviePlay;
+    if (!fx || !video || fx.video !== video || mp.audioFxOff) return true;
+    if (video.paused || video.ended || video.muted || video.volume < 0.02 || video.readyState < 2) {
+      fx.silentTicks = 0;
+      return true;
+    }
+    if (fx.ctx.state !== "running") {
+      movieAudioFxResume();
+      fx.suspendTicks = (fx.suspendTicks || 0) + 1;
+      if (fx.suspendTicks >= 5) { failMovieAudioFx(video); return false; }
+      return true;
+    }
+    if (fx.suspendTicks) { fx.suspendTicks = 0; fx.silentTicks = 0; return true; }
+    let peak = 0;
+    try {
+      const analyser = fx.analyser;
+      if (typeof analyser.getFloatTimeDomainData === "function") {
+        const buf = fx.samples || (fx.samples = new Float32Array(analyser.fftSize));
+        analyser.getFloatTimeDomainData(buf);
+        for (let i = 0; i < buf.length; i += 1) { const a = Math.abs(buf[i]); if (a > peak) peak = a; }
+      } else {
+        const buf = fx.bytes || (fx.bytes = new Uint8Array(analyser.fftSize));
+        analyser.getByteTimeDomainData(buf);
+        for (let i = 0; i < buf.length; i += 1) { const a = Math.abs(buf[i] - 128) / 128; if (a > peak) peak = a; }
+      }
+    } catch { return true; }
+    if (peak > 0.0009) { fx.silentTicks = 0; return true; }
+    fx.silentTicks = (fx.silentTicks || 0) + 1;
+    if (fx.silentTicks === 6 && fx.active) {
+      // Digital silence while the film plays: hand the audio straight through and check again.
+      setMovieAudioFxRoute(false);
+      fx.bypassed = true;
+    } else if (fx.silentTicks >= (fx.bypassed ? 4 : 10)) {
+      failMovieAudioFx(video);
+      return false;
+    }
+    return true;
+  }
+  function applyMoviePictureBoost(video) {
+    const v = video || document.getElementById("moviePlayVideo");
+    if (!v) return;
+    v.classList.toggle("is-picture-boost", moviePictureBoostOn());
+  }
+  function rebuildMovieVideoElement() {
+    const old = document.getElementById("moviePlayVideo");
+    if (!old || !old.parentNode) return null;
+    const fresh = document.createElement("video");
+    fresh.id = "moviePlayVideo";
+    fresh.className = old.className;
+    fresh.setAttribute("controls", "");
+    fresh.setAttribute("playsinline", "");
+    fresh.setAttribute("preload", "metadata");
+    fresh.title = old.title || "Movie player";
+    try { old.pause(); } catch {}
+    old.removeAttribute("src");
+    try { old.load(); } catch {}
+    old.parentNode.replaceChild(fresh, old);
+    bindMovieVideoHandlers(fresh);
+    applyMoviePictureBoost(fresh);
+    return fresh;
+  }
+  function bindMovieVideoHandlers(video) {
+    if (!video) return;
+    let lastProgressAt = 0;
+    const saveSpot = () => {
+      const mp = state.moviePlay;
+      if (!mp.open || !mp.progressKey) return;
+      movieProgressSave(mp.progressKey, mp, video);
+    };
+    video.addEventListener("error", () => {
+      if (!state.moviePlay.open || !movieStreamWatch || !video.currentSrc) return;
+      if (video.dataset.nativeHls === "1") return;
+      stopMovieStreamWatch();
+      destroyMovieHls();
+      retryMoviePlayStream();
+    });
+    video.addEventListener("timeupdate", () => {
+      const now = Date.now();
+      if (now - lastProgressAt < 5000) return;
+      lastProgressAt = now;
+      saveSpot();
+    });
+    video.addEventListener("pause", saveSpot);
+    video.addEventListener("ended", () => {
+      const mp = state.moviePlay;
+      if (mp.open && mp.progressKey) movieProgressRemove(mp.progressKey);
+    });
+    video.addEventListener("play", movieAudioFxResume);
+    video.addEventListener("playing", movieAudioFxResume);
+  }
+  function syncMovieEnhanceButtons() {
+    const clean = document.getElementById("moviePlayCleanAudio");
+    if (clean) clean.setAttribute("aria-pressed", movieCleanAudioOn() ? "true" : "false");
+    const boost = document.getElementById("moviePlayBoost");
+    if (boost) boost.setAttribute("aria-pressed", moviePictureBoostOn() ? "true" : "false");
+  }
+  function movieEnhanceToolsHtml() {
+    return `<span class="movie-play-enhance">
+        <button type="button" class="btn btn-sm" id="moviePlayCleanAudio" data-movie-play-action="clean-audio" aria-pressed="${movieCleanAudioOn() ? "true" : "false"}" title="Keep the dialogue, turn the background noise down">${icon("volume-2", "icon icon-sm")} Clean audio</button>
+        <button type="button" class="btn btn-sm" id="moviePlayBoost" data-movie-play-action="picture-boost" aria-pressed="${moviePictureBoostOn() ? "true" : "false"}" title="Sharper, richer picture">${icon("sparkles", "icon icon-sm")} Enhance picture</button>
+        <button type="button" class="btn btn-sm" id="moviePlayFullscreen" data-movie-play-action="fullscreen">${icon("maximize", "icon icon-sm")} Full screen</button>
+      </span>`;
   }
   function playMovieStreamUrl(seq, url, source) {
     const mp = state.moviePlay;
@@ -16951,16 +17173,24 @@
         };
         v.addEventListener("error", onNativeError);
         v.dataset.nativeHls = "1";
+        // The relay answers with Access-Control-Allow-Origin, so this cross-origin stream can still be
+        // piped through the clean-audio filter.
+        v.crossOrigin = "anonymous";
         v.src = apiUrl(`/api/movies/hls?url=${encodeURIComponent(url)}`);
+        state.moviePlay.audioFxCapable = true;
+        ensureMovieAudioFx(v);
         v.load();
         startPlaying();
         return;
       }
       v.dataset.nativeHls = "";
+      v.removeAttribute("crossorigin");
       ensureHlsLib().then(HlsLib => {
         if (seq !== movieStreamSeq || !state.moviePlay.open) return;
         if (HlsLib && typeof HlsLib === "function" && HlsLib.isSupported && HlsLib.isSupported()) {
           destroyMovieHls();
+          state.moviePlay.audioFxCapable = true;
+          ensureMovieAudioFx(v);
           const hls = new HlsLib({ enableWorker: true });
           movieHls = hls;
           hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
@@ -16979,17 +17209,24 @@
           hls.attachMedia(v);
           hls.loadSource(apiUrl(`/api/movies/hls?url=${encodeURIComponent(url)}`));
         } else {
+          state.moviePlay.audioFxCapable = movieStreamSameOrigin(url);
+          ensureMovieAudioFx(v);
           v.src = url;
           v.load();
           startPlaying();
         }
       }).catch(() => {
         if (seq !== movieStreamSeq || !state.moviePlay.open) return;
+        state.moviePlay.audioFxCapable = movieStreamSameOrigin(url);
+        ensureMovieAudioFx(v);
         v.src = url;
         v.load();
         startPlaying();
       });
     } else {
+      v.removeAttribute("crossorigin");
+      state.moviePlay.audioFxCapable = movieStreamSameOrigin(url);
+      ensureMovieAudioFx(v);
       v.src = url;
       v.load();
       startPlaying();
@@ -17031,9 +17268,16 @@
           playMovieStreamUrl(seq, cur.lastUrl, cur.lastSource || "");
           return;
         }
+        if ((cur.lookupRetries || 0) < 1) {
+          cur.lookupRetries = (cur.lookupRetries || 0) + 1;
+          updateMoviePlayNote(`No file answered yet — asking the servers again for <strong>${esc(mp.title || "your movie")}</strong>…`);
+          setTimeout(() => { if (seq === movieStreamSeq && state.moviePlay.open) loadMoviePlayStream(); }, 900);
+          return;
+        }
         updateMoviePlayNote(`That movie's video file could not be loaded right now. Tap <strong>Reload</strong> to try again.`);
         return;
       }
+      cur.lookupRetries = 0;
       if (data && data.source) {
         cur.tried = Array.isArray(cur.tried) ? cur.tried : [];
         if (!cur.tried.includes(data.source)) cur.tried.push(data.source);
@@ -17055,9 +17299,9 @@
     if (title) title.textContent = item.title || "Movie";
     const tools = document.getElementById("moviePlayTools");
     if (tools) {
-      tools.innerHTML = isTv
+      tools.innerHTML = (isTv
         ? `<span class="movie-play-tv"><label for="moviePlaySeason">Season</label><input class="field" id="moviePlaySeason" type="number" min="1" max="99" inputmode="numeric" value="${attr(Math.max(1, mp.season || 1))}" aria-label="Season"><label for="moviePlayEpisode">Episode</label><input class="field" id="moviePlayEpisode" type="number" min="1" max="999" inputmode="numeric" value="${attr(Math.max(1, mp.episode || 1))}" aria-label="Episode"><button type="button" class="btn btn-sm" data-movie-play-action="load-episode">${icon("play", "icon icon-sm")} Load</button></span>`
-        : "";
+        : "") + movieEnhanceToolsHtml();
     }
     loadMoviePlayStream();
   }
@@ -17078,7 +17322,8 @@
     }
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
     closeMoviePlayOverlay(true);
-    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: "", season, episode, item, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey, resumeAt, resumeApplied: false, forceHls: false };
+    seedMovieAudioContext();
+    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: "", season, episode, item, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey, resumeAt, resumeApplied: false, forceHls: false, audioFxCapable: false, audioFxOff: false };
     const overlay = document.createElement("div");
     overlay.id = "moviePlayOverlay";
     overlay.className = "cloud-game-overlay movie-play-overlay";
@@ -17106,30 +17351,8 @@
     document.body.classList.add("no-scroll");
     const video = document.getElementById("moviePlayVideo");
     if (video) {
-      let lastProgressAt = 0;
-      const saveSpot = () => {
-        const mp = state.moviePlay;
-        if (!mp.open || !mp.progressKey) return;
-        movieProgressSave(mp.progressKey, mp, video);
-      };
-      video.addEventListener("error", () => {
-        if (!state.moviePlay.open || !movieStreamWatch || !video.currentSrc) return;
-        if (video.dataset.nativeHls === "1") return;
-        stopMovieStreamWatch();
-        destroyMovieHls();
-        retryMoviePlayStream();
-      });
-      video.addEventListener("timeupdate", () => {
-        const now = Date.now();
-        if (now - lastProgressAt < 5000) return;
-        lastProgressAt = now;
-        saveSpot();
-      });
-      video.addEventListener("pause", saveSpot);
-      video.addEventListener("ended", () => {
-        const mp = state.moviePlay;
-        if (mp.open && mp.progressKey) movieProgressRemove(mp.progressKey);
-      });
+      bindMovieVideoHandlers(video);
+      applyMoviePictureBoost(video);
     }
     updateMoviePlayOverlay();
     overlay.addEventListener("click", event => { if (event.target === overlay) closeMoviePlayOverlay(); });
@@ -17140,12 +17363,59 @@
   }
   function handleMoviePlayAction(action) {
     if (action === "close") { closeMoviePlayOverlay(); return; }
+    if (action === "clean-audio") {
+      const on = !movieCleanAudioOn();
+      state.settings.movieCleanAudio = on;
+      saveSettings();
+      const v = document.getElementById("moviePlayVideo");
+      const mp = state.moviePlay;
+      if (on && mp.audioFxOff) mp.audioFxOff = false;
+      if (v) {
+        ensureMovieAudioFx(v);
+        movieAudioFxResume();
+      }
+      syncMovieEnhanceButtons();
+      if (on && mp.audioFxCapable !== true) {
+        updateMoviePlayNote(`Clean audio is on — it starts filtering as soon as the movie's player file loads.`);
+      } else if (on) {
+        updateMoviePlayNote(`<strong>Clean audio on:</strong> dialogue stays up front while background noise, rumble and wide off-centre sound are pulled down. Tap <strong>Clean audio</strong> again for the original mix.`);
+      } else {
+        updateMoviePlayNote(moviePlayPlayingNote());
+      }
+      return;
+    }
+    if (action === "picture-boost") {
+      const on = !moviePictureBoostOn();
+      state.settings.moviePictureBoost = on;
+      saveSettings();
+      applyMoviePictureBoost();
+      syncMovieEnhanceButtons();
+      return;
+    }
+    if (action === "fullscreen") {
+      const overlay = document.getElementById("moviePlayOverlay");
+      const v = document.getElementById("moviePlayVideo");
+      const full = document.fullscreenElement || document.webkitFullscreenElement;
+      if (full) {
+        try { (document.exitFullscreen || document.webkitExitFullscreen || function () {}).call(document); } catch {}
+        return;
+      }
+      const el = overlay || v;
+      if (!el) return;
+      try {
+        if (el.requestFullscreen) { const p = el.requestFullscreen(); if (p && typeof p.catch === "function") p.catch(() => { if (v && v.webkitEnterFullscreen) v.webkitEnterFullscreen(); }); return; }
+        if (el.webkitRequestFullscreen) { el.webkitRequestFullscreen(); return; }
+        if (v && v.webkitEnterFullscreen) { v.webkitEnterFullscreen(); return; }
+      } catch {}
+      return;
+    }
     if (action === "unmute") {
       const v = document.getElementById("moviePlayVideo");
       if (v) {
         v.muted = false;
         try { const started = v.play(); if (started && typeof started.catch === "function") started.catch(() => {}); } catch {}
       }
+      movieAudioFxResume();
       setMoviePlayMutedUi(false);
       updateMoviePlayNote(moviePlayPlayingNote());
       return;
@@ -17176,7 +17446,7 @@
     }
     if (action === "reload") {
       const mp = state.moviePlay;
-      if (mp.open) { mp.tried = []; mp.reuseCount = 0; }
+      if (mp.open) { mp.tried = []; mp.reuseCount = 0; mp.lookupRetries = 0; }
       loadMoviePlayStream();
       return;
     }
@@ -17190,6 +17460,8 @@
       const savedEp = movieProgressGet(mp.progressKey);
       mp.resumeAt = savedEp ? Number(savedEp.time) || 0 : 0;
       mp.resumeApplied = false;
+      mp.lookupRetries = 0;
+      mp.tried = [];
       setMoviePlayRestartUi(false);
       updateMoviePlayOverlay();
     }
@@ -17205,12 +17477,13 @@
     movieLoadedMetaHandler = null;
     stopMovieStreamWatch();
     destroyMovieHls();
+    destroyMovieAudioFx();
     const video = closingVideo;
     if (video) { try { video.pause(); } catch {} video.removeAttribute("src"); }
     const existing = document.getElementById("moviePlayOverlay");
     if (existing) existing.remove();
     const wasOpen = mp.open;
-    state.moviePlay = { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey: "", resumeAt: 0, resumeApplied: false };
+    state.moviePlay = { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey: "", resumeAt: 0, resumeApplied: false, audioFxCapable: false, audioFxOff: false };
     if (!silent && wasOpen && (!dom.modalRoot || dom.modalRoot.hidden)) document.body.classList.remove("no-scroll");
     if (!silent && currentRoute() === "movies") { try { renderRoute({ preserveScroll: true }); } catch {} }
   }

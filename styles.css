@@ -2597,6 +2597,14 @@ body.has-focus-mini:not(.has-mini-player) .call-dock { bottom: calc(max(14px, en
 .movie-play-tv .field { width: 58px; min-height: 28px !important; height: 28px !important; padding: 0 6px !important; font-size: 12px !important; }
 .movie-play-tv .btn { height: 28px !important; min-height: 28px !important; }
 .movie-play-video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+.movie-play-video.is-picture-boost { filter: contrast(1.1) saturate(1.18) brightness(1.04) url(#moviePictureSharp); }
+.movie-play-enhance { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.movie-play-tools .btn[aria-pressed="true"] { background: var(--accent-soft) !important; border-color: var(--accent) !important; color: var(--accent) !important; }
+.movie-play-overlay:fullscreen, .movie-play-overlay:-webkit-full-screen { background: #000; }
+.movie-play-overlay:fullscreen .movie-play-bar, .movie-play-overlay:-webkit-full-screen .movie-play-bar,
+.movie-play-overlay:fullscreen .movie-play-tools, .movie-play-overlay:-webkit-full-screen .movie-play-tools,
+.movie-play-overlay:fullscreen .cloud-game-note, .movie-play-overlay:-webkit-full-screen .cloud-game-note { display: none; }
+.movie-play-overlay:fullscreen .cloud-game-frame-wrap, .movie-play-overlay:-webkit-full-screen .cloud-game-frame-wrap { flex: 1 1 auto; height: auto; }
 @media (max-width: 640px) {
   .movie-play-provider-row { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
   .movie-play-provider-row .chip { flex: none; }
