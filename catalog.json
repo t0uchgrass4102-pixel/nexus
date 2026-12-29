@@ -1,5 +1,5 @@
 {
-  "version": "4.2.10",
+  "version": "4.2.11",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-29",
+      "title": "Full films are found again — newest uploads searched, English copies first (4.2.11)",
+      "items": [
+        "Movies like Avengers: Doomsday and Dune: Part Three said 'Not in the free library yet' even though the Internet Archive has full copies: those uploads have no downloads, so a lookup sorted only by popularity never saw them. The library lookup now also searches the newest uploads (sorted by date added), checks up to 12 matching copies instead of 6, and accepts a copy when its file name matches the title (uploads are often filed inside an unrelated item).",
+        "When several copies match, copies marked as another language (Hindi, Telugu, Japanese, Korean, Spanish, French, dubbed, multi-audio…) are kept as a last resort so an English copy is played first, and of those the longest print is chosen so a full film beats a clip or a short edit.",
+        "Empty-result panels now appear far less often; everything else (subtitles off, Clean audio, Enhance picture, Full screen, Reload, Continue watching) is unchanged."
+      ]
+    },
     {
       "date": "2026-12-29",
       "title": "No subtitles over the movie and no Japanese copies when an English one exists (4.2.10)",
