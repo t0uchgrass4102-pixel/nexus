@@ -1,5 +1,5 @@
 {
-  "version": "4.3.2",
+  "version": "4.3.3",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-29",
+      "title": "Proxy pages stop reloading themselves, so Instagram loads (4.3.3)",
+      "items": [
+        "Every proxied page was quietly reloading itself about twice a second on newer iPhones and iPads. The proxy rewrites the page address when a site opens (history.replaceState) and its navigation guard also listened to those same-document history changes, so it treated the proxy's own rewrite as a redirect and loaded the page again — cancelling scripts that were still downloading. Instagram's scripts never finished, so its app gave up and drew 'Page isn't available'.",
+        "The navigation guard now skips same-document history changes (pushState/replaceState/hash) and only rewrites real navigations, link clicks, location.assign/replace and form submits. Proxied pages load once and stay put, so the pages that were failing (Instagram and any site that uses the history API) can finish booting.",
+        "Everything else in the proxy is unchanged: cloak bar, bookmarks, private mode, Nexus Lens, and the 4.3.2 mapping of location.origin requests back to the proxied site."
+      ]
+    },
     {
       "date": "2026-12-29",
       "title": "Proxy fix: Instagram's 'Page isn't available' (4.3.2)",
