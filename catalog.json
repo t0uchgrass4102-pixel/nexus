@@ -1,5 +1,5 @@
 {
-  "version": "4.2.7",
+  "version": "4.2.8",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-29",
+      "title": "Stronger audio isolation: speech gate and tighter dialogue filter (4.2.8)",
+      "items": [
+        "Clean audio now gates quiet sound: a speech gate (an AudioWorklet in the player) pushes down anything well below the dialogue level — room tone, audience murmurs, coughs, laughs between lines, hiss and hum — while the film's own voices pass untouched. Its threshold follows the film's loudness, so it works on quiet and loud mixes alike.",
+        "The dialogue filter is tighter too: the stereo picture is narrowed further to the centre where voices sit (side sound down to 8%), the speech band runs 170 Hz – 5.6 kHz to cut rumble and hiss, presence at 2.4 kHz is lifted more, and the compressor/limiter levels quiet dialogue up while holding laughs and bangs down.",
+        "Clean audio is on by default and remembered on this device; tap the button in the movie player to hear the original mix. It runs on every film the player shows, including the Internet Archive library playback and direct MP4s relayed through the Worker.",
+        "Content Security Policy now allows blob: for scripts so the gate can load; nothing else in the app changed."
+      ]
+    },
     {
       "date": "2026-12-29",
       "title": "Movies play from the free Internet Archive library — no third-party stream servers (4.2.7)",

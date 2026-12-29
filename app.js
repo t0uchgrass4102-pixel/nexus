@@ -16942,6 +16942,74 @@
     }
     fx.silentTicks = 0;
   }
+  let movieGateUrl = "";
+  function movieGateModuleUrl() {
+    if (movieGateUrl) return movieGateUrl;
+    // Speech gate: sounds well below the dialogue level (room noise, audience murmurs, hum) are
+    // pushed down further, while voices pass untouched. The threshold follows the film's own level.
+    const src = `
+class MovieGateProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.env = 0;
+    this.level = 0;
+    this.gain = 1;
+  }
+  process(inputs, outputs) {
+    const input = inputs[0];
+    const output = outputs[0];
+    if (!input || !input.length || !output || !output.length) return true;
+    const frames = output[0].length;
+    const outCh = output.length;
+    const inCh = input.length;
+    const envAttack = 1 - Math.exp(-1 / (0.004 * sampleRate));
+    const envRelease = 1 - Math.exp(-1 / (0.12 * sampleRate));
+    const levelRelease = 1 - Math.exp(-1 / (1.2 * sampleRate));
+    const gainAttack = 1 - Math.exp(-1 / (0.005 * sampleRate));
+    const gainRelease = 1 - Math.exp(-1 / (0.16 * sampleRate));
+    for (let i = 0; i < frames; i++) {
+      let peak = 0;
+      for (let c = 0; c < inCh; c++) {
+        const a = Math.abs(input[c][i] || 0);
+        if (a > peak) peak = a;
+      }
+      this.env += (peak - this.env) * (peak > this.env ? envAttack : envRelease);
+      this.level += (peak - this.level) * (peak > this.level ? 0.0008 : levelRelease);
+      const thresh = Math.max(0.006, this.level * 0.18);
+      let target = 1;
+      if (this.env < thresh) {
+        const ratio = this.env / thresh;
+        target = 0.08 + 0.92 * Math.pow(ratio, 1.4);
+      }
+      this.gain += (target - this.gain) * (target > this.gain ? gainAttack : gainRelease);
+      for (let c = 0; c < outCh; c++) {
+        const x = input[c] ? input[c][i] || 0 : 0;
+        output[c][i] = x * this.gain;
+      }
+    }
+    return true;
+  }
+}
+registerProcessor("movie-gate", MovieGateProcessor);
+`;
+    try {
+      movieGateUrl = URL.createObjectURL(new Blob([src], { type: "application/javascript" }));
+    } catch { movieGateUrl = ""; }
+    return movieGateUrl;
+  }
+  function attachMovieGate(fx) {
+    if (!fx || !fx.ctx || !fx.ctx.audioWorklet || typeof window.AudioWorkletNode !== "function") return;
+    const url = movieGateModuleUrl();
+    if (!url) return;
+    fx.ctx.audioWorklet.addModule(url).then(() => {
+      if (movieAudioFx !== fx || fx.ctx.state === "closed" || fx.gate) return;
+      const gate = new AudioWorkletNode(fx.ctx, "movie-gate", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] });
+      try { fx.limiter.disconnect(fx.analyser); } catch {}
+      fx.limiter.connect(gate);
+      gate.connect(fx.analyser);
+      fx.gate = gate;
+    }).catch(() => {});
+  }
   function ensureMovieAudioFx(video) {
     if (!video) return;
     const mp = state.moviePlay;
@@ -16964,7 +17032,7 @@
       // ambience (audience noise, room tone, score) down to a fraction of its level.
       const splitter = ctx.createChannelSplitter(2);
       const merger = ctx.createChannelMerger(2);
-      const side = 0.18;
+      const side = 0.08;
       const gLL = ctx.createGain(); gLL.gain.value = 0.5 * (1 + side);
       const gLR = ctx.createGain(); gLR.gain.value = 0.5 * (1 - side);
       const gRL = ctx.createGain(); gRL.gain.value = 0.5 * (1 - side);
@@ -16974,20 +17042,21 @@
       gLL.connect(merger, 0, 0); gRL.connect(merger, 0, 0);
       gLR.connect(merger, 0, 1); gRR.connect(merger, 0, 1);
       // Speech band: drop the rumble below the voice and the hiss above it, lift the consonants.
-      const highpass = ctx.createBiquadFilter(); highpass.type = "highpass"; highpass.frequency.value = 150; highpass.Q.value = 0.7;
-      const lowpass = ctx.createBiquadFilter(); lowpass.type = "lowpass"; lowpass.frequency.value = 6800; lowpass.Q.value = 0.7;
-      const voice = ctx.createBiquadFilter(); voice.type = "peaking"; voice.frequency.value = 2400; voice.Q.value = 0.9; voice.gain.value = 4;
+      const highpass = ctx.createBiquadFilter(); highpass.type = "highpass"; highpass.frequency.value = 170; highpass.Q.value = 0.7;
+      const lowpass = ctx.createBiquadFilter(); lowpass.type = "lowpass"; lowpass.frequency.value = 5600; lowpass.Q.value = 0.7;
+      const voice = ctx.createBiquadFilter(); voice.type = "peaking"; voice.frequency.value = 2400; voice.Q.value = 1; voice.gain.value = 5;
       // Level the dialogue up and hold the loud bursts (laughs, bangs) down.
       const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -30; comp.knee.value = 20; comp.ratio.value = 6; comp.attack.value = 0.005; comp.release.value = 0.22;
-      const makeup = ctx.createGain(); makeup.gain.value = 2;
+      comp.threshold.value = -32; comp.knee.value = 18; comp.ratio.value = 8; comp.attack.value = 0.005; comp.release.value = 0.25;
+      const makeup = ctx.createGain(); makeup.gain.value = 2.6;
       const limiter = ctx.createDynamicsCompressor();
-      limiter.threshold.value = -3; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.002; limiter.release.value = 0.12;
+      limiter.threshold.value = -2; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.002; limiter.release.value = 0.12;
       const analyser = ctx.createAnalyser(); analyser.fftSize = 512;
       merger.connect(highpass); highpass.connect(lowpass); lowpass.connect(voice);
       voice.connect(comp); comp.connect(makeup); makeup.connect(limiter);
       limiter.connect(analyser); analyser.connect(ctx.destination);
-      movieAudioFx = { ctx, video, source, splitter, analyser, active: false, bypassed: false, silentTicks: 0, suspendTicks: 0 };
+      movieAudioFx = { ctx, video, source, splitter, analyser, limiter, active: false, bypassed: false, silentTicks: 0, suspendTicks: 0 };
+      attachMovieGate(movieAudioFx);
       setMovieAudioFxRoute(true);
       movieAudioFxResume();
     } catch (err) {
@@ -17396,7 +17465,7 @@
       if (on && mp.audioFxCapable !== true) {
         updateMoviePlayNote(`Clean audio is on — it starts filtering as soon as the movie's player file loads.`);
       } else if (on) {
-        updateMoviePlayNote(`<strong>Clean audio on:</strong> dialogue stays up front while background noise, rumble and wide off-centre sound are pulled down. Tap <strong>Clean audio</strong> again for the original mix.`);
+        updateMoviePlayNote(`<strong>Clean audio on:</strong> dialogue stays up front while background noise, rumble and wide off-centre sound are pulled down, and quiet sounds between lines (coughs, murmurs, hiss) are pushed right back by the speech gate. Tap <strong>Clean audio</strong> again for the original mix.`);
       } else {
         updateMoviePlayNote(moviePlayPlayingNote());
       }
