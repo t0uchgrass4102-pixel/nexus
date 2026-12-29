@@ -2597,7 +2597,11 @@ body.has-focus-mini:not(.has-mini-player) .call-dock { bottom: calc(max(14px, en
 .movie-play-tv .field { width: 58px; min-height: 28px !important; height: 28px !important; padding: 0 6px !important; font-size: 12px !important; }
 .movie-play-tv .btn { height: 28px !important; min-height: 28px !important; }
 .movie-play-video { width: 100%; height: 100%; object-fit: contain; background: #000; }
-.movie-play-video.is-picture-boost { filter: contrast(1.1) saturate(1.18) brightness(1.04) url(#moviePictureSharp); }
+.movie-play-video.is-picture-boost { filter: contrast(1.1) saturate(1.18) brightness(1.04); }
+.movie-play-empty { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 18px; background: #0b1220; color: #fff; text-align: center; }
+.movie-play-empty[hidden] { display: none !important; }
+.movie-play-empty h3 { margin: 0; font-size: 16px; }
+.movie-play-empty p { margin: 0; font-size: 12.5px; line-height: 1.5; color: #cbd5e1; max-width: 420px; }
 .movie-play-enhance { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .movie-play-tools .btn[aria-pressed="true"] { background: var(--accent-soft) !important; border-color: var(--accent) !important; color: var(--accent) !important; }
 .movie-play-overlay:fullscreen, .movie-play-overlay:-webkit-full-screen { background: #000; }

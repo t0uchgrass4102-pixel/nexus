@@ -16835,6 +16835,18 @@
     const note = document.getElementById("moviePlayNote");
     if (note && html) note.innerHTML = `${icon("shield", "icon icon-sm")}<span>${html}</span>`;
   }
+  function showMoviePlayEmpty(html) {
+    const box = document.getElementById("moviePlayEmpty");
+    if (!box) return;
+    box.innerHTML = html;
+    box.hidden = false;
+  }
+  function hideMoviePlayEmpty() {
+    const box = document.getElementById("moviePlayEmpty");
+    if (!box) return;
+    box.hidden = true;
+    box.innerHTML = "";
+  }
   function setMoviePlayMutedUi(muted) {
     const btn = document.getElementById("moviePlayUnmute");
     if (btn) btn.hidden = !muted;
@@ -17087,7 +17099,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
     if (fx.ctx.state !== "running") {
       movieAudioFxResume();
       fx.suspendTicks = (fx.suspendTicks || 0) + 1;
-      if (fx.suspendTicks >= 5) { failMovieAudioFx(video); return false; }
+      if (fx.suspendTicks >= 15) { failMovieAudioFx(video); return false; }
       return true;
     }
     if (fx.suspendTicks) { fx.suspendTicks = 0; fx.silentTicks = 0; return true; }
@@ -17188,6 +17200,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
     if (source) mp.lastSource = source;
     const v = document.getElementById("moviePlayVideo");
     if (!v) return;
+    hideMoviePlayEmpty();
     v.dataset.nativeHls = "";
     const applyResume = () => {
       const cur = state.moviePlay;
@@ -17317,6 +17330,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
     const video = document.getElementById("moviePlayVideo");
     stopMovieStreamWatch();
     destroyMovieHls();
+    hideMoviePlayEmpty();
     if (video) {
       try { video.pause(); } catch {}
       video.removeAttribute("src");
@@ -17353,6 +17367,9 @@ registerProcessor("movie-gate", MovieGateProcessor);
           return;
         }
         updateMoviePlayNote(`No free licensed copy of <strong>${esc(mp.title || "your movie")}</strong> is in the Internet Archive library yet. Tap <strong>Reload</strong> to check again, or open a free licensed service inside Nexus:${moviePlayServiceButtonsHtml(mp.title || "")}`);
+        showMoviePlayEmpty(`<h3>Not in the free library yet</h3>
+          <p>No free licensed copy of <strong>${esc(mp.title || "this title")}</strong> is on the Internet Archive right now. Tap <strong>Reload</strong> to check again, or open one of these licensed services inside Nexus.</p>
+          ${moviePlayServiceButtonsHtml(mp.title || "")}`);
         return;
       }
       cur.lookupRetries = 0;
@@ -17431,6 +17448,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
       <div class="movie-play-tools" id="moviePlayTools"></div>
       <div class="cloud-game-frame-wrap">
         <video id="moviePlayVideo" class="cloud-game-frame movie-play-video" controls playsinline preload="metadata" title="Movie player"></video>
+        <div class="movie-play-empty" id="moviePlayEmpty" hidden></div>
       </div>
       <div class="cloud-game-note" id="moviePlayNote"></div>
     </div>`;
