@@ -1,5 +1,5 @@
 {
-  "version": "4.2.12",
+  "version": "4.2.13",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-29",
+      "title": "Right film picked: copies are grouped by runtime, so an odd upload can't be played instead (4.2.13)",
+      "items": [
+        "The wrong Spider-Man: Brand New Day was playing: one upload of a different length (2 h 36 m) was chosen over the real film because the longest copy won. The library lookup now groups matching copies by their runtime — real releases of a film share one runtime — plays the largest group, and inside it the biggest file for the best picture.",
+        "That fixes Spider-Man: Brand New Day (now the standard 2 h 25 m release instead of the odd 2 h 36 m upload) and protects every other title from fan edits, compilations or stray uploads that happen to share the name. The rest of the rules are unchanged: English copies first, subtitles off, library first with the backup stream when the library has no copy."
+      ]
+    },
     {
       "date": "2026-12-29",
       "title": "Every title plays: backup video stream when the free library has no copy (4.2.12)",
