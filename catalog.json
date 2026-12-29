@@ -1,5 +1,5 @@
 {
-  "version": "4.2.13",
+  "version": "4.3.0",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-29",
+      "title": "Workspace page, AI answer style and effort, and a neater Nexus look (4.3.0)",
+      "items": [
+        "New Workspace page in Apps & Tools (route workspace): write index.html, styles.css and app.js in a code editor with file tabs, switch between Code, Preview and side-by-side views, press Run to load the live preview (sandboxed so it can't touch Nexus), Tab inserts spaces, and the whole project is saved on this device in localStorage. New project resets to a small working sample.",
+        "Multi-AI Hub gets the answer controls ElWeb has: an Answer style picker (Concise / Balanced / Detailed) and an Effort picker (Quick / Balanced / Deep) next to the composer. The choice is remembered on this device and quietly shapes the prompt sent to the model; the conversation itself is unchanged.",
+        "A light polish keeps Nexus looking like Nexus: warm paper canvas, orange Ember accents, rounder cards (18px), softer shadows on cards, pill chips, rounder inputs and buttons, and tighter heading spacing — nothing borrowed from ElWeb's forest/lime palette."
+      ]
+    },
     {
       "date": "2026-12-29",
       "title": "Right film picked: copies are grouped by runtime, so an odd upload can't be played instead (4.2.13)",

@@ -43,7 +43,10 @@
     gameData: "portal.games.v1",
     theme: "portal.theme.v1",
     layout: "portal.layout.v1",
-    movieProgress: "portal.movies.progress.v1"
+    movieProgress: "portal.movies.progress.v1",
+    aiStyle: "portal.ai.style.v1",
+    aiEffort: "portal.ai.effort.v1",
+    workspace: "portal.workspace.v1"
   };
 
   const MUSIC_STORE = {
@@ -64,6 +67,7 @@
     social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
     music: "Music", chromebook: "Simulations",
     notes: "Notes & Planner",
+    workspace: "Workspace",
     quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Dev Tools", ps5: "PS5 Port", roblox: "Roblox", trust: "How Nexus Works"
   };
 
@@ -73,6 +77,7 @@
     social: "share-2", youtube: "play", tiktok: "music",
     music: "headphones", chromebook: "laptop",
     notes: "clipboard",
+    workspace: "code",
     quiz: "book-open", proxies: "globe", ai: "bot", devtools: "terminal", ps5: "gamepad", roblox: "box", trust: "shield"
   };
 
@@ -417,8 +422,10 @@
     ai: {
       model: "fast", messages: [], busy: false, drawerOpen: false, draft: "",
       pendingImage: "", pendingName: "", lastRequest: null, typingLabel: "", cooldownUntil: 0,
+      style: "balanced", effort: "balanced",
       voice: { active: false, rec: null, input: null, base: "" }
     },
+    workspace: null,
     screen: { stream: null, active: false },
     aiFileInput: null,
     usage: { date: "", launches: 0, proxyOpens: 0 },
@@ -707,6 +714,8 @@
     loadNotesState();
     loadFocusState();
     loadMovieProgress();
+    try { const st = localStorage.getItem(LS.aiStyle); state.ai.style = ["concise", "balanced", "detailed"].includes(st) ? st : "balanced"; } catch {}
+    try { const ef = localStorage.getItem(LS.aiEffort); state.ai.effort = ["quick", "balanced", "deep"].includes(ef) ? ef : "balanced"; } catch {}
     state.browser.clean = lsGet(LS.browserClean, false) === true;
     loadShortcutsState();
     loadGameDataState();
@@ -2387,6 +2396,7 @@
           { route: "roblox", label: "Roblox", icon: "box" }
         ]},
         { route: "notes", label: "Notes & Planner", icon: "clipboard" },
+        { route: "workspace", label: "Workspace", icon: "code" },
         { route: "quiz", label: "Quiz & Study Tools", icon: "book-open" },
         { route: "music", label: "Music", icon: "headphones" },
         { route: "chromebook", label: "Simulations", icon: "laptop" },
@@ -2700,6 +2710,7 @@
     else if (route === "movies") dom.view.innerHTML = moviesViewHtml();
     else if (route === "social") dom.view.innerHTML = socialViewHtml();
     else if (route === "notes") dom.view.innerHTML = notesViewHtml();
+    else if (route === "workspace") dom.view.innerHTML = workspaceViewHtml();
     else if (route === "quiz") dom.view.innerHTML = quizViewHtml();
     else if (route === "proxies") dom.view.innerHTML = proxiesViewHtml();
     else if (route === "youtube") dom.view.innerHTML = youtubeViewHtml();
@@ -2720,6 +2731,7 @@
     }
     if (route === "friends") loadFriends();
     if (route === "soundboard") initSoundboardPage();
+    if (route === "workspace") initWorkspace();
     if (route === "roblox") initRobloxPage();
     if (route === "games") { updateArcadeRoomUi(); ensureAchromaGamesLoaded(); }
     if (route === "home") setTimeout(() => { ensureCoreStatusFresh(); updateHomeCoreStatus(); }, 0);
@@ -3248,6 +3260,130 @@
       ${pageHeadHtml("Cloud & Sandbox", "Cloud gaming launch pages and lightweight browser sandboxes. Services may require their own free accounts and queue times.", `<button type="button" class="btn" data-route="proxies">${icon("globe")} Open browser sandbox</button>`, "cloud")}
       <div class="notice">${icon("info")}<div>Cloud gaming services stream from their own servers inside the built-in proxy browser. Tap <strong>Full screen</strong> for the biggest view, or use Direct if a page refuses the proxy. The browser sandbox uses your active proxy node.</div></div>
       <div class="tool-grid mt-4">${ids.map(id => toolCardHtml(id)).join("") || `<div class="empty-state">${icon("cloud")}<h3>No cloud apps loaded</h3><p>Add entries to the cloud section of <span class="inline-code">catalog.json</span>.</p></div>`}</div>`;
+  }
+
+  /* ---------- Workspace (code editor with a live preview, saved on this device) ---------- */
+
+  const WORKSPACE_FILES = ["index.html", "styles.css", "app.js"];
+  const WORKSPACE_SAMPLE = {
+    "index.html": `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My page</title>
+</head>
+<body>
+  <main>
+    <h1>Hello from Nexus Workspace</h1>
+    <p>Edit the files on the left, then press <strong>Run</strong>.</p>
+    <button id="go">Tap me</button>
+  </main>
+</body>
+</html>`,
+    "styles.css": `body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f5f2e9; color: #12211c; }
+main { max-width: 520px; margin: 0 auto; padding: 28px 20px; }
+h1 { font-size: 24px; letter-spacing: -0.02em; }
+button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316; color: #fff; font-weight: 700; }`,
+    "app.js": `document.getElementById("go")?.addEventListener("click", () => {
+  document.body.insertAdjacentHTML("beforeend", "<p id=hi>Clicked!</p>");
+});`
+  };
+  function workspaceState() {
+    if (state.workspace && state.workspace.files) return state.workspace;
+    const saved = lsGet(LS.workspace, null);
+    const files = saved && saved.files && typeof saved.files === "object" ? saved.files : {};
+    const pick = name => (typeof files[name] === "string" ? files[name] : WORKSPACE_SAMPLE[name]);
+    state.workspace = {
+      files: { "index.html": pick("index.html"), "styles.css": pick("styles.css"), "app.js": pick("app.js") },
+      active: WORKSPACE_FILES.includes(saved && saved.active) ? saved.active : "index.html",
+      view: ["split", "code", "preview"].includes(saved && saved.view) ? saved.view : "split"
+    };
+    return state.workspace;
+  }
+  function workspaceSave() {
+    const ws = workspaceState();
+    lsSet(LS.workspace, { files: ws.files, active: ws.active, view: ws.view });
+  }
+  function workspaceDoc() {
+    const ws = workspaceState();
+    let html = String(ws.files["index.html"] || "");
+    const style = `<style>\n${String(ws.files["styles.css"] || "")}\n</style>`;
+    const script = `<script>\n${String(ws.files["app.js"] || "").replace(/<\/script>/gi, "<\\/script>")}\n<\/script>`;
+    html = html.replace(/<link[^>]*styles\.css[^>]*>/gi, "").replace(/<script[^>]*app\.js[^>]*>\s*<\/script>/gi, "");
+    if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${style}\n${script}\n</body>`);
+    return `${html}\n${style}\n${script}`;
+  }
+  function workspaceViewHtml() {
+    const ws = workspaceState();
+    const bodyClass = ws.view === "code" ? "is-code" : (ws.view === "preview" ? "is-preview" : "is-split");
+    return `${pageHeadHtml("Workspace", "Write HTML, CSS and JavaScript with a live preview that stays on this device.", `<button type="button" class="btn" data-workspace-action="new">${icon("plus")} New project</button>`, "code")}
+      <section class="card ws-shell" aria-label="Code workspace">
+        <div class="ws-toolbar">
+          <div class="ws-file-tabs" role="tablist" aria-label="Files">
+            ${WORKSPACE_FILES.map(f => `<button type="button" class="chip ws-file-tab ${ws.active === f ? "is-active" : ""}" role="tab" aria-selected="${ws.active === f ? "true" : "false"}" data-workspace-file="${attr(f)}">${esc(f)}</button>`).join("")}
+          </div>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-sm" data-workspace-action="code" aria-pressed="${ws.view === "code" ? "true" : "false"}" title="Show only the editor">${icon("code", "icon icon-sm")} Code</button>
+          <button type="button" class="btn btn-sm" data-workspace-action="preview" aria-pressed="${ws.view === "preview" ? "true" : "false"}" title="Show only the preview">${icon("eye", "icon icon-sm")} Preview</button>
+          <button type="button" class="btn btn-sm btn-primary" data-workspace-action="run">${icon("play", "icon icon-sm")} Run</button>
+        </div>
+        <div class="ws-body ${bodyClass}">
+          <div class="ws-editor-wrap">
+            <textarea id="workspaceEditor" class="ws-editor" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Code editor for ${attr(ws.active)}">${esc(ws.files[ws.active] || "")}</textarea>
+          </div>
+          <div class="ws-preview-wrap">
+            <iframe id="workspacePreview" class="ws-preview" title="Workspace preview" sandbox="allow-scripts allow-modals allow-forms allow-popups"></iframe>
+          </div>
+        </div>
+        <p class="field-help ws-note">Saved in this browser. Switch files with the tabs, then press <strong>Run</strong> to load the preview.</p>
+      </section>`;
+  }
+  function initWorkspace() {
+    const ws = workspaceState();
+    const editor = document.getElementById("workspaceEditor");
+    const preview = document.getElementById("workspacePreview");
+    if (preview) preview.srcdoc = workspaceDoc();
+    if (!editor) return;
+    editor.addEventListener("input", () => {
+      ws.files[ws.active] = editor.value;
+      workspaceSave();
+    });
+    editor.addEventListener("keydown", event => {
+      if (event.key !== "Tab") return;
+      event.preventDefault();
+      const start = editor.selectionStart || 0;
+      const end = editor.selectionEnd || 0;
+      editor.value = `${editor.value.slice(0, start)}  ${editor.value.slice(end)}`;
+      editor.selectionStart = editor.selectionEnd = start + 2;
+      ws.files[ws.active] = editor.value;
+      workspaceSave();
+    });
+  }
+  function handleWorkspaceAction(action) {
+    const ws = workspaceState();
+    if (action === "new") {
+      ws.files = { ...WORKSPACE_SAMPLE };
+      ws.active = "index.html";
+      ws.view = "split";
+      workspaceSave();
+    } else if (action === "run") {
+      const preview = document.getElementById("workspacePreview");
+      if (preview) preview.srcdoc = workspaceDoc();
+      return;
+    } else if (action === "code") {
+      ws.view = ws.view === "code" ? "split" : "code";
+      workspaceSave();
+    } else if (action === "preview") {
+      ws.view = ws.view === "preview" ? "split" : "preview";
+      workspaceSave();
+    } else if (action === "file") {
+      return;
+    }
+    if (currentRoute() === "workspace" && dom.view) {
+      dom.view.innerHTML = workspaceViewHtml();
+      initWorkspace();
+    }
   }
 
   /* ---------- Movies (the Internet Archive film collections Xies Movies uses) ---------- */
@@ -10455,6 +10591,16 @@
           <button type="button" class="ai-tool-btn" data-ai-action="attach" title="Attach an image or screenshot">${icon("paperclip")} Image</button>
           <button type="button" class="ai-tool-btn" data-ai-action="share-screen" title="Share a screen, window, or tab">${icon("monitor")} Share Screen</button>
           <button type="button" class="ai-tool-btn" data-ai-action="snap" title="Capture this tab or screen and send to AI">${icon("camera")} Snap Tab</button>
+          <select class="select ai-mode-select" data-ai-style aria-label="Answer style" title="Answer style">
+            <option value="concise" ${state.ai.style === "concise" ? "selected" : ""}>Concise</option>
+            <option value="balanced" ${state.ai.style === "balanced" ? "selected" : ""}>Balanced</option>
+            <option value="detailed" ${state.ai.style === "detailed" ? "selected" : ""}>Detailed</option>
+          </select>
+          <select class="select ai-mode-select" data-ai-effort aria-label="Effort" title="Thinking effort">
+            <option value="quick" ${state.ai.effort === "quick" ? "selected" : ""}>Quick</option>
+            <option value="balanced" ${state.ai.effort === "balanced" ? "selected" : ""}>Balanced</option>
+            <option value="deep" ${state.ai.effort === "deep" ? "selected" : ""}>Deep</option>
+          </select>
           <span class="spacer"></span>
           <button type="button" class="ai-send-btn" data-ai-action="send" aria-label="${attr(aiWait > 0 ? `Wait ${aiWait}s` : "Send message")}" ${state.ai.busy || aiWait > 0 ? "disabled" : ""}>${sendLabel}</button>
         </div>
@@ -10598,6 +10744,15 @@
     logClient("info", `AI model set to ${currentAIModel().name}`);
   }
 
+  function aiStyleRule() {
+    const parts = [];
+    if (state.ai.style === "concise") parts.push("Answer briefly and directly.");
+    else if (state.ai.style === "detailed") parts.push("Answer in detail with a clear structure and examples where useful.");
+    if (state.ai.effort === "quick") parts.push("Keep the reasoning short.");
+    else if (state.ai.effort === "deep") parts.push("Think it through carefully and show the key steps.");
+    return parts.join(" ");
+  }
+
   async function sendAIMessage(promptText, options = {}) {
     if (state.ai.busy) return;
     if (!canUseAI()) {
@@ -10623,6 +10778,15 @@
       .slice(-10)
       .map(m => ({ role: m.role, content: m.content }));
     history.push({ role: "user", content: prompt });
+    const styleRule = aiStyleRule();
+    if (styleRule) {
+      for (let i = history.length - 1; i >= 0; i -= 1) {
+        if (history[i] && history[i].role === "user") {
+          history[i] = { role: "user", content: `${styleRule}\n\n${history[i].content}` };
+          break;
+        }
+      }
+    }
     const payload = { model, messages: history };
     if (image) payload.image = image;
     performAIRequest(payload, { isRetry: false, userMessage, prompt });
@@ -13821,6 +13985,22 @@
     const actionEl = target.closest("[data-action]");
     if (actionEl) { handleGenericAction(actionEl.dataset.action || ""); return; }
 
+    const wsFileEl = target.closest("[data-workspace-file]");
+    if (wsFileEl) {
+      const ws = workspaceState();
+      const next = wsFileEl.dataset.workspaceFile || "index.html";
+      if (WORKSPACE_FILES.includes(next)) {
+        ws.active = next;
+        workspaceSave();
+        if (currentRoute() === "workspace" && dom.view) {
+          dom.view.innerHTML = workspaceViewHtml();
+          initWorkspace();
+        }
+      }
+      return;
+    }
+    const wsActionEl = target.closest("[data-workspace-action]");
+    if (wsActionEl) { handleWorkspaceAction(wsActionEl.dataset.workspaceAction || ""); return; }
     const notesActionEl = target.closest("[data-notes-action]");
     if (notesActionEl) { handleNotesAction(notesActionEl.dataset.notesAction || "", notesActionEl); return; }
     const focusActionEl = target.closest("[data-focus-action]");
@@ -13964,6 +14144,16 @@
     }
     if (target.matches("[data-focus-setting]")) { handleFocusSetting(target); return; }
     if (target.matches("[data-ai-model-select]")) { setAIModel(target.value); return; }
+    if (target.matches("[data-ai-style]")) {
+      state.ai.style = ["concise", "balanced", "detailed"].includes(target.value) ? target.value : "balanced";
+      try { localStorage.setItem(LS.aiStyle, state.ai.style); } catch {}
+      return;
+    }
+    if (target.matches("[data-ai-effort]")) {
+      state.ai.effort = ["quick", "balanced", "deep"].includes(target.value) ? target.value : "balanced";
+      try { localStorage.setItem(LS.aiEffort, state.ai.effort); } catch {}
+      return;
+    }
     if (target.id === "musicSeek") {
       const value = Math.max(0, Number(target.value) || 0);
       state.player.currentTime = value;
