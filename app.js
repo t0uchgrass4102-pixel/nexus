@@ -16857,7 +16857,7 @@
   }
   function moviePlayPlayingNote() {
     const mp = state.moviePlay;
-    return `Playing <strong>${esc(mp.title || "your movie")}</strong> inside Nexus from the free Internet Archive library — no third-party pages, scripts, ads or pop-ups. Use the player's controls; Reload checks the library again.`;
+    return `Playing <strong>${esc(mp.title || "your movie")}</strong> inside Nexus — no third-party pages, scripts, ads or pop-ups load while you watch. Use the player's controls; Reload loads the film again.`;
   }
   function retryMoviePlayStream() {
     const mp = state.moviePlay;
