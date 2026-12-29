@@ -1,5 +1,5 @@
 {
-  "version": "4.5.2",
+  "version": "4.5.3",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-29",
+      "title": "Dev Tools colors back to normal Nexus colors (4.5.3)",
+      "items": [
+        "The green CRT skin is gone: Dev Tools is back to the normal Nexus colors — warm paper cards, orange accents, the usual buttons, fields and badges — and the CRT mode button and command were removed.",
+        "The Command Deck, Live Telemetry, Fleet Pulse, Service Radar, Broadcast Studio preview, Copy report, Export JSON and Live 15s controls all stay; the telemetry chart now always draws in the standard orange/amber/green/blue series and the console matches the existing dark Console inspector (slate with neutral text) instead of the green terminal tint."
+      ]
+    },
     {
       "date": "2026-12-29",
       "title": "CRT mode buttons turn green too (4.5.2)",

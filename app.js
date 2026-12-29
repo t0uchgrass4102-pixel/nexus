@@ -50,7 +50,6 @@
     aiWeb: "portal.ai.web.v1",
     aiAgent: "portal.ai.agent.v1",
     aiByok: "portal.ai.byok.v1",
-    devCrt: "portal.devtools.crt.v1",
     devLive: "portal.devtools.live.v1",
     workspace: "portal.workspace.v1"
   };
@@ -453,7 +452,7 @@
     search: { query: "", results: [], open: false, activeIndex: -1 },
     palette: { open: false, query: "", results: [], activeIndex: 0 },
     proxyModal: null,
-    devtools: { data: null, loading: false, busy: false, lastCodes: [], inspector: "none", lastLoadedAt: 0, codeTier: "B", lobbyReports: [], lobbyReportsLoaded: false, lobbyReportsLoading: false, lobbyReportsError: "", console: [], telemetry: [], crt: false, live: false },
+    devtools: { data: null, loading: false, busy: false, lastCodes: [], inspector: "none", lastLoadedAt: 0, codeTier: "B", lobbyReports: [], lobbyReportsLoaded: false, lobbyReportsLoading: false, lobbyReportsError: "", console: [], telemetry: [], live: false },
     generatedCodes: [],
     broadcast: null,
     seenBroadcast: "",
@@ -734,7 +733,6 @@
       };
     }
     state.browser.clean = lsGet(LS.browserClean, false) === true;
-    try { state.devtools.crt = localStorage.getItem(LS.devCrt) === "1"; } catch {}
     try { state.devtools.live = localStorage.getItem(LS.devLive) === "1"; } catch {}
     loadShortcutsState();
     loadGameDataState();
@@ -11935,7 +11933,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   ];
 
   function devToolsViewHtml() {
-    return `<div class="devtools-root ${state.devtools.crt ? "is-crt" : ""}" id="devtoolsRoot" data-crt="${state.devtools.crt ? "1" : "0"}">
+    return `<div class="devtools-root" id="devtoolsRoot">
       ${pageHeadHtml("Dev Tools", "Owner-only control room: command deck, live telemetry, fleet pulse, service radar, one-click moderation, signed access codes, global broadcasts, and diagnostics.", `<button type="button" class="btn" data-dev-action="load-overview">${icon("refresh-cw")} Refresh data</button><button type="button" class="btn btn-primary" data-dev-action="force-refresh">${icon("zap")} Force daily refresh</button>`, "terminal")}
       <div class="card dev-strip" aria-label="Control strip">
         <div class="dev-strip-group">
@@ -11947,7 +11945,6 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
         </div>
         <div class="dev-strip-group">
           <button type="button" class="btn btn-sm ${state.devtools.live ? "btn-primary" : ""}" data-dev-action="toggle-live" aria-pressed="${state.devtools.live ? "true" : "false"}" title="Refresh every 15 seconds while this page is open">${icon("activity", "icon icon-sm")} Live 15s</button>
-          <button type="button" class="btn btn-sm ${state.devtools.crt ? "btn-primary" : ""}" data-dev-action="toggle-crt" aria-pressed="${state.devtools.crt ? "true" : "false"}" title="CRT hacker-mode skin for Dev Tools only">${icon("terminal", "icon icon-sm")} CRT mode</button>
           <button type="button" class="btn btn-sm" data-dev-action="copy-report">${icon("copy", "icon icon-sm")} Copy report</button>
           <button type="button" class="btn btn-sm" data-dev-action="download-json">${icon("download", "icon icon-sm")} Export JSON</button>
         </div>
@@ -12130,7 +12127,6 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       "  code [B|C|F] [count]        make access codes (copies them)",
       "  refresh                     run the daily health refresh now",
       "  live                        toggle 15s live refresh",
-      "  crt / matrix                toggle the CRT hacker skin",
       "  clear                       clear this console"
     ].join("\n");
   }
@@ -12225,26 +12221,12 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       }
       else if (head === "refresh") { await forceAdminRefresh(); out = "Force refresh requested."; }
       else if (head === "live") { devToggleLive(); out = state.devtools.live ? "Live 15s refresh is on." : "Live 15s refresh is off."; }
-      else if (head === "crt" || head === "matrix" || head === "hacker") { devToggleCrt(); out = state.devtools.crt ? "CRT mode is on." : "CRT mode is off."; }
       else { ok = false; out = `Unknown command "${head}". Type help for the list.`; }
     } catch (err) {
       ok = false;
       out = String((err && err.message) || err);
     }
     pushDevConsole(original, out, ok);
-  }
-
-  function devToggleCrt() {
-    state.devtools.crt = !state.devtools.crt;
-    try { localStorage.setItem(LS.devCrt, state.devtools.crt ? "1" : "0"); } catch {}
-    const root = $("#devtoolsRoot");
-    if (root) { root.classList.toggle("is-crt", state.devtools.crt); root.dataset.crt = state.devtools.crt ? "1" : "0"; }
-    $$('[data-dev-action="toggle-crt"]').forEach(btn => {
-      btn.classList.toggle("btn-primary", state.devtools.crt);
-      btn.setAttribute("aria-pressed", state.devtools.crt ? "true" : "false");
-    });
-    drawDevTelemetry();
-    toast(state.devtools.crt ? "CRT mode on — Dev Tools only." : "CRT mode off.", "info", 1800);
   }
 
   function devToggleLive() {
@@ -12296,20 +12278,15 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       canvas.height = Math.round(cssH * dpr);
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const crt = Boolean(state.devtools.crt);
     ctx.clearRect(0, 0, cssW, cssH);
-    if (crt) {
-      ctx.fillStyle = "rgba(0, 16, 6, 0.65)";
-      ctx.fillRect(0, 0, cssW, cssH);
-    }
-    const textColor = crt ? "#68f7a2" : "#6b7280";
-    const lineColor = crt ? "#4ade80" : "#ea580c";
-    const gridColor = crt ? "rgba(74, 222, 128, 0.16)" : "rgba(120, 113, 108, 0.18)";
+    const textColor = "#6b7280";
+    const lineColor = "#ea580c";
+    const gridColor = "rgba(120, 113, 108, 0.18)";
     const rows = [
       { key: "p50", label: "Latency p50 (ms)", color: lineColor },
-      { key: "p95", label: "Latency p95 (ms)", color: crt ? "#a7f3d0" : "#f59e0b" },
-      { key: "online", label: "Online users", color: crt ? "#86efac" : "#10b981" },
-      { key: "delta", label: "Requests / sample", color: crt ? "#bbf7d0" : "#3b82f6" }
+      { key: "p95", label: "Latency p95 (ms)", color: "#f59e0b" },
+      { key: "online", label: "Online users", color: "#10b981" },
+      { key: "delta", label: "Requests / sample", color: "#3b82f6" }
     ];
     const left = 6;
     const labelW = Math.min(150, cssW * 0.42);
@@ -12327,7 +12304,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       ctx.textAlign = "left";
       ctx.fillText(row.label, left, y0 + 11);
       ctx.textAlign = "right";
-      ctx.fillStyle = crt ? "#eafff2" : "#111827";
+      ctx.fillStyle = "#111827";
       ctx.font = "700 11px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.fillText(String(cur), cssW - 8, y0 + 11);
       ctx.strokeStyle = gridColor;
@@ -12353,7 +12330,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
         ctx.lineTo(plotX + plotW, plotY + plotH);
         ctx.lineTo(plotX, plotY + plotH);
         ctx.closePath();
-        ctx.fillStyle = crt ? "rgba(74, 222, 128, 0.12)" : "rgba(234, 88, 12, 0.08)";
+        ctx.fillStyle = "rgba(234, 88, 12, 0.08)";
         ctx.fill();
         ctx.beginPath();
         ctx.arc(plotX + plotW, plotY + plotH - (values[values.length - 1] / max) * plotH, 2.6, 0, Math.PI * 2);
@@ -14440,7 +14417,6 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   function handleDevAction(action, el) {
     const email = el.dataset.email || "";
     if (action === "load-overview") { loadAdminOverview(); if (isAdminUser()) loadLobbyReports({ silent: true }); return; }
-    if (action === "toggle-crt") { devToggleCrt(); return; }
     if (action === "toggle-live") { devToggleLive(); return; }
     if (action === "copy-report") { copyDevReport(); return; }
     if (action === "download-json") { downloadDevJson(); return; }
