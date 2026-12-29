@@ -17366,7 +17366,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
           setTimeout(() => { if (seq === movieStreamSeq && state.moviePlay.open) loadMoviePlayStream(); }, 2500);
           return;
         }
-        updateMoviePlayNote(`No free licensed copy of <strong>${esc(mp.title || "your movie")}</strong> is in the Internet Archive library yet. Tap <strong>Reload</strong> to check again, or open a free licensed service inside Nexus:${moviePlayServiceButtonsHtml(mp.title || "")}`);
+        updateMoviePlayNote(`No free licensed copy of <strong>${esc(mp.title || "your movie")}</strong> is in the Internet Archive library yet — pick a licensed service above, or tap <strong>Reload</strong> to check again.`);
         showMoviePlayEmpty(`<h3>Not in the free library yet</h3>
           <p>No free licensed copy of <strong>${esc(mp.title || "this title")}</strong> is on the Internet Archive right now. Tap <strong>Reload</strong> to check again, or open one of these licensed services inside Nexus.</p>
           ${moviePlayServiceButtonsHtml(mp.title || "")}`);
