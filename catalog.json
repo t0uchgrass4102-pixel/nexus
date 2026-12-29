@@ -1,5 +1,5 @@
 {
-  "version": "4.3.0",
+  "version": "4.3.1",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-29",
+      "title": "Multi-AI keeps your chats on this device, like ElWeb's Projects & chats (4.3.1)",
+      "items": [
+        "Multi-AI Hub now saves each conversation on this device the moment a reply arrives, and a new clock button in the panel header lists them: tap a saved chat to reopen it in full, or delete it with the x. Up to 30 chats are kept in localStorage, 'New chat' files the current one before starting a fresh one, and nothing leaves the browser.",
+        "This is the piece ElWeb has as 'Projects & chats · saved in this browser'. Everything added in 4.3.0 stays: the Workspace code editor with live preview, the Answer style and Effort pickers, and the rounder, warmer Nexus look."
+      ]
+    },
     {
       "date": "2026-12-29",
       "title": "Workspace page, AI answer style and effort, and a neater Nexus look (4.3.0)",

@@ -3280,3 +3280,14 @@ html body .field, html body .select, html body .textarea { border-radius: 11px !
 html body .chip { border-radius: 999px !important; }
 html body .nav-item { border-radius: 10px !important; }
 html body .page-head h1 { letter-spacing: -0.03em !important; }
+
+
+/* ---------- Saved AI chats list ---------- */
+.ai-chats-panel { margin: 6px 10px 0; padding: 6px; border: 1px solid var(--n-border, var(--border)); border-radius: 12px; background: var(--n-surface-2, var(--hover)); max-height: 220px; overflow: auto; }
+.ai-chats-empty { padding: 10px 8px; }
+.ai-chats-list { display: flex; flex-direction: column; gap: 4px; }
+.ai-chat-row { display: flex; align-items: center; gap: 4px; }
+.ai-chat-open { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 0; background: transparent; padding: 7px 9px; border-radius: 9px; text-align: left; color: var(--n-text, var(--text)); font-size: 12.5px; }
+.ai-chat-open:hover { background: var(--n-hover, var(--hover)); }
+.ai-chat-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ai-chat-when { flex: none; font-size: 11px; color: var(--n-muted, var(--muted)); }

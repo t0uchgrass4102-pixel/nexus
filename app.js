@@ -46,6 +46,7 @@
     movieProgress: "portal.movies.progress.v1",
     aiStyle: "portal.ai.style.v1",
     aiEffort: "portal.ai.effort.v1",
+    aiChats: "portal.ai.chats.v1",
     workspace: "portal.workspace.v1"
   };
 
@@ -422,7 +423,7 @@
     ai: {
       model: "fast", messages: [], busy: false, drawerOpen: false, draft: "",
       pendingImage: "", pendingName: "", lastRequest: null, typingLabel: "", cooldownUntil: 0,
-      style: "balanced", effort: "balanced",
+      style: "balanced", effort: "balanced", chatId: "", chats: null, showChats: false,
       voice: { active: false, rec: null, input: null, base: "" }
     },
     workspace: null,
@@ -10615,6 +10616,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     return `<div class="ai-panel-head">
       <div class="ai-panel-title"><span class="ai-mark">${icon("sparkles")}</span><div><h2>Multi-AI Hub</h2><p>${esc(model.name)} • ${esc(state.user?.tierLabel || tierDefinition(getUserTier()).label || "Preview")}</p></div></div>
       <button type="button" class="icon-btn" data-ai-action="fullscreen" aria-label="Full screen AI" title="Full screen">${icon("maximize")}</button>
+      <button type="button" class="icon-btn" data-ai-action="chats" aria-label="Saved AI chats" title="Saved chats" aria-pressed="${state.ai.showChats ? "true" : "false"}">${icon("clock")}</button>
       <button type="button" class="icon-btn" data-ai-action="new-chat" aria-label="New AI chat" title="New chat">${icon("plus")}</button>
       ${isDrawer ? `<button type="button" class="icon-btn" data-ai-action="open-full" aria-label="Open full AI view" title="Open full view">${icon("maximize")}</button><button type="button" class="icon-btn" data-ai-action="close-drawer" aria-label="Close AI panel" title="Close">${icon("x")}</button>` : ""}
     </div>`;
@@ -10633,6 +10635,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
         <select class="select" data-ai-model-select aria-label="AI model">${aiModelOptionsHtml()}</select>
         <div class="ai-model-meta">${esc(aiModelMetaText())}</div>
       </div>
+      ${state.ai.showChats ? `<div class="ai-chats-panel" aria-label="Saved chats">${aiChatsHtml()}</div>` : ""}
       <div class="ai-messages">${aiMessagesHtml()}</div>
       ${aiComposerHtml()}
     </div>`;
@@ -10726,9 +10729,58 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     else openAIDrawer({ focus: true });
   }
 
+  function aiChatsList() {
+    if (!state.ai.chats) {
+      const raw = lsGet(LS.aiChats, []);
+      state.ai.chats = Array.isArray(raw) ? raw.filter(c => c && typeof c.id === "string" && Array.isArray(c.messages)).slice(0, 30) : [];
+    }
+    return state.ai.chats;
+  }
+  function aiChatTitle(messages) {
+    const first = (messages || []).find(m => m && m.role === "user" && m.content);
+    return clamp(String(first ? first.content : "New chat").replace(/\s+/g, " ").trim(), 60);
+  }
+  function saveAICurrentChat() {
+    const ai = state.ai;
+    const msgs = (ai.messages || []).filter(m => m && !m.error && m.type !== "image" && (m.role === "user" || m.role === "assistant") && m.content);
+    if (!msgs.length) return;
+    if (!ai.chatId) ai.chatId = `c${Date.now().toString(36)}`;
+    const entry = { id: ai.chatId, title: aiChatTitle(msgs), at: Date.now(), messages: msgs.slice(-40).map(m => ({ role: m.role, content: String(m.content).slice(0, 4000), at: Number(m.at) || Date.now() })) };
+    const list = aiChatsList().slice();
+    const idx = list.findIndex(c => c.id === entry.id);
+    if (idx >= 0) list[idx] = entry; else list.unshift(entry);
+    state.ai.chats = list.slice(0, 30);
+    lsSet(LS.aiChats, state.ai.chats);
+  }
+  function openAIChat(id) {
+    const chat = aiChatsList().find(c => c.id === id);
+    if (!chat) return;
+    state.ai.chatId = chat.id;
+    state.ai.messages = chat.messages.map(m => ({ role: m.role, content: m.content, at: m.at || Date.now() }));
+    state.ai.showChats = false;
+    state.ai.lastRequest = null;
+    renderAIPanels({ scroll: true });
+  }
+  function deleteAIChat(id) {
+    state.ai.chats = aiChatsList().filter(c => c.id !== id);
+    lsSet(LS.aiChats, state.ai.chats);
+    if (state.ai.chatId === id) state.ai.chatId = "";
+    renderAIPanels({});
+  }
+  function aiChatsHtml() {
+    const list = aiChatsList();
+    if (!list.length) return `<div class="ai-chats-empty field-help">No saved chats yet — replies are kept on this device and show up here.</div>`;
+    return `<div class="ai-chats-list">${list.map(c => `<div class="ai-chat-row">
+      <button type="button" class="ai-chat-open" data-ai-chat-open="${attr(c.id)}"><span class="ai-chat-title">${esc(c.title)}</span><span class="ai-chat-when">${esc(new Date(c.at).toLocaleDateString())}</span></button>
+      <button type="button" class="icon-btn" data-ai-chat-delete="${attr(c.id)}" aria-label="Delete saved chat ${attr(c.title)}">${icon("x")}</button>
+    </div>`).join("")}</div>`;
+  }
+
   function newAIChat() {
     if (state.ai.busy) { toast("Wait for the current answer first.", "info", 1800); return; }
+    saveAICurrentChat();
     state.ai.messages = [];
+    state.ai.chatId = "";
     state.ai.lastRequest = null;
     state.ai.draft = "";
     state.ai.pendingImage = "";
@@ -10849,6 +10901,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
         if (res.data.usage && state.user) { state.user.usage.ai = res.data.usage; renderWorkspace(); }
       }
       logClient("ok", `AI reply via ${res.data.provider || "provider"}`);
+      saveAICurrentChat();
     } else {
       const data = res.data || {};
       let message = data.error || (res.networkError ? "Could not reach the Worker. Check your connection and try again." : "The AI request failed. Try again.");
@@ -13024,6 +13077,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   }
 
   function handleAiAction(action, el) {
+    if (action === "chats") { state.ai.showChats = !state.ai.showChats; renderAIPanels({ scroll: false }); return; }
     if (action === "mic" || action === "mic-home") { startVoiceInput(el); return; }
     if (action === "fullscreen") {
       const panel = el.closest(".ai-panel");
@@ -13978,6 +14032,10 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       handleBrowserAction(browserEl.dataset.browserAction || "", browserEl);
       return;
     }
+    const aiChatEl = target.closest("[data-ai-chat-open]");
+    if (aiChatEl) { openAIChat(aiChatEl.dataset.aiChatOpen || ""); return; }
+    const aiChatDelEl = target.closest("[data-ai-chat-delete]");
+    if (aiChatDelEl) { deleteAIChat(aiChatDelEl.dataset.aiChatDelete || ""); return; }
     const aiEl = target.closest("[data-ai-action]");
     if (aiEl) { handleAiAction(aiEl.dataset.aiAction || "", aiEl); return; }
     const settingsEl = target.closest("[data-settings-action]");
