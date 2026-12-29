@@ -1,5 +1,5 @@
 {
-  "version": "4.2.9",
+  "version": "4.2.10",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-29",
+      "title": "No subtitles over the movie and no Japanese copies when an English one exists (4.2.10)",
+      "items": [
+        "Subtitle tracks are turned off in the movie player: any text track the file or browser exposes is disabled the moment the film loads, so nothing is drawn across the picture. All the player buttons stay as they were.",
+        "When Nexus looks a film up in the Internet Archive and several uploads match the title, copies marked Japanese (title, description or subject mentioning Japan, Japanese, JPN, 日本語 or 字幕) are now kept as a last resort — an English copy is picked first. If only a Japanese copy exists, it still plays.",
+        "This sits on top of 4.2.9's fixes (plain CSS picture boost, the 'not in the free library yet' panel with the licensed-service buttons, and no more video rebuilds when iOS pauses the audio). Tap Publish in Project Details so the live site catches up — it is still serving 4.2.5."
+      ]
+    },
     {
       "date": "2026-12-29",
       "title": "Movie player fix: no more black screen (4.2.9)",

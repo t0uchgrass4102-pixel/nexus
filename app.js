@@ -17179,6 +17179,24 @@ registerProcessor("movie-gate", MovieGateProcessor);
     });
     video.addEventListener("play", movieAudioFxResume);
     video.addEventListener("playing", movieAudioFxResume);
+    // Film copies often ship subtitle tracks; turn them off so nothing is drawn over the movie.
+    const dropTextTracks = () => disableMovieTextTracks(video);
+    video.addEventListener("loadedmetadata", dropTextTracks);
+    video.addEventListener("playing", dropTextTracks);
+    video.addEventListener("loadeddata", dropTextTracks);
+    try {
+      if (video.textTracks && typeof video.textTracks.addEventListener === "function") video.textTracks.addEventListener("addtrack", dropTextTracks);
+    } catch {}
+  }
+  function disableMovieTextTracks(video) {
+    try {
+      const tracks = video && video.textTracks;
+      if (!tracks) return;
+      for (let i = 0; i < tracks.length; i += 1) {
+        const track = tracks[i];
+        if (track && track.mode !== "disabled") track.mode = "disabled";
+      }
+    } catch {}
   }
   function syncMovieEnhanceButtons() {
     const clean = document.getElementById("moviePlayCleanAudio");
