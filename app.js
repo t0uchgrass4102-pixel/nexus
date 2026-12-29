@@ -50,6 +50,8 @@
     aiWeb: "portal.ai.web.v1",
     aiAgent: "portal.ai.agent.v1",
     aiByok: "portal.ai.byok.v1",
+    devCrt: "portal.devtools.crt.v1",
+    devLive: "portal.devtools.live.v1",
     workspace: "portal.workspace.v1"
   };
 
@@ -451,7 +453,7 @@
     search: { query: "", results: [], open: false, activeIndex: -1 },
     palette: { open: false, query: "", results: [], activeIndex: 0 },
     proxyModal: null,
-    devtools: { data: null, loading: false, busy: false, lastCodes: [], inspector: "none", lastLoadedAt: 0, codeTier: "B", lobbyReports: [], lobbyReportsLoaded: false, lobbyReportsLoading: false, lobbyReportsError: "" },
+    devtools: { data: null, loading: false, busy: false, lastCodes: [], inspector: "none", lastLoadedAt: 0, codeTier: "B", lobbyReports: [], lobbyReportsLoaded: false, lobbyReportsLoading: false, lobbyReportsError: "", console: [], telemetry: [], crt: false, live: false },
     generatedCodes: [],
     broadcast: null,
     seenBroadcast: "",
@@ -732,6 +734,8 @@
       };
     }
     state.browser.clean = lsGet(LS.browserClean, false) === true;
+    try { state.devtools.crt = localStorage.getItem(LS.devCrt) === "1"; } catch {}
+    try { state.devtools.live = localStorage.getItem(LS.devLive) === "1"; } catch {}
     loadShortcutsState();
     loadGameDataState();
     loadAiCatalogCache();
@@ -1679,6 +1683,7 @@
 
   function stopDevToolsPolling() {
     if (state.devtoolsTimer) { clearInterval(state.devtoolsTimer); state.devtoolsTimer = null; }
+    if (state.devtoolsClock) { clearInterval(state.devtoolsClock); state.devtoolsClock = null; }
   }
 
   /* ---------- Guest Mode preview (Dev Tools → park Dev, browse as a Guest) ---------- */
@@ -11921,10 +11926,61 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     return `${item.tierLabel || (item.tier === "admin" ? "Admin" : tierDefinition(item.tier).label) || item.tier} • ${expiry} • ${item.singleUse ? "single-use" : "multi-use"}`;
   }
 
+  const BROADCAST_TEMPLATES = [
+    { label: "Maintenance", message: "Heads up: Nexus may load slowly for a few minutes while we tune the server. Everything is safe.", tone: "warning" },
+    { label: "New feature", message: "New in Nexus! Open What's New to see what was just added.", tone: "success" },
+    { label: "Welcome", message: "Welcome to Nexus — movies, music, games and Multi-AI are all inside the app. Tap What's New to get started.", tone: "info" },
+    { label: "All good", message: "Everything is back up and running smoothly. Thanks for your patience!", tone: "success" },
+    { label: "Heads up", message: "Scheduled refresh in a few minutes — proxy pages and AI may pause briefly.", tone: "info" }
+  ];
+
   function devToolsViewHtml() {
-    return `
-      ${pageHeadHtml("Dev Tools", "Owner-only controls: live online users, one-click whitelist/blacklist, tier overrides, signed access codes, global broadcasts, and diagnostics.", `<button type="button" class="btn" data-dev-action="load-overview">${icon("refresh-cw")} Refresh data</button><button type="button" class="btn btn-primary" data-dev-action="force-refresh">${icon("zap")} Force daily refresh</button>`, "terminal")}
+    return `<div class="devtools-root ${state.devtools.crt ? "is-crt" : ""}" id="devtoolsRoot" data-crt="${state.devtools.crt ? "1" : "0"}">
+      ${pageHeadHtml("Dev Tools", "Owner-only control room: command deck, live telemetry, fleet pulse, service radar, one-click moderation, signed access codes, global broadcasts, and diagnostics.", `<button type="button" class="btn" data-dev-action="load-overview">${icon("refresh-cw")} Refresh data</button><button type="button" class="btn btn-primary" data-dev-action="force-refresh">${icon("zap")} Force daily refresh</button>`, "terminal")}
+      <div class="card dev-strip" aria-label="Control strip">
+        <div class="dev-strip-group">
+          <span class="badge badge-green dev-live-pill"><span class="status-dot" style="animation:none"></span> Admin link</span>
+          <span class="badge" id="devVersionBadge">v—</span>
+          <span class="badge" id="devColoBadge">colo —</span>
+          <span class="dev-clock mono" id="devClock">--:--:--</span>
+          <span class="small muted" id="devFreshness">not loaded yet</span>
+        </div>
+        <div class="dev-strip-group">
+          <button type="button" class="btn btn-sm ${state.devtools.live ? "btn-primary" : ""}" data-dev-action="toggle-live" aria-pressed="${state.devtools.live ? "true" : "false"}" title="Refresh every 15 seconds while this page is open">${icon("activity", "icon icon-sm")} Live 15s</button>
+          <button type="button" class="btn btn-sm ${state.devtools.crt ? "btn-primary" : ""}" data-dev-action="toggle-crt" aria-pressed="${state.devtools.crt ? "true" : "false"}" title="CRT hacker-mode skin for Dev Tools only">${icon("terminal", "icon icon-sm")} CRT mode</button>
+          <button type="button" class="btn btn-sm" data-dev-action="copy-report">${icon("copy", "icon icon-sm")} Copy report</button>
+          <button type="button" class="btn btn-sm" data-dev-action="download-json">${icon("download", "icon icon-sm")} Export JSON</button>
+        </div>
+      </div>
       <div class="card" style="padding:12px"><div class="stat-grid" id="devStats"><div class="stat-card"><div class="stat-label">Loading admin overview</div><div class="stat-value is-small">…</div><div class="stat-sub">Reading users, metrics, and KV state.</div></div></div></div>
+      <section class="card dev-console-card" aria-label="Command deck">
+        <div class="card-title">${icon("terminal")} Command Deck <span class="spacer"></span><span class="badge">type a command</span><button type="button" class="btn btn-xs" data-dev-action="clear-console">${icon("trash-2")} Clear</button></div>
+        <p class="field-help" style="margin-bottom:8px">Type a command and press Enter — it runs the real admin action. Try <span class="inline-code">help</span>, <span class="inline-code">whitelist name@example.com</span>, <span class="inline-code">tier B name@example.com</span>, <span class="inline-code">guest add name@example.com</span>, <span class="inline-code">broadcast: Hello everyone</span>, <span class="inline-code">code B</span>, <span class="inline-code">refresh</span>.</p>
+        <form class="dev-console-form" id="devCommandForm" autocomplete="off">
+          <span class="dev-console-prompt">nexus@dev:~$</span>
+          <input class="field dev-console-input" id="devCommandInput" type="text" placeholder="type a command…" spellcheck="false" autocapitalize="off" aria-label="Dev command">
+          <button type="submit" class="btn btn-primary btn-sm">${icon("play", "icon icon-sm")} Run</button>
+        </form>
+        <div class="chip-row dev-console-chips">
+          ${["help", "status", "code B", "refresh", "clear broadcast"].map(c => `<button type="button" class="chip" data-dev-action="dev-cmd" data-cmd="${attr(c)}">${esc(c)}</button>`).join("")}
+        </div>
+        <div class="dev-console-log" id="devConsoleLog"><span class="muted">Command history appears here.</span></div>
+      </section>
+      <div class="dev-top-grid mt-4">
+        <section class="card" aria-label="Live telemetry">
+          <div class="card-title">${icon("activity")} Live Telemetry <span class="spacer"></span><span class="badge" id="devTelemetryBadge">0 samples</span></div>
+          <p class="field-help" style="margin-bottom:8px">Sampled from every refresh of this Worker's metrics: latency percentiles, people online, and requests since the last sample. Leave Live on to build the trend.</p>
+          <canvas class="dev-telemetry-canvas" id="devTelemetryCanvas" width="640" height="230" aria-label="Latency, online users and traffic sparklines"></canvas>
+        </section>
+        <section class="card" aria-label="Fleet pulse">
+          <div class="card-title">${icon("users")} Fleet Pulse <span class="spacer"></span><span class="badge" id="devPulseBadge">—</span></div>
+          <div id="devPulse"><p class="small muted">Waiting for the admin overview…</p></div>
+        </section>
+      </div>
+      <section class="card mt-4" aria-label="Service radar">
+        <div class="card-title">${icon("wifi")} Service Radar <span class="spacer"></span><span class="badge" id="devRadarBadge">—</span></div>
+        <div id="devRadar"><p class="small muted">Waiting for the health snapshot…</p></div>
+      </section>
       <div class="devtools-grid mt-4">
         <div class="stack">
           <section class="card" aria-label="Guest Mode preview" id="devGuestModeCard">
@@ -11974,9 +12030,11 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
         </div>
         <aside class="stack">
           <section class="card" aria-label="Global broadcast">
-            <div class="card-title">${icon("megaphone")} Global Broadcast</div>
+            <div class="card-title">${icon("megaphone")} Broadcast Studio <span class="spacer"></span><span class="badge">live banner</span></div>
+            <div class="chip-row" style="margin-bottom:8px">${BROADCAST_TEMPLATES.map((t, i) => `<button type="button" class="chip" data-dev-action="broadcast-template" data-template-index="${i}">${esc(t.label)}</button>`).join("")}</div>
             <div class="field-row"><label class="field-label" for="broadcastMessage">Announcement</label><textarea class="textarea" id="broadcastMessage" rows="3" maxlength="380" placeholder="Instantly show a banner to every online user..."></textarea></div>
             <div class="field-row" style="grid-template-columns:1fr 1fr;display:grid;gap:8px"><div><label class="field-label" for="broadcastTone">Tone</label><select class="select" id="broadcastTone"><option value="info">Info</option><option value="warning">Warning</option><option value="success">Success</option></select></div><div><label class="field-label" for="broadcastHours">Visible for</label><select class="select" id="broadcastHours"><option value="1">1 hour</option><option value="6">6 hours</option><option value="24" selected>24 hours</option><option value="72">3 days</option><option value="168">7 days</option></select></div></div>
+            <div class="dev-broadcast-draft" id="devBroadcastDraftPreview"></div>
             <div class="cluster"><button type="button" class="btn btn-primary" data-dev-action="send-broadcast">${icon("send")} Send broadcast</button></div>
             <div id="devBroadcastPreview" class="mt-3"><p class="small muted">No broadcast is live.</p></div>
           </section>
@@ -12020,17 +12078,447 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
             </div>
           </section>
         </aside>
+      </div></div>`;
+  }
+
+  /* ---------- Dev Tools command deck, telemetry, pulse and radar ---------- */
+
+  function devNowStamp(ms) {
+    try { return new Date(ms || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }); } catch { return ""; }
+  }
+
+  function renderDevConsole() {
+    const host = $("#devConsoleLog");
+    if (!host) return;
+    const log = Array.isArray(state.devtools.console) ? state.devtools.console : [];
+    if (!log.length) { host.innerHTML = `<span class="muted">Command history appears here.</span>`; return; }
+    host.innerHTML = log.map(entry => `<div class="dev-console-line ${entry.ok ? "is-ok" : "is-err"}">
+      <div class="dev-console-cmd"><span class="dev-console-t">${esc(devNowStamp(entry.at))}</span><span class="dev-console-p">$</span> ${esc(entry.cmd)}</div>
+      ${entry.out ? `<div class="dev-console-out">${esc(entry.out)}</div>` : ""}
+    </div>`).join("");
+    host.scrollTop = host.scrollHeight;
+  }
+  function pushDevConsole(cmd, out, ok) {
+    state.devtools.console = [...(state.devtools.console || []), { at: Date.now(), cmd, out: out || "", ok: ok !== false }].slice(-40);
+    renderDevConsole();
+  }
+
+  async function devAdminAction(payload) {
+    const res = await apiFetch("/api/admin/action", { method: "POST", body: payload, timeoutMs: 18000, quiet: true });
+    if (res.ok && res.data && res.data.ok) {
+      loadAdminOverview({ silent: true });
+      return { ok: true, data: res.data };
+    }
+    return { ok: false, error: (res.data && res.data.error) || "Admin action failed." };
+  }
+
+  function devHelpText() {
+    return [
+      "Commands:",
+      "  help                        this list",
+      "  status                      snapshot of the Worker and fleet",
+      "  whitelist <email>           let this email in (removes blacklist)",
+      "  unwhitelist <email>         remove from whitelist",
+      "  blacklist <email>           ban and kick immediately",
+      "  unblacklist <email>         remove from blacklist",
+      "  guest add <email>           no-code Guest Mode sign-in",
+      "  guest remove <email>        remove Guest Mode access",
+      "  tier <B|C|F> <email>        set a tier override",
+      "  clear tier <email>          remove a tier override",
+      "  broadcast: <message>        send a global banner",
+      "  clear broadcast             remove the live banner",
+      "  code [B|C|F] [count]        make access codes (copies them)",
+      "  refresh                     run the daily health refresh now",
+      "  live                        toggle 15s live refresh",
+      "  crt / matrix                toggle the CRT hacker skin",
+      "  clear                       clear this console"
+    ].join("\n");
+  }
+
+  async function runDevCommand(raw) {
+    const original = String(raw || "").trim();
+    if (!original) return;
+    const text = original;
+    const lower = text.toLowerCase();
+    const words = text.split(/\s+/);
+    const head = words[0].toLowerCase();
+    const emailOf = (s) => {
+      const m = String(s || "").match(/[^\s@]+@[^\s@]+\.[^\s@]+/);
+      return m ? m[0].toLowerCase() : "";
+    };
+    let out = "";
+    let ok = true;
+    try {
+      if (head === "help" || head === "?") { out = devHelpText(); }
+      else if (head === "clear" && words.length === 1) { state.devtools.console = []; renderDevConsole(); return; }
+      else if (head === "status") {
+        const d = state.devtools.data;
+        if (!d) out = "No overview loaded yet — run refresh first.";
+        else {
+          out = [
+            `Worker v${d.worker?.version || "?"} • colo ${d.worker?.colo || "—"} • KV ${d.worker?.kv ? "bound" : "in-memory"} • AI binding ${d.worker?.aiBinding ? "on" : "off"}`,
+            `Requests ${Number(d.metrics?.totalRequests) || 0} • errors ${Number(d.metrics?.serverErrors) || 0} • latency p50 ${Math.round(Number(d.metrics?.p50Ms) || 0)} ms / p95 ${Math.round(Number(d.metrics?.p95Ms) || 0)} ms`,
+            `Users ${d.users.length} known • ${d.users.filter(u => u.status === "online").length} online • ${d.users.filter(u => u.status === "idle").length} idle`,
+            `Lists: ${(d.lists?.blacklist || []).length} blacklisted, ${(d.lists?.whitelist || []).length} whitelisted, ${(d.lists?.guests || []).length} guests, ${(d.lists?.overrides || []).length} overrides`,
+            `Broadcast: ${d.broadcast ? d.broadcast.message : "none live"}`,
+            `Whitelist-only login: ${d.whitelistMode ? "on" : "off"}`
+          ].join("\n");
+        }
+      }
+      else if (head === "whitelist" || head === "unwhitelist" || head === "blacklist" || head === "unblacklist") {
+        const email = emailOf(text);
+        if (!email) { ok = false; out = "Include an email, e.g. whitelist name@example.com"; }
+        else { const r = await devAdminAction({ action: head, email }); ok = r.ok; out = r.ok ? `${head}: ${email}` : r.error; }
+      }
+      else if (head === "guest") {
+        const email = emailOf(text);
+        const sub = (words[1] || "").toLowerCase();
+        if (!email) { ok = false; out = "Include an email, e.g. guest add name@example.com"; }
+        else {
+          const action = /remove|off|delete/.test(sub) ? "remove-guest" : "add-guest";
+          const r = await devAdminAction({ action, email });
+          ok = r.ok; out = r.ok ? `${action === "add-guest" ? "Guest Mode on" : "Guest Mode removed"}: ${email}` : r.error;
+        }
+      }
+      else if (head === "tier") {
+        const email = emailOf(text);
+        const tier = (words[1] || "").toUpperCase();
+        if (!email || !["B", "C", "F"].includes(tier)) { ok = false; out = "Usage: tier B name@example.com"; }
+        else { const r = await devAdminAction({ action: "set-tier", email, tier }); ok = r.ok; out = r.ok ? `Tier override ${tier} → ${email}` : r.error; }
+      }
+      else if (head === "untier" || (head === "clear" && words[1] && words[1].toLowerCase() === "tier")) {
+        const email = emailOf(text);
+        if (!email) { ok = false; out = "Include an email, e.g. clear tier name@example.com"; }
+        else { const r = await devAdminAction({ action: "clear-tier", email }); ok = r.ok; out = r.ok ? `Tier override cleared: ${email}` : r.error; }
+      }
+      else if (head === "broadcast" || (head === "broadcast:" )) {
+        const msg = text.replace(/^broadcast:?\s*/i, "").trim();
+        if (msg.length < 2) { ok = false; out = "Usage: broadcast: your message"; }
+        else {
+          const toneEl = $("#broadcastTone"), hoursEl = $("#broadcastHours");
+          const r = await devAdminAction({ action: "broadcast", message: msg, tone: toneEl ? toneEl.value : "info", expiresInHours: Number(hoursEl ? hoursEl.value : 24) });
+          ok = r.ok; out = r.ok ? `Broadcast is live: ${msg}` : r.error;
+        }
+      }
+      else if (head === "clear" && words[1] && /^broadcast$/i.test(words[1])) {
+        const r = await devAdminAction({ action: "clear-broadcast" });
+        ok = r.ok; out = r.ok ? "Live broadcast cleared." : r.error;
+        if (r.ok) { state.broadcast = null; renderBroadcast(); }
+      }
+      else if (head === "code" || head === "codes") {
+        const tier = ["B", "C", "F"].includes((words[1] || "").toUpperCase()) ? words[1].toUpperCase() : "B";
+        const count = Math.max(1, Math.min(10, Math.floor(Number(words[2]) || 1)));
+        const res = await apiFetch("/api/admin/codes", { method: "POST", body: { tier, expiresInHours: tier === "F" ? 24 : 0, singleUse: false, count }, timeoutMs: 18000, quiet: true });
+        if (res.ok && res.data && res.data.ok) {
+          const codes = Array.isArray(res.data.codes) ? res.data.codes : [];
+          state.devtools.lastCodes = codes;
+          state.generatedCodes = [...codes.map(item => ({ ...item, createdAt: Date.now() })), ...state.generatedCodes].slice(0, 30);
+          saveGeneratedCodes();
+          renderCodeOutputUI();
+          renderRecentGeneratedCodesUI();
+          const copyLast = $("#copyLastCodesBtn");
+          if (copyLast) copyLast.disabled = !codes.length;
+          out = `Made ${codes.length} ${tier} code${codes.length === 1 ? "" : "s"}: ${codes.map(c => c.code).join(", ")}`;
+          copyText(codes.map(c => c.code).join("\n"), "Codes copied");
+          loadAdminOverview({ silent: true });
+        } else { ok = false; out = (res.data && res.data.error) || "Could not generate codes."; }
+      }
+      else if (head === "refresh") { await forceAdminRefresh(); out = "Force refresh requested."; }
+      else if (head === "live") { devToggleLive(); out = state.devtools.live ? "Live 15s refresh is on." : "Live 15s refresh is off."; }
+      else if (head === "crt" || head === "matrix" || head === "hacker") { devToggleCrt(); out = state.devtools.crt ? "CRT mode is on." : "CRT mode is off."; }
+      else { ok = false; out = `Unknown command "${head}". Type help for the list.`; }
+    } catch (err) {
+      ok = false;
+      out = String((err && err.message) || err);
+    }
+    pushDevConsole(original, out, ok);
+  }
+
+  function devToggleCrt() {
+    state.devtools.crt = !state.devtools.crt;
+    try { localStorage.setItem(LS.devCrt, state.devtools.crt ? "1" : "0"); } catch {}
+    const root = $("#devtoolsRoot");
+    if (root) { root.classList.toggle("is-crt", state.devtools.crt); root.dataset.crt = state.devtools.crt ? "1" : "0"; }
+    $$('[data-dev-action="toggle-crt"]').forEach(btn => {
+      btn.classList.toggle("btn-primary", state.devtools.crt);
+      btn.setAttribute("aria-pressed", state.devtools.crt ? "true" : "false");
+    });
+    drawDevTelemetry();
+    toast(state.devtools.crt ? "CRT mode on — Dev Tools only." : "CRT mode off.", "info", 1800);
+  }
+
+  function devToggleLive() {
+    state.devtools.live = !state.devtools.live;
+    try { localStorage.setItem(LS.devLive, state.devtools.live ? "1" : "0"); } catch {}
+    $$('[data-dev-action="toggle-live"]').forEach(btn => {
+      btn.classList.toggle("btn-primary", state.devtools.live);
+      btn.setAttribute("aria-pressed", state.devtools.live ? "true" : "false");
+    });
+    if (state.devtools.live) { loadAdminOverview({ silent: true }); if (currentRoute() === "devtools") startDevToolsPolling(); }
+    else if (currentRoute() === "devtools") startDevToolsPolling();
+    toast(state.devtools.live ? "Live mode on — refreshing every 15s." : "Live mode off — refreshing every minute.", "info", 2000);
+  }
+
+  function recordDevTelemetry(data) {
+    if (!data || !data.metrics) return;
+    const total = Number(data.metrics.totalRequests) || 0;
+    const list = Array.isArray(state.devtools.telemetry) ? state.devtools.telemetry : [];
+    const prev = list[list.length - 1];
+    let delta = total;
+    if (prev && total >= prev.total) delta = total - prev.total;
+    const sample = {
+      at: Date.now(),
+      p50: Math.round(Number(data.metrics.p50Ms) || 0),
+      p95: Math.round(Number(data.metrics.p95Ms) || 0),
+      avg: Math.round(Number(data.metrics.avgMs) || 0),
+      online: (data.users || []).filter(u => u.status === "online").length,
+      known: (data.users || []).length,
+      total,
+      delta: Math.max(0, delta),
+      errors: Number(data.metrics.serverErrors) || 0
+    };
+    state.devtools.telemetry = [...list, sample].slice(-60);
+  }
+
+  function drawDevTelemetry() {
+    const canvas = $("#devTelemetryCanvas");
+    const badge = $("#devTelemetryBadge");
+    const samples = Array.isArray(state.devtools.telemetry) ? state.devtools.telemetry : [];
+    if (badge) badge.textContent = `${samples.length} sample${samples.length === 1 ? "" : "s"}`;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    const cssW = Math.max(240, canvas.clientWidth || 320);
+    const cssH = 230;
+    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const crt = Boolean(state.devtools.crt);
+    ctx.clearRect(0, 0, cssW, cssH);
+    if (crt) {
+      ctx.fillStyle = "rgba(0, 16, 6, 0.65)";
+      ctx.fillRect(0, 0, cssW, cssH);
+    }
+    const textColor = crt ? "#68f7a2" : "#6b7280";
+    const lineColor = crt ? "#4ade80" : "#ea580c";
+    const gridColor = crt ? "rgba(74, 222, 128, 0.16)" : "rgba(120, 113, 108, 0.18)";
+    const rows = [
+      { key: "p50", label: "Latency p50 (ms)", color: lineColor },
+      { key: "p95", label: "Latency p95 (ms)", color: crt ? "#a7f3d0" : "#f59e0b" },
+      { key: "online", label: "Online users", color: crt ? "#86efac" : "#10b981" },
+      { key: "delta", label: "Requests / sample", color: crt ? "#bbf7d0" : "#3b82f6" }
+    ];
+    const left = 6;
+    const labelW = Math.min(150, cssW * 0.42);
+    const rowH = (cssH - 8) / rows.length;
+    rows.forEach((row, idx) => {
+      const y0 = 6 + idx * rowH;
+      const plotX = left + labelW;
+      const plotW = Math.max(40, cssW - plotX - 8);
+      const plotY = y0 + 16;
+      const plotH = Math.max(16, rowH - 26);
+      const values = samples.map(s => Number(s[row.key]) || 0);
+      const cur = values.length ? values[values.length - 1] : 0;
+      ctx.font = "600 10.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+      ctx.fillStyle = textColor;
+      ctx.textAlign = "left";
+      ctx.fillText(row.label, left, y0 + 11);
+      ctx.textAlign = "right";
+      ctx.fillStyle = crt ? "#eafff2" : "#111827";
+      ctx.font = "700 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillText(String(cur), cssW - 8, y0 + 11);
+      ctx.strokeStyle = gridColor;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(plotX, plotY + plotH);
+      ctx.lineTo(plotX + plotW, plotY + plotH);
+      ctx.stroke();
+      if (values.length >= 2) {
+        const max = Math.max(1, ...values);
+        const stepX = plotW / (values.length - 1);
+        ctx.beginPath();
+        values.forEach((v, i) => {
+          const px = plotX + i * stepX;
+          const py = plotY + plotH - (v / max) * plotH;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.strokeStyle = row.color;
+        ctx.lineWidth = 1.8;
+        ctx.lineJoin = "round";
+        ctx.stroke();
+        // soft area under the line
+        ctx.lineTo(plotX + plotW, plotY + plotH);
+        ctx.lineTo(plotX, plotY + plotH);
+        ctx.closePath();
+        ctx.fillStyle = crt ? "rgba(74, 222, 128, 0.12)" : "rgba(234, 88, 12, 0.08)";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(plotX + plotW, plotY + plotH - (values[values.length - 1] / max) * plotH, 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = row.color;
+        ctx.fill();
+      } else {
+        ctx.font = "500 10.5px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+        ctx.fillStyle = textColor;
+        ctx.textAlign = "left";
+        ctx.fillText("collecting samples…", plotX + 4, plotY + plotH - 6);
+      }
+    });
+  }
+
+  function renderDevPulse() {
+    const host = $("#devPulse");
+    const badge = $("#devPulseBadge");
+    const data = state.devtools.data;
+    if (!host) return;
+    if (!data) {
+      host.innerHTML = `<p class="small muted">Waiting for the admin overview…</p>`;
+      if (badge) badge.textContent = "—";
+      return;
+    }
+    const users = Array.isArray(data.users) ? data.users : [];
+    const tiers = { Admin: 0, "B-Tier": 0, "C-Tier": 0, "F-Tier": 0, Guest: 0, Other: 0 };
+    users.forEach(u => {
+      if (u.isAdmin || u.tier === "admin") tiers.Admin += 1;
+      else if (u.guest || u.tier === "guest") tiers.Guest += 1;
+      else if (tiers[tierDefinition(u.tier)?.label] !== undefined) tiers[tierDefinition(u.tier)?.label] += 1;
+      else tiers.Other += 1;
+    });
+    const status = { Online: users.filter(u => u.status === "online").length, Idle: users.filter(u => u.status === "idle").length, Offline: users.filter(u => u.status !== "online" && u.status !== "idle").length };
+    const sections = {};
+    users.forEach(u => { const s = String(u.section || "—"); if (s && s !== "—") sections[s] = (sections[s] || 0) + 1; });
+    const topSections = Object.entries(sections).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const maxTier = Math.max(1, ...Object.values(tiers));
+    const maxStatus = Math.max(1, ...Object.values(status));
+    const maxSection = Math.max(1, ...topSections.map(s => s[1]), 1);
+    const bar = (label, count, max, cls) => `<div class="dev-pulse-row"><span class="dev-pulse-label">${esc(label)}</span><div class="dev-pulse-track"><span class="dev-pulse-fill ${cls}" style="width:${Math.round((count / max) * 100)}%"></span></div><span class="dev-pulse-val">${count}</span></div>`;
+    host.innerHTML = `
+      <div class="dev-pulse-head">${icon("users", "icon icon-sm")} Tiers</div>
+      ${Object.entries(tiers).map(([k, v]) => bar(k, v, maxTier, "is-tier")).join("")}
+      <div class="dev-pulse-head">${icon("activity", "icon icon-sm")} Presence</div>
+      ${Object.entries(status).map(([k, v]) => bar(k, v, maxStatus, k === "Online" ? "is-up" : (k === "Idle" ? "is-idle" : "is-off"))).join("")}
+      <div class="dev-pulse-head">${icon("compass", "icon icon-sm")} Top sections</div>
+      ${topSections.length ? topSections.map(([name, count]) => bar(name, count, maxSection, "is-section")).join("") : `<p class="small muted">No section activity yet.</p>`}
+      <div class="chip-row mt-2">
+        <span class="badge">${(data.lists?.blacklist || []).length} blacklisted</span>
+        <span class="badge">${(data.lists?.whitelist || []).length} whitelisted</span>
+        <span class="badge badge-blue">${(data.lists?.guests || []).length} Guest Mode</span>
+        <span class="badge">${(data.lists?.overrides || []).length} overrides</span>
       </div>`;
+    if (badge) badge.textContent = `${users.length} known`;
+  }
+
+  function renderDevRadar() {
+    const host = $("#devRadar");
+    const badge = $("#devRadarBadge");
+    const data = state.devtools.data;
+    if (!host) return;
+    if (!data) { host.innerHTML = `<p class="small muted">Waiting for the health snapshot…</p>`; if (badge) badge.textContent = "—"; return; }
+    const results = Array.isArray(data.health?.results) ? data.health.results : [];
+    const up = results.filter(r => r.ok).length;
+    if (badge) badge.textContent = results.length ? `${up} / ${results.length} up` : "no probes";
+    if (!results.length) {
+      host.innerHTML = `<p class="small muted">No health probes have been recorded yet. Press Force daily refresh to run them now.</p>`;
+      return;
+    }
+    host.innerHTML = `<div class="dev-radar-grid">${results.map(r => {
+      const ok = Boolean(r.ok);
+      const lat = Number(r.latencyMs) || 0;
+      return `<div class="dev-radar-tile ${ok ? "is-up" : "is-down"}" title="${attr(r.url || "")}">
+        <span class="status-dot ${ok ? "" : "is-down"}" style="animation:none"></span>
+        <div class="dev-radar-text"><strong>${esc(r.name || r.id || "probe")}</strong><span>${ok ? `${lat} ms • HTTP ${esc(r.status)}` : `down • ${lat} ms${r.error ? " • " + esc(r.error) : ""}`}</span></div>
+      </div>`;
+    }).join("")}</div>
+    <p class="field-help mt-2">Last checked ${data.health?.checkedAt ? esc(formatDateTime(data.health.checkedAt)) : "—"}${data.health?.nextCheckAt ? ` • next automatic run ${esc(formatDateTime(data.health.nextCheckAt))}` : ""}.</p>`;
+  }
+
+  function updateDevStrip() {
+    const clock = $("#devClock");
+    if (clock) clock.textContent = devNowStamp();
+    const fresh = $("#devFreshness");
+    if (fresh) {
+      const at = Number(state.devtools.lastLoadedAt) || 0;
+      fresh.textContent = at ? `updated ${formatRelative(at)}${state.devtools.live ? " • live 15s" : ""}` : "not loaded yet";
+    }
+    const data = state.devtools.data;
+    const ver = $("#devVersionBadge");
+    if (ver) ver.textContent = data && data.worker ? `v${data.worker.version || "?"}` : "v—";
+    const colo = $("#devColoBadge");
+    if (colo) colo.textContent = data && data.worker ? `colo ${data.worker.colo || "—"}` : "colo —";
+  }
+
+  function updateBroadcastDraftPreview() {
+    const host = $("#devBroadcastDraftPreview");
+    const input = $("#broadcastMessage");
+    const toneEl = $("#broadcastTone");
+    if (!host) return;
+    const message = input ? input.value.trim() : "";
+    if (!message) { host.innerHTML = ""; return; }
+    const tone = toneEl && ["info", "warning", "success"].includes(toneEl.value) ? toneEl.value : "info";
+    const toneClass = tone === "warning" ? "is-warn" : (tone === "success" ? "is-success" : "is-info");
+    host.innerHTML = `<div class="dev-broadcast-preview-label">Preview — what everyone will see</div><div class="notice ${toneClass} dev-broadcast-banner">${icon("megaphone")}<div>${esc(message)}</div></div>`;
+  }
+
+  async function copyDevReport() {
+    const d = state.devtools.data;
+    const lines = [
+      "Nexus Dev Tools report",
+      `Generated: ${new Date().toLocaleString()}`,
+      d ? "" : "(no admin overview loaded yet)"
+    ];
+    if (d) {
+      const results = Array.isArray(d.health?.results) ? d.health.results : [];
+      const failing = results.filter(r => !r.ok).map(r => r.name || r.id);
+      lines.push(
+        `Worker v${d.worker?.version || "?"} • colo ${d.worker?.colo || "—"} • KV ${d.worker?.kv ? "bound" : "in-memory"} • AI binding ${d.worker?.aiBinding ? "on" : "off"}`,
+        `Uptime ${Math.round(Number(d.metrics?.uptimeSeconds) || 0)}s • requests ${Number(d.metrics?.totalRequests) || 0} • errors ${Number(d.metrics?.serverErrors) || 0} • latency p50 ${Math.round(Number(d.metrics?.p50Ms) || 0)} ms / p95 ${Math.round(Number(d.metrics?.p95Ms) || 0)} ms`,
+        `Users: ${d.users.length} known • ${d.users.filter(u => u.status === "online").length} online • ${d.users.filter(u => u.status === "idle").length} idle`,
+        `Lists: blacklist [${(d.lists?.blacklist || []).join(", ")}] • whitelist [${(d.lists?.whitelist || []).join(", ")}] • guests [${(d.lists?.guests || []).join(", ")}] • overrides [${(d.lists?.overrides || []).map(o => `${o.email}→${o.tier}`).join(", ")}]`,
+        `Whitelist-only login: ${d.whitelistMode ? "on" : "off"} • broadcast: ${d.broadcast ? d.broadcast.message : "none"}`,
+        `Health: ${results.filter(r => r.ok).length}/${results.length} up${failing.length ? ` • failing: ${failing.join(", ")}` : ""}`,
+        `Top routes: ${(d.metrics?.routes || []).slice(0, 5).map(r => `${r.route} (${r.count})`).join(", ") || "—"}`
+      );
+    }
+    copyText(lines.join("\n"), "Dev report copied");
+    pushDevConsole("copy report", "Report copied to clipboard.", true);
+  }
+
+  function downloadDevJson() {
+    const d = state.devtools.data;
+    if (!d) { toast("Load the admin overview first.", "warn"); return; }
+    try {
+      const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
+      const blob = new Blob([JSON.stringify(d, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `nexus-devtools-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 4000);
+      toast("Dev Tools JSON exported", "success", 2200);
+      pushDevConsole("export json", "Downloaded a snapshot of the admin overview.", true);
+    } catch (err) {
+      toast("Could not export the snapshot.", "error", 3000);
+    }
   }
 
   function startDevToolsPolling() {
     stopDevToolsPolling();
     if (!isAdminUser()) return;
+    const every = state.devtools.live ? 15000 : 60000;
     state.devtoolsTimer = setInterval(() => {
       if (currentRoute() === "devtools" && isAdminUser() && !document.hidden && !state.devtools.loading) {
         loadAdminOverview({ silent: true });
       }
-    }, 60000);
+    }, every);
+    state.devtoolsClock = setInterval(() => {
+      if (currentRoute() !== "devtools" || !isAdminUser()) { stopDevToolsPolling(); return; }
+      updateDevStrip();
+    }, 1000);
   }
 
   function lobbyReportRowsHtml() {
@@ -12122,6 +12610,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (res.ok && res.data && res.data.ok) {
       state.devtools.data = res.data;
       state.devtools.lastLoadedAt = Date.now();
+      recordDevTelemetry(res.data);
       if (currentRoute() === "devtools") refreshDevToolsDynamic();
     } else {
       const message = res.data && res.data.error ? res.data.error : "Could not load the admin overview.";
@@ -12245,6 +12734,12 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       aiDcSyncKnownEmails(state.devtools.data.users.map(u => u.email));
     }
     refreshInspectorPanels();
+    renderDevConsole();
+    updateDevStrip();
+    drawDevTelemetry();
+    renderDevPulse();
+    renderDevRadar();
+    updateBroadcastDraftPreview();
   }
 
   function syncCodeTierFields() {
@@ -13945,6 +14440,23 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   function handleDevAction(action, el) {
     const email = el.dataset.email || "";
     if (action === "load-overview") { loadAdminOverview(); if (isAdminUser()) loadLobbyReports({ silent: true }); return; }
+    if (action === "toggle-crt") { devToggleCrt(); return; }
+    if (action === "toggle-live") { devToggleLive(); return; }
+    if (action === "copy-report") { copyDevReport(); return; }
+    if (action === "download-json") { downloadDevJson(); return; }
+    if (action === "clear-console") { state.devtools.console = []; renderDevConsole(); return; }
+    if (action === "dev-cmd") { runDevCommand(el.dataset.cmd || ""); return; }
+    if (action === "broadcast-template") {
+      const idx = Number(el.dataset.templateIndex);
+      const tpl = BROADCAST_TEMPLATES[Number.isInteger(idx) ? idx : -1];
+      if (!tpl) return;
+      const msgEl = $("#broadcastMessage"), toneEl = $("#broadcastTone");
+      if (msgEl) msgEl.value = tpl.message;
+      if (toneEl) toneEl.value = tpl.tone;
+      updateBroadcastDraftPreview();
+      if (msgEl) { try { msgEl.focus(); } catch {} }
+      return;
+    }
     if (action === "lobby-reload") { loadLobbyReports(); return; }
     if (action === "lobby-clear-all") { lobbyAdminClearReports(); return; }
     if (action === "lobby-dismiss") { lobbyAdminDismiss(el.dataset.reportId || ""); return; }
@@ -14392,6 +14904,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       return;
     }
     if (id === "ytSearchInput") { state.yt.query = target.value; return; }
+    if (id === "broadcastMessage") { updateBroadcastDraftPreview(); return; }
     if (id === "ttInput") { state.tiktok.query = target.value; return; }
     if (id === "loginEmail") { scheduleGateCheck(); return; }
     if (id === "loginCode") { syncGateDevHint(); return; }
@@ -14476,6 +14989,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     }
     if (target.matches("[data-focus-setting]")) { handleFocusSetting(target); return; }
     if (target.matches("[data-ai-model-select]")) { setAIModel(target.value); return; }
+    if (target.id === "broadcastTone") { updateBroadcastDraftPreview(); return; }
     if (target.matches("[data-ai-style]")) {
       state.ai.style = ["concise", "balanced", "detailed"].includes(target.value) ? target.value : "balanced";
       try { localStorage.setItem(LS.aiStyle, state.ai.style); } catch {}
@@ -14740,6 +15254,15 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       event.preventDefault();
       const input = $("#devGuestEmail");
       enterDevGuestMode(input ? input.value : "");
+      return;
+    }
+    if (target.id === "devCommandForm") {
+      event.preventDefault();
+      const input = $("#devCommandInput");
+      const raw = input ? input.value.trim() : "";
+      if (!raw) return;
+      if (input) input.value = "";
+      runDevCommand(raw);
       return;
     }
   }

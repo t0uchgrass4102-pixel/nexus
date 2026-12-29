@@ -1,5 +1,5 @@
 {
-  "version": "4.4.0",
+  "version": "4.5.0",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,19 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-29",
+      "title": "Dev Tools becomes a control room: Command Deck, live telemetry, fleet pulse, service radar and CRT mode (4.5.0)",
+      "items": [
+        "Command Deck: a real terminal right in Dev Tools. Type commands and they run the actual admin actions — help, status, whitelist / unwhitelist / blacklist / unblacklist <email>, guest add|remove <email>, tier B|C|F <email>, clear tier <email>, broadcast: <message>, clear broadcast, code [B|C|F] [count], refresh, live, crt / matrix, clear — with a timestamped history of every command and its result, plus quick-command chips.",
+        "Live Telemetry: a canvas dashboard fed by every refresh of the Worker's own metrics — latency p50, p95, online users and requests per sample — drawn as smooth sparklines with current values. Flip the new Live 15s switch to sample every 15 seconds.",
+        "Fleet Pulse: tier distribution, presence (online / idle / offline), top active sections and list counters (blacklisted, whitelisted, Guest Mode, overrides) as quick bars straight from the admin overview.",
+        "Service Radar: every health probe as a tile with a live status dot, latency and HTTP status, plus when the last and next automatic probe runs.",
+        "Broadcast Studio: one-tap templates (Maintenance, New feature, Welcome, All good, Heads up) and a live 'what everyone will see' banner preview that updates as you type or change the tone.",
+        "Control strip: live clock, Worker version and colo badges, freshness timer, Copy report (plain-text diagnostics to the clipboard) and Export JSON (downloads the full admin overview snapshot).",
+        "CRT mode: a green-on-black hacker skin for Dev Tools only — scanlines, glow, monospace and a blinking clock — remembered on this device. Everything else in Nexus keeps the normal look."
+      ]
+    },
     {
       "date": "2026-12-29",
       "title": "Multi-AI Hub gets on-device models, Web and Agent modes, and your own API key (4.4.0)",
