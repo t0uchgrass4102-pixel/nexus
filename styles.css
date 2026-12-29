@@ -3291,3 +3291,10 @@ html body .page-head h1 { letter-spacing: -0.03em !important; }
 .ai-chat-open:hover { background: var(--n-hover, var(--hover)); }
 .ai-chat-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .ai-chat-when { flex: none; font-size: 11px; color: var(--n-muted, var(--muted)); }
+
+
+/* ---------- 4.4.0: on-device models, web sources and BYOK in Multi-AI Hub ---------- */
+.ai-model-bar .ai-keys-btn { flex: none; height: 32px; min-height: 32px; padding: 0 10px; font-size: 11.5px; }
+.ai-sources { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--n-border, var(--border)); display: flex; flex-direction: column; gap: 4px; }
+.ai-sources-title { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--n-muted, var(--muted)); text-transform: uppercase; letter-spacing: 0.04em; }
+.ai-sources a { font-size: 12px; line-height: 1.35; word-break: break-word; }

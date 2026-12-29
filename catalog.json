@@ -1,5 +1,5 @@
 {
-  "version": "4.3.4",
+  "version": "4.4.0",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,17 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-29",
+      "title": "Multi-AI Hub gets on-device models, Web and Agent modes, and your own API key (4.4.0)",
+      "items": [
+        "On-device models: the model list now has an 'On this device' group with SmolLM2 135M (137 MB), SmolLM2 360M (365 MB), Qwen2.5 0.5B (512 MB), Llama 3.2 1B (1.2 GB), Qwen2.5 1.5B (1.6 GB) and DeepSeek R1 1.5B (1.9 GB). They run privately in the browser with transformers.js — the first use downloads the model once into this browser (with a live percentage in the reply bubble) and after that it needs no server, no key and doesn't count toward the daily AI limit. Start with SmolLM2 135M on a phone.",
+        "Web toggle in the composer: Nexus searches the web with its own search first, feeds the top results to the model, shows how many results were used on your message and lists the source links under the answer; tapping a source opens it in the Nexus browser.",
+        "Agent toggle: the hub plans the task in short steps, searches the web automatically when needed and finishes with a clear answer or action list — the ElWeb 'Buffy' style workflow, no extra service required.",
+        "Bring your own AI (BYOK): add an OpenAI-compatible base URL (OpenAI, OpenRouter, Groq, a local gateway…), a model name and an API key in Settings (or the new AI keys button in the model bar). When set, 'Your API — model' appears in the model list and calls go straight from this device to your endpoint — no Nexus limit. The address, model and key stay in this browser.",
+        "CSP updated with 'wasm-unsafe-eval' and blob: scripts so the on-device WebAssembly models can load, and the Multi-AI Hub model bar stays unchanged everywhere else."
+      ]
+    },
     {
       "date": "2026-12-29",
       "title": "Proxy opens pages as a normal visit, so Instagram loads in the frame (4.3.4)",

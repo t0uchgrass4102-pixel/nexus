@@ -47,6 +47,9 @@
     aiStyle: "portal.ai.style.v1",
     aiEffort: "portal.ai.effort.v1",
     aiChats: "portal.ai.chats.v1",
+    aiWeb: "portal.ai.web.v1",
+    aiAgent: "portal.ai.agent.v1",
+    aiByok: "portal.ai.byok.v1",
     workspace: "portal.workspace.v1"
   };
 
@@ -424,6 +427,7 @@
       model: "fast", messages: [], busy: false, drawerOpen: false, draft: "",
       pendingImage: "", pendingName: "", lastRequest: null, typingLabel: "", cooldownUntil: 0,
       style: "balanced", effort: "balanced", chatId: "", chats: null, showChats: false,
+      web: false, agent: false, byok: { url: "", model: "", key: "" }, lastSources: null,
       voice: { active: false, rec: null, input: null, base: "" }
     },
     workspace: null,
@@ -717,6 +721,16 @@
     loadMovieProgress();
     try { const st = localStorage.getItem(LS.aiStyle); state.ai.style = ["concise", "balanced", "detailed"].includes(st) ? st : "balanced"; } catch {}
     try { const ef = localStorage.getItem(LS.aiEffort); state.ai.effort = ["quick", "balanced", "deep"].includes(ef) ? ef : "balanced"; } catch {}
+    try { state.ai.web = localStorage.getItem(LS.aiWeb) === "1"; } catch {}
+    try { state.ai.agent = localStorage.getItem(LS.aiAgent) === "1"; } catch {}
+    {
+      const savedByok = lsGet(LS.aiByok, null);
+      state.ai.byok = {
+        url: savedByok && typeof savedByok.url === "string" ? clamp(savedByok.url, 300) : "",
+        model: savedByok && typeof savedByok.model === "string" ? clamp(savedByok.model, 120) : "",
+        key: savedByok && typeof savedByok.key === "string" ? clamp(savedByok.key, 400) : ""
+      };
+    }
     state.browser.clean = lsGet(LS.browserClean, false) === true;
     loadShortcutsState();
     loadGameDataState();
@@ -10309,11 +10323,170 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
 
   /* ---------- Multi-AI assistant (shared by drawer + full view) ---------- */
 
+  /* On-device models: run in this browser with transformers.js, no server, no key, no daily limit. */
+  const LOCAL_AI_MODELS = [
+    { id: "local:smollm2-135m", name: "SmolLM2 135M — on-device", repo: "HuggingFaceTB/SmolLM2-135M-Instruct", size: "137 MB", note: "Smallest and fastest. Good for short answers, and the best first pick on a phone." },
+    { id: "local:smollm2-360m", name: "SmolLM2 360M — on-device", repo: "HuggingFaceTB/SmolLM2-360M-Instruct", size: "365 MB", note: "A step up in quality, still quick once loaded." },
+    { id: "local:qwen25-05b", name: "Qwen2.5 0.5B — on-device", repo: "onnx-community/Qwen2.5-0.5B-Instruct", size: "512 MB", note: "Better at explanations, homework and code." },
+    { id: "local:llama32-1b", name: "Llama 3.2 1B — on-device", repo: "onnx-community/Llama-3.2-1B-Instruct-ONNX", size: "1.2 GB", note: "Bigger model — use Wi-Fi for the first download." },
+    { id: "local:qwen25-15b", name: "Qwen2.5 1.5B — on-device", repo: "onnx-community/Qwen2.5-1.5B-Instruct", size: "1.6 GB", note: "Large model for a phone browser. Downloads once, then stays cached." },
+    { id: "local:deepseek-r1-15b", name: "DeepSeek R1 1.5B — on-device", repo: "onnx-community/DeepSeek-R1-Distill-Qwen-1.5B-ONNX", size: "1.9 GB", note: "Shows its reasoning steps before the answer." }
+  ];
+  const LOCAL_AI_LIB_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
+  const localAI = { libPromise: null, pipes: new Map(), loadingId: "", lastRenderAt: 0 };
+
+  function isLocalAIModel(id) { return /^local:/.test(String(id || "")); }
+  function localAIModelDef(id) { return LOCAL_AI_MODELS.find(m => m.id === id) || null; }
+  function aiByokReady() {
+    const b = state.ai.byok || {};
+    return Boolean(/^https?:\/\//i.test(String(b.url || "").trim()) && String(b.model || "").trim());
+  }
+  function aiByokEntry() {
+    return {
+      id: "byok", name: `Your API — ${String(state.ai.byok.model || "").trim()}`, kind: "text", icon: "key",
+      description: "Your own OpenAI-compatible endpoint, called straight from this device.",
+      provider: "Bring your own AI", needsKey: "byok", free: true
+    };
+  }
+
+  async function loadTransformersLib() {
+    if (!localAI.libPromise) {
+      localAI.libPromise = import(/* webpackIgnore: true */ LOCAL_AI_LIB_URL).catch(err => { localAI.libPromise = null; throw err; });
+    }
+    return localAI.libPromise;
+  }
+
+  function localAIProgressLabel(def, ev) {
+    try {
+      if (!ev || !ev.status) return "";
+      const short = def.name.replace(" — on-device", "");
+      if (ev.status === "progress" && (ev.total || ev.progress != null)) {
+        const pct = ev.total ? Math.round((Number(ev.loaded || 0) / Number(ev.total)) * 100) : Math.round(Number(ev.progress) || 0);
+        return `Downloading ${short}… ${Math.max(0, Math.min(100, pct))}% (first time only)`;
+      }
+      if (ev.status === "done" || ev.status === "download") return `Loading ${short}…`;
+      if (ev.status === "ready") return `Running ${short} on this device…`;
+    } catch {}
+    return "";
+  }
+
+  async function ensureLocalAIPipe(def) {
+    const existing = localAI.pipes.get(def.id);
+    if (existing) return existing;
+    const lib = await loadTransformersLib();
+    if (lib && lib.env) {
+      try { lib.env.allowLocalModels = false; lib.env.useBrowserCache = true; } catch {}
+    }
+    const progress_callback = (ev) => {
+      try {
+        const label = localAIProgressLabel(def, ev);
+        if (!label || !state.ai.busy) return;
+        const now = Date.now();
+        if (now - localAI.lastRenderAt < 350) return;
+        localAI.lastRenderAt = now;
+        localAI.loadingId = def.id;
+        state.ai.typingLabel = label;
+        renderAIPanels({ scroll: true });
+      } catch {}
+    };
+    const pipe = await lib.pipeline("text-generation", def.repo, { dtype: "q8", progress_callback });
+    localAI.pipes.set(def.id, pipe);
+    return pipe;
+  }
+
+  async function runLocalAIModel(def, history) {
+    let pipe;
+    try {
+      pipe = await ensureLocalAIPipe(def);
+    } catch (err) {
+      throw new Error("Couldn't load the on-device model. The first use downloads it once (check your connection), then it runs from this browser.");
+    }
+    const short = def.name.replace(" — on-device", "");
+    state.ai.typingLabel = `Running ${short} on this device…`;
+    renderAIPanels({ scroll: true });
+    const msgs = (history || []).slice(-8)
+      .map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: clamp(String(m.content || ""), 2400) }))
+      .filter(m => m.content);
+    let promptText = "";
+    try {
+      promptText = pipe.tokenizer.apply_chat_template(msgs, { tokenize: false, add_generation_prompt: true });
+    } catch {
+      promptText = `${msgs.map(m => `${m.role === "assistant" ? "Assistant" : "User"}: ${m.content}`).join("\n")}\nAssistant:`;
+    }
+    const maxNew = state.ai.effort === "quick" ? 220 : (state.ai.effort === "deep" ? 700 : 420);
+    let out;
+    try {
+      out = await pipe(promptText, { max_new_tokens: maxNew, do_sample: true, temperature: 0.6, top_p: 0.9, repetition_penalty: 1.1, return_full_text: false });
+    } catch (err) {
+      out = await pipe(msgs, { max_new_tokens: maxNew, do_sample: false, return_full_text: false });
+    }
+    let text = "";
+    const first = Array.isArray(out) ? out[0] : out;
+    if (first && typeof first.generated_text === "string") text = first.generated_text;
+    else if (first && Array.isArray(first.generated_text)) {
+      const last = first.generated_text[first.generated_text.length - 1];
+      text = last && typeof last === "object" ? String(last.content || "") : String(last || "");
+    }
+    text = String(text || "").trim();
+    if (!text) text = "The on-device model did not produce an answer. Try again, or pick a larger model from the list.";
+    return text;
+  }
+
+  async function runByokModel(history) {
+    const b = state.ai.byok || {};
+    const base = String(b.url || "").trim().replace(/\/+$/, "");
+    if (!/^https?:\/\//i.test(base)) throw new Error("Add your API address in Settings first (it should start with https://). Open AI keys in the model bar to change it.");
+    const model = String(b.model || "").trim();
+    if (!model) throw new Error("Add the model name for your API in Settings first.");
+    const endpoint = /\/chat\/completions$/i.test(base) ? base : `${base}/chat/completions`;
+    const headers = { "Content-Type": "application/json" };
+    if (String(b.key || "").trim()) headers.Authorization = `Bearer ${String(b.key).trim()}`;
+    const messages = (history || [])
+      .map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "") }))
+      .filter(m => m.content);
+    let res;
+    try {
+      res = await fetchWithTimeout(endpoint, { method: "POST", headers, body: JSON.stringify({ model, messages, temperature: 0.4 }) }, 120000);
+    } catch (err) {
+      throw new Error("Couldn't reach your API from this browser. Check the address and the key, and that the provider allows requests from web pages (CORS).");
+    }
+    let data = null;
+    try { data = await res.json(); } catch {}
+    if (!res.ok) {
+      const detail = data && data.error ? (data.error.message || data.error) : `HTTP ${res.status}`;
+      throw new Error(`Your API answered: ${String(detail).slice(0, 300)}`);
+    }
+    const choice = data && Array.isArray(data.choices) ? data.choices[0] : null;
+    const text = choice ? String((choice.message && choice.message.content) || choice.text || "") : "";
+    if (!text.trim()) throw new Error("Your API answered without any text.");
+    return text.trim();
+  }
+
+  async function aiWebSearch(query) {
+    const q = clamp(String(query || "").replace(/\s+/g, " ").trim(), 160);
+    if (!q || !state.token) return { results: [], source: "" };
+    try {
+      const res = await apiFetch(`/api/search?q=${encodeURIComponent(q)}`, { timeoutMs: 20000, quiet: true });
+      if (res.ok && res.data && res.data.ok && Array.isArray(res.data.results)) {
+        const results = res.data.results
+          .filter(r => r && /^https?:\/\//i.test(String(r.url || "")))
+          .slice(0, 5)
+          .map(r => ({ title: clamp(String(r.title || r.url), 120), url: String(r.url), snippet: clamp(String(r.snippet || ""), 320) }));
+        return { results, source: res.data.source || "" };
+      }
+    } catch {}
+    return { results: [], source: "" };
+  }
+  function aiWebContextText(results) {
+    if (!results || !results.length) return "";
+    return "Web search results from just now (use them when they help and mention the source links in your answer):\n" +
+      results.map((r, i) => `[${i + 1}] ${r.title}${r.snippet ? " — " + r.snippet : ""} (${r.url})`).join("\n");
+  }
+
   function aiModels() {
     const builtIn = state.catalog?.ai?.models;
     const base = Array.isArray(builtIn) && builtIn.length ? builtIn : minimalCatalog().ai.models;
     const extra = Array.isArray(state.aiCatalog) ? state.aiCatalog : [];
-    if (!extra.length) return base;
     const out = [...base];
     const seen = new Set(base.map(m => m.id));
     extra.forEach(m => {
@@ -10326,6 +10499,12 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
         needsKey: m.needsKey || "", free: m.free !== false
       });
     });
+    LOCAL_AI_MODELS.forEach(m => {
+      if (seen.has(m.id)) return;
+      seen.add(m.id);
+      out.push({ id: m.id, name: m.name, kind: "text", icon: "cpu", description: m.note, provider: "On this device", needsKey: "", free: true, local: true, size: m.size, repo: m.repo });
+    });
+    if (aiByokReady() && !seen.has("byok")) out.push(aiByokEntry());
     return out;
   }
   async function loadAiCatalog(force = false) {
@@ -10360,6 +10539,11 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   function aiModelMetaText() {
     const model = currentAIModel();
     const bits = [model.description || model.short || ""];
+    if (model.local) {
+      const limitNote = getUserTier() === "C" && tierDefinition("C").aiDaily != null ? " Replies from on-device models don't count toward your daily AI limit." : "";
+      bits.push(`Runs privately on this device — first use downloads about ${model.size} once into this browser, then it works without the server.${limitNote}`);
+    }
+    if (model.id === "byok") bits.push("Your own OpenAI-compatible API, called straight from this device. Change the address, model or key with AI keys.");
     if (model.kind === "vision") {
       const hasServerAI = Boolean(state.workerHealth.data && state.workerHealth.data.aiBinding);
       if (!state.keys.gemini && !state.keys.hf && !state.keys.pollinations && !hasServerAI) bits.push("Tip: a free Google AI Studio key in Settings gives the most reliable screenshot reading; the no-key fallback may be rate-limited.");
@@ -10380,7 +10564,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(model);
     });
-    const order = ["Nexus", "Cloudflare Workers AI", "Freebuff", "LLM7 Free", "Pollinations Free", "BlockRun", "Free.ai", "VLM Run", "Kilo Gateway", "FLM Free", "JarvisClaw", "AI Horde", "Google Gemini"];
+    const order = ["Nexus", "On this device", "Bring your own AI", "Cloudflare Workers AI", "Freebuff", "LLM7 Free", "Pollinations Free", "BlockRun", "Free.ai", "VLM Run", "Kilo Gateway", "FLM Free", "JarvisClaw", "AI Horde", "Google Gemini"];
     const keys = [...groups.keys()].sort((a, b) => {
       const ai = order.indexOf(a), bi = order.indexOf(b);
       return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a.localeCompare(b);
@@ -10388,10 +10572,11 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     return keys.map(key => {
       const opts = groups.get(key).map(model => {
         const tag = model.kind === "vision" ? " • Vision" : (model.kind === "image" ? " • Image" : "");
-        const keyHint = model.needsKey ? " • free key" : "";
+        const keyHint = model.local ? ` • ${model.size}` : (model.needsKey ? (model.id === "byok" ? "" : " • free key") : "");
         return `<option value="${attr(model.id)}" ${state.ai.model === model.id ? "selected" : ""}>${esc(model.name)}${tag}${keyHint}</option>`;
       }).join("");
-      return `<optgroup label="${attr(`${key} — free`)}">${opts}</optgroup>`;
+      const groupLabel = key === "On this device" ? "On this device — private, no server" : (key === "Bring your own AI" ? "Your own API key (BYOK)" : `${key} — free`);
+      return `<optgroup label="${attr(groupLabel)}">${opts}</optgroup>`;
     }).join("");
   }
 
@@ -10493,7 +10678,8 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (!messages.length) html += aiWelcomeHtml();
     messages.forEach((msg, index) => {
       if (msg.role === "user") {
-        html += `<div class="msg is-user"><div class="msg-bubble">${simpleTextHtml(msg.content || "")}${msg.image ? `<figure class="msg-image"><img src="${attr(msg.image)}" alt="Attached screenshot"></figure>` : ""}</div><div class="msg-meta">You</div></div>`;
+        const webNote = typeof msg.web === "number" ? ` • web searched (${msg.web} result${msg.web === 1 ? "" : "s"})` : "";
+        html += `<div class="msg is-user"><div class="msg-bubble">${simpleTextHtml(msg.content || "")}${msg.image ? `<figure class="msg-image"><img src="${attr(msg.image)}" alt="Attached screenshot"></figure>` : ""}</div><div class="msg-meta">You${webNote}</div></div>`;
         return;
       }
       if (msg.error) {
@@ -10515,7 +10701,10 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
         html += `<div class="msg is-assistant"><div class="msg-bubble">${msg.content ? `<p>${esc(msg.content)}</p>` : ""}${figures}</div><div class="msg-meta">${icon("image", "icon icon-sm")} ${esc(msg.provider || "Image Generator")}</div></div>`;
         return;
       }
-      html += `<div class="msg is-assistant"><div class="msg-bubble">${renderMarkdown(msg.content || "")}</div><div class="msg-meta">${icon("sparkles", "icon icon-sm")} ${esc(msg.model || "AI")}${msg.provider ? ` • ${esc(msg.provider)}` : ""}</div></div>`;
+      const sourcesHtml = Array.isArray(msg.sources) && msg.sources.length
+        ? `<div class="ai-sources"><span class="ai-sources-title">${icon("globe", "icon icon-sm")} Web sources</span>${msg.sources.map(s => `<a href="${attr(s.url)}" data-ai-link="1" rel="noopener">${esc(clamp(String(s.title || s.url), 120))}</a>`).join("")}</div>`
+        : "";
+      html += `<div class="msg is-assistant"><div class="msg-bubble">${renderMarkdown(msg.content || "")}${sourcesHtml}</div><div class="msg-meta">${icon("sparkles", "icon icon-sm")} ${esc(msg.model || "AI")}${msg.provider ? ` • ${esc(msg.provider)}` : ""}</div></div>`;
     });
     if (state.ai.busy) {
       html += `<div class="msg is-assistant"><div class="msg-bubble"><span class="ai-typing"><i></i><i></i><i></i></span> ${esc(state.ai.typingLabel || "Thinking…")}</div></div>`;
@@ -10580,9 +10769,10 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   }
   function aiComposerHtml() {
     const model = currentAIModel();
-    const placeholder = state.ai.pendingImage ? "Ask about this screenshot…" : (model.kind === "image" ? "Describe the image you want to generate…" : (model.kind === "vision" ? "Ask about a screenshot, or attach one…" : "Message Multi-AI…"));
+    const placeholder = state.ai.pendingImage ? "Ask about this screenshot…" : (model.kind === "image" ? "Describe the image you want to generate…" : (model.kind === "vision" ? "Ask about a screenshot, or attach one…" : (model.local ? "Ask the on-device model…" : "Message Multi-AI…")));
     const aiWait = aiCooldownRemaining();
     const sendLabel = aiWait > 0 ? `Wait ${aiWait}s` : icon(state.ai.busy ? "loader" : "send", state.ai.busy ? "icon spinner" : "icon");
+    const noteLeft = model.local ? `On this device • ~${model.size} first download, then private & offline` : (model.id === "byok" ? "Your own API • no Nexus limit" : aiQuotaText());
     return `<div class="ai-composer-wrap">
       ${aiAttachmentsHtml()}${aiScreenPreviewHtml()}
       <div class="ai-composer">
@@ -10592,6 +10782,8 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
           <button type="button" class="ai-tool-btn" data-ai-action="attach" title="Attach an image or screenshot">${icon("paperclip")} Image</button>
           <button type="button" class="ai-tool-btn" data-ai-action="share-screen" title="Share a screen, window, or tab">${icon("monitor")} Share Screen</button>
           <button type="button" class="ai-tool-btn" data-ai-action="snap" title="Capture this tab or screen and send to AI">${icon("camera")} Snap Tab</button>
+          <button type="button" class="ai-tool-btn ${state.ai.web ? "is-on" : ""}" data-ai-action="toggle-web" aria-pressed="${state.ai.web ? "true" : "false"}" title="Search the web first and ground the answer in the results">${icon("globe")} Web</button>
+          <button type="button" class="ai-tool-btn ${state.ai.agent ? "is-on" : ""}" data-ai-action="toggle-agent" aria-pressed="${state.ai.agent ? "true" : "false"}" title="Agent mode: searches the web, plans the steps and gives an action plan">${icon("cpu")} Agent</button>
           <select class="select ai-mode-select" data-ai-style aria-label="Answer style" title="Answer style">
             <option value="concise" ${state.ai.style === "concise" ? "selected" : ""}>Concise</option>
             <option value="balanced" ${state.ai.style === "balanced" ? "selected" : ""}>Balanced</option>
@@ -10606,7 +10798,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
           <button type="button" class="ai-send-btn" data-ai-action="send" aria-label="${attr(aiWait > 0 ? `Wait ${aiWait}s` : "Send message")}" ${state.ai.busy || aiWait > 0 ? "disabled" : ""}>${sendLabel}</button>
         </div>
       </div>
-      <div class="ai-composer-note"><span>${esc(aiQuotaText())}</span><span class="quota">Enter to send • Shift+Enter for a new line</span></div>
+      <div class="ai-composer-note"><span>${esc(noteLeft)}</span><span class="quota">Enter to send • Shift+Enter for a new line</span></div>
     </div>`;
   }
 
@@ -10633,6 +10825,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       ${header}
       <div class="ai-model-bar">
         <select class="select" data-ai-model-select aria-label="AI model">${aiModelOptionsHtml()}</select>
+        <button type="button" class="btn btn-sm ai-keys-btn" data-ai-action="ai-settings" title="On-device models, your own API key and web search">${icon("key", "icon icon-sm")} AI keys</button>
         <div class="ai-model-meta">${esc(aiModelMetaText())}</div>
       </div>
       ${state.ai.showChats ? `<div class="ai-chats-panel" aria-label="Saved chats">${aiChatsHtml()}</div>` : ""}
@@ -10824,21 +11017,33 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     state.ai.pendingName = "";
     const userMessage = { role: "user", content: prompt, image: image || "", at: Date.now() };
     state.ai.messages.push(userMessage);
+    let webSources = [];
+    const wantsWeb = (state.ai.web || state.ai.agent) && model !== "image";
+    if (wantsWeb) {
+      state.ai.busy = true;
+      state.ai.typingLabel = state.ai.agent && !state.ai.web ? "Agent is checking the web…" : "Searching the web…";
+      renderAIPanels({ scroll: true });
+      const web = await aiWebSearch(prompt);
+      webSources = web.results || [];
+      userMessage.web = webSources.length;
+      state.ai.busy = false;
+      state.ai.typingLabel = "";
+    }
     renderAIPanels({ scroll: true });
     const history = state.ai.messages
       .filter(m => m !== userMessage && !m.error && m.type !== "image" && (m.role === "user" || m.role === "assistant") && m.content)
       .slice(-10)
       .map(m => ({ role: m.role, content: m.content }));
-    history.push({ role: "user", content: prompt });
+    const rules = [];
+    if (state.ai.agent && model !== "image") rules.push("Agent mode: briefly list a short plan (1–3 steps), use the web results when they help, then carry out the steps and finish with a clear final answer or action list.");
     const styleRule = aiStyleRule();
-    if (styleRule) {
-      for (let i = history.length - 1; i >= 0; i -= 1) {
-        if (history[i] && history[i].role === "user") {
-          history[i] = { role: "user", content: `${styleRule}\n\n${history[i].content}` };
-          break;
-        }
-      }
-    }
+    if (styleRule) rules.push(styleRule);
+    let lastUserContent = prompt;
+    if (rules.length) lastUserContent = `${rules.join(" ")}\n\n${lastUserContent}`;
+    const webCtx = aiWebContextText(webSources);
+    if (webCtx) lastUserContent = `${webCtx}\n\n${lastUserContent}`;
+    history.push({ role: "user", content: lastUserContent });
+    state.ai.lastSources = webSources;
     const payload = { model, messages: history };
     if (image) payload.image = image;
     performAIRequest(payload, { isRetry: false, userMessage, prompt });
@@ -10850,6 +11055,38 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       const last = state.ai.messages[state.ai.messages.length - 1];
       if (last && last.role === "assistant" && last.error) state.ai.messages.pop();
       if (!state.ai.messages.some(m => m.role === "user")) { toast("Nothing to retry.", "warn"); return; }
+    }
+    const localDef = localAIModelDef(payload.model);
+    const isByok = payload.model === "byok";
+    if (localDef || isByok) {
+      state.ai.busy = true;
+      state.ai.lastRequest = payload;
+      state.ai.typingLabel = localDef
+        ? `Getting ${localDef.name.replace(" — on-device", "")} ready…`
+        : "Contacting your API…";
+      renderAIPanels({ scroll: true });
+      const sources = Array.isArray(state.ai.lastSources) && state.ai.lastSources.length ? state.ai.lastSources : null;
+      try {
+        const text = localDef ? await runLocalAIModel(localDef, payload.messages) : await runByokModel(payload.messages);
+        state.ai.messages.push({
+          role: "assistant", content: text,
+          provider: localDef ? "On this device" : "Your API",
+          model: localDef ? localDef.name : (String(state.ai.byok.model || "").trim() || "Your API"),
+          sources: sources || undefined,
+          at: Date.now()
+        });
+        logClient("ok", localDef ? "AI reply from an on-device model" : "AI reply from your own API");
+        state.ai.lastRequest = null;
+        saveAICurrentChat();
+      } catch (err) {
+        const message = (err && err.message) ? String(err.message) : "The request failed. Try again.";
+        state.ai.messages.push({ role: "assistant", content: message, error: true, at: Date.now() });
+        logClient("warn", localDef ? "On-device model error" : "Custom API error");
+      }
+      state.ai.busy = false;
+      state.ai.typingLabel = "";
+      renderAIPanels({ scroll: true, focusInput: canUseAI() });
+      return;
     }
     state.ai.busy = true;
     state.ai.lastRequest = payload;
@@ -10896,7 +11133,9 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       } else {
         state.ai.messages.push({
           role: "assistant", content: res.data.text || "I could not produce an answer.",
-          provider: res.data.provider || "", model: res.data.modelName || res.data.model || "AI", at: Date.now()
+          provider: res.data.provider || "", model: res.data.modelName || res.data.model || "AI",
+          sources: (Array.isArray(state.ai.lastSources) && state.ai.lastSources.length) ? state.ai.lastSources : undefined,
+          at: Date.now()
         });
         if (res.data.usage && state.user) { state.user.usage.ai = res.data.usage; renderWorkspace(); }
       }
@@ -12646,6 +12885,14 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
           <p class="field-help">Freebuff has a per-token request limit. If a Freebuff model is at its limit, Nexus uses the other free AI providers instead.</p>
         </section>
         <section class="settings-section">
+          <h3>${icon("cpu")} On-device AI &amp; your own API</h3>
+          <p class="field-help" style="margin-bottom:10px">On-device models appear in the Multi-AI model list under "On this device": the first use downloads the model once into this browser and then it runs privately on your phone — no server, no key, no daily limit. You can also point the hub at your own OpenAI-compatible API (OpenAI, OpenRouter, Groq, a local gateway…). The address, model and key stay in this browser and are sent only to that API.</p>
+          <div class="field-row"><label class="field-label" for="settingByokUrl">Your API base URL (OpenAI-compatible)</label><input class="field" id="settingByokUrl" type="url" inputmode="url" value="${attr(state.ai.byok.url)}" placeholder="https://api.openai.com/v1" autocomplete="off"></div>
+          <div class="field-row"><label class="field-label" for="settingByokModel">Model name</label><input class="field" id="settingByokModel" type="text" value="${attr(state.ai.byok.model)}" placeholder="gpt-4o-mini" autocomplete="off"></div>
+          <div class="field-row"><label class="field-label" for="settingByokKey">API key (optional for local gateways)</label><input class="field" id="settingByokKey" type="password" value="${attr(state.ai.byok.key)}" placeholder="sk-..." autocomplete="off"></div>
+          <p class="field-help">When both the URL and model are filled in, "Your API — model" appears in the Multi-AI model list under "Your own API key (BYOK)".</p>
+        </section>
+        <section class="settings-section">
           <h3>${icon("sliders")} Preferences &amp; data</h3>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingAutoHealth" ${s.autoHealth ? "checked" : ""}><span class="switch-track"></span><span>Auto-check proxy health on load and once a day</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingMusicMini" ${s.musicMini ? "checked" : ""}><span class="switch-track"></span><span>Show the mini music player on other pages</span></label></div>
@@ -12706,6 +12953,18 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       state.keys[k] = clamp(el ? el.value.trim() : state.keys[k], k === "freebuff" ? 2048 : 512);
     });
     saveKeys();
+    {
+      const byokUrlEl = $("#settingByokUrl");
+      const byokModelEl = $("#settingByokModel");
+      const byokKeyEl = $("#settingByokKey");
+      state.ai.byok = {
+        url: clamp(byokUrlEl ? byokUrlEl.value.trim() : (state.ai.byok && state.ai.byok.url) || "", 300),
+        model: clamp(byokModelEl ? byokModelEl.value.trim() : (state.ai.byok && state.ai.byok.model) || "", 120),
+        key: clamp(byokKeyEl ? byokKeyEl.value.trim() : (state.ai.byok && state.ai.byok.key) || "", 400)
+      };
+      lsSet(LS.aiByok, state.ai.byok);
+      if (state.ai.model === "byok" && !aiByokReady()) state.ai.model = "fast";
+    }
     const autoHealth = $("#settingAutoHealth");
     state.settings.autoHealth = autoHealth ? Boolean(autoHealth.checked) : state.settings.autoHealth;
     const musicMini = $("#settingMusicMini");
@@ -13077,6 +13336,21 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   }
 
   function handleAiAction(action, el) {
+    if (action === "toggle-web") {
+      state.ai.web = !state.ai.web;
+      try { localStorage.setItem(LS.aiWeb, state.ai.web ? "1" : "0"); } catch {}
+      renderAIPanels({ scroll: false });
+      toast(state.ai.web ? "Web search is on — answers check the web first." : "Web search is off.", "info", 2200);
+      return;
+    }
+    if (action === "toggle-agent") {
+      state.ai.agent = !state.ai.agent;
+      try { localStorage.setItem(LS.aiAgent, state.ai.agent ? "1" : "0"); } catch {}
+      renderAIPanels({ scroll: false });
+      toast(state.ai.agent ? "Agent mode is on — Nexus searches the web, plans steps and answers with an action plan." : "Agent mode is off.", "info", 2400);
+      return;
+    }
+    if (action === "ai-settings") { openSettingsModal(); return; }
     if (action === "chats") { state.ai.showChats = !state.ai.showChats; renderAIPanels({ scroll: false }); return; }
     if (action === "mic" || action === "mic-home") { startVoiceInput(el); return; }
     if (action === "fullscreen") {
