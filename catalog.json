@@ -1,5 +1,5 @@
 {
-  "version": "4.2.11",
+  "version": "4.2.12",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-29",
+      "title": "Every title plays: backup video stream when the free library has no copy (4.2.12)",
+      "items": [
+        "The Internet Archive stays the first choice, but titles it has no full copy of — Dune: Part Three, Dune: Part Two, Avengers: Secret Wars, Ghost Soldier and the rest — no longer stop at 'Not in the free library yet'. If the library lookup comes back empty, Nexus automatically asks its backup video stream for the title and plays it in the same Nexus player, with Clean audio, Enhance picture, Full screen, Skip intro, Start over, Reload and Continue watching.",
+        "Only when both the library and the backup stream fail does the panel with the licensed services (Tubi, Pluto TV, Plex, YouTube Movies, JustWatch) appear, now headed 'Could not load this title right now'. Reload resets both attempts.",
+        "Every title in the shelf is untouched: all 120 films and 116 TV shows stay, and the subtitle-off and language-preference rules apply to library copies as before."
+      ]
+    },
     {
       "date": "2026-12-29",
       "title": "Full films are found again — newest uploads searched, English copies first (4.2.11)",

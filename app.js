@@ -17384,10 +17384,8 @@ registerProcessor("movie-gate", MovieGateProcessor);
           setTimeout(() => { if (seq === movieStreamSeq && state.moviePlay.open) loadMoviePlayStream(); }, 2500);
           return;
         }
-        updateMoviePlayNote(`No free licensed copy of <strong>${esc(mp.title || "your movie")}</strong> is in the Internet Archive library yet — pick a licensed service above, or tap <strong>Reload</strong> to check again.`);
-        showMoviePlayEmpty(`<h3>Not in the free library yet</h3>
-          <p>No free licensed copy of <strong>${esc(mp.title || "this title")}</strong> is on the Internet Archive right now. Tap <strong>Reload</strong> to check again, or open one of these licensed services inside Nexus.</p>
-          ${moviePlayServiceButtonsHtml(mp.title || "")}`);
+        // Not in the free library: fall back to the backup stream servers so the film still plays in Nexus.
+        loadMoviePlayBackupStream(seq);
         return;
       }
       cur.lookupRetries = 0;
@@ -17397,7 +17395,42 @@ registerProcessor("movie-gate", MovieGateProcessor);
       cur.lastSource = "archive";
       playMovieStreamUrl(seq, url, "archive");
     }).catch(() => {
-      if (seq === movieStreamSeq && state.moviePlay.open) updateMoviePlayNote(`The free movie library could not be reached right now. Tap <strong>Reload</strong> to try again.`);
+      if (seq === movieStreamSeq && state.moviePlay.open) loadMoviePlayBackupStream(seq);
+    });
+  }
+  function loadMoviePlayBackupStream(seq) {
+    const mp = state.moviePlay;
+    if (!mp.open || !mp.item || seq !== movieStreamSeq) return;
+    const cur = state.moviePlay;
+    if (cur.backupTried) {
+      updateMoviePlayNote(`Could not load <strong>${esc(mp.title || "your movie")}</strong> right now — pick a licensed service above, or tap <strong>Reload</strong> to try again.`);
+      showMoviePlayEmpty(`<h3>Could not load this title right now</h3>
+        <p>The free library and the backup stream for <strong>${esc(mp.title || "this title")}</strong> did not answer. Tap <strong>Reload</strong> to try again, or open one of these licensed services inside Nexus.</p>
+        ${moviePlayServiceButtonsHtml(mp.title || "")}`);
+      return;
+    }
+    cur.backupTried = true;
+    updateMoviePlayNote(`Not in the free library — trying the backup video stream for <strong>${esc(mp.title || "your movie")}</strong>…`);
+    const type = mp.item.media === "tv" ? "tv" : "movie";
+    const tried = Array.isArray(cur.tried) ? cur.tried : [];
+    const query = `type=${type}&id=${encodeURIComponent(mp.item.id)}${type === "tv" ? `&s=${mp.season}&e=${mp.episode}` : ""}${tried.length ? `&fresh=1&exclude=${encodeURIComponent(tried.join(","))}` : ""}`;
+    apiFetch(`/api/movies/stream?${query}`, { timeoutMs: 14000, quiet: true, skipAuthHandling: true }).then(res => {
+      if (seq !== movieStreamSeq || !state.moviePlay.open) return;
+      const data = res && res.ok ? res.data : null;
+      const url = data && data.ok && typeof data.url === "string" ? data.url : "";
+      const c = state.moviePlay;
+      if (!url) { loadMoviePlayBackupStream(seq); return; }
+      if (data && data.source) {
+        c.tried = Array.isArray(c.tried) ? c.tried : [];
+        if (!c.tried.includes(data.source)) c.tried.push(data.source);
+      }
+      c.lookupRetries = 0;
+      c.lastUrl = url;
+      c.lastSource = (data && data.source) || "";
+      playMovieStreamUrl(seq, url, c.lastSource);
+    }).catch(() => {
+      if (seq !== movieStreamSeq || !state.moviePlay.open) return;
+      loadMoviePlayBackupStream(seq);
     });
   }
   function moviePlayServiceButtonsHtml(title) {
@@ -17569,7 +17602,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
     }
     if (action === "reload") {
       const mp = state.moviePlay;
-      if (mp.open) { mp.tried = []; mp.reuseCount = 0; mp.lookupRetries = 0; }
+      if (mp.open) { mp.tried = []; mp.reuseCount = 0; mp.lookupRetries = 0; mp.backupTried = false; }
       loadMoviePlayStream();
       return;
     }
@@ -17584,6 +17617,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
       mp.resumeAt = savedEp ? Number(savedEp.time) || 0 : 0;
       mp.resumeApplied = false;
       mp.lookupRetries = 0;
+      mp.backupTried = false;
       mp.tried = [];
       setMoviePlayRestartUi(false);
       updateMoviePlayOverlay();
