@@ -16858,7 +16858,7 @@
       loadMoviePlayStream({ url: mp.lastUrl, source: mp.lastSource || "" });
       return;
     }
-    updateMoviePlayNote(`The movie file stalled. Tap <strong>Reload</strong> to try another server.`);
+    updateMoviePlayNote(`The movie file stalled. Tap <strong>Reload</strong> to check the library again.`);
   }
   function startMovieStreamMonitor(seq) {
     stopMovieStreamWatch();
