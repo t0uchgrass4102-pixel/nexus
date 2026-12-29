@@ -1,5 +1,5 @@
 {
-  "version": "4.3.3",
+  "version": "4.3.4",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-29",
+      "title": "Proxy opens pages as a normal visit, so Instagram loads in the frame (4.3.4)",
+      "items": [
+        "Pages opened inside Nexus were introduced to the website as a framed embed (browser Sec-Fetch headers said iframe / same-origin), so sites like Instagram answered with a stripped-down shell page instead of the full page, and its client gave up with 'Page isn't available'. The proxy now sends every page open the same way a normal top-level visit looks (document / navigate / direct), and drops the browser's fetch-metadata headers on sub-resource requests so nothing leaks the Nexus context upstream.",
+        "Combined with 4.3.3 (no more self-reload loop), Instagram and other single-page sites can finish loading inside the cloak and the in-app proxy browser like they do in a normal tab.",
+        "Everything else in the proxy is unchanged: cloak bar, bookmarks, private mode, Nexus Lens, form submits, link clicking and the same-origin request remapping."
+      ]
+    },
     {
       "date": "2026-12-29",
       "title": "Proxy pages stop reloading themselves, so Instagram loads (4.3.3)",
