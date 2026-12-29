@@ -6501,12 +6501,13 @@ async function handleMoviePlay(request, env, url) {
   const baseQuery = anySource
     ? `mediatype:movies AND title:("${cleanTitle}")`
     : `mediatype:movies AND title:("${cleanTitle}") AND ${MOVIE_COLLECTION_QUERY}`;
+  // Fresh uploads have no downloads yet, so they are searched first when the whole Archive is in play.
+  if (anySource) queries.push({ q: `${baseQuery}${MOVIE_SAFE_FILTER}`, sort: "addeddate desc" });
   if (/^\d{4}$/.test(yearParam) && !(anySource && wantType === "tv")) queries.push({ q: `${baseQuery} AND year:${yearParam}${MOVIE_SAFE_FILTER}`, sort: "downloads desc" });
   queries.push({ q: `${baseQuery}${MOVIE_SAFE_FILTER}`, sort: "downloads desc" });
-  // Fresh uploads have no downloads yet, so a title sorted only by popularity never reaches them.
-  if (anySource) queries.push({ q: `${baseQuery}${MOVIE_SAFE_FILTER}`, sort: "addeddate desc" });
   const candidates = [];
-  const MAX_CANDIDATES = 12;
+  const MAX_CANDIDATES = 18;
+  const PER_QUERY = 7;
   for (const query of queries) {
     if (candidates.length >= MAX_CANDIDATES) break;
     const sortParam = query.sort.replace(/\s+/g, "+");
@@ -6519,6 +6520,7 @@ async function handleMoviePlay(request, env, url) {
     let findData = null;
     try { findData = await found.json(); } catch { findData = null; }
     const docs = findData && findData.response && Array.isArray(findData.response.docs) ? findData.response.docs : [];
+    let added = 0;
     for (const doc of docs) {
       if (!doc || !doc.identifier) continue;
       const rawTitle = Array.isArray(doc.title) ? doc.title[0] : doc.title;
@@ -6527,7 +6529,8 @@ async function handleMoviePlay(request, env, url) {
       const candidateId = String(doc.identifier).trim();
       if (!/^[A-Za-z0-9._-]{1,120}$/.test(candidateId) || candidates.includes(candidateId)) continue;
       candidates.push(candidateId);
-      if (candidates.length >= MAX_CANDIDATES) break;
+      added += 1;
+      if (added >= PER_QUERY || candidates.length >= MAX_CANDIDATES) break;
     }
   }
   // Copies marked as another language (Japanese, Hindi, Telugu…) are kept as a last resort so an
