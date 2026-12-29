@@ -1,6 +1,6 @@
 {
-  "version": "4.2.6",
-  "updated": "2026-12-28",
+  "version": "4.2.7",
+  "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
     "badge": "Auto-Updated Daily • Free • All-in-One Media, Proxy & Multi-AI Hub",
@@ -451,6 +451,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-29",
+      "title": "Movies play from the free Internet Archive library — no third-party stream servers (4.2.7)",
+      "items": [
+        "Every title in Nexus Movies (all 120 films and 120 TV shows) stays right where it is. Watch now no longer asks vidprime's third-party stream servers: Nexus looks the film up in the free, non-profit Internet Archive library and plays the library's own MP4 file in Nexus's own video player — no third-party pages, scripts, ads, pop-ups or odd mirror hosts load.",
+        "The lookup searches the whole Archive film library (not only the classic collections), skips trailers and clips, and prefers a feature-length MP4 with the exact title and year. For TV shows it looks for the season and episode first. When the library has no copy of a title yet, the player says so and lists free licensed services — Tubi, Pluto TV, Plex, YouTube Movies and JustWatch — as buttons that open inside Nexus's own browser, never a new tab.",
+        "Where to watch now opens inside Nexus too, so nothing in the movie flow sends you off the app. Clean audio, Enhance picture, Full screen, Skip intro, Start over, Resume, Reload and Continue watching all work on the library playback; the Worker's stream relay is only used to pass Range requests through to archive.org so Clean audio still runs.",
+        "The old vidprime stream endpoints stay in the Worker for other tools, but the movie player no longer calls them."
+      ]
+    },
     {
       "date": "2026-12-28",
       "title": "Movie audio isolation, picture boost, full screen and steadier playback (4.2.6)",

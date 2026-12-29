@@ -3270,8 +3270,8 @@
     const justWatchUrl = /^https:\/\/www\.justwatch\.com\//i.test(String(src.justWatchUrl || "")) ? String(src.justWatchUrl) : movieJustWatchUrl(title, year);
     const label = `${title}${year ? ` (${year})` : ""}`;
     const links = [];
-    if (watchUrl) links.push(`<a class="btn btn-primary" href="${attr(watchUrl)}" target="_blank" rel="noopener">${icon("play")} Apple TV</a>`);
-    links.push(`<a class="btn ${watchUrl ? "" : "btn-primary"}" href="${attr(justWatchUrl)}" target="_blank" rel="noopener">${icon("search")} JustWatch</a>`);
+    if (watchUrl) links.push(`<button type="button" class="btn btn-primary" data-open-url="${attr(watchUrl)}">${icon("play")} Apple TV</button>`);
+    links.push(`<button type="button" class="btn ${watchUrl ? "" : "btn-primary"}" data-open-url="${attr(justWatchUrl)}">${icon("search")} JustWatch</button>`);
     const note = movieIsNewFilm(year) || src.freeFull === false
       ? `<div class="notice is-info mt-3">${icon("info")}<div><strong>Full film is not free yet.</strong> Use Where to watch for official options.</div></div>`
       : "";
@@ -3279,10 +3279,10 @@
       title: "Where to watch",
       subtitle: label,
       iconName: "film", size: "",
-      body: `<p class="field-help">Official options for <strong>${esc(label)}</strong>. Each button opens in a new browser tab.</p>
+      body: `<p class="field-help">Official options for <strong>${esc(label)}</strong>. Each button opens inside Nexus.</p>
         <div class="cluster mt-3">${links.join("")}</div>
         ${note}
-        <p class="field-help mt-3">If your browser blocks a new tab, copy the link:</p>
+        <p class="field-help mt-3">If the in-app browser is blocked, copy the link:</p>
         <div class="stack mt-2">
           ${watchUrl ? `<code class="inline-code">${esc(watchUrl)}</code>` : ""}
           <code class="inline-code">${esc(justWatchUrl)}</code>
@@ -3529,10 +3529,10 @@
           <button type="submit" class="btn btn-primary">${icon("search")} Search</button>
           <button type="button" class="btn" data-achroma-search-clear ${(!state.achromaMovies.query && state.achromaMovies.mode !== "search") ? "disabled" : ""}>${icon("x")} Clear</button>
         </form>
-        <p class="field-help mt-2">Nexus's own movie shelf. Tap a poster and press Watch now — the movie plays in <strong>Nexus's own video player</strong> straight from its video file stream, so no third-party pages, scripts, ads or pop-ups load. Reload fetches a fresh file if a stream stalls.</p>
+        <p class="field-help mt-2">Nexus's own movie shelf. Tap a poster and press Watch now — Nexus finds the film in the free <strong>Internet Archive library</strong> and plays it in <strong>Nexus's own video player</strong>: no stream servers, no third-party pages, scripts, ads or pop-ups. Reload checks the library again, and when a title is not in the library yet the player lists free licensed services to open inside Nexus.</p>
         <div id="achromaMoviesBody" class="mt-3">${achromaMoviesBodyHtml()}</div>
       </section>
-      <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Nexus Movies above plays every title in Nexus's own player from the movie's video file stream; the Internet Archive player below uses openly licensed films, and the official streaming services cover current releases.</div></div>
+      <div class="notice is-info">${icon("shield")}<div><strong>Movies are back — 2000 and newer.</strong> Nexus Movies above keeps the whole catalog and plays each title in Nexus's own player from the free Internet Archive library — no third-party stream servers. The Internet Archive player below and the licensed services cover even more.</div></div>
       <section class="card mt-4" aria-label="Free official streaming services">
         <div class="card-title">${icon("play")} Watch popular movies free on official sites</div>
         <p class="field-help">Current and 2000s+ popular movies, free with ads on the services' own official sites. Each button opens in the Nexus browser or cloaks the link.</p>
@@ -9949,6 +9949,7 @@
     try { target = new URL(clean); if (!/^https?:$/.test(target.protocol)) throw new Error("bad"); }
     catch { toast("That link is not a web address.", "warn"); return false; }
     if (!consumeLaunch("proxy")) return false;
+    if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
     if (state.settings.cloakAlways) return openCloak(target.href);
     if (currentRoute() === "proxies") return loadBrowserUrl(target.href);
     state.browser.pendingUrl = target.href;
@@ -16844,7 +16845,7 @@
   }
   function moviePlayPlayingNote() {
     const mp = state.moviePlay;
-    return `Playing <strong>${esc(mp.title || "your movie")}</strong> inside Nexus straight from its video file — no third-party pages, scripts, ads or pop-ups. Use the player's controls; Reload fetches a fresh file if it stalls.`;
+    return `Playing <strong>${esc(mp.title || "your movie")}</strong> inside Nexus from the free Internet Archive library — no third-party pages, scripts, ads or pop-ups. Use the player's controls; Reload checks the library again.`;
   }
   function retryMoviePlayStream() {
     const mp = state.moviePlay;
@@ -17224,8 +17225,16 @@
         startPlaying();
       });
     } else {
-      v.removeAttribute("crossorigin");
-      state.moviePlay.audioFxCapable = movieStreamSameOrigin(url);
+      // Direct MP4 file from the Internet Archive library. The Worker's stream relay answers with
+      // CORS, so clean audio can still run on it; a plain archive.org file plays as it is.
+      const viaRelay = url.includes("/api/music/stream?");
+      if (viaRelay) {
+        v.crossOrigin = "anonymous";
+        state.moviePlay.audioFxCapable = true;
+      } else {
+        v.removeAttribute("crossorigin");
+        state.moviePlay.audioFxCapable = movieStreamSameOrigin(url);
+      }
       ensureMovieAudioFx(v);
       v.src = url;
       v.load();
@@ -17252,44 +17261,52 @@
       playMovieStreamUrl(seq, reuse.url, reuse.source || "");
       return;
     }
-    updateMoviePlayNote(`Loading the video file for <strong>${esc(mp.title || "your movie")}</strong>…`);
-    const type = mp.item.media === "tv" ? "tv" : "movie";
-    const tried = Array.isArray(mp.tried) ? mp.tried : [];
-    const query = `type=${type}&id=${encodeURIComponent(mp.item.id)}${type === "tv" ? `&s=${mp.season}&e=${mp.episode}` : ""}${tried.length ? `&fresh=1&exclude=${encodeURIComponent(tried.join(","))}` : ""}`;
-    apiFetch(`/api/movies/stream?${query}`, { timeoutMs: 14000, quiet: true, skipAuthHandling: true }).then(res => {
+    updateMoviePlayNote(`Finding <strong>${esc(mp.title || "your movie")}</strong> in the free Internet Archive library…`);
+    const isTv = mp.item.media === "tv";
+    const libraryQuery = `any=1&title=${encodeURIComponent(mp.item.title || mp.title || "")}&year=${encodeURIComponent(isTv ? "" : (mp.item.year || ""))}${isTv ? `&type=tv&s=${mp.season}&e=${mp.episode}` : ""}`;
+    apiFetch(`/api/movies/play?${libraryQuery}`, { timeoutMs: 22000, quiet: true, skipAuthHandling: true }).then(res => {
       if (seq !== movieStreamSeq || !state.moviePlay.open) return;
       const data = res && res.ok ? res.data : null;
-      const url = data && data.ok && typeof data.url === "string" ? data.url : "";
+      const movie = data && data.ok && data.movie && typeof data.movie.file === "string" ? data.movie : null;
       const cur = state.moviePlay;
-      if (!url) {
+      if (!movie) {
+        const code = data && data.code;
         if (cur.lastUrl && (cur.reuseCount || 0) < 2) {
           cur.reuseCount = (cur.reuseCount || 0) + 1;
-          updateMoviePlayNote(`No other file answered — reconnecting to the last working one…`);
+          updateMoviePlayNote(`Reconnecting to the last working file…`);
           playMovieStreamUrl(seq, cur.lastUrl, cur.lastSource || "");
           return;
         }
-        if ((cur.lookupRetries || 0) < 2) {
+        if (code !== "MOVIE_NO_FREE_COPY" && (cur.lookupRetries || 0) < 1) {
           cur.lookupRetries = (cur.lookupRetries || 0) + 1;
-          const waitMs = cur.lookupRetries === 1 ? 2500 : 6000;
-          updateMoviePlayNote(`No file answered yet — asking the servers again for <strong>${esc(mp.title || "your movie")}</strong>…`);
-          setTimeout(() => { if (seq === movieStreamSeq && state.moviePlay.open) loadMoviePlayStream(); }, waitMs);
+          updateMoviePlayNote(`The library did not answer — trying <strong>${esc(mp.title || "your movie")}</strong> again…`);
+          setTimeout(() => { if (seq === movieStreamSeq && state.moviePlay.open) loadMoviePlayStream(); }, 2500);
           return;
         }
-        updateMoviePlayNote(`That movie's video file could not be loaded right now. Tap <strong>Reload</strong> to try again.`);
+        updateMoviePlayNote(`No free licensed copy of <strong>${esc(mp.title || "your movie")}</strong> is in the Internet Archive library yet. Tap <strong>Reload</strong> to check again, or open a free licensed service inside Nexus:${moviePlayServiceButtonsHtml(mp.title || "")}`);
         return;
       }
       cur.lookupRetries = 0;
-      if (data && data.source) {
-        cur.tried = Array.isArray(cur.tried) ? cur.tried : [];
-        if (!cur.tried.includes(data.source)) cur.tried.push(data.source);
-      }
       cur.reuseCount = 0;
+      const url = movieStreamUrl(movie);
       cur.lastUrl = url;
-      cur.lastSource = (data && data.source) || "";
-      playMovieStreamUrl(seq, url, cur.lastSource);
+      cur.lastSource = "archive";
+      playMovieStreamUrl(seq, url, "archive");
     }).catch(() => {
-      if (seq === movieStreamSeq && state.moviePlay.open) updateMoviePlayNote(`That movie's video file could not be loaded right now. Tap <strong>Reload</strong> to try again.`);
+      if (seq === movieStreamSeq && state.moviePlay.open) updateMoviePlayNote(`The free movie library could not be reached right now. Tap <strong>Reload</strong> to try again.`);
     });
+  }
+  function moviePlayServiceButtonsHtml(title) {
+    const q = encodeURIComponent(String(title || "").trim());
+    if (!q) return "";
+    const links = [
+      ["Tubi", `https://tubitv.com/search/${q}`],
+      ["Pluto TV", `https://pluto.tv/en/search/${q}`],
+      ["Plex", `https://watch.plex.tv/search?q=${q}`],
+      ["YouTube Movies", `https://www.youtube.com/results?search_query=${q}+full+movie`],
+      ["JustWatch", `https://www.justwatch.com/us/search?q=${q}`]
+    ];
+    return `<div class="cluster mt-2">${links.map(([label, url]) => `<button type="button" class="btn btn-sm" data-open-url="${attr(url)}">${icon("external-link", "icon icon-sm")} ${esc(label)}</button>`).join("")}</div>`;
   }
   function updateMoviePlayOverlay() {
     const mp = state.moviePlay;
