@@ -1,5 +1,5 @@
 {
-  "version": "4.5.1",
+  "version": "4.5.2",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,13 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-29",
+      "title": "CRT mode buttons turn green too (4.5.2)",
+      "items": [
+        "The CRT skin's button colours were being beaten by the app's own button rule, so every plain button in Dev Tools stayed light. CRT mode now wins, and all buttons, badges, fields, radar tiles and the clock switch to the green terminal palette."
+      ]
+    },
     {
       "date": "2026-12-29",
       "title": "CRT mode polish (4.5.1)",

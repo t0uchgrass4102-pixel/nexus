@@ -3350,7 +3350,9 @@ html body .devtools-root.is-crt .card-title, html body .devtools-root.is-crt h1,
 html body .devtools-root.is-crt .field-help, html body .devtools-root.is-crt .small, html body .devtools-root.is-crt .muted, html body .devtools-root.is-crt .page-head p { color: #4ade80 !important; opacity: 0.78; }
 html body .devtools-root.is-crt .badge { background: #052e16 !important; color: #86efac !important; border-color: #166534 !important; }
 html body .devtools-root.is-crt .btn { background: #052e16 !important; color: #86efac !important; border-color: #166534 !important; box-shadow: none !important; }
-html body .devtools-root.is-crt .btn:hover { background: #064e3b !important; color: #dcfce7 !important; }
+html body .devtools-root.is-crt .btn:not(.btn-primary):not(.is-danger):not(.btn-soft):not(.btn-danger) { background: #052e16 !important; color: #86efac !important; border-color: #166534 !important; }
+html body .devtools-root.is-crt .btn:hover,
+html body .devtools-root.is-crt .btn:not(.btn-primary):not(.is-danger):not(.btn-soft):not(.btn-danger):hover { background: #064e3b !important; color: #dcfce7 !important; border-color: #22c55e !important; }
 html body .devtools-root.is-crt .btn-primary { background: #166534 !important; color: #dcfce7 !important; border-color: #22c55e !important; }
 html body .devtools-root.is-crt .btn-danger { background: #450a0a !important; color: #fca5a5 !important; border-color: #7f1d1d !important; }
 html body .devtools-root.is-crt .field, html body .devtools-root.is-crt .select, html body .devtools-root.is-crt .textarea { background: #03110a !important; color: #86efac !important; border-color: #166534 !important; }
