@@ -1,5 +1,5 @@
 {
-  "version": "4.5.0",
+  "version": "4.5.1",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,13 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-29",
+      "title": "CRT mode polish (4.5.1)",
+      "items": [
+        "CRT mode now restyles every Dev Tools button, badge, field and the live clock to the green terminal palette — earlier the page-head and control-strip buttons kept their light look, and the clock was hard to read on the dark skin."
+      ]
+    },
     {
       "date": "2026-12-29",
       "title": "Dev Tools becomes a control room: Command Deck, live telemetry, fleet pulse, service radar and CRT mode (4.5.0)",
