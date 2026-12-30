@@ -12061,6 +12061,11 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
             <div class="card-title">${icon("clipboard")} Codes made on this device <span class="spacer"></span><button type="button" class="btn btn-xs" data-dev-action="clear-recent-codes">Clear</button></div>
             <div id="devRecentCodes"><p class="small muted">No codes generated on this device yet.</p></div>
           </section>
+          <section class="card" aria-label="Developer emails">
+            <div class="card-title">${icon("shield")} Developer emails <span class="spacer"></span><span class="badge" id="devDevelopersCount">—</span></div>
+            <p class="field-help" style="margin-bottom:8px">Listed emails skip access codes and open Dev Tools, just like ElWeb's developer list. Only the developer managers (<strong>sj320624@princetonisd.net</strong> and <strong>t0uchgrass.4102@gmail.com</strong>) can add or remove developer emails; built-in owners stay fixed.</p>
+            <div id="devDevelopers"><p class="small muted">Loading developer emails…</p></div>
+          </section>
           <section class="card" aria-label="Diagnostics">
             <div class="card-title">${icon("cpu")} System &amp; Proxy Diagnostics</div>
             <div id="devDiagnostics"><p class="small muted">Loading diagnostics…</p></div>
@@ -12483,6 +12488,61 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     }
   }
 
+  function renderDevDevelopers() {
+    const host = $("#devDevelopers");
+    const badge = $("#devDevelopersCount");
+    if (!host) return;
+    const data = state.devtools.data;
+    const dev = data && data.developers ? data.developers : null;
+    if (!dev || !Array.isArray(dev.emails)) {
+      host.innerHTML = `<p class="small muted">${state.devtools.loading ? "Loading developer emails…" : "Developer list is unavailable."}</p>`;
+      if (badge) badge.textContent = "—";
+      return;
+    }
+    const managers = (dev.managers || []).map(e => String(e).toLowerCase());
+    const extra = (dev.extra || []).map(e => String(e).toLowerCase());
+    const canManage = Boolean(dev.canManage);
+    if (badge) badge.textContent = `${dev.emails.length} developer${dev.emails.length === 1 ? "" : "s"}`;
+    const rows = dev.emails.map(email => {
+      const lower = String(email).toLowerCase();
+      const isManager = managers.includes(lower);
+      const isExtra = extra.includes(lower);
+      const flags = `${isManager ? `<span class="badge badge-yellow">${icon("crown", "icon icon-sm")} Manager</span>` : ""}${isExtra ? `<span class="badge badge-blue">Added</span>` : ""}`;
+      const removeBtn = canManage && isExtra && !isManager
+        ? `<button type="button" class="btn btn-xs btn-danger" data-dev-action="dev-remove" data-email="${attr(email)}">${icon("x", "icon icon-sm")} Remove</button>`
+        : "";
+      return `<div class="row-between dev-dev-row" style="padding:6px 0;border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap">
+        <span class="small" style="font-weight:600;word-break:break-word">${esc(email)}${email.toLowerCase() === String(state.user?.email || "").toLowerCase() ? ` <span class="muted">(you)</span>` : ""}</span>
+        <span class="cluster">${flags}${removeBtn}</span>
+      </div>`;
+    }).join("");
+    const form = canManage
+      ? `<form class="input-group" id="devDevForm" style="margin-top:10px" autocomplete="off">
+          <input class="field" id="devDevEmail" type="email" placeholder="Add a developer email…" aria-label="Developer email to add" required>
+          <button type="submit" class="btn btn-primary btn-sm">${icon("plus", "icon icon-sm")} Add</button>
+        </form>`
+      : `<p class="field-help" style="margin-top:8px">Read-only for you — only the developer managers can add or remove developer emails.</p>`;
+    host.innerHTML = `<div>${rows}</div>${form}`;
+  }
+
+  async function handleDevDeveloperAction(action, el) {
+    if (state.devtools.devBusy) return;
+    const email = String(el && el.dataset ? el.dataset.email || "" : "").trim().toLowerCase();
+    const input = $("#devDevEmail");
+    const target = action === "dev-add" ? String(input ? input.value : email).trim().toLowerCase() : email;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) { toast("Enter a valid email address.", "warn"); return; }
+    state.devtools.devBusy = true;
+    const res = await apiFetch("/api/admin/developers", { method: "POST", body: { action: action === "dev-add" ? "add" : "remove", email: target }, timeoutMs: 18000, quiet: true });
+    state.devtools.devBusy = false;
+    if (res.ok && res.data && res.data.ok) {
+      toast(action === "dev-add" ? `${target} is now a developer` : `${target} removed from developers`, "success", 2400);
+      if (input) input.value = "";
+      await loadAdminOverview({ silent: true });
+    } else {
+      toast((res.data && res.data.error) || "Could not update the developer list.", "error", 3600);
+    }
+  }
+
   function startDevToolsPolling() {
     stopDevToolsPolling();
     if (!isAdminUser()) return;
@@ -12712,6 +12772,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     }
     refreshInspectorPanels();
     renderDevConsole();
+    renderDevDevelopers();
     updateDevStrip();
     drawDevTelemetry();
     renderDevPulse();
@@ -14422,6 +14483,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (action === "download-json") { downloadDevJson(); return; }
     if (action === "clear-console") { state.devtools.console = []; renderDevConsole(); return; }
     if (action === "dev-cmd") { runDevCommand(el.dataset.cmd || ""); return; }
+    if (action === "dev-add" || action === "dev-remove") { handleDevDeveloperAction(action, el); return; }
     if (action === "broadcast-template") {
       const idx = Number(el.dataset.templateIndex);
       const tpl = BROADCAST_TEMPLATES[Number.isInteger(idx) ? idx : -1];
@@ -15239,6 +15301,11 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       if (!raw) return;
       if (input) input.value = "";
       runDevCommand(raw);
+      return;
+    }
+    if (target.id === "devDevForm") {
+      event.preventDefault();
+      handleDevDeveloperAction("dev-add", null);
       return;
     }
   }

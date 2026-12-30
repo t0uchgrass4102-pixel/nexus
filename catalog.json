@@ -1,5 +1,5 @@
 {
-  "version": "4.5.3",
+  "version": "4.6.0",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "Developer emails with manager-only control, like ElWeb (4.6.0)",
+      "items": [
+        "Dev Tools now has a Developer emails card, the same idea as ElWeb's developer list: listed emails skip access codes and open Dev Tools automatically. Manager emails show a gold Manager badge.",
+        "Only the developer managers — sj320624@princetonisd.net and t0uchgrass.4102@gmail.com — can add or remove developer emails. Everyone else with Dev Tools sees the list read-only. Built-in owners stay fixed and managers can't be removed there.",
+        "Manager-only control is enforced on the Worker too: adding or removing developer emails (POST /api/admin/developers) answers 403 for any other account, and added developers are recognized for sign-in, Dev Tools, admin checks and the proxy."
+      ]
+    },
     {
       "date": "2026-12-29",
       "title": "Dev Tools colors back to normal Nexus colors (4.5.3)",
