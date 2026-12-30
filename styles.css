@@ -3418,3 +3418,17 @@ html[data-reduced-motion="1"] *, html[data-reduced-motion="1"] *::before, html[d
 .ai-score-bar i { width: 6px; height: 6px; border-radius: 50%; background: var(--border); display: block; }
 .ai-score-bar i.is-on { background: var(--accent); }
 .sim-emulator { min-height: 0; }
+
+
+
+/* 5.2.2 — Call history and contact rows no longer squash or overlap */
+.recent-row .row-text { display: flex; flex-direction: column; gap: 1px; overflow: hidden; }
+.recent-row .row-title, .recent-row .row-sub { display: block; max-width: 100%; }
+.recent-row .row-end { display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; flex: none; flex-wrap: nowrap; }
+.call-row, .call-contact-row { flex-wrap: wrap; row-gap: 8px; }
+.call-row .row-text, .call-contact-row .row-text { flex: 1 1 140px; min-width: 0; }
+.call-row .row-title, .call-contact-row .row-title { overflow-wrap: anywhere; white-space: normal; line-height: 1.25; }
+.call-row .row-end, .call-contact-row .row-end { margin-left: auto; }
+@media (max-width: 560px) {
+  .call-row .row-end, .call-contact-row .row-end { width: 100%; justify-content: flex-start; padding-left: 39px; flex-wrap: wrap; }
+}

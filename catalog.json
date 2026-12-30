@@ -1,5 +1,5 @@
 {
-  "version": "5.2.1",
+  "version": "5.2.2",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -452,6 +452,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "Calls page layout fix: history and contact rows no longer squash (5.2.2)",
+      "items": [
+        "Call history rows now keep the email on its own line with the status, time and duration underneath, and the Call back button moves to its own line on narrow screens instead of overlapping the text.",
+        "The Online now contact rows wrap the same way so the email never collides with the Audio and Video buttons."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "Bot sign-in works from the phone keyboard and says so on the gate (5.2.1)",

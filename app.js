@@ -8894,9 +8894,9 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       const missed = label === "Missed" || label === "Declined";
       const dur = Number(c.durationSeconds) || 0;
       const when = c.startedAt ? formatRelative(parseCallTime(c.startedAt)) : "—";
-      return `<div class="recent-row" role="listitem">
+      return `<div class="recent-row call-row" role="listitem">
         <span class="row-icon">${icon(missed ? "x-circle" : (inbound ? "arrow-left" : "arrow-right"))}</span>
-        <span class="row-text"><span class="row-title">${esc(c.peer || "Unknown")} · ${esc(label)}</span><span class="row-sub">${esc(inbound ? "Incoming" : "Outgoing")} · ${esc(when)}${dur ? ` · ${esc(formatCallTime(dur * 1000))}` : ""}</span></span>
+        <span class="row-text"><span class="row-title">${esc(c.peer || "Unknown")}</span><span class="row-sub">${esc(label)} · ${esc(inbound ? "Incoming" : "Outgoing")} · ${esc(when)}${dur ? ` · ${esc(formatCallTime(dur * 1000))}` : ""}</span></span>
         <span class="row-end"><button type="button" class="btn btn-sm btn-primary" data-call-action="call" data-email="${attr(c.peer || "")}">${icon("mic", "icon icon-sm")} Call back</button></span>
       </div>`;
     }).join("");
@@ -8926,7 +8926,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (!c.contacts.length) return `<p class="small muted">No one else is online right now — ask a friend to sign in to Nexus in another browser or tab. They show up here when they open Nexus.</p>`;
     return `<div class="recent-list">${c.contacts.map(entry => {
       const email = String(entry.email || "");
-      return `<div class="recent-row" role="listitem">
+      return `<div class="recent-row call-contact-row" role="listitem">
         <span class="row-icon">${icon("user")}</span>
         <span class="row-text"><span class="row-title">${esc(email)}</span><span class="row-sub friend-presence"><span class="status-dot" style="animation:none"></span>Online now</span></span>
         <span class="row-end">
