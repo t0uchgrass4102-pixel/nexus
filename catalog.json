@@ -1,5 +1,5 @@
 {
-  "version": "5.3.0",
+  "version": "5.3.1",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -452,6 +452,13 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "Disguised ElWeb glitch link page (5.3.1)",
+      "items": [
+        "The Worker now serves /elweb (and /elweb.html), a page that looks like ElWeb Hub and loads ElWeb in a same-origin frame while applying the CSS glitch — so opening it shows a glitched ElWeb Hub."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "Developer managers only: codes, tiers, blacklist/whitelist, Guest Mode and developer emails (5.3.0)",
