@@ -640,6 +640,20 @@
   const GUEST_ALLOWED_ROUTES = ["ai", "youtube", "movies"];
   function isLimitedGuest() { return Boolean(state.user && state.user.tier === "guest" && !state.user.localPreview); }
   function guestRouteAllowed(route) { return GUEST_ALLOWED_ROUTES.includes(route); }
+  const FEATURE_ROUTES = { ai: "ai", workspace: "workspace", proxies: "browser", soundboard: "soundboard" };
+  function featureRouteBlocked(route) {
+    const need = FEATURE_ROUTES[route];
+    if (!need) return false;
+    const features = state.user && Array.isArray(state.user.features) ? state.user.features : null;
+    return Boolean(features && !features.includes(need));
+  }
+  function featureLockedViewHtml(route) {
+    const title = ROUTE_TITLES[route] || "This page";
+    return `<div class="guest-locked-view">
+      ${pageHeadHtml(title, "Not included in your access code.", "", "lock")}
+      <section class="card guest-locked-card"><div class="empty-state">${icon("lock")}<h3>${esc(title)} is not in your access code</h3><p>The Dev who made your code limited it to a few tools. Ask a Dev for a code that includes ${esc(title)} — or a full B-Tier code.</p><div class="cluster"><button type="button" class="btn btn-primary" data-route="home">${icon("home")} Back to Home</button><button type="button" class="btn" data-action="signout">${icon("log-out")} Sign in</button></div></div></section>
+    </div>`;
+  }
   function getUserTier() { return state.user ? state.user.tier : "F"; }
   function getUserEmail() { return state.user ? state.user.email : ""; }
   function entryLimit(kind) {
@@ -2474,8 +2488,9 @@
     }
     const active = state.currentRoute === item.route || (item.route === "social" && ["youtube", "tiktok"].includes(state.currentRoute));
     const guestLocked = isLimitedGuest() && !guestRouteAllowed(item.route);
-    const locked = guestLocked || (item.lockedWhenPreview && !canUseAI());
-    const lockTitle = guestLocked ? "Locked for Guest — ask a Dev for Guest Mode" : "Locked on F-Tier Preview";
+    const featureLocked = featureRouteBlocked(item.route);
+    const locked = guestLocked || featureLocked || (item.lockedWhenPreview && !canUseAI());
+    const lockTitle = guestLocked ? "Locked for Guest — ask a Dev for Guest Mode" : (featureLocked ? "Not in your access code" : "Locked on F-Tier Preview");
     const missedCalls = item.route === "calls" ? missedCallCount() : 0;
     const end = item.badge
       ? `<span class="nav-badge ${item.badgeClass || ""}">${esc(item.badge)}</span>`
@@ -2747,6 +2762,14 @@
 
     if (isLimitedGuest() && !guestRouteAllowed(route)) {
       dom.view.innerHTML = guestLockedViewHtml(route);
+      decorateFullscreenTargets(dom.view);
+      renderMiniPlayer();
+      renderFocusMini();
+      if (previousScroll != null) window.scrollTo(0, previousScroll);
+      return;
+    }
+    if (featureRouteBlocked(route)) {
+      dom.view.innerHTML = featureLockedViewHtml(route);
       decorateFullscreenTargets(dom.view);
       renderMiniPlayer();
       renderFocusMini();
@@ -7038,7 +7061,59 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
           ${simShellHtml()}
           ${simOverlayHtml()}
         </div>
-      </div>`;
+      </div>
+      <section class="card mt-4" aria-label="Cloak Hub extras">
+        <div class="card-title">${icon("terminal")} Cloak Hub extras <span class="spacer"></span><span class="badge">Offline demo • EmulatorJS</span></div>
+        <div class="stack">
+          <div>
+            <div class="field-label">Python workspace — offline guess-the-number demo</div>
+            <p class="field-help">The same offline Python demo ElWeb's Cloak Hub ships, running right here. Type a number from 1 to 100 and press Enter.</p>
+            <pre class="inline-code" style="display:block;padding:8px;overflow:auto">import random
+secret = random.randint(1, 100)
+guess = int(input("Guess 1-100: "))
+print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Correct!")</pre>
+            <div class="ws-console" style="margin-top:8px"><div class="ws-console-head"><span>${icon("terminal", "icon icon-sm")} Python demo</span><span class="spacer"></span><button type="button" class="btn btn-xs" data-sim-action="python-restart">Restart</button></div><div class="ws-console-log" id="pyTermLog">${esc(simPyLog)}</div></div>
+            <form id="pyGuessForm" class="input-group mt-2" autocomplete="off"><input class="field" id="pyGuessInput" type="number" min="1" max="100" inputmode="numeric" placeholder="Your guess (1–100)" aria-label="Python demo guess"><button type="submit" class="btn btn-primary">Run</button></form>
+          </div>
+          <div>
+            <div class="field-label">EmulatorJS player — load your own ROM</div>
+            <p class="field-help">Pick a core and a ROM file from this device. Nexus plays it in the browser with EmulatorJS and never hosts ROMs — only use games you own.</p>
+            <div class="cluster mt-2"><select class="select" id="emuCoreSelect" aria-label="Emulator core">${[["nes", "NES"], ["snes", "SNES"], ["gba", "Game Boy Advance"], ["gb", "Game Boy"], ["n64", "Nintendo 64"], ["segaMD", "Sega Genesis"], ["psx", "PlayStation"]].map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}</select><input id="emuRomFile" type="file" accept=".nes,.smc,.sfc,.gba,.gb,.gbc,.n64,.z64,.v64,.md,.gen,.bin,.iso,.cue,.chd" aria-label="ROM file"><button type="button" class="btn btn-primary" data-sim-action="emu-start">${icon("play", "icon icon-sm")} Start emulator</button></div>
+            <div id="emulatorMount" class="sim-emulator" style="margin-top:10px"></div>
+          </div>
+        </div>
+      </section>`;
+  }
+  let simPyLog = "Python 3 • guess a number from 1 to 100.";
+  let simPySecret = 0;
+  function simPyRestart() { simPySecret = Math.floor(Math.random() * 100) + 1; simPyLog = "Python 3 • new secret number picked. Guess 1-100:"; }
+  function simPyGuess(raw) {
+    const guess = Math.floor(Number(raw));
+    if (!Number.isFinite(guess) || guess < 1 || guess > 100) { simPyLog += "\n>>> Enter a whole number from 1 to 100."; return; }
+    if (!simPySecret) simPySecret = Math.floor(Math.random() * 100) + 1;
+    simPyLog += `\n>>> ${guess}\n` + (guess < simPySecret ? "Higher!" : guess > simPySecret ? "Lower!" : `Correct! The number was ${simPySecret}. Press Restart to play again.`);
+    if (guess === simPySecret) simPySecret = Math.floor(Math.random() * 100) + 1;
+    if (simPyLog.length > 4000) simPyLog = simPyLog.slice(-4000);
+  }
+  function startEmulatorPlayer() {
+    const coreEl = $("#emuCoreSelect"), fileEl = $("#emuRomFile"), mount = $("#emulatorMount");
+    const file = fileEl && fileEl.files && fileEl.files[0] ? fileEl.files[0] : null;
+    if (!file) { toast("Choose a ROM file from this device first.", "warn", 2600); return; }
+    if (!mount) return;
+    const core = coreEl ? coreEl.value : "nes";
+    mount.innerHTML = `<div id="ejsTarget" style="width:100%;height:min(70vh,480px);background:#000;border-radius:12px"></div>`;
+    try { const old = document.getElementById("ejsLoaderScript"); if (old) old.remove(); } catch {}
+    window.EJS_player = "#ejsTarget";
+    window.EJS_core = core;
+    window.EJS_gameUrl = URL.createObjectURL(file);
+    window.EJS_pathtodata = "https://cdn.emulatorjs.org/stable/data/";
+    window.EJS_startOnLoaded = true;
+    const script = document.createElement("script");
+    script.id = "ejsLoaderScript";
+    script.src = "https://cdn.emulatorjs.org/stable/data/loader.js";
+    script.onerror = () => { toast("EmulatorJS did not load — check your connection.", "warn", 3000); };
+    document.body.appendChild(script);
+    toast("Starting EmulatorJS…", "info", 2000);
   }
   function fitSimulation() {
     if (currentRoute() !== "chromebook") return;
@@ -7177,6 +7252,13 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     toast("Opening in the Nexus browser…", "info", 1800);
   }
   function handleSimAction(action, el) {
+    if (action === "python-restart") {
+      simPyRestart();
+      const log = document.getElementById("pyTermLog");
+      if (log) log.textContent = simPyLog;
+      return;
+    }
+    if (action === "emu-start") { startEmulatorPlayer(); return; }
     if (action === "device") {
       const id = el.dataset.device || "";
       if (!SIM_DEVICES.some(d => d.id === id) || state.sim.device === id) return;
@@ -11047,7 +11129,12 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
         id: m.id, name: m.name,
         kind: m.kind === "image" || m.kind === "vision" ? m.kind : "text",
         icon: "bot", description: m.description || "", provider: m.provider || "",
-        needsKey: m.needsKey || "", free: m.free !== false
+        needsKey: m.needsKey || "", free: m.free !== false,
+        level: typeof m.level === "number" ? m.level : undefined,
+        coding: typeof m.coding === "number" ? m.coding : undefined,
+        reasoning: typeof m.reasoning === "number" ? m.reasoning : undefined,
+        speed: typeof m.speed === "number" ? m.speed : undefined,
+        context: typeof m.context === "string" ? m.context : undefined
       });
     });
     LOCAL_AI_MODELS.forEach(m => {
@@ -11142,9 +11229,14 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     const kindTag = model.kind === "vision" ? "Reads images" : (model.kind === "image" ? "Makes images" : "");
     const source = model.local ? `On-device · ${model.size || ""}` : (model.provider || "Nexus");
     const isCurrent = state.ai.model === model.id;
-    const tags = [kindTag, model.local ? "Private" : "Free", model.needsKey ? `${model.needsKey} key` : ""].filter(Boolean);
+    const tags = [kindTag, model.local ? "Private" : "Free", model.needsKey ? `${model.needsKey} key` : "", model.context ? `${model.context} context` : ""].filter(Boolean);
+    const scores = [["Level", model.level], ["Coding", model.coding], ["Reasoning", model.reasoning], ["Speed", model.speed]].filter(([, v]) => typeof v === "number");
+    const scoreHtml = scores.length
+      ? `<div class="ai-catalog-scores">${scores.map(([label, value]) => `<span class="ai-score"><span class="ai-score-bar" aria-hidden="true">${[1,2,3,4,5].map(n => `<i class="${n <= value ? "is-on" : ""}"></i>`).join("")}</span>${esc(label)} ${value}/5</span>`).join("")}</div>`
+      : "";
     return `<div class="ai-catalog-card ${isCurrent ? "is-current" : ""}">
-      <div class="ai-catalog-head"><span class="ai-catalog-avatar">${esc(String(model.name || "A").trim().slice(0, 1).toUpperCase())}</span><div class="ai-catalog-title"><strong>${esc(model.name)}</strong><span>${esc(source)}</span></div><span class="spacer"></span>${isCurrent ? `<span class="badge badge-blue">Current</span>` : `<button type="button" class="btn btn-sm btn-primary" data-ai-action="pick-model" data-model-id="${attr(model.id)}">Chat with</button>`}</div>
+      <div class="ai-catalog-head"><span class="ai-catalog-avatar">${esc(String(model.name || "A").trim().slice(0, 1).toUpperCase())}</span><div class="ai-catalog-title"><strong>${esc(model.name)}</strong><span>${esc(source)}${model.context ? ` · ${esc(model.context)} context` : ""}</span></div><span class="spacer"></span>${isCurrent ? `<span class="badge badge-blue">Current</span>` : `<button type="button" class="btn btn-sm btn-primary" data-ai-action="pick-model" data-model-id="${attr(model.id)}">Chat with</button>`}</div>
+      ${scoreHtml}
       ${model.description ? `<p class="field-help">${esc(model.description)}</p>` : ""}
       ${tags.length ? `<div class="chip-row">${tags.map(t => `<span class="chip">${esc(t)}</span>`).join("")}</div>` : ""}
     </div>`;
@@ -12819,6 +12911,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
               <button type="button" class="code-tier-option" data-dev-action="pick-code-tier" data-code-tier="F" role="radio" aria-checked="false"><span class="code-tier-letter">F</span><span class="code-tier-text"><strong>Preview</strong><span>Short test code</span></span></button>
             </div>
             <select class="select" id="codeTier" hidden aria-hidden="true" tabindex="-1"><option value="B">B — until I stop them</option><option value="C">C — today only</option><option value="F">F — preview</option></select>
+            <div class="mt-2"><div class="field-label">Tools this code unlocks</div><div class="chip-row" id="codeFeatureRow">${[["ai", "Multi-AI Hub"], ["byok", "API keys (BYOK)"], ["screenAi", "Screen AI"], ["workspace", "Workspace"], ["browser", "Web Proxies / browser"], ["soundboard", "Soundboard"]].map(([id, label]) => `<label class="chip"><input type="checkbox" class="code-feature-box" value="${id}" checked> ${esc(label)}</label>`).join("")}</div><p class="field-help">Uncheck a tool to lock it for this code (like ElWeb's per-feature passes). All six checked = full access.</p></div>
             <div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-dev-action="generate-codes">${icon("wand-2")} Make code</button><button type="button" class="btn" data-dev-action="copy-last-codes" id="copyLastCodesBtn" disabled>${icon("copy")} Copy last code</button></div>
             <p class="field-help mt-2" id="codeTierHint">B codes never expire and stay active until you blacklist the person.</p>
             <div class="code-output" id="devCodeOutput"></div>
@@ -13605,7 +13698,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (!host) return;
     const list = Array.isArray(state.generatedCodes) ? state.generatedCodes : [];
     if (!list.length) { host.innerHTML = `<p class="small muted">No codes generated on this device yet.</p>`; return; }
-    host.innerHTML = `<div class="code-output">${list.slice(0, 12).map(item => `<div class="code-output-row"><span class="code-pill">${esc(item.code)}</span><span class="meta">${esc(codeMetaText(item))}</span><button type="button" class="btn btn-xs" data-copy="${attr(item.code)}">${icon("copy")}</button></div>`).join("")}</div>${list.length > 12 ? `<p class="field-help">Showing the 12 newest of ${list.length} saved codes on this device.</p>` : ""}`;
+    host.innerHTML = `<div class="code-output">${list.slice(0, 12).map(item => `<div class="code-output-row"><span class="code-pill">${esc(item.code)}</span><span class="meta">${esc(codeMetaText(item))}${Array.isArray(item.features) ? ` · only ${item.features.join(", ")}` : ""}</span><button type="button" class="btn btn-xs" data-copy="${attr(item.code)}">${icon("copy")}</button><button type="button" class="btn btn-xs btn-danger" data-dev-action="revoke-code" data-code="${attr(item.code)}">Revoke</button></div>`).join("")}</div>${list.length > 12 ? `<p class="field-help">Showing the 12 newest of ${list.length} saved codes on this device.</p>` : ""}`;
   }
 
   function refreshInspectorPanels() {
@@ -13705,8 +13798,11 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     const singleUse = Boolean(singleEl && singleEl.checked);
     let timeZone = "";
     try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch {}
-    state.devtools.busy = true;
-    const res = await apiFetch("/api/admin/codes", { method: "POST", body: { tier, expiresInHours, singleUse, count, timeZone }, timeoutMs: 18000 });
+      const checked = $$(".code-feature-box").filter(box => box.checked).map(box => box.value);
+      if (!checked.length) { toast("Keep at least one tool checked for the code.", "warn", 2600); return; }
+      const features = checked.length >= 6 ? null : checked;
+      state.devtools.busy = true;
+      const res = await apiFetch("/api/admin/codes", { method: "POST", body: { tier, expiresInHours, singleUse, count, timeZone, features }, timeoutMs: 18000 });
     state.devtools.busy = false;
     if (res.ok && res.data && res.data.ok) {
       const codes = Array.isArray(res.data.codes) ? res.data.codes : [];
@@ -15406,6 +15502,21 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       return;
     }
     if (action === "generate-codes") { generateAdminCodes(); return; }
+    if (action === "revoke-code") {
+      const code = el.dataset.code || "";
+      if (!code) return;
+      apiFetch("/api/admin/codes", { method: "POST", body: { action: "revoke", code }, timeoutMs: 12000 }).then(res => {
+        if (res.ok && res.data && res.data.ok) {
+          state.generatedCodes = state.generatedCodes.filter(item => item.code !== code);
+          saveGeneratedCodes();
+          renderRecentGeneratedCodesUI();
+          toast("Code revoked — it can no longer sign in.", "success", 2600);
+        } else {
+          toast(res.data && res.data.error ? res.data.error : "Could not revoke that code.", "error", 3000);
+        }
+      }).catch(() => toast("Could not revoke that code.", "error", 3000));
+      return;
+    }
     if (action === "copy-last-codes") { copyText((state.devtools.lastCodes || []).map(c => c.code).join("\n"), "Copied last code batch"); return; }
     if (action === "clear-recent-codes") {
       state.generatedCodes = [];
@@ -16067,6 +16178,15 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (target.id === "noteForm") {
       event.preventDefault();
       saveNoteFromForm();
+      return;
+    }
+    if (target.id === "pyGuessForm") {
+      event.preventDefault();
+      const input = document.getElementById("pyGuessInput");
+      simPyGuess(input ? input.value : "");
+      if (input) input.value = "";
+      const log = document.getElementById("pyTermLog");
+      if (log) { log.textContent = simPyLog; log.scrollTop = log.scrollHeight; }
       return;
     }
     if (target.id === "callsDialForm") {

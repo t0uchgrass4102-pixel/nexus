@@ -1,5 +1,5 @@
 {
-  "version": "5.1.0",
+  "version": "5.2.0",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -427,12 +427,12 @@
   },
   "ai": {
     "models": [
-      { "id": "fast", "name": "Fast General AI", "short": "Quick answers", "kind": "text", "icon": "zap", "description": "Concise everyday answers, summaries, and brainstorming." },
-      { "id": "vision", "name": "Vision & Screenshot Pro", "short": "Reads images", "kind": "vision", "icon": "eye", "description": "Analyzes screenshots, mistakes, UI details, and text in images." },
-      { "id": "reasoning", "name": "Homework & Study Helper", "short": "Step by step", "kind": "text", "icon": "graduation-cap", "description": "Explains problems carefully and checks its work." },
-      { "id": "coding", "name": "Coding Assistant", "short": "Build and debug", "kind": "text", "icon": "code", "description": "Writes, reviews, and fixes code with brief explanations." },
-      { "id": "image", "name": "Image Generator", "short": "Creates images", "kind": "image", "icon": "image", "description": "Generates an image from your prompt using Pollinations." },
-      { "id": "nova", "name": "Nova — coding agent", "short": "Code, images, workspace", "kind": "text", "icon": "sparkles", "description": "Nexus's coding-agent persona: plans, writes and debugs code, sends files to Workspace and makes AI images. Dev emails get Unlimited run." }
+      { "id": "fast", "name": "Fast General AI", "short": "Quick answers", "kind": "text", "icon": "zap", "level": 3, "coding": 3, "reasoning": 3, "speed": 5, "context": "varies", "description": "Concise everyday answers, summaries, and brainstorming." },
+      { "id": "vision", "name": "Vision & Screenshot Pro", "short": "Reads images", "kind": "vision", "icon": "eye", "level": 4, "coding": 3, "reasoning": 4, "speed": 4, "context": "varies", "description": "Analyzes screenshots, mistakes, UI details, and text in images." },
+      { "id": "reasoning", "name": "Homework & Study Helper", "short": "Step by step", "kind": "text", "icon": "graduation-cap", "level": 4, "coding": 3, "reasoning": 5, "speed": 3, "context": "varies", "description": "Explains problems carefully and checks its work." },
+      { "id": "coding", "name": "Coding Assistant", "short": "Build and debug", "kind": "text", "icon": "code", "level": 4, "coding": 5, "reasoning": 4, "speed": 4, "context": "varies", "description": "Writes, reviews, and fixes code with brief explanations." },
+      { "id": "image", "name": "Image Generator", "short": "Creates images", "kind": "image", "icon": "image", "level": 4, "coding": 1, "reasoning": 2, "speed": 4, "context": "prompt", "description": "Generates an image from your prompt using Pollinations." },
+      { "id": "nova", "name": "Nova — coding agent", "short": "Code, images, workspace", "kind": "text", "icon": "sparkles", "level": 5, "coding": 5, "reasoning": 5, "speed": 4, "context": "varies", "description": "Nexus's coding-agent persona: plans, writes and debugs code, sends files to Workspace and makes AI images. Dev emails get Unlimited run." }
     ]
   },
   "music": {
@@ -452,6 +452,17 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "Per-feature access codes with revoke, model score cards, Cloak Hub extras, server-side Grex (5.2.0)",
+      "items": [
+        "Access codes can now include only the tools you pick: Dev Tools → Make a code has checkboxes for Multi-AI Hub, API keys (BYOK), Screen AI, Code Workspace, Web Proxies and Soundboard. A code missing a tool locks that page for its holder with a note, and the Worker refuses AI chat without the AI feature.",
+        "Codes made on this device have a Revoke button: the Worker marks the code revoked, deletes it from KV and rejects it on sign-in from then on.",
+        "Every model in the All models browser now shows ElWeb-style 1–5 score bars (Level, Coding, Reasoning, Speed) plus its context size.",
+        "Simulations has Cloak Hub extras: the offline Python guess-the-number demo with a terminal and Restart, and an EmulatorJS player that loads a ROM file from your device (NES, SNES, GBA, GB, N64, Genesis, PS1) — Nexus still hosts no ROMs.",
+        "Grex models now try Grex server-side when a GREX_API_KEY Worker secret is set, before falling back to Nexus's free chain."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "Video calls, camera, screen share and online contacts come to Nexus Calls (5.1.0)",

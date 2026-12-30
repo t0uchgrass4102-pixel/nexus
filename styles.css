@@ -3408,3 +3408,13 @@ html[data-reduced-motion="1"] *, html[data-reduced-motion="1"] *::before, html[d
 .call-video-label { position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; border-radius: 999px; background: rgba(0,0,0,.55); color: #f9fafb; font-size: 10.5px; font-weight: 600; max-width: 64%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .call-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 #callContactsCard .recent-row .row-end { flex-wrap: wrap; gap: 4px; }
+
+
+
+/* 5.2.0 — Model score bars, feature passes, Cloak Hub extras */
+.ai-catalog-scores { display: flex; flex-wrap: wrap; gap: 5px 12px; font-size: 10px; color: var(--muted); }
+.ai-score { display: inline-flex; align-items: center; gap: 4px; }
+.ai-score-bar { display: inline-flex; gap: 2px; }
+.ai-score-bar i { width: 6px; height: 6px; border-radius: 50%; background: var(--border); display: block; }
+.ai-score-bar i.is-on { background: var(--accent); }
+.sim-emulator { min-height: 0; }
