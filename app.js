@@ -51,6 +51,8 @@
     aiAgent: "portal.ai.agent.v1",
     aiByok: "portal.ai.byok.v1",
     aiScreenMode: "portal.ai.screenmode.v1",
+    aiAutoRead: "portal.ai.autoread.v1",
+    aiAutoReadSec: "portal.ai.autoreadsec.v1",
     devLive: "portal.devtools.live.v1",
     workspace: "portal.workspace.v1"
   };
@@ -409,7 +411,8 @@
       cloakCustomTitle: "", cloakCustomFavicon: "", cloakSafeUrl: "https://www.google.com/",
       panicKey: "Ctrl+Shift+X", panicUrl: "https://www.google.com/",
       autoBlank: false, autoHealth: true, musicMini: true, cloakAlways: true, searchEngine: "duckduckgo",
-      theme: "light", layout: "classic", homeStyle: "nexus"
+      theme: "light", layout: "classic", homeStyle: "nexus",
+      defaultAiModel: "", workspaceFontSize: 13
     },
     customProxies: [],
     activeProxyId: "primary",
@@ -430,10 +433,12 @@
       pendingImage: "", pendingName: "", lastRequest: null, typingLabel: "", cooldownUntil: 0,
       style: "balanced", effort: "balanced", chatId: "", chats: null, showChats: false,
       web: false, agent: false, byok: { url: "", model: "", key: "" }, lastSources: null, screenMode: "quiz",
+      autoRead: false, autoReadSec: 8,
+      catalogFilter: "all", catalogQuery: "", modelTouched: false,
       voice: { active: false, rec: null, input: null, base: "" }
     },
     workspace: null,
-    screen: { stream: null, active: false },
+    screen: { stream: null, active: false, autoTimer: null, autoLastAt: 0, autoLastFp: "" },
     aiFileInput: null,
     usage: { date: "", launches: 0, proxyOpens: 0 },
     soundboard: { query: "", activeQuery: "", results: [], resultPage: 0, resultHasMore: false, pages: {}, loading: false, loadingMore: false, error: "", items: [], volume: 0.8, custom: [], customLoaded: false, category: "All", playingId: "", audioCtx: null, noiseBuffer: null, activeAudios: new Set(), playTimer: null },
@@ -673,7 +678,9 @@
       searchEngine: SEARCH_ENGINES[savedSettings.searchEngine] ? savedSettings.searchEngine : "duckduckgo",
       theme: savedSettings.theme === "dark" ? "dark" : "light",
       layout: savedSettings.layout === "compact" ? "compact" : "classic",
-      homeStyle: savedSettings.homeStyle === "classroom" ? "classroom" : "nexus"
+      homeStyle: savedSettings.homeStyle === "classroom" ? "classroom" : "nexus",
+      defaultAiModel: typeof savedSettings.defaultAiModel === "string" ? clamp(savedSettings.defaultAiModel, 80) : "",
+      workspaceFontSize: Math.max(11, Math.min(20, Math.round(Number(savedSettings.workspaceFontSize) || 13)))
     };
     const savedFav = lsGet(LS.favorites, []);
     state.favorites = new Set(Array.isArray(savedFav) ? savedFav.filter(x => typeof x === "string") : []);
@@ -733,6 +740,8 @@
     try { state.ai.web = localStorage.getItem(LS.aiWeb) === "1"; } catch {}
     try { state.ai.agent = localStorage.getItem(LS.aiAgent) === "1"; } catch {}
     try { const sm = localStorage.getItem(LS.aiScreenMode); state.ai.screenMode = SCREEN_AI_MODES.some(m => m.id === sm) ? sm : "quiz"; } catch {}
+    try { state.ai.autoRead = localStorage.getItem(LS.aiAutoRead) === "1"; } catch {}
+    try { const ars = Number(localStorage.getItem(LS.aiAutoReadSec)); state.ai.autoReadSec = [5, 8, 12, 20, 30].includes(ars) ? ars : 8; } catch {}
     {
       const savedByok = lsGet(LS.aiByok, null);
       state.ai.byok = {
@@ -2292,6 +2301,9 @@
     renderGuestBar();
     updateTopbarStatus();
     loadAiCatalog();
+    if (!state.ai.modelTouched && state.settings.defaultAiModel && aiModels().some(m => m.id === state.settings.defaultAiModel)) {
+      state.ai.model = state.settings.defaultAiModel;
+    }
     if (!window.location.hash || window.location.hash === "#" || window.location.hash === "#/") {
       const firstRoute = isLimitedGuest() ? "#/ai" : "#/home";
       try { history.replaceState(null, "", firstRoute); } catch { window.location.hash = firstRoute; }
@@ -3329,7 +3341,6 @@
 
   /* ---------- Workspace (code editor with a live preview, saved on this device) ---------- */
 
-  const WORKSPACE_FILES = ["index.html", "styles.css", "app.js"];
   const WORKSPACE_SAMPLE = {
     "index.html": `<!doctype html>
 <html lang="en">
@@ -3357,14 +3368,32 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   function workspaceState() {
     if (state.workspace && state.workspace.files) return state.workspace;
     const saved = lsGet(LS.workspace, null);
-    const files = saved && saved.files && typeof saved.files === "object" ? saved.files : {};
-    const pick = name => (typeof files[name] === "string" ? files[name] : WORKSPACE_SAMPLE[name]);
+    const savedFiles = saved && saved.files && typeof saved.files === "object" ? saved.files : {};
+    const files = {};
+    Object.entries(savedFiles).forEach(([rawName, content]) => {
+      const clean = workspaceFileName(rawName);
+      if (clean && typeof content === "string") files[clean] = content;
+    });
+    if (!Object.keys(files).length) {
+      ["index.html", "styles.css", "app.js"].forEach(name => { files[name] = WORKSPACE_SAMPLE[name]; });
+    }
+    const names = Object.keys(files);
     state.workspace = {
-      files: { "index.html": pick("index.html"), "styles.css": pick("styles.css"), "app.js": pick("app.js") },
-      active: WORKSPACE_FILES.includes(saved && saved.active) ? saved.active : "index.html",
-      view: ["split", "code", "preview"].includes(saved && saved.view) ? saved.view : "split"
+      files,
+      active: names.includes(saved && saved.active) ? saved.active : (names.includes("index.html") ? "index.html" : names[0]),
+      view: ["split", "code", "preview"].includes(saved && saved.view) ? saved.view : "split",
+      console: [],
+      ai: { open: false, busy: false, messages: [], draft: "" }
     };
     return state.workspace;
+  }
+  function workspaceFileName(raw) {
+    const clean = String(raw || "").trim().replace(/[\\/]+/g, "-").replace(/[^A-Za-z0-9._-]/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
+    return clean && /[A-Za-z0-9]/.test(clean) ? clean : "";
+  }
+  function workspaceLang(name) {
+    const ext = (String(name || "").split(".").pop() || "").toLowerCase();
+    return ({ html: "html", htm: "html", css: "css", js: "javascript", mjs: "javascript", json: "json", md: "markdown", svg: "xml", xml: "xml", txt: "text" })[ext] || ext || "text";
   }
   function workspaceSave() {
     const ws = workspaceState();
@@ -3372,36 +3401,99 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   }
   function workspaceDoc() {
     const ws = workspaceState();
-    let html = String(ws.files["index.html"] || "");
-    const style = `<style>\n${String(ws.files["styles.css"] || "")}\n</style>`;
-    const script = `<script>\n${String(ws.files["app.js"] || "").replace(/<\/script>/gi, "<\\/script>")}\n<\/script>`;
-    html = html.replace(/<link[^>]*styles\.css[^>]*>/gi, "").replace(/<script[^>]*app\.js[^>]*>\s*<\/script>/gi, "");
-    if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${style}\n${script}\n</body>`);
-    return `${html}\n${style}\n${script}`;
+    const files = ws.files || {};
+    const inlined = new Set();
+    let html = typeof files["index.html"] === "string" ? files["index.html"] : "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>Workspace</title></head><body><p>Create an index.html file to preview your project.</p></body></html>";
+    html = html.replace(/<link\b[^>]*href\s*=\s*["']([^"']+\.css)["'][^>]*>/gi, (tag, href) => {
+      const name = String(href).replace(/^\.?\//, "");
+      if (!Object.prototype.hasOwnProperty.call(files, name)) return tag;
+      inlined.add(name);
+      return `<style>\n${String(files[name] || "")}\n</style>`;
+    });
+    html = html.replace(/<script\b[^>]*src\s*=\s*["']([^"']+\.js)["'][^>]*>\s*<\/script>/gi, (tag, src) => {
+      const name = String(src).replace(/^\.?\//, "");
+      if (!Object.prototype.hasOwnProperty.call(files, name)) return tag;
+      inlined.add(name);
+      return `<script>\n${String(files[name] || "").replace(/<\/script>/gi, "<\\/script>")}\n<\/script>`;
+    });
+    const styleTags = Object.keys(files).filter(name => /\.css$/i.test(name) && !inlined.has(name)).map(name => `<style>\n${String(files[name] || "")}\n</style>`).join("\n");
+    const scriptTags = Object.keys(files).filter(name => /\.(m?js)$/i.test(name) && !inlined.has(name)).map(name => `<script>\n${String(files[name] || "").replace(/<\/script>/gi, "<\\/script>")}\n<\/script>`).join("\n");
+    const consoleHook = `<script>(function(){try{var send=function(level,args){try{parent.postMessage({__nexusWorkspaceConsole:true,level:level,text:Array.prototype.slice.call(args).map(function(a){try{return typeof a==="string"?a:JSON.stringify(a);}catch(e){return String(a);}}).join(" ")},"*");}catch(e){}};["log","info","warn","error"].forEach(function(m){var o=console[m];console[m]=function(){send(m,arguments);try{o.apply(console,arguments);}catch(e){}};});window.addEventListener("error",function(ev){send("error",[ev&&ev.message?ev.message:"Script error"]);});window.addEventListener("unhandledrejection",function(ev){send("error",["Unhandled rejection: "+(ev&&ev.reason?String(ev.reason&&ev.reason.message||ev.reason):"")]);});}catch(e){}})();<\/script>`;
+    if (/<head[^>]*>/i.test(html)) html = html.replace(/<head([^>]*)>/i, `<head$1>${consoleHook}`);
+    else html = `${consoleHook}${html}`;
+    const extra = `${styleTags ? `\n${styleTags}` : ""}${scriptTags ? `\n${scriptTags}` : ""}`;
+    if (!extra) return html;
+    if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${extra}\n</body>`);
+    return `${html}${extra}`;
+  }
+  function workspaceConsoleHtml() {
+    const ws = workspaceState();
+    const list = Array.isArray(ws.console) ? ws.console : [];
+    if (!list.length) return `<div class="ws-console-empty">Console output appears here when the preview logs or throws an error.</div>`;
+    return list.map(entry => `<div class="ws-console-line is-${attr(entry.level || "log")}"><span class="ws-console-lvl">${esc(entry.level || "log")}</span><span>${esc(entry.text || "")}</span></div>`).join("");
+  }
+  function workspaceAiPanelHtml() {
+    const ws = workspaceState();
+    const ai = ws.ai;
+    const msgs = (ai.messages || []).map((m, i) => {
+      if (m.role === "user") return `<div class="ws-ai-msg is-user"><div class="ws-ai-bubble">${esc(m.content || "")}</div></div>`;
+      const files = m.files && typeof m.files === "object" ? Object.keys(m.files) : [];
+      return `<div class="ws-ai-msg is-assistant"><div class="ws-ai-bubble">${renderMarkdown(m.content || "")}${files.length ? `<div class="ws-ai-files"><span class="field-help">Files: ${esc(files.join(", "))}</span><button type="button" class="btn btn-sm btn-primary" data-workspace-action="apply-ai" data-ai-msg="${i}">${icon("play", "icon icon-sm")} Apply &amp; Run</button></div>` : ""}</div></div>`;
+    }).join("");
+    return `<div class="ws-ai-panel" aria-label="Code AI assistant">
+      <div class="ws-ai-head"><strong>${icon("sparkles", "icon icon-sm")} Code AI</strong><span class="field-help">Sees your files${(ws.console || []).length ? " and console errors" : ""}.</span><span class="spacer"></span><button type="button" class="btn btn-xs" data-workspace-action="clear-ai">Clear chat</button></div>
+      <div class="ws-ai-messages">${msgs || `<div class="field-help">Ask Code AI to explain a file, fix a bug or build a new feature. It can see ${esc(Object.keys(ws.files).join(", "))}.</div>`}${ai.busy ? `<div class="ws-ai-msg is-assistant"><div class="ws-ai-bubble"><span class="ai-typing"><i></i><i></i><i></i></span> Code AI is working…</div></div>` : ""}</div>
+      <div class="chip-row ws-ai-chips">
+        <button type="button" class="chip" data-workspace-action="ai-quick" data-prompt="Explain what this project does and how its files work together.">Explain project</button>
+        <button type="button" class="chip" data-workspace-action="ai-quick" data-prompt="Review my code for bugs, accessibility problems and quick improvements, then return the fixed files.">Review &amp; fix</button>
+        <button type="button" class="chip" data-workspace-action="ai-quick" data-prompt="Fix the console errors in this project and return the corrected files." ${(ws.console || []).length ? "" : "disabled"}>Fix console error</button>
+      </div>
+      <form class="ws-ai-form" id="wsAiForm" autocomplete="off">
+        <textarea class="ws-ai-input" id="wsAiInput" rows="2" maxlength="2000" placeholder="Ask Code AI to change or build something…" aria-label="Ask Code AI">${esc(ai.draft || "")}</textarea>
+        <button type="submit" class="btn btn-primary" ${ai.busy ? "disabled" : ""}>${icon(ai.busy ? "loader" : "send", ai.busy ? "icon spinner" : "icon")} ${ai.busy ? "Working…" : "Send"}</button>
+      </form>
+    </div>`;
   }
   function workspaceViewHtml() {
     const ws = workspaceState();
+    const files = Object.keys(ws.files);
     const bodyClass = ws.view === "code" ? "is-code" : (ws.view === "preview" ? "is-preview" : "is-split");
-    return `${pageHeadHtml("Workspace", "Write HTML, CSS and JavaScript with a live preview that stays on this device.", `<button type="button" class="btn" data-workspace-action="new">${icon("plus")} New project</button>`, "code")}
+    const fontSize = Math.max(11, Math.min(20, Math.round(Number(state.settings && state.settings.workspaceFontSize) || 13)));
+    return `${pageHeadHtml("Workspace", "Write and run a full HTML, CSS and JavaScript project saved on this device, with a console and an AI coding helper.", `<button type="button" class="btn" data-workspace-action="new">${icon("plus")} New project</button>`, "code")}
       <section class="card ws-shell" aria-label="Code workspace">
         <div class="ws-toolbar">
           <div class="ws-file-tabs" role="tablist" aria-label="Files">
-            ${WORKSPACE_FILES.map(f => `<button type="button" class="chip ws-file-tab ${ws.active === f ? "is-active" : ""}" role="tab" aria-selected="${ws.active === f ? "true" : "false"}" data-workspace-file="${attr(f)}">${esc(f)}</button>`).join("")}
+            ${files.map(f => `<button type="button" class="chip ws-file-tab ${ws.active === f ? "is-active" : ""}" role="tab" aria-selected="${ws.active === f ? "true" : "false"}" data-workspace-file="${attr(f)}">${esc(f)}</button>`).join("")}
+            <button type="button" class="chip ws-new-file" data-workspace-action="new-file" title="Add a file">${icon("plus", "icon icon-sm")} File</button>
           </div>
           <span class="spacer"></span>
           <button type="button" class="btn btn-sm" data-workspace-action="code" aria-pressed="${ws.view === "code" ? "true" : "false"}" title="Show only the editor">${icon("code", "icon icon-sm")} Code</button>
           <button type="button" class="btn btn-sm" data-workspace-action="preview" aria-pressed="${ws.view === "preview" ? "true" : "false"}" title="Show only the preview">${icon("eye", "icon icon-sm")} Preview</button>
           <button type="button" class="btn btn-sm btn-primary" data-workspace-action="run">${icon("play", "icon icon-sm")} Run</button>
         </div>
+        <div class="ws-toolbar ws-toolbar-sub">
+          <span class="badge">${esc(workspaceLang(ws.active))}</span>
+          <span class="ws-file-name">${esc(ws.active)}</span>
+          <button type="button" class="btn btn-sm" data-workspace-action="rename">${icon("pencil", "icon icon-sm")} Rename</button>
+          <button type="button" class="btn btn-sm" data-workspace-action="delete">${icon("trash-2", "icon icon-sm")} Delete</button>
+          <button type="button" class="btn btn-sm" data-workspace-action="download">${icon("download", "icon icon-sm")} Download</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-sm ${ws.ai.open ? "btn-primary" : ""}" data-workspace-action="toggle-ai" aria-pressed="${ws.ai.open ? "true" : "false"}">${icon("sparkles", "icon icon-sm")} Code AI</button>
+        </div>
         <div class="ws-body ${bodyClass}">
           <div class="ws-editor-wrap">
-            <textarea id="workspaceEditor" class="ws-editor" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Code editor for ${attr(ws.active)}">${esc(ws.files[ws.active] || "")}</textarea>
+            <textarea id="workspaceEditor" class="ws-editor" style="font-size:${attr(String(fontSize))}px" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Code editor for ${attr(ws.active)}">${esc(ws.files[ws.active] || "")}</textarea>
           </div>
           <div class="ws-preview-wrap">
             <iframe id="workspacePreview" class="ws-preview" title="Workspace preview" sandbox="allow-scripts allow-modals allow-forms allow-popups"></iframe>
           </div>
         </div>
-        <p class="field-help ws-note">Saved in this browser. Switch files with the tabs, then press <strong>Run</strong> to load the preview.</p>
+        <div class="ws-console" id="wsConsole" aria-label="Workspace console">
+          <div class="ws-console-head"><span>${icon("terminal", "icon icon-sm")} Console</span><span class="spacer"></span><span id="wsConsoleCount">${(ws.console || []).length}</span><button type="button" class="btn btn-xs" data-workspace-action="clear-console">Clear</button></div>
+          <div class="ws-console-log" id="wsConsoleLog">${workspaceConsoleHtml()}</div>
+        </div>
+        ${ws.ai.open ? workspaceAiPanelHtml() : ""}
+        <p class="field-help ws-note">Saved in this browser. Linked CSS and JavaScript files are inlined into the preview, and console output shows above. Use <strong>Code AI</strong> to ask for fixes or new features.</p>
       </section>`;
   }
   function initWorkspace() {
@@ -3425,30 +3517,164 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       workspaceSave();
     });
   }
-  function handleWorkspaceAction(action) {
-    const ws = workspaceState();
-    if (action === "new") {
-      ws.files = { ...WORKSPACE_SAMPLE };
-      ws.active = "index.html";
-      ws.view = "split";
-      workspaceSave();
-    } else if (action === "run") {
-      const preview = document.getElementById("workspacePreview");
-      if (preview) preview.srcdoc = workspaceDoc();
-      return;
-    } else if (action === "code") {
-      ws.view = ws.view === "code" ? "split" : "code";
-      workspaceSave();
-    } else if (action === "preview") {
-      ws.view = ws.view === "preview" ? "split" : "preview";
-      workspaceSave();
-    } else if (action === "file") {
-      return;
-    }
+  function workspaceRender() {
     if (currentRoute() === "workspace" && dom.view) {
       dom.view.innerHTML = workspaceViewHtml();
       initWorkspace();
     }
+  }
+  function workspaceAIExtractFiles(content) {
+    const text = String(content || "");
+    const files = {};
+    const named = /```file:([^\s`]+)\s*\n([\s\S]*?)```/gi;
+    let m;
+    while ((m = named.exec(text))) {
+      const name = workspaceFileName(m[1]);
+      if (name) files[name] = m[2].replace(/\n$/, "");
+    }
+    if (Object.keys(files).length) return files;
+    const plain = /```(\w+)\s*\n([\s\S]*?)```/g;
+    while ((m = plain.exec(text))) {
+      const lang = String(m[1] || "").toLowerCase();
+      const target = lang === "html" ? "index.html" : (lang === "css" ? "styles.css" : ((lang === "js" || lang === "javascript") ? "app.js" : ""));
+      if (target && !files[target]) files[target] = m[2].replace(/\n$/, "");
+    }
+    return Object.keys(files).length ? files : null;
+  }
+  function workspaceApplyFiles(files) {
+    const ws = workspaceState();
+    let activated = "";
+    Object.entries(files || {}).forEach(([rawName, content]) => {
+      const name = workspaceFileName(rawName);
+      if (!name || typeof content !== "string") return;
+      ws.files[name] = content;
+      if (/\.html?$/i.test(name) && !activated) activated = name;
+    });
+    if (activated) ws.active = activated;
+    if (!Object.prototype.hasOwnProperty.call(ws.files, ws.active)) ws.active = Object.keys(ws.files)[0] || "index.html";
+    workspaceSave();
+    if (currentRoute() === "workspace") workspaceRender();
+    else navigate("workspace");
+  }
+  async function workspaceAISend(text) {
+    const ws = workspaceState();
+    if (ws.ai.busy) return;
+    const prompt = clamp(String(text == null ? (ws.ai.draft || "") : text).trim(), 2000);
+    if (!prompt) { toast("Ask Code AI something first.", "warn"); return; }
+    if (!canUseAI()) { toast("Multi-AI is locked on F-Tier Preview.", "info", 2400); return; }
+    ws.ai.messages.push({ role: "user", content: prompt });
+    ws.ai.busy = true;
+    ws.ai.draft = "";
+    workspaceRender();
+    const filesDump = Object.keys(ws.files).map(name => `--- ${name} ---\n${String(ws.files[name] || "").slice(0, 6000)}`).join("\n\n").slice(0, 14000);
+    const consoleDump = (ws.console || []).slice(-12).map(c => `[${c.level}] ${c.text}`).join("\n").slice(0, 1500);
+    const userContent = `My workspace project files:\n${filesDump}\n${consoleDump ? `\nRecent console output:\n${consoleDump}\n` : ""}\nRequest: ${prompt}\n\nReply with a short explanation. If you change or create files, include each complete file in a code block written as:\n\`\`\`file:index.html\n...whole file...\n\`\`\``;
+    const payload = { model: "coding", messages: [{ role: "user", content: userContent }] };
+    let res = await apiFetch("/api/ai/chat", { method: "POST", body: payload, timeoutMs: 95000, quiet: true });
+    const data = res && res.data ? res.data : {};
+    if (res && res.ok && data.ok) {
+      const replyText = data.text || "I could not produce an answer.";
+      ws.ai.messages.push({ role: "assistant", content: replyText, files: workspaceAIExtractFiles(replyText), at: Date.now() });
+    } else {
+      const message = data.error || (res && res.networkError ? "Could not reach the Worker. Check your connection and try again." : "Code AI failed. Try again.");
+      ws.ai.messages.push({ role: "assistant", content: message, error: true, at: Date.now() });
+    }
+    ws.ai.busy = false;
+    workspaceRender();
+  }
+  function workspaceAIApply(index) {
+    const ws = workspaceState();
+    const msg = (ws.ai.messages || [])[index];
+    const files = msg && msg.files && typeof msg.files === "object" ? msg.files : null;
+    if (!files || !Object.keys(files).length) { toast("Nothing to apply from that reply.", "warn"); return; }
+    ws.console = [];
+    workspaceApplyFiles(files);
+    toast("Applied Code AI files and ran the preview.", "success", 2600);
+  }
+  function handleWorkspaceAction(action, el) {
+    const ws = workspaceState();
+    if (action === "new") {
+      if (!window.confirm("Start a new starter project? This replaces the files in this workspace.")) return;
+      ws.files = { "index.html": WORKSPACE_SAMPLE["index.html"], "styles.css": WORKSPACE_SAMPLE["styles.css"], "app.js": WORKSPACE_SAMPLE["app.js"] };
+      ws.active = "index.html";
+      ws.view = "split";
+      ws.console = [];
+      ws.ai = { open: false, busy: false, messages: [], draft: "" };
+      workspaceSave();
+      workspaceRender();
+      return;
+    }
+    if (action === "run") {
+      const preview = document.getElementById("workspacePreview");
+      if (preview) preview.srcdoc = workspaceDoc();
+      return;
+    }
+    if (action === "code") { ws.view = ws.view === "code" ? "split" : "code"; workspaceSave(); workspaceRender(); return; }
+    if (action === "preview") { ws.view = ws.view === "preview" ? "split" : "preview"; workspaceSave(); workspaceRender(); return; }
+    if (action === "new-file") {
+      const raw = window.prompt("New file name (with extension, e.g. game.js or page.html):", "new.js");
+      if (raw == null) return;
+      const name = workspaceFileName(raw);
+      if (!name) { toast("Enter a file name like page.html or styles.css.", "warn"); return; }
+      if (!Object.prototype.hasOwnProperty.call(ws.files, name)) {
+        ws.files[name] = /\.html?$/i.test(name) ? "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <title>New page</title>\n</head>\n<body>\n\n</body>\n</html>" : "";
+      }
+      ws.active = name;
+      workspaceSave();
+      workspaceRender();
+      return;
+    }
+    if (action === "rename") {
+      const oldName = ws.active;
+      const raw = window.prompt("Rename file:", oldName);
+      if (raw == null) return;
+      const name = workspaceFileName(raw);
+      if (!name) { toast("Enter a valid file name.", "warn"); return; }
+      if (name === oldName) return;
+      if (Object.prototype.hasOwnProperty.call(ws.files, name)) { toast("A file with that name already exists.", "warn"); return; }
+      ws.files[name] = ws.files[oldName];
+      delete ws.files[oldName];
+      ws.active = name;
+      workspaceSave();
+      workspaceRender();
+      return;
+    }
+    if (action === "delete") {
+      const name = ws.active;
+      if (Object.keys(ws.files).length <= 1) { toast("Keep at least one file.", "warn"); return; }
+      if (!window.confirm(`Delete ${name}?`)) return;
+      delete ws.files[name];
+      const names = Object.keys(ws.files);
+      ws.active = names.includes("index.html") ? "index.html" : names[0];
+      workspaceSave();
+      workspaceRender();
+      return;
+    }
+    if (action === "download") {
+      const name = ws.active;
+      const blob = new Blob([String(ws.files[name] || "")], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 1500);
+      toast(`Downloaded ${name}`, "success", 2200);
+      return;
+    }
+    if (action === "clear-console") { ws.console = []; workspaceRender(); return; }
+    if (action === "toggle-ai") {
+      ws.ai.open = !ws.ai.open;
+      workspaceRender();
+      if (ws.ai.open) { const input = document.getElementById("wsAiInput"); if (input) { try { input.focus(); } catch {} } }
+      return;
+    }
+    if (action === "clear-ai") { ws.ai.messages = []; ws.ai.draft = ""; workspaceRender(); return; }
+    if (action === "ai-quick") { workspaceAISend(el && el.dataset ? el.dataset.prompt || "" : ""); return; }
+    if (action === "apply-ai") { workspaceAIApply(Number(el && el.dataset ? el.dataset.aiMsg : -1)); return; }
+    if (action === "file") return;
   }
 
   /* ---------- Movies (the Internet Archive film collections Xies Movies uses) ---------- */
@@ -10397,8 +10623,10 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     { id: "perplexity", name: "Perplexity", url: "https://api.perplexity.ai", model: "sonar" },
     { id: "cohere", name: "Cohere", url: "https://api.cohere.ai/compatibility/v1", model: "command-r-08-2024" },
     { id: "huggingface", name: "Hugging Face", url: "https://router.huggingface.co/v1", model: "meta-llama/Llama-3.1-8B-Instruct" },
+    { id: "baseten", name: "Baseten", url: "https://inference.baseten.co/v1", model: "meta-llama/Llama-3.3-70B-Instruct" },
     { id: "nebius", name: "Nebius", url: "https://api.studio.nebius.ai/v1", model: "meta-llama/Llama-3.3-70B-Instruct" },
     { id: "sambanova", name: "SambaNova", url: "https://api.sambanova.ai/v1", model: "Meta-Llama-3.1-8B-Instruct" },
+    { id: "azure", name: "Azure OpenAI", url: "https://YOUR-RESOURCE.openai.azure.com/openai/v1", model: "gpt-4o-mini" },
     { id: "ollama", name: "Ollama (local)", url: "http://localhost:11434/v1", model: "llama3.2" },
     { id: "lmstudio", name: "LM Studio (local)", url: "http://localhost:1234/v1", model: "local-model" },
     { id: "custom", name: "Custom / other", url: "", model: "" }
@@ -10425,7 +10653,9 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     { id: "local:qwen25-05b", name: "Qwen2.5 0.5B — on-device", repo: "onnx-community/Qwen2.5-0.5B-Instruct", size: "512 MB", note: "Better at explanations, homework and code." },
     { id: "local:llama32-1b", name: "Llama 3.2 1B — on-device", repo: "onnx-community/Llama-3.2-1B-Instruct-ONNX", size: "1.2 GB", note: "Bigger model — use Wi-Fi for the first download." },
     { id: "local:qwen25-15b", name: "Qwen2.5 1.5B — on-device", repo: "onnx-community/Qwen2.5-1.5B-Instruct", size: "1.6 GB", note: "Large model for a phone browser. Downloads once, then stays cached." },
-    { id: "local:deepseek-r1-15b", name: "DeepSeek R1 1.5B — on-device", repo: "onnx-community/DeepSeek-R1-Distill-Qwen-1.5B-ONNX", size: "1.9 GB", note: "Shows its reasoning steps before the answer." }
+    { id: "local:deepseek-r1-15b", name: "DeepSeek R1 1.5B — on-device", repo: "onnx-community/DeepSeek-R1-Distill-Qwen-1.5B-ONNX", size: "1.9 GB", note: "Shows its reasoning steps before the answer." },
+    { id: "local:llama32-3b", name: "Llama 3.2 3B — on-device", repo: "onnx-community/Llama-3.2-3B-Instruct-ONNX", size: "2.2 GB", note: "Bigger model for harder questions — use Wi-Fi and keep this tab open for the first download." },
+    { id: "local:phi35-mini", name: "Phi-3.5 Mini — on-device", repo: "onnx-community/Phi-3.5-mini-instruct-ONNX", size: "3.6 GB", note: "Strong at math and logic; needs plenty of free memory." }
   ];
   const LOCAL_AI_LIB_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
   const localAI = { libPromise: null, pipes: new Map(), loadingId: "", lastRenderAt: 0 };
@@ -10680,6 +10910,49 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     }).join("");
   }
 
+  function aiModelCatalogCardHtml(model) {
+    const kindTag = model.kind === "vision" ? "Reads images" : (model.kind === "image" ? "Makes images" : "");
+    const source = model.local ? `On-device · ${model.size || ""}` : (model.provider || "Nexus");
+    const isCurrent = state.ai.model === model.id;
+    const tags = [kindTag, model.local ? "Private" : "Free", model.needsKey ? `${model.needsKey} key` : ""].filter(Boolean);
+    return `<div class="ai-catalog-card ${isCurrent ? "is-current" : ""}">
+      <div class="ai-catalog-head"><span class="ai-catalog-avatar">${esc(String(model.name || "A").trim().slice(0, 1).toUpperCase())}</span><div class="ai-catalog-title"><strong>${esc(model.name)}</strong><span>${esc(source)}</span></div><span class="spacer"></span>${isCurrent ? `<span class="badge badge-blue">Current</span>` : `<button type="button" class="btn btn-sm btn-primary" data-ai-action="pick-model" data-model-id="${attr(model.id)}">Chat with</button>`}</div>
+      ${model.description ? `<p class="field-help">${esc(model.description)}</p>` : ""}
+      ${tags.length ? `<div class="chip-row">${tags.map(t => `<span class="chip">${esc(t)}</span>`).join("")}</div>` : ""}
+    </div>`;
+  }
+  function aiModelCatalogList() {
+    const q = String(state.ai.catalogQuery || "").trim().toLowerCase();
+    const filter = state.ai.catalogFilter || "all";
+    return aiModels().filter(model => {
+      if (filter === "free" && (model.local || model.kind === "image")) return false;
+      if (filter === "local" && !model.local) return false;
+      if (filter === "vision" && model.kind !== "vision") return false;
+      if (filter === "byok" && model.id !== "byok" && !model.needsKey) return false;
+      if (!q) return true;
+      return `${model.name || ""} ${model.provider || ""} ${model.description || ""} ${model.id || ""}`.toLowerCase().includes(q);
+    });
+  }
+  function renderAIModelCatalogList() {
+    const host = document.getElementById("aiModelList");
+    if (!host) return;
+    const models = aiModelCatalogList();
+    const count = document.getElementById("aiModelCount");
+    if (count) count.textContent = `${models.length} of ${aiModels().length} models`;
+    host.innerHTML = models.length ? models.map(aiModelCatalogCardHtml).join("") : `<div class="empty-state">${icon("search")}<h3>No models match</h3><p>Try another word or clear the filter.</p></div>`;
+  }
+  function openAIModelCatalog() {
+    const filters = [["all", "All"], ["free", "Free cloud"], ["local", "On-device"], ["vision", "Reads images"], ["byok", "Needs a key"]];
+    const body = `<div class="ai-catalog">
+      <p class="field-help" style="margin-bottom:8px">Every model Nexus can chat with right now — free cloud providers, on-device models that run privately in this browser, and your own API key. Pick one to start chatting.</p>
+      <div class="input-group"><input class="field" id="aiModelSearch" type="search" maxlength="60" placeholder="Search all models…" value="${attr(state.ai.catalogQuery || "")}" aria-label="Search models" autocomplete="off"></div>
+      <div class="chip-row" style="margin-top:8px">${filters.map(([id, label]) => `<button type="button" class="chip ${(state.ai.catalogFilter || "all") === id ? "is-active" : ""}" data-ai-action="catalog-filter" data-filter="${attr(id)}">${esc(label)}</button>`).join("")}<span class="spacer"></span><span class="muted small" id="aiModelCount"></span></div>
+      <div class="ai-catalog-list" id="aiModelList"></div>
+    </div>`;
+    openModal(modalShell({ title: "All AI models", subtitle: "Free cloud, on-device and your own key — search and pick.", iconName: "layout-grid", size: "xl", body, footer: `<button type="button" class="btn" data-modal-close>Close</button>` }), { type: "aiModels" });
+    renderAIModelCatalogList();
+  }
+
   function renderInlineMarkdown(text) {
     let out = esc(text);
     out = out.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
@@ -10804,7 +11077,10 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       const sourcesHtml = Array.isArray(msg.sources) && msg.sources.length
         ? `<div class="ai-sources"><span class="ai-sources-title">${icon("globe", "icon icon-sm")} Web sources</span>${msg.sources.map(s => `<a href="${attr(s.url)}" data-ai-link="1" rel="noopener">${esc(clamp(String(s.title || s.url), 120))}</a>`).join("")}</div>`
         : "";
-      html += `<div class="msg is-assistant"><div class="msg-bubble">${renderMarkdown(msg.content || "")}${sourcesHtml}</div><div class="msg-meta">${icon("sparkles", "icon icon-sm")} ${esc(msg.model || "AI")}${msg.provider ? ` • ${esc(msg.provider)}` : ""}</div></div>`;
+      const replyFiles = workspaceAIExtractFiles(msg.content || "");
+      const tokenEstimate = Math.max(1, Math.round(String(msg.content || "").length / 4));
+      const replyActions = `<div class="msg-actions"><button type="button" class="btn btn-xs" data-ai-action="copy-reply" data-msg-index="${index}">${icon("copy")} Copy</button><button type="button" class="btn btn-xs" data-ai-action="regen-reply" data-msg-index="${index}">${icon("refresh-cw")} Regenerate</button>${replyFiles ? `<button type="button" class="btn btn-xs" data-ai-action="open-workspace" data-msg-index="${index}">${icon("code")} Open in Workspace</button>` : ""}<span class="msg-tokens">~${tokenEstimate} tokens</span></div>`;
+      html += `<div class="msg is-assistant"><div class="msg-bubble">${renderMarkdown(msg.content || "")}${sourcesHtml}${replyActions}</div><div class="msg-meta">${icon("sparkles", "icon icon-sm")} ${esc(msg.model || "AI")}${msg.provider ? ` • ${esc(msg.provider)}` : ""}</div></div>`;
     });
     if (state.ai.busy) {
       html += `<div class="msg is-assistant"><div class="msg-bubble"><span class="ai-typing"><i></i><i></i><i></i></span> ${esc(state.ai.typingLabel || "Thinking…")}</div></div>`;
@@ -10816,8 +11092,40 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (!state.screen.active) return "";
     return `<div class="ai-screen-preview">
       <video class="ai-screen-video" muted playsinline autoplay></video>
-      <div class="ai-screen-bar"><span class="status-dot"></span><span>Screen live — capture a frame</span><button type="button" class="btn" data-ai-action="capture-screen">${icon("camera")} Capture &amp; Send</button><button type="button" class="btn btn-ghost-dark" data-ai-action="stop-screen" aria-label="Stop screen share">${icon("x")}</button></div>
+      <div class="ai-screen-bar"><span class="status-dot"></span><span>Screen live — capture a frame</span><button type="button" class="btn" data-ai-action="capture-screen">${icon("camera")} Capture &amp; Send</button><button type="button" class="btn ${state.ai.autoRead ? "is-active" : ""}" data-ai-action="toggle-autoread" aria-pressed="${state.ai.autoRead ? "true" : "false"}" title="Auto-read checks the shared screen and answers when the picture changes">${icon("eye")} Auto-read ${state.ai.autoRead ? "On" : "Off"}</button><select class="select ai-mode-select" data-ai-autoread-sec aria-label="Auto-read interval" title="How often Auto-read checks the screen">${[5, 8, 12, 20, 30].map(s => `<option value="${s}" ${state.ai.autoReadSec === s ? "selected" : ""}>Every ${s}s</option>`).join("")}</select><button type="button" class="btn btn-ghost-dark" data-ai-action="stop-screen" aria-label="Stop screen share">${icon("x")}</button></div>
     </div>`;
+  }
+  function stopScreenAutoRead() {
+    if (state.screen.autoTimer) { clearInterval(state.screen.autoTimer); state.screen.autoTimer = null; }
+    state.screen.autoLastAt = 0;
+    state.screen.autoLastFp = "";
+  }
+  function screenFrameFingerprint(dataUrl) {
+    const s = String(dataUrl || "");
+    let hash = 0;
+    for (let i = 0; i < s.length; i += 97) hash = ((hash * 31) + s.charCodeAt(i)) | 0;
+    return `${s.length}:${hash}`;
+  }
+  function syncScreenAutoRead() {
+    if (state.screen.autoTimer) { clearInterval(state.screen.autoTimer); state.screen.autoTimer = null; }
+    if (!state.screen.active || !state.screen.stream || !state.ai.autoRead) return;
+    state.screen.autoTimer = setInterval(async () => {
+      if (!state.screen.active || !state.screen.stream || !state.ai.autoRead) return;
+      if (document.hidden || state.ai.busy) return;
+      const waitMs = Math.max(3, Number(state.ai.autoReadSec) || 8) * 1000;
+      if (Date.now() - (state.screen.autoLastAt || 0) < waitMs) return;
+      state.screen.autoLastAt = Date.now();
+      let data = "";
+      try { data = await grabFrameFromStream(state.screen.stream); } catch { return; }
+      const fp = screenFrameFingerprint(data);
+      if (fp === state.screen.autoLastFp) return;
+      state.screen.autoLastFp = fp;
+      state.ai.pendingImage = data;
+      state.ai.pendingName = "Screen auto-read";
+      if (!isLimitedGuest()) state.ai.model = "vision";
+      state.ai.draft = "";
+      sendAIMessage(screenAIPrompt(""));
+    }, 1000);
   }
 
   function aiAttachmentsHtml() {
@@ -10926,6 +11234,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       ${header}
       <div class="ai-model-bar">
         <select class="select" data-ai-model-select aria-label="AI model">${aiModelOptionsHtml()}</select>
+        <button type="button" class="btn btn-sm" data-ai-action="models" title="Browse and search every AI model">${icon("layout-grid", "icon icon-sm")} All models</button>
         <button type="button" class="btn btn-sm ai-keys-btn" data-ai-action="ai-settings" title="On-device models, your own API key and web search">${icon("key", "icon icon-sm")} AI keys</button>
         <div class="ai-model-meta">${esc(aiModelMetaText())}</div>
       </div>
@@ -11086,6 +11395,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   function setAIModel(id) {
     if (!aiModels().some(m => m.id === id)) return;
     state.ai.model = id;
+    state.ai.modelTouched = true;
     renderAIPanels({ scroll: false, focusInput: true });
     logClient("info", `AI model set to ${currentAIModel().name}`);
   }
@@ -11178,6 +11488,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
           provider: localDef ? "On this device" : "Your API",
           model: localDef ? localDef.name : (String(state.ai.byok.model || "").trim() || "Your API"),
           sources: sources || undefined,
+          request: payload,
           at: Date.now()
         });
         logClient("ok", localDef ? "AI reply from an on-device model" : "AI reply from your own API");
@@ -11240,6 +11551,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
           role: "assistant", content: res.data.text || "I could not produce an answer.",
           provider: res.data.provider || "", model: res.data.modelName || res.data.model || "AI",
           sources: (Array.isArray(state.ai.lastSources) && state.ai.lastSources.length) ? state.ai.lastSources : undefined,
+          request: payload,
           at: Date.now()
         });
         if (res.data.usage && state.user) { state.user.usage.ai = res.data.usage; renderWorkspace(); }
@@ -11354,6 +11666,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       if (track) track.addEventListener("ended", () => stopScreenShare(true));
       renderAIPanels({ scroll: false });
       attachScreenPreviews();
+      syncScreenAutoRead();
       logClient("info", "Screen share started");
     } catch (err) {
       if (err && err.name !== "NotAllowedError") toast(`Could not start screen share: ${err.message || "permission denied"}`, "error");
@@ -11361,6 +11674,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   }
 
   function stopScreenShare(rerender = true) {
+    stopScreenAutoRead();
     if (state.screen.stream) {
       try { state.screen.stream.getTracks().forEach(t => t.stop()); } catch {}
     }
@@ -13536,6 +13850,8 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
           <div class="field-row"><label class="field-label" for="settingByokProvider">Provider</label><select class="select" id="settingByokProvider">${BYOK_PROVIDERS.map(p => `<option value="${p.id}" ${((byokProviderForUrl(state.ai.byok.url) || { id: "custom" }).id) === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select><p class="field-help">Pick the provider whose key you are using — the base URL and a starter model name fill in (same providers as ElWeb's API Key AI, using OpenAI-compatible endpoints). Local gateways use the URL on your network.</p></div>
           <div class="field-row"><label class="field-label" for="settingByokUrl">Your API base URL (OpenAI-compatible)</label><input class="field" id="settingByokUrl" type="url" inputmode="url" value="${attr(state.ai.byok.url)}" placeholder="https://api.openai.com/v1" autocomplete="off"></div>
           <div class="field-row"><label class="field-label" for="settingByokModel">Model name</label><input class="field" id="settingByokModel" type="text" value="${attr(state.ai.byok.model)}" placeholder="gpt-4o-mini" autocomplete="off"></div>
+          <div class="cluster" style="margin:-4px 0 6px"><button type="button" class="btn btn-sm" data-settings-action="load-byok-models">${icon("refresh-cw", "icon icon-sm")} Load models from this provider</button><span id="byokModelLoadNote" class="field-help"></span></div>
+          <div class="field-row" id="settingByokModelSelectRow" hidden><label class="field-label" for="settingByokModelSelect">Pick a model</label><select class="select" id="settingByokModelSelect"></select></div>
           <div class="field-row"><label class="field-label" for="settingByokKey">API key (optional for local gateways)</label><input class="field" id="settingByokKey" type="password" value="${attr(state.ai.byok.key)}" placeholder="sk-..." autocomplete="off"></div>
           <p class="field-help">When both the URL and model are filled in, "Your API — model" appears in the Multi-AI model list under "Your own API key (BYOK)".</p>
         </section>
@@ -13550,6 +13866,8 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
           <div class="field-row"><label class="field-label" for="settingHomeStyle">Home page</label><select class="select" id="settingHomeStyle"><option value="nexus" ${s.homeStyle !== "classroom" ? "selected" : ""}>Nexus home</option><option value="classroom" ${s.homeStyle === "classroom" ? "selected" : ""}>Classroom home page</option></select><p class="field-help">Classroom home shows a school-style welcome page with announcements, upcoming assignments, this week's calendar and subject resources. The gear on that page opens settings.</p></div>
           <div class="field-row"><label class="field-label" for="settingPerfMode">Performance</label><select class="select" id="settingPerfMode"><option value="lite" ${perfMode() === "lite" ? "selected" : ""}>Lite — fewer effects for school Chromebooks</option><option value="full" ${perfMode() === "full" ? "selected" : ""}>Full — blur, shadows and animations</option></select><p class="field-help">Lite turns on by itself on Chromebooks, 4 GB-or-less memory or 4-or-fewer cores. Add <span class="inline-code">?perf=lite</span> or <span class="inline-code">?perf=full</span> to the address to force one.</p></div>
           <div class="field-row"><label class="field-label" for="settingSearchEngine">Search engine</label><select class="select" id="settingSearchEngine">${Object.keys(SEARCH_ENGINES).map(key => `<option value="${key}" ${searchEngineKey() === key ? "selected" : ""}>${esc(SEARCH_ENGINES[key].label)}</option>`).join("")}</select><p class="field-help">Used when you type words into the Home box, Internet Cloak, New Tabs, and Simulations. Bing works best through the proxy; Google and DuckDuckGo can show a captcha.</p></div>
+          <div class="field-row"><label class="field-label" for="settingDefaultModel">Default AI model</label><select class="select" id="settingDefaultModel"><option value="">Keep the last model I used</option>${aiModels().map(m => `<option value="${attr(m.id)}" ${state.settings.defaultAiModel === m.id ? "selected" : ""}>${esc(m.name)}${m.local ? " (on-device)" : ""}</option>`).join("")}</select><p class="field-help">Used in the Multi-AI Hub when you have not picked a model yet. Free cloud models use your daily quota; on-device models never do.</p></div>
+          <div class="field-row"><label class="field-label" for="settingWorkspaceFont">Workspace editor text size</label><select class="select" id="settingWorkspaceFont">${[11, 12, 13, 14, 16, 18].map(size => `<option value="${size}" ${Math.round(Number(s.workspaceFontSize) || 13) === size ? "selected" : ""}>${size}px</option>`).join("")}</select><p class="field-help">Changes the code editor text size in the Workspace.</p></div>
           <p class="field-help" style="margin-bottom:10px">Favorites, recents, custom proxy URLs, custom sounds, custom study sets, and generated codes are all stored locally in this browser. Sign out clears the session, not these preferences.</p>
           <div class="cluster"><button type="button" class="btn btn-sm btn-danger" data-settings-action="clear-local-data">${icon("trash-2")} Clear local data</button></div>
         </section>
@@ -13637,6 +13955,16 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     const homeStyleEl = $("#settingHomeStyle");
     const oldHomeStyle = state.settings.homeStyle;
     state.settings.homeStyle = homeStyleEl && homeStyleEl.value === "classroom" ? "classroom" : "nexus";
+    const defaultModelEl = $("#settingDefaultModel");
+    if (defaultModelEl) {
+      const pick = defaultModelEl.value;
+      state.settings.defaultAiModel = pick && aiModels().some(m => m.id === pick) ? pick : "";
+    }
+    const wsFontEl = $("#settingWorkspaceFont");
+    if (wsFontEl) {
+      const size = Math.round(Number(wsFontEl.value) || 13);
+      state.settings.workspaceFontSize = Math.max(11, Math.min(20, [11, 12, 13, 14, 16, 18].includes(size) ? size : 13));
+    }
     saveSettings();
     renderMiniPlayer();
     let cloakRead = null;
@@ -13678,6 +14006,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (cloakChanged) applyCloakMethod(state.settings.cloakMethod);
     if (currentRoute() === "home" || oldHomeStyle !== state.settings.homeStyle) renderRoute({ preserveScroll: true });
     else if (currentRoute() === "ai" || state.ai.drawerOpen) renderAIPanels({ scroll: false });
+    if (currentRoute() === "workspace") renderRoute({ preserveScroll: true });
   }
 
   function clearLocalData() {
@@ -14018,6 +14347,14 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (action === "share-screen") { startScreenShare(); return; }
     if (action === "capture-screen") { captureScreenAndSend(); return; }
     if (action === "stop-screen") { stopScreenShare(true); return; }
+    if (action === "toggle-autoread") {
+      state.ai.autoRead = !state.ai.autoRead;
+      try { localStorage.setItem(LS.aiAutoRead, state.ai.autoRead ? "1" : "0"); } catch {}
+      syncScreenAutoRead();
+      renderAIPanels({ scroll: false });
+      toast(state.ai.autoRead ? `Auto-read is on — checks the screen every ${state.ai.autoReadSec}s` : "Auto-read is off.", "info", 2400);
+      return;
+    }
     if (action === "remove-image") {
       state.ai.pendingImage = ""; state.ai.pendingName = "";
       renderAIPanels({ scroll: false, focusInput: true });
@@ -14045,11 +14382,53 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (action === "open-full") { closeAIDrawer(); navigate("ai"); return; }
     if (action === "new-chat") { newAIChat(); return; }
     if (action === "retry") { retryAI(); return; }
+    if (action === "copy-reply") {
+      const idx = Number(el.dataset.msgIndex);
+      const msg = state.ai.messages[Number.isFinite(idx) ? idx : -1];
+      if (msg && msg.content) copyText(msg.content, "Reply copied");
+      return;
+    }
+    if (action === "regen-reply") {
+      const idx = Number(el.dataset.msgIndex);
+      const msg = state.ai.messages[Number.isFinite(idx) ? idx : -1];
+      if (!msg || state.ai.busy) return;
+      if (!msg.request) { toast("Regenerate needs the original request — ask again to get a fresh reply.", "info", 2600); return; }
+      state.ai.messages.splice(idx, 1);
+      performAIRequest(msg.request, {});
+      return;
+    }
+    if (action === "open-workspace") {
+      const idx = Number(el.dataset.msgIndex);
+      const msg = state.ai.messages[Number.isFinite(idx) ? idx : -1];
+      const files = msg ? workspaceAIExtractFiles(msg.content || "") : null;
+      if (!files) { toast("No runnable files in that reply.", "warn"); return; }
+      workspaceApplyFiles(files);
+      toast("Opened the reply's files in Workspace.", "success", 2600);
+      return;
+    }
+    if (action === "models") { openAIModelCatalog(); return; }
+    if (action === "catalog-filter") {
+      state.ai.catalogFilter = ["all", "free", "local", "vision", "byok"].includes(el.dataset.filter) ? el.dataset.filter : "all";
+      renderAIModelCatalogList();
+      return;
+    }
+    if (action === "pick-model") {
+      const id = el.dataset.modelId || "";
+      if (!aiModels().some(m => m.id === id)) return;
+      state.ai.model = id;
+      state.ai.modelTouched = true;
+      closeModal();
+      if (currentRoute() !== "ai") navigate("ai");
+      else renderAIPanels({ scroll: false, focusInput: true });
+      toast(`Model set to ${currentAIModel().name}`, "success", 2000);
+      return;
+    }
     if (action === "suggestion") {
       const prompt = el.dataset.prompt || "";
       const model = el.dataset.model || "fast";
       if (!canUseAI()) { toast("Multi-AI is locked on F-Tier Preview.", "info", 2400); return; }
       state.ai.model = aiModels().some(m => m.id === model) ? model : state.ai.model;
+      state.ai.modelTouched = true;
       state.ai.draft = "";
       state.ai.pendingImage = ""; state.ai.pendingName = "";
       if (currentRoute() !== "ai" && !state.ai.drawerOpen) openAIDrawer({ focus: false });
@@ -14684,6 +15063,34 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
 
   function handleSettingsAction(action, el) {
     if (action === "save") { saveSettingsFromModal(); return; }
+    if (action === "load-byok-models") {
+      const urlEl = $("#settingByokUrl"), keyEl = $("#settingByokKey"), note = $("#byokModelLoadNote"), row = $("#settingByokModelSelectRow"), select = $("#settingByokModelSelect");
+      const base = String(urlEl ? urlEl.value.trim() : "").replace(/\/+$/, "");
+      if (!/^https?:\/\//i.test(base)) { if (note) note.textContent = "Enter the provider's base URL first."; return; }
+      const key = String(keyEl ? keyEl.value.trim() : "");
+      if (note) note.textContent = "Loading models…";
+      const headers = { "Accept": "application/json" };
+      if (key) { headers["Authorization"] = `Bearer ${key}`; headers["api-key"] = key; }
+      fetchWithTimeout(`${base}/models`, { method: "GET", headers }, 12000)
+        .then(async res => {
+          let data = null;
+          try { data = await res.json(); } catch { data = null; }
+          const list = data && Array.isArray(data.data) ? data.data.map(m => m && (m.id || m.name)).filter(x => typeof x === "string") : (data && Array.isArray(data.models) ? data.models.map(m => m && (m.id || m.name)).filter(x => typeof x === "string") : []);
+          if (!res.ok || !list.length) {
+            if (note) note.textContent = res.ok ? "No models came back from that provider — type the model name yourself." : `Provider answered HTTP ${res.status}. Check the URL and key.`;
+            if (row) row.hidden = true;
+            return;
+          }
+          const unique = [...new Set(list)].sort((a, b) => a.localeCompare(b)).slice(0, 200);
+          if (select) select.innerHTML = unique.map(id => `<option value="${attr(id)}">${esc(id)}</option>`).join("");
+          if (row) row.hidden = false;
+          const current = String(($("#settingByokModel") || {}).value || "").trim();
+          if (select && current && unique.includes(current)) select.value = current;
+          if (note) note.textContent = `${unique.length} model${unique.length === 1 ? "" : "s"} found — pick one below.`;
+        })
+        .catch(() => { if (note) note.textContent = "Could not reach that provider's /models endpoint (it may block CORS). Type the model name yourself."; });
+      return;
+    }
     if (action === "test-connection") { testSettingsConnection(); return; }
     if (action === "clear-local-data") { clearLocalData(); return; }
     if (action === "apply-cloak-now") {
@@ -14985,7 +15392,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (wsFileEl) {
       const ws = workspaceState();
       const next = wsFileEl.dataset.workspaceFile || "index.html";
-      if (WORKSPACE_FILES.includes(next)) {
+      if (Object.prototype.hasOwnProperty.call(ws.files, next)) {
         ws.active = next;
         workspaceSave();
         if (currentRoute() === "workspace" && dom.view) {
@@ -14996,7 +15403,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       return;
     }
     const wsActionEl = target.closest("[data-workspace-action]");
-    if (wsActionEl) { handleWorkspaceAction(wsActionEl.dataset.workspaceAction || ""); return; }
+    if (wsActionEl) { handleWorkspaceAction(wsActionEl.dataset.workspaceAction || "", wsActionEl); return; }
     const notesActionEl = target.closest("[data-notes-action]");
     if (notesActionEl) { handleNotesAction(notesActionEl.dataset.notesAction || "", notesActionEl); return; }
     const focusActionEl = target.closest("[data-focus-action]");
@@ -15056,6 +15463,8 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       return;
     }
     if (id === "ytSearchInput") { state.yt.query = target.value; return; }
+    if (id === "wsAiInput") { const ws = workspaceState(); ws.ai.draft = target.value; return; }
+    if (id === "aiModelSearch") { state.ai.catalogQuery = target.value; debouncedInput("aiModelCatalog", renderAIModelCatalogList, 120); return; }
     if (id === "broadcastMessage") { updateBroadcastDraftPreview(); return; }
     if (id === "ttInput") { state.tiktok.query = target.value; return; }
     if (id === "loginEmail") { scheduleGateCheck(); return; }
@@ -15144,6 +15553,19 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (target.matches("[data-ai-screen-mode]")) {
       state.ai.screenMode = SCREEN_AI_MODES.some(m => m.id === target.value) ? target.value : "quiz";
       try { localStorage.setItem(LS.aiScreenMode, state.ai.screenMode); } catch {}
+      return;
+    }
+    if (target.matches("[data-ai-autoread-sec]")) {
+      const sec = Number(target.value);
+      state.ai.autoReadSec = [5, 8, 12, 20, 30].includes(sec) ? sec : 8;
+      try { localStorage.setItem(LS.aiAutoReadSec, String(state.ai.autoReadSec)); } catch {}
+      state.screen.autoLastAt = 0;
+      if (state.ai.autoRead) toast(`Auto-read now checks the screen every ${state.ai.autoReadSec}s`, "info", 2000);
+      return;
+    }
+    if (target.id === "settingByokModelSelect") {
+      const modelEl = $("#settingByokModel");
+      if (modelEl && target.value) modelEl.value = target.value;
       return;
     }
     if (target.id === "broadcastTone") { updateBroadcastDraftPreview(); return; }
@@ -15376,6 +15798,14 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (target.id === "robloxSearchForm") {
       event.preventDefault();
       handleRobloxAction("search", null);
+      return;
+    }
+    if (target.id === "wsAiForm") {
+      event.preventDefault();
+      const ws = workspaceState();
+      const input = document.getElementById("wsAiInput");
+      const text = input ? input.value : ws.ai.draft;
+      workspaceAISend(text);
       return;
     }
     if (target.id === "customSoundForm") {
@@ -18911,6 +19341,18 @@ registerProcessor("movie-gate", MovieGateProcessor);
   function handleFrameMessage(event) {
     const data = event.data;
     if (!data || typeof data !== "object") return;
+    if (data.__nexusWorkspaceConsole) {
+      const ws = workspaceState();
+      const level = ["log", "info", "warn", "error"].includes(data.level) ? data.level : "log";
+      ws.console = Array.isArray(ws.console) ? ws.console : [];
+      ws.console.push({ level, text: clamp(String(data.text || ""), 500), at: Date.now() });
+      if (ws.console.length > 120) ws.console.shift();
+      const log = document.getElementById("wsConsoleLog");
+      if (log) log.innerHTML = workspaceConsoleHtml();
+      const count = document.getElementById("wsConsoleCount");
+      if (count) count.textContent = String(ws.console.length);
+      return;
+    }
     if (data.type === "nexus-proxy-scroll") {
       if (event.origin !== workerOrigin()) return;
       const dy = Number(data.dy) || 0;

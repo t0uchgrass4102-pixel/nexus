@@ -3347,3 +3347,42 @@ html body .page-head h1 { letter-spacing: -0.03em !important; }
 .dev-broadcast-draft { margin-top: 8px; }
 .dev-broadcast-preview-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 5px; }
 .dev-broadcast-banner { margin-bottom: 0 !important; }
+
+
+
+/* 4.9.0 — Workspace upgrade (files, console, Code AI) and AI model catalog */
+.msg-tokens { margin-left: auto; color: var(--muted-2); font-size: 10px; align-self: center; }
+.ws-toolbar-sub { align-items: center; }
+.ws-file-name { font-family: var(--mono); font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
+.ws-console { border: 1px solid var(--n-border, var(--border)); border-radius: 12px; background: #0b1220; color: #e5e7eb; overflow: hidden; }
+.ws-console-head { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 11px; font-weight: 650; color: #cbd5e1; }
+.ws-console-head .spacer { flex: 1; }
+.ws-console-head .btn { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.12); color: #e5e7eb; }
+.ws-console-log { max-height: 160px; overflow: auto; padding: 6px 10px; font-family: var(--mono); font-size: 11px; line-height: 1.5; }
+.ws-console-empty { color: #94a3b8; }
+.ws-console-line { display: flex; gap: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-console-lvl { flex: none; text-transform: uppercase; font-size: 9px; letter-spacing: .04em; color: #94a3b8; padding-top: 2px; }
+.ws-console-line.is-warn .ws-console-lvl, .ws-console-line.is-warn span:last-child { color: #fbbf24; }
+.ws-console-line.is-error .ws-console-lvl, .ws-console-line.is-error span:last-child { color: #f87171; }
+.ws-ai-panel { border: 1px solid var(--n-border, var(--border)); border-radius: 12px; background: var(--n-surface, #fff); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.ws-ai-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.ws-ai-head .spacer { flex: 1; }
+.ws-ai-messages { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow: auto; }
+.ws-ai-msg { display: flex; }
+.ws-ai-msg.is-user { justify-content: flex-end; }
+.ws-ai-bubble { max-width: 92%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--n-border, var(--border)); background: var(--n-surface-2, var(--hover)); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.ws-ai-msg.is-user .ws-ai-bubble { background: var(--accent-soft); border-color: transparent; }
+.ws-ai-files { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--n-border, var(--border)); }
+.ws-ai-chips { flex-wrap: wrap; }
+.ws-ai-form { display: flex; gap: 8px; align-items: flex-end; }
+.ws-ai-input { flex: 1; min-height: 42px; max-height: 120px; resize: vertical; border: 1px solid var(--n-border, var(--border)); border-radius: 10px; background: var(--n-surface-2, var(--hover)); color: var(--n-text, var(--text)); font: inherit; font-size: 12.5px; padding: 8px 10px; }
+.ai-catalog-list { display: grid; gap: 8px; margin-top: 10px; max-height: 58vh; overflow: auto; padding-right: 2px; }
+.ai-catalog-card { border: 1px solid var(--n-border, var(--border)); border-radius: 12px; padding: 10px 11px; background: var(--n-surface, #fff); display: flex; flex-direction: column; gap: 6px; }
+.ai-catalog-card.is-current { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.ai-catalog-head { display: flex; align-items: center; gap: 9px; }
+.ai-catalog-avatar { width: 30px; height: 30px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent); font-weight: 750; font-size: 13px; flex: none; }
+.ai-catalog-title { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.ai-catalog-title strong { font-size: 12.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-catalog-title span { font-size: 10.5px; color: var(--muted); }
+.ai-catalog-head .spacer { flex: 1; }
+.ai-catalog-card .field-help { margin: 0; }

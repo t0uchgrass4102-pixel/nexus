@@ -1,5 +1,5 @@
 {
-  "version": "4.8.0",
+  "version": "4.9.0",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,17 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "ElWeb parity: Workspace files + console + Code AI, model catalog, Auto-read Screen AI (4.9.0)",
+      "items": [
+        "Workspace now works like ElWeb's: add, rename and delete any number of files (not just the starter three), download the current file, and a Console panel under the editor that shows the preview's console.log/warn/error output and uncaught errors.",
+        "Code AI lives inside Workspace: it sees all your project files plus the console output, answers with a plan, and when it returns files each reply has an Apply & Run button that writes the files and refreshes the preview. AI Studio replies also get Copy, Regenerate, a token estimate, and an Open in Workspace button when the reply contains runnable HTML/CSS/JS files.",
+        "Multi-AI Hub has an All models browser: search every cloud, on-device and BYOK model, filter by Free cloud / On-device / Reads images / Needs a key, and pick one with Chat with. Two more on-device models joined the list (Llama 3.2 3B and Phi-3.5 Mini).",
+        "API Key AI catches up with ElWeb's list: Baseten and Azure OpenAI presets, plus Load models from this provider, which fetches the provider's model list and lets you pick one instead of typing it.",
+        "Screen AI gained ElWeb's Auto-read: toggle it on while sharing a screen and Nexus checks the screen every 5, 8, 12, 20 or 30 seconds and sends a new frame only when the picture changes. Settings also has a Default AI model and a Workspace editor text size."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "Guest pass is now the limited Guest: AI Hub with 3 models, YouTube and 1 movie (4.8.0)",
