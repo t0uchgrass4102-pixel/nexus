@@ -1,5 +1,5 @@
 {
-  "version": "4.6.1",
+  "version": "4.7.0",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "ElWeb's Screen AI modes and all BYOK providers come to Nexus (4.7.0)",
+      "items": [
+        "Screen AI is now a real feature in Multi-AI Hub: a mode picker in the composer chooses what Share Screen and Snap Tab do with the screenshot — Quiz answer (Kahoot/Gimkit style: reads the question, picks the answer and explains why), Give a hint, Explain screen, Read text, or Ask about screen (uses what you typed). The choice is remembered on this device.",
+        "BYOK now has every provider ElWeb's API Key AI lists: a Provider picker in Settings (OpenAI, xAI, Groq, Mistral, DeepSeek, OpenRouter, Together, Fireworks, Cerebras, Perplexity, Cohere, Hugging Face, Nebius, SambaNova, Ollama, LM Studio, Custom) fills in the OpenAI-compatible base URL and a starter model name — just paste your key and it appears as 'Your API — model' in the model list.",
+        "Local models keep Nexus ahead too: SmolLM2 135M/360M, Qwen2.5 0.5B/1.5B, Llama 3.2 1B and DeepSeek R1 1.5B still run privately on the device; ElWeb's larger 3B+ local models need bigger ONNX builds that aren't in this pass."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "Gmail matching for developer and manager emails (4.6.1)",

@@ -50,6 +50,7 @@
     aiWeb: "portal.ai.web.v1",
     aiAgent: "portal.ai.agent.v1",
     aiByok: "portal.ai.byok.v1",
+    aiScreenMode: "portal.ai.screenmode.v1",
     devLive: "portal.devtools.live.v1",
     workspace: "portal.workspace.v1"
   };
@@ -428,7 +429,7 @@
       model: "fast", messages: [], busy: false, drawerOpen: false, draft: "",
       pendingImage: "", pendingName: "", lastRequest: null, typingLabel: "", cooldownUntil: 0,
       style: "balanced", effort: "balanced", chatId: "", chats: null, showChats: false,
-      web: false, agent: false, byok: { url: "", model: "", key: "" }, lastSources: null,
+      web: false, agent: false, byok: { url: "", model: "", key: "" }, lastSources: null, screenMode: "quiz",
       voice: { active: false, rec: null, input: null, base: "" }
     },
     workspace: null,
@@ -724,6 +725,7 @@
     try { const ef = localStorage.getItem(LS.aiEffort); state.ai.effort = ["quick", "balanced", "deep"].includes(ef) ? ef : "balanced"; } catch {}
     try { state.ai.web = localStorage.getItem(LS.aiWeb) === "1"; } catch {}
     try { state.ai.agent = localStorage.getItem(LS.aiAgent) === "1"; } catch {}
+    try { const sm = localStorage.getItem(LS.aiScreenMode); state.ai.screenMode = SCREEN_AI_MODES.some(m => m.id === sm) ? sm : "quiz"; } catch {}
     {
       const savedByok = lsGet(LS.aiByok, null);
       state.ai.byok = {
@@ -10326,6 +10328,50 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
 
   /* ---------- Multi-AI assistant (shared by drawer + full view) ---------- */
 
+  /* Screen AI modes (from ElWeb's Screen AI): what Nexus does with a shared screen or snapped tab. */
+  const SCREEN_AI_MODES = [
+    { id: "quiz", name: "Quiz answer", hint: "Read the question and pick the answer (Kahoot / Gimkit style).", prompt: "You are Nexus Screen AI, a fast visual study helper. Read the question and answer choices in the screenshot. Identify the question and the choices, pick the best answer, and explain it in one or two short sentences. If the image is blurry, cropped, or unreadable, say exactly what you need to see instead of guessing. Format your reply as:\n\n**Answer:** the answer\n\n**Why:** a short explanation" },
+    { id: "hint", name: "Give a hint", hint: "Nudge the learner without giving the full answer.", prompt: "You are a patient tutor looking at the screenshot. Read the problem or question. Give one useful hint that moves the learner forward, without revealing the final answer. Be brief." },
+    { id: "explain", name: "Explain screen", hint: "Describe and explain what is visible.", prompt: "You are Nexus Screen AI. Look at the screenshot and explain what is shown in clear, simple language. Point out the most important details first." },
+    { id: "read", name: "Read text", hint: "Pull the visible text out of the screen.", prompt: "Transcribe the readable text in the screenshot in order. Keep headings, lists, and answer choices. Do not add commentary." },
+    { id: "ask", name: "Ask about screen", hint: "Type your own question about what is on screen.", prompt: "You are Nexus Screen AI. Answer the user's question using the attached screenshot as the main source." }
+  ];
+
+  /* BYOK provider presets (same providers ElWeb's API Key AI supports, with OpenAI-compatible base URLs). */
+  const BYOK_PROVIDERS = [
+    { id: "openai", name: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+    { id: "xai", name: "xAI (Grok)", url: "https://api.x.ai/v1", model: "grok-3-mini" },
+    { id: "groq", name: "Groq", url: "https://api.groq.com/openai/v1", model: "llama-3.1-8b-instant" },
+    { id: "mistral", name: "Mistral", url: "https://api.mistral.ai/v1", model: "mistral-small-latest" },
+    { id: "deepseek", name: "DeepSeek", url: "https://api.deepseek.com/v1", model: "deepseek-chat" },
+    { id: "openrouter", name: "OpenRouter", url: "https://openrouter.ai/api/v1", model: "openrouter/auto" },
+    { id: "together", name: "Together", url: "https://api.together.xyz/v1", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo" },
+    { id: "fireworks", name: "Fireworks", url: "https://api.fireworks.ai/inference/v1", model: "accounts/fireworks/models/llama-v3p1-8b-instruct" },
+    { id: "cerebras", name: "Cerebras", url: "https://api.cerebras.ai/v1", model: "llama3.1-8b" },
+    { id: "perplexity", name: "Perplexity", url: "https://api.perplexity.ai", model: "sonar" },
+    { id: "cohere", name: "Cohere", url: "https://api.cohere.ai/compatibility/v1", model: "command-r-08-2024" },
+    { id: "huggingface", name: "Hugging Face", url: "https://router.huggingface.co/v1", model: "meta-llama/Llama-3.1-8B-Instruct" },
+    { id: "nebius", name: "Nebius", url: "https://api.studio.nebius.ai/v1", model: "meta-llama/Llama-3.3-70B-Instruct" },
+    { id: "sambanova", name: "SambaNova", url: "https://api.sambanova.ai/v1", model: "Meta-Llama-3.1-8B-Instruct" },
+    { id: "ollama", name: "Ollama (local)", url: "http://localhost:11434/v1", model: "llama3.2" },
+    { id: "lmstudio", name: "LM Studio (local)", url: "http://localhost:1234/v1", model: "local-model" },
+    { id: "custom", name: "Custom / other", url: "", model: "" }
+  ];
+  function byokProviderForUrl(url) {
+    const clean = String(url || "").trim().replace(/\/+$/, "").toLowerCase();
+    if (!clean) return null;
+    return BYOK_PROVIDERS.find(p => p.url && p.url.replace(/\/+$/, "").toLowerCase() === clean) || null;
+  }
+  function screenAIModeDef() {
+    return SCREEN_AI_MODES.find(m => m.id === state.ai.screenMode) || SCREEN_AI_MODES[0];
+  }
+  function screenAIPrompt(typed) {
+    const mode = screenAIModeDef();
+    const text = String(typed == null ? state.ai.draft : typed || "").trim();
+    if (mode.id === "ask") return text ? `${mode.prompt}\n\nQuestion: ${text}` : `${mode.prompt} Describe what is on screen, then say what you would check first.`;
+    return mode.prompt;
+  }
+
   /* On-device models: run in this browser with transformers.js, no server, no key, no daily limit. */
   const LOCAL_AI_MODELS = [
     { id: "local:smollm2-135m", name: "SmolLM2 135M — on-device", repo: "HuggingFaceTB/SmolLM2-135M-Instruct", size: "137 MB", note: "Smallest and fastest. Good for short answers, and the best first pick on a phone." },
@@ -10787,6 +10833,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
           <button type="button" class="ai-tool-btn" data-ai-action="snap" title="Capture this tab or screen and send to AI">${icon("camera")} Snap Tab</button>
           <button type="button" class="ai-tool-btn ${state.ai.web ? "is-on" : ""}" data-ai-action="toggle-web" aria-pressed="${state.ai.web ? "true" : "false"}" title="Search the web first and ground the answer in the results">${icon("globe")} Web</button>
           <button type="button" class="ai-tool-btn ${state.ai.agent ? "is-on" : ""}" data-ai-action="toggle-agent" aria-pressed="${state.ai.agent ? "true" : "false"}" title="Agent mode: searches the web, plans the steps and gives an action plan">${icon("cpu")} Agent</button>
+          <select class="select ai-mode-select" data-ai-screen-mode aria-label="Screen AI mode" title="${attr(`Screen AI: ${screenAIModeDef().hint}`)}">${SCREEN_AI_MODES.map(m => `<option value="${m.id}" ${state.ai.screenMode === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
           <select class="select ai-mode-select" data-ai-style aria-label="Answer style" title="Answer style">
             <option value="concise" ${state.ai.style === "concise" ? "selected" : ""}>Concise</option>
             <option value="balanced" ${state.ai.style === "balanced" ? "selected" : ""}>Balanced</option>
@@ -11311,7 +11358,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     state.ai.model = "vision";
     const typed = state.ai.draft.trim();
     state.ai.draft = "";
-    sendAIMessage(typed || "Analyze this screenshot. Describe what is visible, transcribe key text or errors, and suggest what to do next.");
+    sendAIMessage(screenAIPrompt(typed));
   }
 
   async function snapActiveTabToAI() {
@@ -11337,7 +11384,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       state.ai.pendingName = "Active tab capture";
       state.ai.model = "vision";
       state.ai.draft = "";
-      sendAIMessage("Analyze this screenshot. Describe what is visible, transcribe key text or errors, and suggest what to do next.");
+      sendAIMessage(screenAIPrompt(""));
       toast("Screenshot sent to Multi-AI", "success", 2400);
     } catch (err) {
       if (err && err.name !== "NotAllowedError") toast(`Could not capture that tab: ${err.message || "capture failed"}`, "error");
@@ -13431,6 +13478,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
         <section class="settings-section">
           <h3>${icon("cpu")} On-device AI &amp; your own API</h3>
           <p class="field-help" style="margin-bottom:10px">On-device models appear in the Multi-AI model list under "On this device": the first use downloads the model once into this browser and then it runs privately on your phone — no server, no key, no daily limit. You can also point the hub at your own OpenAI-compatible API (OpenAI, OpenRouter, Groq, a local gateway…). The address, model and key stay in this browser and are sent only to that API.</p>
+          <div class="field-row"><label class="field-label" for="settingByokProvider">Provider</label><select class="select" id="settingByokProvider">${BYOK_PROVIDERS.map(p => `<option value="${p.id}" ${((byokProviderForUrl(state.ai.byok.url) || { id: "custom" }).id) === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select><p class="field-help">Pick the provider whose key you are using — the base URL and a starter model name fill in (same providers as ElWeb's API Key AI, using OpenAI-compatible endpoints). Local gateways use the URL on your network.</p></div>
           <div class="field-row"><label class="field-label" for="settingByokUrl">Your API base URL (OpenAI-compatible)</label><input class="field" id="settingByokUrl" type="url" inputmode="url" value="${attr(state.ai.byok.url)}" placeholder="https://api.openai.com/v1" autocomplete="off"></div>
           <div class="field-row"><label class="field-label" for="settingByokModel">Model name</label><input class="field" id="settingByokModel" type="text" value="${attr(state.ai.byok.model)}" placeholder="gpt-4o-mini" autocomplete="off"></div>
           <div class="field-row"><label class="field-label" for="settingByokKey">API key (optional for local gateways)</label><input class="field" id="settingByokKey" type="password" value="${attr(state.ai.byok.key)}" placeholder="sk-..." autocomplete="off"></div>
@@ -15038,7 +15086,21 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     }
     if (target.matches("[data-focus-setting]")) { handleFocusSetting(target); return; }
     if (target.matches("[data-ai-model-select]")) { setAIModel(target.value); return; }
+    if (target.matches("[data-ai-screen-mode]")) {
+      state.ai.screenMode = SCREEN_AI_MODES.some(m => m.id === target.value) ? target.value : "quiz";
+      try { localStorage.setItem(LS.aiScreenMode, state.ai.screenMode); } catch {}
+      return;
+    }
     if (target.id === "broadcastTone") { updateBroadcastDraftPreview(); return; }
+    if (target.id === "settingByokProvider") {
+      const prov = BYOK_PROVIDERS.find(p => p.id === target.value);
+      const urlEl = $("#settingByokUrl"), modelEl = $("#settingByokModel");
+      if (prov && prov.url) {
+        if (urlEl) urlEl.value = prov.url;
+        if (modelEl) { modelEl.placeholder = prov.model || "model-name"; if (!modelEl.value.trim()) modelEl.value = prov.model || ""; }
+      }
+      return;
+    }
     if (target.matches("[data-ai-style]")) {
       state.ai.style = ["concise", "balanced", "detailed"].includes(target.value) ? target.value : "balanced";
       try { localStorage.setItem(LS.aiStyle, state.ai.style); } catch {}
