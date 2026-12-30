@@ -12,7 +12,7 @@
   <link id="appFavicon" rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23FB923C'/%3E%3Cstop offset='1' stop-color='%23EA580C'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M35 11 18 35h13l-2 18 17-25H33l2-17Z' fill='%23fff'/%3E%3C/svg%3E">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon.svg">
-  <link rel="stylesheet" href="styles.css?v=4.7.0">
+  <link rel="stylesheet" href="styles.css?v=4.8.0">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -165,7 +165,7 @@
       <div class="gate-card">
         <div class="gate-kicker"><span class="status-dot"></span> Free-tier Cloudflare portal</div>
         <h1 id="gateTitle">Sign in to get to work.</h1>
-        <p class="gate-sub">Dev emails go straight in and unlock Dev Tools. Anyone a Dev adds in Guest Mode also goes straight in as a Guest with no code. Everyone else needs a B, C, or F access code — B lasts until an admin stops it, and C works today only.</p>
+        <p class="gate-sub">Dev emails go straight in and unlock Dev Tools. Anyone a Dev adds in Guest Mode goes straight in as full B-Tier with no code. Everyone else needs a B, C, or F access code — B lasts until an admin stops it, and C works today only. Or continue as a limited Guest: the Multi-AI Hub with 3 models, YouTube, and 1 movie.</p>
         <form id="loginForm" class="gate-form" novalidate>
           <label for="loginEmail">Email address</label>
           <div class="field-wrap">
@@ -187,23 +187,23 @@
           </button>
         </form>
         <button type="button" class="btn gate-guest" id="guestSessionBtn">
-          <span class="btn-label">Continue as Guest — everything B-Tier has, no email needed</span>
+          <span class="btn-label">Continue as Guest — AI Hub (3 models), YouTube and 1 movie, no email needed</span>
           <span class="btn-spinner" aria-hidden="true"></span>
         </button>
         <form id="gateQuickProxyForm" class="gate-quick" autocomplete="off" novalidate>
-          <label for="gateQuickUrl">Or paste a link — open it right away, no code needed</label>
+          <label for="gateQuickUrl">Or paste a YouTube link or search — open it right away, no code needed</label>
           <div class="input-group">
-            <input class="field" id="gateQuickUrl" type="text" inputmode="url" enterkeyhint="go" placeholder="example.com or search" spellcheck="false" autocapitalize="off">
+            <input class="field" id="gateQuickUrl" type="text" inputmode="url" enterkeyhint="go" placeholder="youtube.com link or search" spellcheck="false" autocapitalize="off">
             <button class="btn btn-primary" type="submit" id="gateQuickBtn">Open</button>
           </div>
-          <span class="field-help">Starts a Guest pass automatically and opens the page in Nexus.</span>
+          <span class="field-help">Starts a Guest pass automatically and opens YouTube in Nexus.</span>
         </form>
         <div class="gate-hint" id="gateHint" hidden></div>
         <details class="gate-tiers">
           <summary>What each access level unlocks</summary>
           <div class="tier-legend">
             <div><span class="tier-badge tier-admin">Dev</span><p>Dev emails only. Everything unlimited, plus Dev Tools, code generation, broadcasts, whitelist/blacklist and live users. No other tier gets Dev Tools.</p></div>
-            <div><span class="tier-badge tier-guest">Guest</span><p>Added in Guest Mode by a Dev — email only, no code needed. Everything except Dev Tools, unlimited with no time limit, and not a B, C, or F code.</p></div>
+            <div><span class="tier-badge tier-guest">Guest</span><p>The no-email Guest pass ("Continue as Guest"): Multi-AI Hub with 3 AI models, YouTube, and 1 movie. Everything else is locked. Ask a Dev to add your email in Guest Mode to get full B-Tier with no code.</p></div>
             <div><span class="tier-badge tier-b">B-Tier</span><p>Everything unlimited, with no time limit — access stays active until an admin blacklists or stops it. No Dev Tools.</p></div>
             <div><span class="tier-badge tier-c">C-Tier</span><p>Everything unlimited, but only for the day — access ends tonight at midnight. No Dev Tools.</p></div>
             <div><span class="tier-badge tier-f">F-Tier</span><p>Unlimited preview code with the expiry you choose. No Dev Tools.</p></div>
@@ -305,6 +305,6 @@
   <noscript>
     <div class="noscript">Nexus needs JavaScript enabled to load the dashboard and sign-in gate.</div>
   </noscript>
-  <script src="app.js?v=4.7.0" defer></script>
+  <script src="app.js?v=4.8.0" defer></script>
 </body>
 </html>

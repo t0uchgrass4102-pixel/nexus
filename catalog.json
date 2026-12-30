@@ -1,6 +1,6 @@
 {
-  "version": "4.7.0",
-  "updated": "2026-12-29",
+  "version": "4.8.0",
+  "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
     "badge": "Auto-Updated Daily • Free • All-in-One Media, Proxy & Multi-AI Hub",
@@ -10,7 +10,7 @@
   },
   "tiers": {
     "admin": { "label": "Admin", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": true },
-    "guest": { "label": "Guest (same as B-Tier)", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
+    "guest": { "label": "Guest (limited)", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
     "B": { "label": "B-Tier", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
     "C": { "label": "C-Tier", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
     "F": { "label": "F-Tier Preview", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false }
@@ -451,6 +451,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "Guest pass is now the limited Guest: AI Hub with 3 models, YouTube and 1 movie (4.8.0)",
+      "items": [
+        "Continue as Guest now starts a limited Guest pass: only the Multi-AI Hub (with just 3 AI models — Fast General AI, Homework & Study Helper and Coding Assistant), YouTube, and 1 movie (the same film can be reopened and resumed). Every other page is locked, with a lock icon in the sidebar and a short note saying how to unlock it.",
+        "The 3-model limit and the 1-movie limit are enforced on the Worker too: /api/ai/models only lists the 3 models for a Guest, other models answer 403 GUEST_MODEL_LOCKED, and a second movie answers 403 GUEST_MOVIE_LIMIT.",
+        "When a Dev adds an email in Guest Mode (Dev Tools → Guest Mode), that email now signs in as full B-Tier with no code — every page and every AI model unlocked — and the Dev's Guest Mode preview shows that B-Tier view."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "ElWeb's Screen AI modes and all BYOK providers come to Nexus (4.7.0)",

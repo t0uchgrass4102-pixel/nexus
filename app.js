@@ -61,7 +61,7 @@
 
   const FALLBACK_TIERS = {
     admin: { label: "Admin", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: true },
-    guest: { label: "Guest", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
+    guest: { label: "Guest (limited)", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
     B: { label: "B-Tier", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
     C: { label: "C-Tier", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
     F: { label: "F-Tier Preview", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false }
@@ -459,6 +459,7 @@
     seenBroadcast: "",
     guestCooldownUntil: 0,
     pendingGateUrl: "",
+    pendingGateQuery: "",
     notesList: [], notesQuery: "", notesColor: "All",
     focus: {
       phase: "focus", running: false, endsAt: 0, remaining: 25 * 60,
@@ -620,6 +621,12 @@
   }
   function isAdminUser() { return Boolean(state.user && state.user.isAdmin); }
   function canUseAI() { return Boolean(state.user && !state.user.localPreview); }
+  /* Limited Guest pass ("Continue as Guest"): Multi-AI Hub with 3 models, YouTube, and 1 movie.
+     Emails a Dev adds in Guest Mode sign in as full B-Tier instead. */
+  const GUEST_AI_MODEL_IDS = ["fast", "reasoning", "coding"];
+  const GUEST_ALLOWED_ROUTES = ["ai", "youtube", "movies"];
+  function isLimitedGuest() { return Boolean(state.user && state.user.tier === "guest" && !state.user.localPreview); }
+  function guestRouteAllowed(route) { return GUEST_ALLOWED_ROUTES.includes(route); }
   function getUserTier() { return state.user ? state.user.tier : "F"; }
   function getUserEmail() { return state.user ? state.user.email : ""; }
   function entryLimit(kind) {
@@ -1689,7 +1696,8 @@
   /* ---------- Guest Mode preview (Dev Tools → park Dev, browse as a Guest) ---------- */
 
   function guestPreviewActive() {
-    return Boolean(state.guestPreview && state.user && state.user.tier === "guest" && !state.user.localPreview);
+    return Boolean(state.guestPreview && state.user && !state.user.localPreview && !state.user.isAdmin &&
+      (!state.guestPreview.email || String(state.user.email || "").toLowerCase() === String(state.guestPreview.email || "").toLowerCase()));
   }
   function saveGuestPreview() { lsSet(LS.guestPreview, state.guestPreview); }
   function clearGuestPreview() {
@@ -1703,7 +1711,7 @@
     if (!guestPreviewActive()) { host.innerHTML = ""; return; }
     host.innerHTML = `<div class="guest-preview-bar" role="status">
         ${icon("eye")}
-        <div class="guest-preview-text"><strong>Guest Mode</strong><span>Previewing as ${esc(state.guestPreview.email)} — they can now sign in with just this email, no code. Your Dev session is parked.</span></div>
+        <div class="guest-preview-text"><strong>Guest Mode</strong><span>Previewing as ${esc(state.guestPreview.email)} — they can now sign in with just this email, no code, as full B-Tier. Your Dev session is parked.</span></div>
         <button type="button" class="btn btn-sm" data-guest-preview-action="exit">${icon("rotate-ccw")} Return to Dev</button>
       </div>`;
   }
@@ -1903,8 +1911,8 @@
       message = "Dev email detected — no access code needed. Press Continue to Nexus.";
     } else if (guest) {
       tone = "is-guest";
-      label = "Continue as Guest";
-      message = "Added in Guest Mode — no access code needed. Press Continue as Guest.";
+      label = "Continue as Guest (B-Tier)";
+      message = "Added in Guest Mode — no access code needed, you get full B-Tier. Press Continue.";
     } else if (override) {
       tone = "is-guest";
       message = `${tierDefinition(override).label || override} override — no access code needed. Press Continue.`;
@@ -2285,15 +2293,18 @@
     updateTopbarStatus();
     loadAiCatalog();
     if (!window.location.hash || window.location.hash === "#" || window.location.hash === "#/") {
-      try { history.replaceState(null, "", "#/home"); } catch { window.location.hash = "#/home"; }
+      const firstRoute = isLimitedGuest() ? "#/ai" : "#/home";
+      try { history.replaceState(null, "", firstRoute); } catch { window.location.hash = firstRoute; }
     }
     initArcade();
     initPageTabs();
     handleRouteChange();
     if (state.pendingGateUrl) {
       const gateTarget = state.pendingGateUrl;
+      const gateQuery = state.pendingGateQuery || "";
       state.pendingGateUrl = "";
-      setTimeout(() => { openInNexusBrowser(gateTarget); }, 150);
+      state.pendingGateQuery = "";
+      setTimeout(() => { openGateQuickTarget(gateTarget, gateQuery); }, 150);
     }
     // Non-critical setup runs after the first paint, never in front of it.
     afterPaint(() => {
@@ -2379,7 +2390,7 @@
         <div class="guest-unlock-kicker">Nexus • Guest Access</div>
         <div class="guest-unlock-title">Welcome in.</div>
         <div class="guest-unlock-email">${esc(state.user.email)}</div>
-        <div class="guest-unlock-tag">Email-only guest pass • tap to continue</div>
+        <div class="guest-unlock-tag">Guest pass • 3 AI models, YouTube, 1 movie • tap to continue</div>
         <div class="guest-unlock-bar"><span></span></div>
       </div>`;
     document.body.appendChild(overlay);
@@ -2439,13 +2450,15 @@
       </button>`;
     }
     const active = state.currentRoute === item.route || (item.route === "social" && ["youtube", "tiktok"].includes(state.currentRoute));
-    const locked = item.lockedWhenPreview && !canUseAI();
+    const guestLocked = isLimitedGuest() && !guestRouteAllowed(item.route);
+    const locked = guestLocked || (item.lockedWhenPreview && !canUseAI());
+    const lockTitle = guestLocked ? "Locked for Guest — ask a Dev for Guest Mode" : "Locked on F-Tier Preview";
     const missedCalls = item.route === "calls" ? missedCallCount() : 0;
     const end = item.badge
       ? `<span class="nav-badge ${item.badgeClass || ""}">${esc(item.badge)}</span>`
       : (missedCalls ? `<span class="nav-badge nav-badge-calls" title="Missed calls">${missedCalls}</span>`
-      : (locked ? `<span class="nav-lock" title="Locked on F-Tier Preview">${icon("lock")}</span>` : `<span class="nav-chevron">${icon("chevron-right")}</span>`));
-    return `<button type="button" class="nav-item ${active ? "is-active" : ""}" data-route="${attr(item.route)}" ${active ? 'aria-current="page"' : ""}>
+      : (locked ? `<span class="nav-lock" title="${attr(lockTitle)}">${icon("lock")}</span>` : `<span class="nav-chevron">${icon("chevron-right")}</span>`));
+    return `<button type="button" class="nav-item ${active ? "is-active" : ""} ${guestLocked ? "is-locked" : ""}" data-route="${attr(item.route)}" ${active ? 'aria-current="page"' : ""}>
       ${icon(item.icon)}<span class="nav-text">${esc(item.label)}</span>${end}
     </button>`;
   }
@@ -2457,9 +2470,10 @@
         <div class="nav-label">${esc(group.label)}</div>
         ${group.items.map(item => `
           ${navItemHtml(item)}
-          ${Array.isArray(item.subs) ? `<div class="nav-sublinks">${item.subs.map(sub => `
-            <button type="button" class="nav-sublink ${state.currentRoute === sub.route ? "is-active" : ""}" data-route="${attr(sub.route)}" ${state.currentRoute === sub.route ? 'aria-current="page"' : ""}>${icon(sub.icon)}${esc(sub.label)}</button>
-          `).join("")}</div>` : ""}
+          ${Array.isArray(item.subs) ? `<div class="nav-sublinks">${item.subs.map(sub => {
+            const subLocked = isLimitedGuest() && !guestRouteAllowed(sub.route);
+            return `<button type="button" class="nav-sublink ${state.currentRoute === sub.route ? "is-active" : ""} ${subLocked ? "is-locked" : ""}" data-route="${attr(sub.route)}" ${state.currentRoute === sub.route ? 'aria-current="page"' : ""}>${icon(sub.icon)}${esc(sub.label)}${subLocked ? `<span class="nav-lock" title="Locked for Guest">${icon("lock")}</span>` : ""}</button>`;
+          }).join("")}</div>` : ""}
         `).join("")}
       </div>`).join("");
     dom.sidebarBottom.innerHTML = `
@@ -2485,7 +2499,7 @@
   function renderWorkspace() {
     const u = state.user;
     if (!u) return;
-    const statusLine = u.localPreview ? "Local preview • no Worker" : (u.tier === "admin" ? "Owner • Dev Tools enabled" : (u.tier === "guest" ? "Guest • email-only access" : (u.tier === "B" ? "B-Tier • until blacklisted" : (u.tier === "C" ? "C-Tier • today only" : (u.tier === "F" ? "F-Tier • preview" : "Unlimited access")))));
+    const statusLine = u.localPreview ? "Local preview • no Worker" : (u.tier === "admin" ? "Owner • Dev Tools enabled" : (u.tier === "guest" ? "Guest • AI Hub, YouTube, 1 movie" : (u.tier === "B" ? "B-Tier • until blacklisted" : (u.tier === "C" ? "C-Tier • today only" : (u.tier === "F" ? "F-Tier • preview" : "Unlimited access")))));
     dom.workspaceEmail.textContent = u.email;
     dom.workspaceEmail.title = u.email;
     dom.workspaceTier.innerHTML = `${tierBadge(u.tier, u.tierLabel)}<span class="truncate">${esc(statusLine)}</span>`;
@@ -2708,6 +2722,14 @@
       return;
     }
 
+    if (isLimitedGuest() && !guestRouteAllowed(route)) {
+      dom.view.innerHTML = guestLockedViewHtml(route);
+      decorateFullscreenTargets(dom.view);
+      renderMiniPlayer();
+      renderFocusMini();
+      if (previousScroll != null) window.scrollTo(0, previousScroll);
+      return;
+    }
     if (navigator.onLine === false && ARCADE_ONLINE_ROUTES.indexOf(route) !== -1) {
       dom.view.innerHTML = offlineViewHtml(route);
       decorateFullscreenTargets(dom.view);
@@ -2802,6 +2824,29 @@
     renderMiniPlayer();
     renderFocusMini();
     if (previousScroll != null) window.scrollTo(0, previousScroll);
+  }
+
+  /* ---------- Limited Guest pass lock screen ---------- */
+
+  function guestLockedViewHtml(route) {
+    const title = ROUTE_TITLES[route] || "This page";
+    return `<div class="guest-locked-view">
+      ${pageHeadHtml(title, "Locked for the limited Guest pass.", "", "lock")}
+      <section class="card guest-locked-card">
+        <div class="empty-state">
+          ${icon("lock")}
+          <h3>${esc(title)} is locked for Guest</h3>
+          <p>The no-email Guest pass only includes the <strong>Multi-AI Hub</strong> with 3 AI models, <strong>YouTube</strong>, and <strong>1 movie</strong>. Everything else is locked.</p>
+          <p>Ask a Dev to add your email in <strong>Guest Mode</strong> to sign in as full B-Tier with no code — every page and every AI model unlocked.</p>
+          <div class="cluster">
+            <button type="button" class="btn btn-primary" data-route="ai">${icon("bot")} Open Multi-AI Hub</button>
+            <button type="button" class="btn" data-route="youtube">${icon("play")} YouTube</button>
+            <button type="button" class="btn" data-route="movies">${icon("film")} Movies (1 free)</button>
+            <button type="button" class="btn" data-action="signout">${icon("log-out")} Sign in</button>
+          </div>
+        </div>
+      </section>
+    </div>`;
   }
 
   /* ---------- Shared row/card helpers ---------- */
@@ -3010,7 +3055,7 @@
         <section class="card card-quiet" aria-label="Honest limits">
           <div class="card-title">${icon("info")} Honest limits</div>
           <p class="trust-note">For public pages only. Do not enter passwords or payment details. This is not a VPN.</p>
-          <p class="field-help mt-2">Free proxy pages and free AI are best-effort and rate-limited. Some sites block proxies or need accounts. Proxy pages and AI are unlimited on every tier including Guest; daily health checks run from the Worker cron.</p>
+          <p class="field-help mt-2">Free proxy pages and free AI are best-effort and rate-limited. Some sites block proxies or need accounts. The no-email Guest pass is limited to the Multi-AI Hub (3 models), YouTube and 1 movie; every other tier is unlimited. Daily health checks run from the Worker cron.</p>
         </section>
       </div>`;
   }
@@ -3058,7 +3103,7 @@
       <section class="card home-instant-card" aria-label="Instant Play">
         <div class="card-title">${icon("zap")} Instant Play — no sign-up <span class="spacer"></span><button type="button" class="text-btn" data-route="games">All games</button></div>
         <div class="chip-row home-instant-row">${arcadeListView().slice(0, 8).map(g => `<button type="button" class="chip" data-home-arcade="${attr(g.id)}">${icon(g.icon || "gamepad", "icon icon-sm")} ${esc(g.title)}</button>`).join("")}</div>
-        <p class="field-help">Tap a game and it starts right away — even as a Guest. No download, no sign-up.</p>
+        <p class="field-help">Tap a game and it starts right away — no download, no sign-up.</p>
       </section>
 
       <section class="card home-ai-card" aria-label="Ask Nexus AI">
@@ -3672,6 +3717,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     const continueList = movieProgressList(6);
     return `
       ${pageHeadHtml("Movies", "Full films play right here inside Nexus. No redirects, no new tabs: press a poster and the whole film starts in this page.", `<button type="button" class="btn btn-primary" data-movie-action="browse">${icon("film")} Browse all films</button>`, "film")}
+      ${isLimitedGuest() ? `<div class="notice is-info mt-2">${icon("lock")}<div><strong>Guest pass includes 1 movie.</strong> Watch any title below — the same film can be reopened and resumed. Ask a Dev to add your email in Guest Mode for unlimited movies and every page unlocked.</div></div>` : ""}
       ${continueList.length ? `<section class="card mt-2" id="moviesContinueCard" aria-label="Continue watching">${movieProgressRowHtml()}</section>` : ""}
       <section class="card mt-2 achroma-movies-card" id="achromaMoviesSection" aria-label="Nexus Movies">
         <div class="card-title">${icon("film")} Nexus Movies <span class="spacer"></span>
@@ -5435,13 +5481,13 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (tab === "search") {
       if (m.loading) panel = `<div class="viewer-placeholder">${icon("loader", "icon spinner")}<h3>Searching full songs…</h3><p>Looking through Audius and Internet Archive netlabels.</p></div>`;
       else if (m.error) panel = `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Search failed:</strong> ${esc(m.error)} <button type="button" class="text-btn" data-music-action="retry-search">Retry</button></div></div>`;
-      else if (!m.searched) panel = `<div class="empty-state">${icon("headphones")}<h3>Play full songs, free</h3><p>Search any song, artist, or album. Results come from Audius and Internet Archive netlabels and stream the whole song — no API keys, no previews, every tier including Guest.</p></div>`;
+      else if (!m.searched) panel = `<div class="empty-state">${icon("headphones")}<h3>Play full songs, free</h3><p>Search any song, artist, or album. Results come from Audius and Internet Archive netlabels and stream the whole song — no API keys, no previews, on every tier.</p></div>`;
       else if (!m.results.length) panel = `<div class="empty-state">${icon("music")}<h3>No songs found</h3><p>Try another spelling or a different artist, album, or song name.</p></div>`;
       else panel = `<div class="music-results">${m.results.map(s => songRowHtml(s)).join("")}</div><p class="field-help">${m.counts.audius} from Audius • ${m.counts.archive} from Internet Archive netlabels and live archives. Full songs stream in the player below.</p>`;
     } else if (tab === "favorites") panel = musicFavoritesHtml();
     else panel = musicPlaylistsHtml();
     return `
-      ${pageHeadHtml("Music", "Full-length songs for free in one player — Audius, Internet Archive netlabels and live archives stream the whole track, plus free live radio, with a queue, playlists, favorites, and lock-screen controls. Every tier including Guest can listen.", "", "headphones")}
+      ${pageHeadHtml("Music", "Full-length songs for free in one player — Audius, Internet Archive netlabels and live archives stream the whole track, plus free live radio, with a queue, playlists, favorites, and lock-screen controls.", "", "headphones")}
       <div class="music-shell">
         ${searchBar}
         ${featuredHtml}
@@ -10554,6 +10600,9 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       out.push({ id: m.id, name: m.name, kind: "text", icon: "cpu", description: m.note, provider: "On this device", needsKey: "", free: true, local: true, size: m.size, repo: m.repo });
     });
     if (aiByokReady() && !seen.has("byok")) out.push(aiByokEntry());
+    if (isLimitedGuest()) {
+      return GUEST_AI_MODEL_IDS.map(id => out.find(m => m.id === id)).filter(Boolean);
+    }
     return out;
   }
   async function loadAiCatalog(force = false) {
@@ -10577,6 +10626,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     return aiModels().find(m => m.id === state.ai.model) || aiModels()[0] || { id: "fast", name: "Fast General AI", kind: "text", description: "" };
   }
   function aiQuotaText() {
+    if (isLimitedGuest()) return "Guest pass • 3 AI models • Fast General, Homework & Study, Coding";
     const def = tierDefinition(getUserTier());
     if (def.aiDaily == null) return `Unlimited AI • ${aiModels().length} free AIs • 0 credits needed`;
     const usage = state.user?.usage?.ai || {};
@@ -10603,6 +10653,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (model.needsKey === "freebuff") bits.push(state.keys.freebuff ? "Freebuff has a per-token request limit — if it is busy, the other free AIs answer instead." : "Add a token from a free freebuff.com account in Settings — without it the built-in free AIs answer instead.");
     if (model.provider) bits.push(`${model.provider} • no credits needed`);
     if (getUserTier() === "C" && tierDefinition("C").aiDaily != null) bits.push(`C-Tier limit: ${tierDefinition("C").aiDaily} messages/day.`);
+    if (isLimitedGuest()) bits.push("Guest includes 3 AI models — ask a Dev to add your email in Guest Mode to unlock every AI model and every page.");
     return bits.filter(Boolean).join(" ");
   }
   function aiModelOptionsHtml() {
@@ -11059,9 +11110,13 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (!prompt) { toast("Write a message first.", "warn"); return; }
     let image = state.ai.pendingImage || "";
     let model = state.ai.model;
-    if (image && model !== "vision") { model = "vision"; state.ai.model = "vision"; }
-    if (!image && model === "image" && promptText !== undefined && options.forceTextModel) model = "fast";
-    if (model === "image" && image) { state.ai.model = "vision"; model = "vision"; }
+    if (isLimitedGuest()) {
+      if (!GUEST_AI_MODEL_IDS.includes(model)) model = "fast";
+    } else {
+      if (image && model !== "vision") { model = "vision"; state.ai.model = "vision"; }
+      if (!image && model === "image" && promptText !== undefined && options.forceTextModel) model = "fast";
+      if (model === "image" && image) { state.ai.model = "vision"; model = "vision"; }
+    }
     state.ai.draft = "";
     state.ai.pendingImage = "";
     state.ai.pendingName = "";
@@ -11251,7 +11306,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       const dataUrl = await prepareImageFile(file);
       state.ai.pendingImage = dataUrl;
       state.ai.pendingName = clamp(file.name || "Image attached", 60);
-      if (state.ai.model !== "vision") state.ai.model = "vision";
+      if (state.ai.model !== "vision" && !isLimitedGuest()) state.ai.model = "vision";
       if (state.ai.drawerOpen || currentRoute() === "ai") renderAIPanels({ scroll: false, focusInput: true });
       else openAIDrawer({ focus: true });
       toast("Image attached. Ask a question about it.", "success", 2200);
@@ -11355,7 +11410,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     stopScreenShare(false);
     state.ai.pendingImage = data;
     state.ai.pendingName = "Screen capture";
-    state.ai.model = "vision";
+    if (!isLimitedGuest()) state.ai.model = "vision";
     const typed = state.ai.draft.trim();
     state.ai.draft = "";
     sendAIMessage(screenAIPrompt(typed));
@@ -11382,7 +11437,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       try { stream.getTracks().forEach(t => t.stop()); } catch {}
       state.ai.pendingImage = data;
       state.ai.pendingName = "Active tab capture";
-      state.ai.model = "vision";
+      if (!isLimitedGuest()) state.ai.model = "vision";
       state.ai.draft = "";
       sendAIMessage(screenAIPrompt(""));
       toast("Screenshot sent to Multi-AI", "success", 2400);
@@ -12029,7 +12084,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
         <div class="stack">
           <section class="card" aria-label="Guest Mode preview" id="devGuestModeCard">
             <div class="card-title">${icon("eye")} Guest Mode <span class="spacer"></span><span class="badge badge-blue">Preview as a Guest</span></div>
-            <p class="field-help" style="margin-bottom:10px">Add a friend as a Guest: type their email and enter Guest Mode. They can then sign in on their own device with just that email — no code — while this browser previews their Guest view. Guest Mode is everything except Dev Tools: unlimited AI, proxy pages, and launches, with no time limit.</p>
+            <p class="field-help" style="margin-bottom:10px">Add a friend as a Guest: type their email and enter Guest Mode. They can then sign in on their own device with just that email — no code — and get full B-Tier (everything unlocked: every page and every AI model, unlimited, no time limit) while this browser previews their view.</p>
             <form class="input-group" id="devGuestForm" style="margin-bottom:8px" autocomplete="off">
               <input class="field" id="devGuestEmail" type="email" placeholder="name@example.com — friend's email for Guest Mode" aria-label="Email to add in Guest Mode" required>
               <button type="submit" class="btn btn-primary">${icon("sparkles")} Enter Guest Mode</button>
@@ -12938,9 +12993,9 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
           : `<div class="user-action-list">
           ${user.guest
             ? `<button type="button" data-dev-action="remove-guest" data-email="${attr(clean)}">${icon("user-minus")} Remove Guest Mode access</button>`
-            : `<button type="button" data-dev-action="add-guest" data-email="${attr(clean)}">${icon("sparkles")} Add to Guest Mode — sign in with no code</button>`}
+            : `<button type="button" data-dev-action="add-guest" data-email="${attr(clean)}">${icon("sparkles")} Add to Guest Mode — full B-Tier, no code</button>`}
         </div>
-        <p class="field-help mt-2">Guest Mode gets everything except Dev Tools: unlimited AI, proxy pages, and launches with no time limit. Removing it ends their Guest session on the next heartbeat.</p>`}
+        <p class="field-help mt-2">Guest Mode gives full B-Tier with no code: every page and every AI model unlocked, unlimited, no time limit. Removing it ends their session on the next heartbeat.</p>`}
         <div class="field-label mt-3">Tier override</div>
         <div class="tier-select-row">
           <button type="button" class="btn btn-sm" data-dev-action="set-tier" data-email="${attr(clean)}" data-tier="B">${icon("crown")} Set B-Tier</button>
@@ -15524,7 +15579,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (!isGuestSessionUser() || guestBarDismissed()) { slot.hidden = true; slot.innerHTML = ""; return; }
     slot.hidden = false;
     slot.innerHTML = `<div class="guest-bar" role="status">
-      <span class="guest-bar-text">${icon("sparkles", "icon icon-sm")} <strong>Guest mode (same as B-Tier)</strong> · Sign in with an email to save your account across devices</span>
+      <span class="guest-bar-text">${icon("sparkles", "icon icon-sm")} <strong>Limited Guest</strong> · AI Hub (3 models), YouTube and 1 movie · ask a Dev for Guest Mode to unlock everything</span>
       <button type="button" class="btn btn-sm btn-primary" id="guestBarSignIn">Sign in</button>
       <button type="button" class="icon-btn" id="guestBarClose" aria-label="Dismiss guest bar" title="Dismiss">${icon("x", "icon icon-sm")}</button>
     </div>`;
@@ -15576,7 +15631,15 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     }
     if (dom.loginError) { dom.loginError.hidden = true; dom.loginError.textContent = ""; }
     state.pendingGateUrl = target;
+    state.pendingGateQuery = raw;
     startGuestSession();
+  }
+
+  function openGateQuickTarget(target, query) {
+    const id = extractYouTubeId(target) || extractYouTubeId(query || "");
+    if (id) { openYouTubeVideo(id, { title: "YouTube video", author: "YouTube", consume: false }); return; }
+    const q = clamp(String(query || target || "").trim(), 120);
+    if (q) navigate("youtube", { q });
   }
 
   async function startGuestSession() {
@@ -15597,6 +15660,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (gateCooldown) {
       const message = (res && res.data && res.data.error) || `Slow down a moment. Try again in ${gateCooldown}s.`;
       state.pendingGateUrl = "";
+      state.pendingGateQuery = "";
       logClient("warn", `Guest sign-in waiting: ${message}`);
       showGuestCooldown(message, gateCooldown);
       return;
@@ -15605,13 +15669,17 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (!res || !res.ok || !res.data || !res.data.ok) {
       const message = res && res.data && res.data.error ? res.data.error : (res && res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Guest sign-in failed.");
       state.pendingGateUrl = "";
+      state.pendingGateQuery = "";
       showLoginError(message);
       return;
     }
     try { localStorage.setItem(LS.session, res.data.token); } catch {}
     try { sessionStorage.removeItem("nexus.guestBarOff"); } catch {}
     applySession(res.data);
-    logClient("ok", "Started a Guest session (same as B-Tier)");
+    if (isLimitedGuest()) {
+      try { history.replaceState(null, "", "#/ai"); } catch { window.location.hash = "#/ai"; }
+    }
+    logClient("ok", "Started a limited Guest session (3 AI models, YouTube, 1 movie)");
     const loaded = await loadCatalog();
     await enterApp({ catalogLoaded: loaded });
   }
@@ -18528,7 +18596,15 @@ registerProcessor("movie-gate", MovieGateProcessor);
     const libraryQuery = `any=1&title=${encodeURIComponent(mp.item.title || mp.title || "")}&year=${encodeURIComponent(isTv ? "" : (mp.item.year || ""))}${isTv ? `&type=tv&s=${mp.season}&e=${mp.episode}` : ""}`;
     apiFetch(`/api/movies/play?${libraryQuery}`, { timeoutMs: 22000, quiet: true, skipAuthHandling: true }).then(res => {
       if (seq !== movieStreamSeq || !state.moviePlay.open) return;
-      const data = res && res.ok ? res.data : null;
+      const payload = res && res.data ? res.data : null;
+      if (payload && payload.code === "GUEST_MOVIE_LIMIT") {
+        updateMoviePlayNote(`<strong>${esc(mp.title || "your movie")}</strong> is locked for this Guest pass.`);
+        showMoviePlayEmpty(`<h3>Guest pass movie used</h3>
+          <p>${esc(payload.error || "Guest includes 1 movie. Ask a Dev to add your email in Guest Mode for unlimited movies and every page.")}</p>
+          ${moviePlayServiceButtonsHtml(mp.title || "")}`);
+        return;
+      }
+      const data = res && res.ok ? payload : null;
       const movie = data && data.ok && data.movie && typeof data.movie.file === "string" ? data.movie : null;
       const cur = state.moviePlay;
       if (!movie) {
