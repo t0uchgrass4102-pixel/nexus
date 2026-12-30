@@ -1,0 +1,9 @@
+# Nexus frontend HTTP security headers (Cloudflare Pages / Netlify style _headers).
+# The Nexus Worker sends the same CSP, HSTS and security headers on every response it serves;
+# this file gives static hosts (FreeMilk Publish, Cloudflare Pages, GitHub Pages where supported) the same headers.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https: blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss: ws:; frame-src 'self' https:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https:; frame-ancestors 'self' https://freemilk.app https://*.freemilk.app https://*.github.io
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: accelerometer=(self), autoplay=(self), camera=(self), clipboard-read=(self), clipboard-write=(self), display-capture=(self), encrypted-media=(self), fullscreen=(self), geolocation=(), gyroscope=(self), microphone=(self), midi=(), payment=(), picture-in-picture=(self), usb=()

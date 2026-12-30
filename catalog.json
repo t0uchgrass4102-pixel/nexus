@@ -1,5 +1,5 @@
 {
-  "version": "5.5.0",
+  "version": "5.6.0",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -454,6 +454,17 @@
   "changelog": [
     {
       "date": "2026-12-30",
+      "title": "Frontend and Worker ship as one version, /elweb removed, Cloak Hub tools on /cloak (5.6.0)",
+      "items": [
+        "The frontend and the Worker now always ship the same version: index.html, sw.js, catalog.json and worker.js all read 5.6.0, and the page loads styles.css?v=5.6.0 and app.js?v=5.6.0.",
+        "The /elweb disguised launcher page is gone: the Worker no longer serves /elweb or /elweb.html, and elweb.html was removed from the repo.",
+        "Frontend HTTP headers: a _headers file now declares the app's Content-Security-Policy plus Strict-Transport-Security (max-age=31536000; includeSubDomains), nosniff, Referrer-Policy and Permissions-Policy for static hosting; the Worker already sends the same headers on every page and asset.",
+        "The public UI text no longer shows the school email address in manager notes, Dev Tools messages or the changelog; the developer accounts and manager powers themselves are unchanged.",
+        "/cloak now has a Cloak Hub panel with Appearance (Light / Dark, Larger text, Reset), the offline Python guess-the-number workspace with terminal, Restart and ai_workspace.py download, Emulators (the nine Nexus device simulations, real emulator links and an EmulatorJS own-ROM player), a searchable public-domain Movies list from the Internet Archive, and a Data & privacy section."
+      ]
+    },
+    {
+      "date": "2026-12-30",
       "title": "Locked to Nexus: origin check, copy-host blocking and copyright notice (5.5.0)",
       "items": [
         "The Worker now checks the browser Origin and only allows Nexus's own sites (nexus-z5gt.freemilk.app, the preview link, the Worker itself, t0uchgrass4102-pixel.github.io and localhost). Other websites can no longer call Nexus's API for free with a copied page — their browser requests are blocked by CORS. /api/copy/report and /api/health stay open so copies can still report themselves.",
@@ -481,7 +492,7 @@
       "date": "2026-12-30",
       "title": "Developer managers only: codes, tiers, blacklist/whitelist, Guest Mode and developer emails (5.3.0)",
       "items": [
-        "Only the two developer managers — sj320624@princetonisd.net and t0uchgrass.4102@gmail.com — can generate or revoke access codes, change someone's tier, blacklist or whitelist, add or remove Guest Mode access, edit developer emails, send or clear broadcasts, toggle whitelist-only mode and force a refresh. The Worker answers 403 MANAGER_ONLY for any other Dev email, and Gmail dot/+tag/googlemail matching still counts them as managers.",
+        "Only the two developer managers can generate or revoke access codes, change someone's tier, blacklist or whitelist, add or remove Guest Mode access, edit developer emails, send or clear broadcasts, toggle whitelist-only mode and force a refresh. The Worker answers 403 MANAGER_ONLY for any other Dev email, and Gmail dot/+tag/googlemail matching still counts them as managers.",
         "Other developer emails keep Dev Tools read-only: they can watch the overview, users, presence and activity, but the Make a code card is locked and the user action buttons say manager only.",
         "In the client, the manager actions show a clear note instead of a failed request, and Make a code is disabled for non-manager developers."
       ]
@@ -576,7 +587,7 @@
       "title": "Developer emails with manager-only control, like ElWeb (4.6.0)",
       "items": [
         "Dev Tools now has a Developer emails card, the same idea as ElWeb's developer list: listed emails skip access codes and open Dev Tools automatically. Manager emails show a gold Manager badge.",
-        "Only the developer managers — sj320624@princetonisd.net and t0uchgrass.4102@gmail.com — can add or remove developer emails. Everyone else with Dev Tools sees the list read-only. Built-in owners stay fixed and managers can't be removed there.",
+        "Only the developer managers can add or remove developer emails. Everyone else with Dev Tools sees the list read-only. Built-in owners stay fixed and managers can't be removed there.",
         "Manager-only control is enforced on the Worker too: adding or removing developer emails (POST /api/admin/developers) answers 403 for any other account, and added developers are recognized for sign-in, Dev Tools, admin checks and the proxy."
       ]
     },

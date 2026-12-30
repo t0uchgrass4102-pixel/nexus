@@ -10,7 +10,7 @@ Nexus is a free-tier Cloudflare portal: a static frontend (served by the Worker 
 - `catalog.json` — daily catalog (games, portals, movies, social, sounds, quiz sets, AI models, mirrors, proxies, changelog)
 - `worker.js` — Cloudflare Worker ES module (auth, HMAC codes, AI routing, proxy, YouTube/TikTok helpers, admin, health cron)
 - `wrangler.toml` — Worker deploy config and cron
-- Security headers (CSP, HSTS, Permissions-Policy, nosniff, Referrer-Policy) come from the Worker; `index.html` carries the same CSP as a meta tag for the static host, so no `_headers` file is published
+- Security headers (CSP, HSTS, Permissions-Policy, nosniff, Referrer-Policy) come from the Worker; `index.html` carries the same CSP as a meta tag and `_headers` declares the same CSP + HSTS for static hosts (Cloudflare Pages / Netlify style)
 
 The code is also readable straight from the live Worker: `https://nexus-api.t0uchgrass-4102.workers.dev/worker.js`, `/README.md`, `/app.js`, `/styles.css`, `/index.html`, and `/catalog.json`. The GitHub repository is `https://github.com/t0uchgrass4102-pixel/nexus` (branch `main`).
 

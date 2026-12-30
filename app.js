@@ -12927,7 +12927,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
           </section>
           <section class="card" aria-label="Make an access code">
             <div class="card-title">${icon("key")} Make a code <span class="spacer"></span><span class="badge">Manager emails only</span></div>
-            <p class="field-help" style="margin-bottom:10px">Tap how long it should work, then <strong>Make code</strong>. The code is 8 easy characters like <span class="inline-code">ABCD-EFGH</span> — send it to the person; they enter their email and the code on the sign-in screen (spaces, dashes, and lowercase are fine).${isDevManagerUser() ? "" : " Only the developer managers (sj320624@princetonisd.net and t0uchgrass.4102@gmail.com) can make or revoke codes."}</p>
+            <p class="field-help" style="margin-bottom:10px">Tap how long it should work, then <strong>Make code</strong>. The code is 8 easy characters like <span class="inline-code">ABCD-EFGH</span> — send it to the person; they enter their email and the code on the sign-in screen (spaces, dashes, and lowercase are fine).${isDevManagerUser() ? "" : " Only a developer manager (t0uchgrass.4102@gmail.com) can make or revoke codes."}</p>
             <div class="code-tier-grid" role="radiogroup" aria-label="How long the code works">
               <button type="button" class="code-tier-option is-active" data-dev-action="pick-code-tier" data-code-tier="B" role="radio" aria-checked="true"><span class="code-tier-letter">B</span><span class="code-tier-text"><strong>Until I stop them</strong><span>Never expires — blacklist to end it</span></span></button>
               <button type="button" class="code-tier-option" data-dev-action="pick-code-tier" data-code-tier="C" role="radio" aria-checked="false"><span class="code-tier-letter">C</span><span class="code-tier-text"><strong>Today only</strong><span>Ends tonight at midnight</span></span></button>
@@ -12954,7 +12954,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
           </section>
           <section class="card" aria-label="Developer emails">
             <div class="card-title">${icon("shield")} Developer emails <span class="spacer"></span><span class="badge" id="devDevelopersCount">—</span></div>
-            <p class="field-help" style="margin-bottom:8px">Listed emails skip access codes and open Dev Tools, just like ElWeb's developer list. Only the developer managers (<strong>sj320624@princetonisd.net</strong> and <strong>t0uchgrass.4102@gmail.com</strong>) can add or remove developer emails; built-in owners stay fixed. Gmail addresses work with or without dots, with +tags, and as googlemail.com — they all count as the same email.</p>
+            <p class="field-help" style="margin-bottom:8px">Listed emails skip access codes and open Dev Tools, just like ElWeb's developer list. Only the developer managers (such as <strong>t0uchgrass.4102@gmail.com</strong>) can add or remove developer emails; built-in owners stay fixed. Gmail addresses work with or without dots, with +tags, and as googlemail.com — they all count as the same email.</p>
             <div id="devDevelopers"><p class="small muted">Loading developer emails…</p></div>
           </section>
           <section class="card" aria-label="Security Shield">
@@ -13777,7 +13777,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       body: `
         <div class="cluster" style="margin-bottom:12px">${statusBadgeHtml(user.status)}${user.tier && ["admin", "B", "C", "F", "guest"].includes(user.tier) ? tierBadge(user.tier, user.tierLabel) : `<span class="badge">${esc(user.tierLabel || user.tier || "No tier")}</span>`}${userFlagsHtml(user)}</div>
         <div class="diag-grid" style="margin-bottom:12px"><div class="diag-box"><span>Section</span><strong style="font-size:13px">${esc(user.section || "—")}</strong></div><div class="diag-box"><span>Last seen</span><strong style="font-size:13px">${user.lastSeen ? esc(formatRelative(user.lastSeen)) : "—"}</strong></div></div>
-        ${isDevManagerUser() ? "" : `<div class="notice is-info" style="margin-bottom:10px">${icon("lock")}<div><strong>Manager only.</strong> Only sj320624@princetonisd.net and t0uchgrass.4102@gmail.com can change tiers, blacklist, whitelist or Guest Mode.</div></div>`}
+        ${isDevManagerUser() ? "" : `<div class="notice is-info" style="margin-bottom:10px">${icon("lock")}<div><strong>Manager only.</strong> Only a developer manager (t0uchgrass.4102@gmail.com) can change tiers, blacklist, whitelist or Guest Mode.</div></div>`}
         <div class="field-label">Whitelist / blacklist</div>
         <div class="user-action-list">
           ${user.blacklisted
@@ -13810,7 +13810,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
 
   async function performAdminAction(payload, options = {}) {
     if (state.devtools.busy) return;
-    if (!isDevManagerUser()) { toast("Only the developer managers (sj320624@princetonisd.net and t0uchgrass.4102@gmail.com) can do that.", "info", 3200); return false; }
+    if (!isDevManagerUser()) { toast("Only a developer manager (t0uchgrass.4102@gmail.com) can do that.", "info", 3200); return false; }
     state.devtools.busy = true;
     const res = await apiFetch("/api/admin/action", { method: "POST", body: payload, timeoutMs: 18000 });
     state.devtools.busy = false;
@@ -13845,7 +13845,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.4.0",
+        version: (state.catalog && state.catalog.version) || "5.6.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
