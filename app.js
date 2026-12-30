@@ -632,6 +632,22 @@
     if (tier === "guest") return FALLBACK_TIERS.guest;
     return { label: key || "Preview", aiDaily: 0, proxyDaily: 0, launchDaily: 0, devtools: false };
   }
+  const DEV_MANAGER_EMAILS = ["sj320624@princetonisd.net", "t0uchgrass.4102@gmail.com"];
+  function canonicalEmailClient(value) {
+    const e = String(value || "").trim().toLowerCase();
+    const at = e.indexOf("@");
+    if (at < 1) return e;
+    let local = e.slice(0, at), domain = e.slice(at + 1);
+    if (domain === "googlemail.com") domain = "gmail.com";
+    if (domain === "gmail.com") local = local.split("+")[0].replace(/\./g, "");
+    return `${local}@${domain}`;
+  }
+  function isDevManagerUser() {
+    const u = state.user;
+    if (!u || u.localPreview) return false;
+    const me = canonicalEmailClient(u.email);
+    return DEV_MANAGER_EMAILS.some(m => canonicalEmailClient(m) === me);
+  }
   function isAdminUser() { return Boolean(state.user && state.user.isAdmin); }
   function canUseAI() { return Boolean(state.user && !state.user.localPreview); }
   /* Limited Guest pass ("Continue as Guest"): Multi-AI Hub with 3 models, YouTube, and 1 movie.
@@ -12908,8 +12924,8 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
             <div id="devBroadcastPreview" class="mt-3"><p class="small muted">No broadcast is live.</p></div>
           </section>
           <section class="card" aria-label="Make an access code">
-            <div class="card-title">${icon("key")} Make a code <span class="spacer"></span><span class="badge">Dev emails only</span></div>
-            <p class="field-help" style="margin-bottom:10px">Tap how long it should work, then <strong>Make code</strong>. The code is 8 easy characters like <span class="inline-code">ABCD-EFGH</span> — send it to the person; they enter their email and the code on the sign-in screen (spaces, dashes, and lowercase are fine).</p>
+            <div class="card-title">${icon("key")} Make a code <span class="spacer"></span><span class="badge">Manager emails only</span></div>
+            <p class="field-help" style="margin-bottom:10px">Tap how long it should work, then <strong>Make code</strong>. The code is 8 easy characters like <span class="inline-code">ABCD-EFGH</span> — send it to the person; they enter their email and the code on the sign-in screen (spaces, dashes, and lowercase are fine).${isDevManagerUser() ? "" : " Only the developer managers (sj320624@princetonisd.net and t0uchgrass.4102@gmail.com) can make or revoke codes."}</p>
             <div class="code-tier-grid" role="radiogroup" aria-label="How long the code works">
               <button type="button" class="code-tier-option is-active" data-dev-action="pick-code-tier" data-code-tier="B" role="radio" aria-checked="true"><span class="code-tier-letter">B</span><span class="code-tier-text"><strong>Until I stop them</strong><span>Never expires — blacklist to end it</span></span></button>
               <button type="button" class="code-tier-option" data-dev-action="pick-code-tier" data-code-tier="C" role="radio" aria-checked="false"><span class="code-tier-letter">C</span><span class="code-tier-text"><strong>Today only</strong><span>Ends tonight at midnight</span></span></button>
@@ -12917,7 +12933,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
             </div>
             <select class="select" id="codeTier" hidden aria-hidden="true" tabindex="-1"><option value="B">B — until I stop them</option><option value="C">C — today only</option><option value="F">F — preview</option></select>
             <div class="mt-2"><div class="field-label">Tools this code unlocks</div><div class="chip-row" id="codeFeatureRow">${[["ai", "Multi-AI Hub"], ["byok", "API keys (BYOK)"], ["screenAi", "Screen AI"], ["workspace", "Workspace"], ["browser", "Web Proxies / browser"], ["soundboard", "Soundboard"]].map(([id, label]) => `<label class="chip"><input type="checkbox" class="code-feature-box" value="${id}" checked> ${esc(label)}</label>`).join("")}</div><p class="field-help">Uncheck a tool to lock it for this code (like ElWeb's per-feature passes). All six checked = full access.</p></div>
-            <div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-dev-action="generate-codes">${icon("wand-2")} Make code</button><button type="button" class="btn" data-dev-action="copy-last-codes" id="copyLastCodesBtn" disabled>${icon("copy")} Copy last code</button></div>
+            <div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-dev-action="generate-codes" ${isDevManagerUser() ? "" : "disabled"}>${icon("wand-2")} Make code</button><button type="button" class="btn" data-dev-action="copy-last-codes" id="copyLastCodesBtn" disabled>${icon("copy")} Copy last code</button></div>
             <p class="field-help mt-2" id="codeTierHint">B codes never expire and stay active until you blacklist the person.</p>
             <div class="code-output" id="devCodeOutput"></div>
             <details class="code-advanced">
@@ -13749,6 +13765,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       body: `
         <div class="cluster" style="margin-bottom:12px">${statusBadgeHtml(user.status)}${user.tier && ["admin", "B", "C", "F", "guest"].includes(user.tier) ? tierBadge(user.tier, user.tierLabel) : `<span class="badge">${esc(user.tierLabel || user.tier || "No tier")}</span>`}${userFlagsHtml(user)}</div>
         <div class="diag-grid" style="margin-bottom:12px"><div class="diag-box"><span>Section</span><strong style="font-size:13px">${esc(user.section || "—")}</strong></div><div class="diag-box"><span>Last seen</span><strong style="font-size:13px">${user.lastSeen ? esc(formatRelative(user.lastSeen)) : "—"}</strong></div></div>
+        ${isDevManagerUser() ? "" : `<div class="notice is-info" style="margin-bottom:10px">${icon("lock")}<div><strong>Manager only.</strong> Only sj320624@princetonisd.net and t0uchgrass.4102@gmail.com can change tiers, blacklist, whitelist or Guest Mode.</div></div>`}
         <div class="field-label">Whitelist / blacklist</div>
         <div class="user-action-list">
           ${user.blacklisted
@@ -13781,6 +13798,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
 
   async function performAdminAction(payload, options = {}) {
     if (state.devtools.busy) return;
+    if (!isDevManagerUser()) { toast("Only the developer managers (sj320624@princetonisd.net and t0uchgrass.4102@gmail.com) can do that.", "info", 3200); return false; }
     state.devtools.busy = true;
     const res = await apiFetch("/api/admin/action", { method: "POST", body: payload, timeoutMs: 18000 });
     state.devtools.busy = false;
@@ -13796,6 +13814,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
 
   async function generateAdminCodes() {
     if (state.devtools.busy) return;
+    if (!isDevManagerUser()) { toast("Only the developer managers can generate codes.", "info", 3000); return; }
     const tierEl = $("#codeTier"), hoursEl = $("#codeHours"), countEl = $("#codeCount"), singleEl = $("#codeSingleUse");
     const tier = ["B", "C", "F"].includes(state.devtools.codeTier) ? state.devtools.codeTier : (tierEl ? tierEl.value : "B");
     const expiresInHours = Number(hoursEl ? hoursEl.value : 24);
@@ -15510,6 +15529,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (action === "revoke-code") {
       const code = el.dataset.code || "";
       if (!code) return;
+      if (!isDevManagerUser()) { toast("Only the developer managers can revoke codes.", "info", 3000); return; }
       apiFetch("/api/admin/codes", { method: "POST", body: { action: "revoke", code }, timeoutMs: 12000 }).then(res => {
         if (res.ok && res.data && res.data.ok) {
           state.generatedCodes = state.generatedCodes.filter(item => item.code !== code);

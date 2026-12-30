@@ -1,5 +1,5 @@
 {
-  "version": "5.2.2",
+  "version": "5.3.0",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -452,6 +452,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "Developer managers only: codes, tiers, blacklist/whitelist, Guest Mode and developer emails (5.3.0)",
+      "items": [
+        "Only the two developer managers — sj320624@princetonisd.net and t0uchgrass.4102@gmail.com — can generate or revoke access codes, change someone's tier, blacklist or whitelist, add or remove Guest Mode access, edit developer emails, send or clear broadcasts, toggle whitelist-only mode and force a refresh. The Worker answers 403 MANAGER_ONLY for any other Dev email, and Gmail dot/+tag/googlemail matching still counts them as managers.",
+        "Other developer emails keep Dev Tools read-only: they can watch the overview, users, presence and activity, but the Make a code card is locked and the user action buttons say manager only.",
+        "In the client, the manager actions show a clear note instead of a failed request, and Make a code is disabled for non-manager developers."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "Calls page layout fix: history and contact rows no longer squash (5.2.2)",
