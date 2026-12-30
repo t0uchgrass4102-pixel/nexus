@@ -460,7 +460,8 @@
         "Codes made on this device have a Revoke button: the Worker marks the code revoked, deletes it from KV and rejects it on sign-in from then on.",
         "Every model in the All models browser now shows ElWeb-style 1–5 score bars (Level, Coding, Reasoning, Speed) plus its context size.",
         "Simulations has Cloak Hub extras: the offline Python guess-the-number demo with a terminal and Restart, and an EmulatorJS player that loads a ROM file from your device (NES, SNES, GBA, GB, N64, Genesis, PS1) — Nexus still hosts no ROMs.",
-        "Grex models now try Grex server-side when a GREX_API_KEY Worker secret is set, before falling back to Nexus's free chain."
+        "Grex models now try Grex server-side when a GREX_API_KEY Worker secret is set, before falling back to Nexus's free chain.",
+        "Bots can sign in to Nexus: ElWeb bot accounts (botNNNN@elweb-bots.example) can sign in with the email and their BotPass123! password — they come in as B-Tier — and any bot email can still use a normal B, C or F access code too."
       ]
     },
     {
