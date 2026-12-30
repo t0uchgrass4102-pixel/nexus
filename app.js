@@ -485,7 +485,7 @@
     userAction: null,
     guestPreview: null,
     call: { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null },
-    calls: { history: [], loading: false, error: "", loadedAt: 0 },
+    calls: { history: [], loading: false, error: "", loadedAt: 0, contacts: [], contactsLoading: false, contactsError: "", contactsLoaded: false },
     friends: { data: null, loading: false, error: "", loadedAt: 0, timer: null, busy: false },
     lobby: { tab: "direct", room: "general", rooms: [], messages: [], since: 0, loaded: false, loading: false, refreshing: false, error: "", sending: false, kv: true, pollTimer: null, ownIds: new Set(), cooldownUntil: 0 },
     reader: { open: false, target: "", url: "", loading: false, error: "", title: "", site: "", text: "", minutes: 0, images: [], fontSize: 1, dark: false, speaking: false, paused: false, cooldownUntil: 0, tutor: { busy: false, kind: "", answer: "", error: "", model: "", provider: "", cooldownUntil: 0, cooldownKind: "" } },
@@ -2789,7 +2789,7 @@
     else if (route === "ps5") dom.view.innerHTML = ps5PortViewHtml();
     else dom.view.innerHTML = homeViewHtml();
     decorateFullscreenTargets(dom.view);
-    if (route === "calls") { markCallsSeen(); loadCallHistory(); }
+    if (route === "calls") { markCallsSeen(); loadCallHistory(); loadCallContacts(); }
     if (route === "messages") {
       renderMessagesPage();
       if (state.lobby.tab === "lobby" && state.lobby.loaded) refreshLobbyMessages({ silent: true });
@@ -8062,7 +8062,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   }
 
   function callInitialState() {
-    return { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null, transport: "", direction: "", listenOnly: false, micError: "", reconnecting: false, recoverTimer: null, recoverCount: 0, keepAlive: null, keepAliveUrl: "", audioSessionPrev: "" };
+    return { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, remoteStream: null, remoteHasVideo: false, videoSender: null, screenStream: null, screenSharing: false, cameraOn: false, callType: "audio", videoUnavailable: false, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null, transport: "", direction: "", listenOnly: false, micError: "", reconnecting: false, recoverTimer: null, recoverCount: 0, keepAlive: null, keepAliveUrl: "", audioSessionPrev: "" };
   }
   function callSupported() { return Boolean(window.RTCPeerConnection && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
   function formatCallTime(ms) {
@@ -8089,14 +8089,29 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (!visible) { dock.innerHTML = ""; return; }
     if (c.incoming) {
       const from = String(c.incoming.from || "");
-      dock.innerHTML = `<div class="call-card is-incoming"><span class="call-avatar">${esc(from.slice(0, 1).toUpperCase())}</span><div class="call-text"><strong>Incoming call</strong><span>${esc(from)}</span></div><button type="button" class="call-btn is-answer" data-call-action="answer">${icon("mic", "icon icon-sm")} Answer</button><button type="button" class="call-btn is-decline" data-call-action="decline">${icon("x", "icon icon-sm")} Decline</button></div>`;
+      const isVideo = c.incoming.callType === "video";
+      dock.innerHTML = `<div class="call-card is-incoming"><span class="call-avatar">${esc(from.slice(0, 1).toUpperCase())}</span><div class="call-text"><strong>Incoming ${isVideo ? "video " : ""}call</strong><span>${esc(from)}</span></div><button type="button" class="call-btn is-answer" data-call-action="answer">${icon(isVideo ? "video" : "mic", "icon icon-sm")} Answer</button><button type="button" class="call-btn is-decline" data-call-action="decline">${icon("x", "icon icon-sm")} Decline</button></div>`;
       return;
     }
-    const label = c.phase === "starting" ? "Starting call…" : (c.phase === "ringing" ? "Calling…" : (c.phase === "connecting" ? "Connecting…" : (c.reconnecting ? "Reconnecting…" : "In call")));
+    const label = c.phase === "starting" ? "Starting call…" : (c.phase === "ringing" ? (c.callType === "video" ? "Video calling…" : "Calling…") : (c.phase === "connecting" ? "Connecting…" : (c.reconnecting ? "Reconnecting…" : (c.callType === "video" ? "Video call" : "In call"))));
     const elapsed = c.phase === "active" && c.startedAt ? formatCallTime(Date.now() - c.startedAt) : "";
     const email = String(c.email || "");
     const sub = c.listenOnly ? `${email} · listening only (mic busy or blocked)` : email;
-    dock.innerHTML = `<div class="call-card is-${esc(c.phase)}"><span class="call-avatar">${esc(email.slice(0, 1).toUpperCase())}</span><div class="call-text"><strong>${esc(label)}${elapsed ? ` • ${esc(elapsed)}` : ""}</strong><span>${esc(sub)}</span></div>${c.phase === "active" && !c.listenOnly ? `<button type="button" class="call-btn ${c.muted ? "is-on" : ""}" data-call-action="mute">${icon(c.muted ? "volume-x" : "mic", "icon icon-sm")} ${c.muted ? "Unmute" : "Mute"}</button>` : ""}<button type="button" class="call-btn is-decline" data-call-action="end">${icon("x", "icon icon-sm")} End</button></div>`;
+    const hasVideoUi = c.callType === "video" || c.cameraOn || c.screenSharing || c.remoteHasVideo;
+    const controls = `${c.phase === "active" && !c.listenOnly ? `<button type="button" class="call-btn ${c.muted ? "is-on" : ""}" data-call-action="mute">${icon(c.muted ? "volume-x" : "mic", "icon icon-sm")} ${c.muted ? "Unmute" : "Mute"}</button>` : ""}${c.phase === "active" ? `<button type="button" class="call-btn ${c.cameraOn ? "is-on" : ""}" data-call-action="camera">${icon("video", "icon icon-sm")} ${c.cameraOn ? "Camera off" : "Camera"}</button><button type="button" class="call-btn ${c.screenSharing ? "is-on" : ""}" data-call-action="screen">${icon("monitor", "icon icon-sm")} ${c.screenSharing ? "Stop share" : "Share"}</button>` : ""}<button type="button" class="call-btn is-decline" data-call-action="end">${icon("x", "icon icon-sm")} End</button>`;
+    if (hasVideoUi) {
+      dock.innerHTML = `<div class="call-card is-${esc(c.phase)} is-video">
+        <div class="call-videos">
+          <video id="callRemoteVideo" class="call-video" playsinline autoplay muted aria-label="Remote video"></video>
+          <video id="callLocalVideo" class="call-video call-local-video" playsinline autoplay muted aria-label="Your video"></video>
+          <div class="call-video-label">${esc(label)}${elapsed ? ` • ${esc(elapsed)}` : ""} · ${esc(email)}</div>
+        </div>
+        <div class="call-controls">${controls}</div>
+      </div>`;
+    } else {
+      dock.innerHTML = `<div class="call-card is-${esc(c.phase)}"><span class="call-avatar">${esc(email.slice(0, 1).toUpperCase())}</span><div class="call-text"><strong>${esc(label)}${elapsed ? ` • ${esc(elapsed)}` : ""}</strong><span>${esc(sub)}</span></div>${controls}</div>`;
+    }
+    attachCallVideos();
   }
   function playCallRingTone() {
     stopCallRingTone();
@@ -8305,6 +8320,19 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
         audio.srcObject = stream;
         const played = audio.play();
         if (played && played.catch) played.catch(() => {});
+        state.call.remoteStream = stream;
+        if (event.track && event.track.kind === "video") {
+          const track = event.track;
+          const c = state.call;
+          const updateVideo = (on) => {
+            if (state.call !== c) return;
+            c.remoteHasVideo = Boolean(on);
+            renderCallDock();
+          };
+          if (!track.muted) updateVideo(true);
+          else track.addEventListener("unmute", () => updateVideo(true));
+          track.addEventListener("mute", () => updateVideo(false));
+        }
       } catch {}
     };
     pc.onconnectionstatechange = () => {
@@ -8326,11 +8354,20 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       }
     };
   }
-  async function prepareCallMedia() {
-    const tries = [
-      { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false },
-      { audio: true, video: false }
-    ];
+  async function prepareCallMedia(callType) {
+    const wantsVideo = callType === "video";
+    const audioConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    const tries = wantsVideo
+      ? [
+          { audio: audioConstraints, video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } },
+          { audio: true, video: true },
+          { audio: audioConstraints, video: false },
+          { audio: true, video: false }
+        ]
+      : [
+          { audio: audioConstraints, video: false },
+          { audio: true, video: false }
+        ];
     let lastErr = null;
     for (const constraints of tries) {
       try {
@@ -8344,13 +8381,19 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
         ]);
         state.call.listenOnly = false;
         state.call.micError = "";
+        state.call.cameraOn = Boolean(stream && stream.getVideoTracks().length);
+        state.call.videoUnavailable = wantsVideo && !state.call.cameraOn;
         callAudioSessionApply();
         return stream;
       } catch (err) {
         lastErr = err;
-        if (err && (err.name === "NotAllowedError" || err.name === "SecurityError")) break;
+        if (err && (err.name === "NotAllowedError" || err.name === "SecurityError")) {
+          if (!(wantsVideo && constraints.video)) break;
+        }
       }
     }
+    state.call.cameraOn = false;
+    state.call.videoUnavailable = wantsVideo;
     state.call.listenOnly = true;
     state.call.micError = lastErr && (lastErr.name === "NotAllowedError" || lastErr.name === "SecurityError")
       ? "Microphone access is blocked — listening only."
@@ -8358,16 +8401,124 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     callAudioSessionApply();
     return null;
   }
-  async function nexusCallStart(email) {
+  function addCallTracksToPc(pc, stream) {
+    const c = state.call;
+    if (stream) {
+      stream.getAudioTracks().forEach(track => { try { pc.addTrack(track, stream); } catch {} });
+      stream.getVideoTracks().forEach(track => { try { pc.addTrack(track, stream); } catch {} });
+    } else {
+      try { pc.addTransceiver("audio", { direction: "recvonly" }); } catch {}
+    }
+    // Always negotiate a video m-line so Camera and Share Screen can be toggled
+    // mid-call with sender.replaceTrack() — no renegotiation needed.
+    let sender = null;
+    const existingVideoTrack = stream ? stream.getVideoTracks()[0] : null;
+    if (existingVideoTrack) sender = pc.getSenders().find(s => s.track === existingVideoTrack) || null;
+    let transceiver = pc.getTransceivers().find(t => t.receiver && t.receiver.track && t.receiver.track.kind === "video") || null;
+    if (!sender && transceiver) sender = transceiver.sender || null;
+    if (!sender) {
+      try {
+        transceiver = pc.addTransceiver("video", { direction: "sendrecv" });
+        sender = transceiver.sender || null;
+      } catch {}
+    }
+    if (transceiver) { try { transceiver.direction = "sendrecv"; } catch {} }
+    c.videoSender = sender || null;
+    c.cameraOn = Boolean(existingVideoTrack);
+  }
+  function attachCallVideos() {
+    const c = state.call;
+    const local = document.getElementById("callLocalVideo");
+    if (local) {
+      local.muted = true;
+      local.playsInline = true;
+      local.autoplay = true;
+      const showLocal = Boolean(c.localStream && (c.cameraOn || c.screenSharing));
+      local.hidden = !showLocal;
+      if (showLocal && local.srcObject !== c.localStream) local.srcObject = c.localStream;
+      if (showLocal) { const p = local.play(); if (p && p.catch) p.catch(() => {}); }
+    }
+    const remote = document.getElementById("callRemoteVideo");
+    if (remote) {
+      remote.muted = true;
+      remote.playsInline = true;
+      remote.autoplay = true;
+      const has = Boolean(c.remoteStream && c.remoteStream.getVideoTracks && c.remoteStream.getVideoTracks().length && c.remoteStream.getVideoTracks().some(t => t.readyState === "live"));
+      remote.hidden = !has;
+      if (has && remote.srcObject !== c.remoteStream) remote.srcObject = c.remoteStream;
+      if (has) { const p = remote.play(); if (p && p.catch) p.catch(() => {}); }
+    }
+  }
+  async function toggleCallCamera() {
+    const c = state.call;
+    if (!c.videoSender) { toast("Camera is not available in this call.", "warn", 2600); return; }
+    if (c.cameraOn) {
+      const track = c.localStream ? c.localStream.getVideoTracks()[0] : null;
+      if (track) { try { track.stop(); } catch {} try { c.localStream.removeTrack(track); } catch {} }
+      c.cameraOn = false;
+      if (!c.screenSharing) { try { await c.videoSender.replaceTrack(null); } catch {} }
+      callAudioSessionApply();
+      renderCallDock();
+      return;
+    }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") { toast("This browser has no camera support.", "warn", 2600); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+      const track = stream.getVideoTracks()[0];
+      if (!track) throw new Error("No camera found.");
+      if (!c.localStream) c.localStream = new MediaStream();
+      c.localStream.addTrack(track);
+      if (!c.screenSharing) await c.videoSender.replaceTrack(track);
+      c.cameraOn = true;
+      callAudioSessionApply();
+      renderCallDock();
+    } catch (err) {
+      const message = err && err.name === "NotAllowedError" ? "Camera access is blocked. Allow the camera and try again." : "Camera is not available right now.";
+      toast(message, "warn", 3200);
+    }
+  }
+  async function toggleCallScreenShare() {
+    const c = state.call;
+    if (!c.videoSender) { toast("Screen share is not available in this call.", "warn", 2600); return; }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== "function") { toast("Screen share needs HTTPS and getDisplayMedia support.", "warn", 3200); return; }
+    if (c.screenSharing) {
+      const screen = c.screenStream;
+      c.screenSharing = false;
+      c.screenStream = null;
+      if (screen) { try { screen.getTracks().forEach(t => t.stop()); } catch {} }
+      const camTrack = c.cameraOn && c.localStream ? c.localStream.getVideoTracks()[0] : null;
+      try { await c.videoSender.replaceTrack(camTrack || null); } catch {}
+      renderCallDock();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 8, max: 15 } }, audio: false, preferCurrentTab: true });
+      const track = stream.getVideoTracks()[0];
+      if (!track) throw new Error("No screen track.");
+      track.addEventListener("ended", () => { if (state.call.screenSharing) toggleCallScreenShare(); });
+      c.screenStream = stream;
+      c.screenSharing = true;
+      await c.videoSender.replaceTrack(track);
+      renderCallDock();
+      toast("Sharing your screen in the call.", "success", 2200);
+    } catch (err) {
+      if (err && err.name !== "NotAllowedError") toast("Could not share that screen.", "warn", 2800);
+    }
+  }
+  async function nexusCallStart(email, options = {}) {
     const to = String(email || "").trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { toast("Enter a valid email to call.", "warn"); return; }
     if (to === aiDcEmail()) { toast("That is your own email address.", "info", 2200); return; }
     if (state.call.phase !== "idle" || state.call.incoming) { toast("You are already in a call.", "info", 2200); return; }
     if (!callSupported()) { toast("Calling needs a browser with microphone support.", "warn", 3200); return; }
     const callId = `nx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const callType = options && options.callType === "video" ? "video" : "audio";
     state.call.phase = "starting";
     state.call.id = callId;
     state.call.email = to;
+    state.call.callType = callType;
+    state.call.videoUnavailable = false;
+    state.call.cameraOn = false;
     state.call.error = "";
     state.call.muted = false;
     state.call.direction = "outgoing";
@@ -8378,23 +8529,23 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       const ok = await Promise.race([aiDcConnect(), new Promise(r => setTimeout(() => r(false), 2500))]);
       if (!ok) { await workerCallStartFlow(callId, to); return; }
       if (state.call.id !== callId) return;
-      const stream = await prepareCallMedia();
+      const stream = await prepareCallMedia(callType);
       if (state.call.id !== callId || state.call.phase !== "starting") { if (stream) stream.getTracks().forEach(track => track.stop()); return; }
+      if (callType === "video" && !state.call.cameraOn) toast("Camera unavailable — continuing with audio only.", "info", 3000);
       const pc = new RTCPeerConnection(await callRtcConfig());
       state.call.localStream = stream || null;
       state.call.pc = pc;
-      if (stream) stream.getTracks().forEach(track => pc.addTrack(track, stream));
-      else { try { pc.addTransceiver("audio", { direction: "recvonly" }); } catch {} }
+      addCallTracksToPc(pc, stream);
       attachCallRemoteAudio(pc);
       pc.onicecandidate = (event) => { if (event.candidate && state.aiDc.socket) state.aiDc.socket.emit("call:ice", { callId, candidate: event.candidate }); };
-      const offer = await pc.createOffer({ offerToReceiveAudio: true });
+      const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       if (state.call.id !== callId) return;
       state.call.phase = "ringing";
       state.call.transport = "ai";
       renderCallDock();
       playCallRingTone();
-      state.aiDc.socket.emit("call:offer", { callId, to, callType: "audio", offer: { type: pc.localDescription.type, sdp: pc.localDescription.sdp } });
+      state.aiDc.socket.emit("call:offer", { callId, to, callType, offer: { type: pc.localDescription.type, sdp: pc.localDescription.sdp } });
     } catch (err) {
       const message = err && err.name === "NotAllowedError" ? "Microphone access is blocked. Allow the microphone and try again." : (err && err.message ? err.message : "Could not start the call.");
       toast(message, "error", 3600);
@@ -8448,6 +8599,8 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     state.call.phase = "connecting";
     state.call.id = callId;
     state.call.email = incoming.from;
+    state.call.callType = incoming.callType === "video" ? "video" : "audio";
+    state.call.cameraOn = false;
     state.call.transport = "ai";
     state.call.direction = "incoming";
     state.call.startedAt = 0;
@@ -8457,14 +8610,13 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     try {
       const ok = await aiDcConnect();
       if (!ok) throw new Error(state.aiDc.error || "The AI Data Center is unreachable.");
-      const stream = await prepareCallMedia();
+      const stream = await prepareCallMedia(state.call.callType);
       const pc = new RTCPeerConnection(await callRtcConfig());
       state.call.localStream = stream || null;
       state.call.pc = pc;
-      if (stream) stream.getTracks().forEach(track => pc.addTrack(track, stream));
       attachCallRemoteAudio(pc);
-      pc.onicecandidate = (event) => { if (event.candidate && state.aiDc.socket) state.aiDc.socket.emit("call:ice", { callId, candidate: event.candidate }); };
       await pc.setRemoteDescription(new RTCSessionDescription(incoming.offer));
+      addCallTracksToPc(pc, stream);
       const pending = (state.aiDc.pendingIce || []).filter(item => item.callId === callId);
       state.aiDc.pendingIce = (state.aiDc.pendingIce || []).filter(item => item.callId !== callId);
       for (const item of pending) { try { await pc.addIceCandidate(new RTCIceCandidate(item.candidate)); } catch {} }
@@ -8506,6 +8658,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     stopCallRingTone();
     if (state.call.recoverTimer) { clearTimeout(state.call.recoverTimer); state.call.recoverTimer = null; }
     if (state.call.pc) { try { state.call.pc.close(); } catch {} }
+    if (state.call.screenStream) { try { state.call.screenStream.getTracks().forEach(track => track.stop()); } catch {} }
     if (state.call.localStream) { try { state.call.localStream.getTracks().forEach(track => track.stop()); } catch {} }
     if (state.call.remoteAudio) { try { state.call.remoteAudio.pause(); state.call.remoteAudio.srcObject = null; } catch {} }
     callAudioSessionEnd();
@@ -8536,7 +8689,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       if (state.aiDc.socket) state.aiDc.socket.emit("call:reject", { callId: call.callId, reason: "busy" });
       return;
     }
-    state.call.incoming = { id: call.callId, from: call.from, fromName: call.fromName || "", offer: call.offer, callType: call.callType || "audio", transport: "ai" };
+    state.call.incoming = { id: call.callId, from: call.from, fromName: call.fromName || "", offer: call.offer, callType: call.callType === "video" ? "video" : "audio", transport: "ai" };
     callAudioSessionStart();
     playCallRingTone();
     renderCallDock();
@@ -8547,7 +8700,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (!state.user || state.user.localPreview || !state.token) return;
     if (state.call.incoming) return;
     if (["starting", "ringing", "connecting", "active"].includes(state.call.phase)) return;
-    state.call.incoming = { id: call.id, from: call.from, offer: call.offer, callType: "audio", transport: "worker" };
+    state.call.incoming = { id: call.id, from: call.from, offer: call.offer, callType: call.callType === "video" ? "video" : "audio", transport: "worker" };
     callAudioSessionStart();
     playCallRingTone();
     renderCallDock();
@@ -8579,8 +8732,9 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   function handleCallAction(action, el) {
     if (action === "call") {
       const email = el.dataset.email || "";
+      const callType = el.dataset.callType === "video" ? "video" : "audio";
       if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
-      nexusCallStart(email);
+      nexusCallStart(email, { callType });
       return;
     }
     if (action === "message") {
@@ -8598,7 +8752,18 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       state.call.muted = !state.call.muted;
       try { if (state.call.localStream) state.call.localStream.getAudioTracks().forEach(track => { track.enabled = !state.call.muted; }); } catch {}
       renderCallDock();
+      return;
     }
+    if (action === "camera") { toggleCallCamera(); return; }
+    if (action === "screen") { toggleCallScreenShare(); return; }
+    if (action === "dial-video") {
+      const input = $("#callsDialEmail");
+      const email = input ? input.value.trim() : "";
+      if (!email) { toast("Enter the email address to video call.", "warn", 2200); return; }
+      nexusCallStart(email, { callType: "video" });
+      return;
+    }
+    if (action === "refresh-contacts") { loadCallContacts(); return; }
   }
 
   /* ---------- Calls page: history hosted by the AI Data Center, shown inside Nexus (cloaked) ---------- */
@@ -8649,18 +8814,66 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       </div>`;
     }).join("");
     return `
-      ${pageHeadHtml("Calls", "Call anyone by email and see your recent, missed and declined calls. Calls run through the Nexus phone and stay under Nexus's cloak.", `<button type="button" class="btn" data-call-action="clear-history" ${history.length ? "" : "disabled"}>${icon("trash-2")} Clear history</button>`, "mic")}
+      ${pageHeadHtml("Calls", "Call anyone by email with audio or video, share your screen during a call, and call people who are online right now. Calls run through Nexus's own WebRTC peer-to-peer connection and stay under Nexus's cloak.", `<button type="button" class="btn" data-call-action="clear-history" ${history.length ? "" : "disabled"}>${icon("trash-2")} Clear history</button>`, "mic")}
       <div class="card">
         <form id="callsDialForm" class="input-group" autocomplete="off">
           <input class="field" id="callsDialEmail" type="email" placeholder="name@example.com — email to call" aria-label="Email address to call" required>
           <button class="btn btn-primary" type="submit">${icon("mic")} Call</button>
+          <button class="btn" type="button" data-call-action="dial-video">${icon("video")} Video</button>
         </form>
-        <p class="field-help" style="margin-top:8px">Type the email address of anyone who signs in to Nexus. They get a ringing bar with Answer and Decline on any Nexus page. Calls keep playing audio when you leave Nexus or use other apps; if another call like FaceTime is using the microphone, Nexus connects in listen-only mode instead of failing.</p>
+        <p class="field-help" style="margin-top:8px">Type the email address of anyone who signs in to Nexus. They get a ringing bar with Answer and Decline on any Nexus page. Video calls ask for your camera (if the camera is blocked you still connect with audio), and inside a call you can turn the camera on or off and share your screen. Calls keep playing audio when you leave Nexus or use other apps; if another call like FaceTime is using the microphone, Nexus connects in listen-only mode instead of failing.</p>
       </div>
+      <section class="card mt-2" id="callContactsCard" aria-label="Online now">
+        <div class="card-title">${icon("users")} Online now <span class="spacer"></span><span class="badge badge-green" id="callContactsCount">${state.calls.contacts.length || 0}</span><button type="button" class="btn btn-sm" data-call-action="refresh-contacts" ${state.calls.contactsLoading ? "disabled" : ""}>${icon("refresh-cw", "icon icon-sm")} ${state.calls.contactsLoading ? "Checking…" : "Refresh"}</button></div>
+        <p class="field-help">Signed-in Nexus members seen in the last minute and a half. Tap Audio or Video to call them.</p>
+        <div class="mt-2" id="callContactsList">${callContactsHtml()}</div>
+      </section>
       ${state.calls.error ? `<div class="notice is-warn">${icon("alert-triangle")}<div><strong>Calls could not be loaded.</strong> ${esc(state.calls.error)} <button type="button" class="text-btn" data-call-action="reload-history">Retry</button></div></div>` : ""}
       ${state.calls.loading && !history.length ? `<div class="card"><p class="small muted">Loading your call history…</p></div>` : ""}
       ${!state.calls.loading && !state.calls.error && !history.length ? `<div class="empty-state">${icon("mic")}<h3>No calls yet</h3><p>Start a call above or answer a call and it will show up here with Call back.</p><button type="button" class="btn btn-primary" data-route="home">Back to Home</button></div>` : ""}
       ${history.length ? `<div class="card"><div class="recent-list">${rows}</div></div>` : ""}`;
+  }
+  function callContactsHtml() {
+    const c = state.calls;
+    if (c.contactsError) return `<p class="small muted">${esc(c.contactsError)}</p>`;
+    if (!c.contacts.length) return `<p class="small muted">No one else is online right now — ask a friend to sign in to Nexus in another browser or tab. They show up here when they open Nexus.</p>`;
+    return `<div class="recent-list">${c.contacts.map(entry => {
+      const email = String(entry.email || "");
+      return `<div class="recent-row" role="listitem">
+        <span class="row-icon">${icon("user")}</span>
+        <span class="row-text"><span class="row-title">${esc(email)}</span><span class="row-sub friend-presence"><span class="status-dot" style="animation:none"></span>Online now</span></span>
+        <span class="row-end">
+          <button type="button" class="btn btn-sm btn-primary" data-call-action="call" data-email="${attr(email)}" data-call-type="audio">${icon("mic", "icon icon-sm")} Audio</button>
+          <button type="button" class="btn btn-sm" data-call-action="call" data-email="${attr(email)}" data-call-type="video">${icon("video", "icon icon-sm")} Video</button>
+        </span>
+      </div>`;
+    }).join("")}</div>`;
+  }
+  async function loadCallContacts() {
+    if (!state.user || !state.token || state.user.localPreview) return;
+    if (state.calls.contactsLoading) return;
+    state.calls.contactsLoading = true;
+    state.calls.contactsError = "";
+    try {
+      const res = await apiFetch("/api/call", { method: "POST", body: { action: "contacts" }, timeoutMs: 9000, quiet: true, skipAuthHandling: true });
+      if (res.ok && res.data && res.data.ok && Array.isArray(res.data.contacts)) {
+        state.calls.contacts = res.data.contacts.filter(item => item && typeof item.email === "string").slice(0, 50);
+        state.calls.contactsLoaded = true;
+      } else {
+        state.calls.contacts = [];
+        state.calls.contactsError = (res && res.data && res.data.error) || "Could not load who is online.";
+      }
+    } catch {
+      state.calls.contacts = [];
+      state.calls.contactsError = "Could not load who is online.";
+    }
+    state.calls.contactsLoading = false;
+    if (currentRoute() === "calls" && dom.view) {
+      const host = document.getElementById("callContactsList");
+      const count = document.getElementById("callContactsCount");
+      if (host) host.innerHTML = callContactsHtml();
+      if (count) count.textContent = String(state.calls.contacts.length);
+    }
   }
   async function loadCallHistory() {
     if (!state.user || !state.token || state.calls.loading) return;
@@ -8726,18 +8939,18 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   async function workerCallStartFlow(callId, to) {
     callAudioSessionStart();
     try {
-      const stream = await prepareCallMedia();
+      const stream = await prepareCallMedia(state.call.callType);
       if (state.call.id !== callId || state.call.phase !== "starting") { if (stream) stream.getTracks().forEach(t => t.stop()); return; }
+      if (state.call.callType === "video" && !state.call.cameraOn) toast("Camera unavailable — continuing with audio only.", "info", 3000);
       const pc = new RTCPeerConnection(await callRtcConfigWorker());
       state.call.localStream = stream || null;
       state.call.pc = pc;
-      if (stream) stream.getTracks().forEach(track => pc.addTrack(track, stream));
-      else { try { pc.addTransceiver("audio", { direction: "recvonly" }); } catch {} }
+      addCallTracksToPc(pc, stream);
       attachCallRemoteAudio(pc);
-      const offer = await pc.createOffer({ offerToReceiveAudio: true });
+      const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       await waitForCallIce(pc);
-      const res = await apiFetch("/api/call", { method: "POST", body: { action: "start", to, sdp: pc.localDescription.sdp }, timeoutMs: 15000, quiet: true });
+      const res = await apiFetch("/api/call", { method: "POST", body: { action: "start", to, sdp: pc.localDescription.sdp, callType: state.call.callType }, timeoutMs: 15000, quiet: true });
       if (!res.ok || !res.data || !res.data.ok || !res.data.call) {
         throw new Error(res.data && res.data.error ? res.data.error : "Could not start the call.");
       }
@@ -8761,6 +8974,8 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     state.call.phase = "connecting";
     state.call.id = incoming.id;
     state.call.email = incoming.from;
+    state.call.callType = incoming.callType === "video" ? "video" : "audio";
+    state.call.cameraOn = false;
     state.call.transport = "worker";
     state.call.direction = "incoming";
     state.call.startedAt = 0;
@@ -8768,13 +8983,13 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     renderCallDock();
     callAudioSessionStart();
     try {
-      const stream = await prepareCallMedia();
+      const stream = await prepareCallMedia(state.call.callType);
       const pc = new RTCPeerConnection(await callRtcConfigWorker());
       state.call.localStream = stream || null;
       state.call.pc = pc;
-      if (stream) stream.getTracks().forEach(track => pc.addTrack(track, stream));
       attachCallRemoteAudio(pc);
       await pc.setRemoteDescription(new RTCSessionDescription({ type: "offer", sdp: incoming.offer }));
+      addCallTracksToPc(pc, stream);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       await waitForCallIce(pc);

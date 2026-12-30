@@ -1,5 +1,5 @@
 {
-  "version": "5.0.0",
+  "version": "5.1.0",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -452,6 +452,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "Video calls, camera, screen share and online contacts come to Nexus Calls (5.1.0)",
+      "items": [
+        "Nexus Calls now has ElWeb's video calling: press Video on the Calls page or on an online contact to ring with your camera, and answer a video call with one tap. The call dock shows the remote video and a small self-preview; if the camera is blocked it still connects with audio and says so.",
+        "Inside any call (audio or video) the dock has Camera and Share buttons: turn your camera on or off mid-call, and share your screen to the other person; turning the screen share off puts your camera back. Both switch without dropping the call.",
+        "Calls page now lists who is Online now (signed-in Nexus members active in the last minute and a half, with Refresh) with Audio and Video call buttons, like ElWeb's contacts list.",
+        "Nexus keeps its extras on top: call history with missed/declined/completed and Call back, ringing bar on every page, 55-second ring (ElWeb rings about 45), listen-only fallback when the mic is busy, reconnect recovery, background call audio and missed-call badge."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "Nova coding agent, the 30 free cloud models and OCR Screen AI come to Nexus (5.0.0)",
