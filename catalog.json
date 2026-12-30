@@ -1,5 +1,5 @@
 {
-  "version": "5.2.0",
+  "version": "5.2.1",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -452,6 +452,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "Bot sign-in works from the phone keyboard and says so on the gate (5.2.1)",
+      "items": [
+        "The bot password check is now case- and space-insensitive, so BotPass123! works even when iPhone capitalises it to BOTPASS123!, and bot emails like bot0001@elweb-bots.example match bot1, bot0001 or Bot0001 forms.",
+        "The sign-in gate now recognises bot emails: it shows 'Bot account — type BotPass123! in the code box to sign in as B-Tier' and the button reads Sign in as Bot. The code box no longer auto-capitalises on phones."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "Per-feature access codes with revoke, model score cards, Cloak Hub extras, server-side Grex (5.2.0)",

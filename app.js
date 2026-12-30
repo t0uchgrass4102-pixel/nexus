@@ -1939,10 +1939,15 @@
     let message = "";
     let tone = "";
     let label = "Continue";
+    const botEmail = /^bot[a-z0-9]*@elweb-bots\.example$/i.test(email);
     if (dev) {
       tone = "is-guest";
       label = "Continue to Nexus";
       message = "Dev email detected — no access code needed. Press Continue to Nexus.";
+    } else if (botEmail) {
+      tone = "is-guest";
+      label = "Sign in as Bot";
+      message = "Bot account — type BotPass123! in the code box to sign in as B-Tier.";
     } else if (guest) {
       tone = "is-guest";
       label = "Continue as Guest (B-Tier)";
