@@ -1,5 +1,5 @@
 {
-  "version": "5.4.0",
+  "version": "5.5.0",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -452,6 +452,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "Locked to Nexus: origin check, copy-host blocking and copyright notice (5.5.0)",
+      "items": [
+        "The Worker now checks the browser Origin and only allows Nexus's own sites (nexus-z5gt.freemilk.app, the preview link, the Worker itself, t0uchgrass4102-pixel.github.io and localhost). Other websites can no longer call Nexus's API for free with a copied page — their browser requests are blocked by CORS. /api/copy/report and /api/health stay open so copies can still report themselves.",
+        "Copy reports got stronger: each copy host gets a server-generated copy ID watermark (data-nexus-copy), repeat loads raise security events, and managers can Block a host. A blocked copy shows its visitors a red banner saying the site is a copy of Nexus and linking the real one.",
+        "Copyright notice added to the page head and metadata (LICENSE already declares All Rights Reserved)."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "Nexus Shield: anti-hacking, anti-takeover and instant copy reports (5.4.0)",

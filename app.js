@@ -13824,6 +13824,16 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     return false;
   }
 
+  function showNexusCopyBlockedBanner(host) {
+    if (document.getElementById("nexusCopyBlockedBanner")) return;
+    const bar = document.createElement("div");
+    bar.id = "nexusCopyBlockedBanner";
+    bar.setAttribute("role", "status");
+    bar.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:99999;background:#b91c1c;color:#fff;font:600 12px/1.4 system-ui,sans-serif;padding:8px 12px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.3)";
+    bar.innerHTML = `This site (<span></span>) is a copy of Nexus — blocked by the owner. <a href="https://nexus-z5gt.freemilk.app" style="color:#fff;text-decoration:underline">Open the real Nexus</a>`;
+    try { bar.querySelector("span").textContent = host || location.hostname; } catch {}
+    document.body.appendChild(bar);
+  }
   let nexusCopyReported = false;
   function reportNexusCopyBeacon() {
     if (nexusCopyReported) return;
@@ -13839,6 +13849,11 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
+    }).then(res => {
+      const data = res && res.data ? res.data : null;
+      if (!data || !data.ok) return;
+      if (data.copyId) { try { document.documentElement.dataset.nexusCopy = data.copyId; } catch {} }
+      if (data.blocked) showNexusCopyBlockedBanner(data.host);
     }).catch(() => {});
   }
 
@@ -13862,10 +13877,14 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const reports = Array.isArray(sec.copyReports) ? sec.copyReports : [];
     const events = Array.isArray(sec.events) ? sec.events : [];
     const blocked = Array.isArray(sec.blockedIps) ? sec.blockedIps : [];
-    const reportRows = reports.length ? reports.map(r => `<div class="recent-row shield-row">
-      <span class="row-text"><span class="row-title">${esc(r.host)}</span><span class="row-sub">${esc(r.hits || 1)} hit${Number(r.hits) === 1 ? "" : "s"} · last ${esc(formatRelative(r.lastAt || 0))} · v${esc(r.version || "?")}${r.title ? ` · ${esc(r.title)}` : ""}</span></span>
-      <span class="row-end">${isDevManagerUser() ? `<button type="button" class="btn btn-xs" data-dev-action="sec-copy-trust" data-host="${attr(r.host)}">Trust</button><button type="button" class="btn btn-xs" data-dev-action="sec-copy-dismiss" data-host="${attr(r.host)}">Dismiss</button>` : ""}</span>
-    </div>`).join("") : `<p class="small muted">No copies reported yet — any site copying Nexus and running its code reports here as soon as someone opens it.</p>`;
+    const blockedHosts = Array.isArray(sec.blockedHosts) ? sec.blockedHosts : [];
+    const reportRows = reports.length ? reports.map(r => {
+      const isBlocked = blockedHosts.includes(r.host);
+      return `<div class="recent-row shield-row">
+      <span class="row-text"><span class="row-title">${esc(r.host)}${isBlocked ? ` <span class="badge badge-red" style="background:#fee2e2;color:#b91c1c">Blocked</span>` : ""}</span><span class="row-sub">${esc(r.hits || 1)} hit${Number(r.hits) === 1 ? "" : "s"} · last ${esc(formatRelative(r.lastAt || 0))} · v${esc(r.version || "?")}${r.title ? ` · ${esc(r.title)}` : ""}</span></span>
+      <span class="row-end">${isDevManagerUser() ? `<button type="button" class="btn btn-xs" data-dev-action="sec-copy-trust" data-host="${attr(r.host)}">Trust</button><button type="button" class="btn btn-xs ${isBlocked ? "" : "btn-danger"}" data-dev-action="sec-copy-block" data-host="${attr(r.host)}" data-blocked="${isBlocked ? "1" : "0"}">${isBlocked ? "Unblock" : "Block"}</button><button type="button" class="btn btn-xs" data-dev-action="sec-copy-dismiss" data-host="${attr(r.host)}">Dismiss</button>` : ""}</span>
+    </div>`;
+    }).join("") : `<p class="small muted">No copies reported yet — any site copying Nexus and running its code reports here as soon as someone opens it.</p>`;
     const eventRows = events.length ? events.slice(0, 12).map(e => `<div class="small"><span class="muted">${esc(formatRelative(e.at || 0))}</span> · ${esc(e.message || e.type || "security event")}</div>`).join("") : `<p class="small muted">No security events yet.</p>`;
     host.innerHTML = `
       <div class="notice is-info" style="margin-bottom:8px">${icon("shield")}<div><strong>${sec.lockdown ? "Lockdown is ON" : "Shield is active"}</strong> · ${esc(String(sec.suspiciousProbes || 0))} suspicious probes · ${blocked.length} blocked IP${blocked.length === 1 ? "" : "s"} · ${reports.length} copy report${reports.length === 1 ? "" : "s"}${sec.canManage ? "" : " · manager only changes"}</div></div>
@@ -15599,10 +15618,12 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       performAdminAction({ action: "unblock-all" }, { successMessage: "Unblocked every IP", closeModal: false }).then(() => loadAdminSecurity());
       return;
     }
-    if (action === "sec-copy-trust" || action === "sec-copy-dismiss") {
+    if (action === "sec-copy-trust" || action === "sec-copy-dismiss" || action === "sec-copy-block") {
       const hostName = el.dataset.host || "";
       if (!hostName) return;
-      performAdminAction({ action: action === "sec-copy-trust" ? "copy-trust" : "copy-dismiss", host: hostName }, { successMessage: action === "sec-copy-trust" ? `Trusted ${hostName}` : `Dismissed ${hostName}`, closeModal: false }).then(() => loadAdminSecurity());
+      const act = action === "sec-copy-trust" ? "copy-trust" : (action === "sec-copy-dismiss" ? "copy-dismiss" : (el.dataset.blocked === "1" ? "copy-unblock" : "copy-block"));
+      const msg = action === "sec-copy-trust" ? `Trusted ${hostName}` : (action === "sec-copy-dismiss" ? `Dismissed ${hostName}` : (el.dataset.blocked === "1" ? `Unblocked ${hostName}` : `Blocked ${hostName} — its visitors get a copy warning banner`));
+      performAdminAction({ action: act, host: hostName }, { successMessage: msg, closeModal: false }).then(() => loadAdminSecurity());
       return;
     }
     if (action === "revoke-code") {
