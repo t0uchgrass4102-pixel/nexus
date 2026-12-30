@@ -1,5 +1,5 @@
 {
-  "version": "5.3.1",
+  "version": "5.4.0",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -452,6 +452,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "Nexus Shield: anti-hacking, anti-takeover and instant copy reports (5.4.0)",
+      "items": [
+        "Nexus Shield watches the Worker: scanner-style paths (wp-admin, .env, .git, phpMyAdmin, *.php) are logged, and an IP that probes three of them is blocked automatically for 30 minutes. Blocked IPs and recent security events show in Dev Tools → Security Shield.",
+        "Managers get a Lockdown switch that blocks unsigned-in API traffic during an attack or takeover attempt while signed-in sessions keep working, plus Unblock all IPs. Managers can also trust a host or dismiss its report.",
+        "Copy detection: every Nexus page reports its hostname, version and hidden DNA canary to the Worker on load. Any host that is not Nexus's own domains shows up instantly in Dev Tools → Security Shield as a copy report with hits, first/last seen, title and referrer."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "Disguised ElWeb glitch link page (5.3.1)",

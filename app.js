@@ -2,6 +2,7 @@
 (() => {
   "use strict";
 
+  const NEXUS_CANARY = "nx-z5gt-7c41f9";
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const LS = {
@@ -2886,6 +2887,7 @@
       else renderLobbyReports();
       startDevToolsPolling();
       refreshDevToolsDynamic();
+      loadAdminSecurity();
     }
     if (route === "chromebook") setTimeout(() => { fitSimulation(); bindSimFrameEvents(); }, 0);
     renderMiniPlayer();
@@ -12955,6 +12957,16 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
             <p class="field-help" style="margin-bottom:8px">Listed emails skip access codes and open Dev Tools, just like ElWeb's developer list. Only the developer managers (<strong>sj320624@princetonisd.net</strong> and <strong>t0uchgrass.4102@gmail.com</strong>) can add or remove developer emails; built-in owners stay fixed. Gmail addresses work with or without dots, with +tags, and as googlemail.com — they all count as the same email.</p>
             <div id="devDevelopers"><p class="small muted">Loading developer emails…</p></div>
           </section>
+          <section class="card" aria-label="Security Shield">
+            <div class="card-title">${icon("shield-alert")} Security Shield <span class="spacer"></span><span class="badge" id="devShieldBadge">—</span></div>
+            <p class="field-help" style="margin-bottom:10px">Anti-hacking and anti-takeover: scanner paths get blocked automatically and Lockdown stops unsigned-in API traffic. Anti-copy: any other website hosting Nexus reports itself the moment someone opens it.</p>
+            <div class="cluster" style="margin-bottom:10px">
+              <button type="button" class="btn btn-sm" data-dev-action="sec-refresh">${icon("refresh-cw")} Refresh</button>
+              <button type="button" class="btn btn-sm" data-dev-action="sec-lockdown" ${isDevManagerUser() ? "" : "disabled"}>${icon("lock")} Toggle lockdown</button>
+              <button type="button" class="btn btn-sm" data-dev-action="sec-unblock" ${isDevManagerUser() ? "" : "disabled"}>${icon("unlock")} Unblock all IPs</button>
+            </div>
+            <div id="devSecurity"><p class="small muted">Loading security status…</p></div>
+          </section>
           <section class="card" aria-label="Diagnostics">
             <div class="card-title">${icon("cpu")} System &amp; Proxy Diagnostics</div>
             <div id="devDiagnostics"><p class="small muted">Loading diagnostics…</p></div>
@@ -13810,6 +13822,57 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     }
     toast(res.data && res.data.error ? res.data.error : "The admin action failed.", "error", 3800);
     return false;
+  }
+
+  let nexusCopyReported = false;
+  function reportNexusCopyBeacon() {
+    if (nexusCopyReported) return;
+    nexusCopyReported = true;
+    try { if (sessionStorage.getItem("nexus.copyReported") === "1") return; sessionStorage.setItem("nexus.copyReported", "1"); } catch {}
+    apiFetch("/api/copy/report", {
+      method: "POST", noAuth: true, noKeys: true, skipAuthHandling: true, quiet: true, timeoutMs: 7000,
+      body: {
+        host: location.hostname,
+        referrer: document.referrer ? document.referrer.slice(0, 200) : "",
+        path: `${location.pathname}${location.search}`.slice(0, 140),
+        version: (state.catalog && state.catalog.version) || "5.4.0",
+        canary: NEXUS_CANARY,
+        title: document.title.slice(0, 100)
+      }
+    }).catch(() => {});
+  }
+
+  async function loadAdminSecurity() {
+    if (!isAdminUser()) return;
+    try {
+      const res = await apiFetch("/api/admin/security", { timeoutMs: 12000, quiet: true, skipAuthHandling: true });
+      if (res.ok && res.data && res.data.ok) {
+        state.devtools.security = res.data;
+      }
+    } catch {}
+    renderDevSecurity();
+  }
+  function renderDevSecurity() {
+    const host = $("#devSecurity");
+    const badge = $("#devShieldBadge");
+    if (!host) return;
+    const sec = state.devtools.security;
+    if (!sec) { host.innerHTML = `<p class="small muted">Loading security status…</p>`; if (badge) badge.textContent = "—"; return; }
+    if (badge) badge.textContent = sec.lockdown ? "Lockdown ON" : "Shield active";
+    const reports = Array.isArray(sec.copyReports) ? sec.copyReports : [];
+    const events = Array.isArray(sec.events) ? sec.events : [];
+    const blocked = Array.isArray(sec.blockedIps) ? sec.blockedIps : [];
+    const reportRows = reports.length ? reports.map(r => `<div class="recent-row shield-row">
+      <span class="row-text"><span class="row-title">${esc(r.host)}</span><span class="row-sub">${esc(r.hits || 1)} hit${Number(r.hits) === 1 ? "" : "s"} · last ${esc(formatRelative(r.lastAt || 0))} · v${esc(r.version || "?")}${r.title ? ` · ${esc(r.title)}` : ""}</span></span>
+      <span class="row-end">${isDevManagerUser() ? `<button type="button" class="btn btn-xs" data-dev-action="sec-copy-trust" data-host="${attr(r.host)}">Trust</button><button type="button" class="btn btn-xs" data-dev-action="sec-copy-dismiss" data-host="${attr(r.host)}">Dismiss</button>` : ""}</span>
+    </div>`).join("") : `<p class="small muted">No copies reported yet — any site copying Nexus and running its code reports here as soon as someone opens it.</p>`;
+    const eventRows = events.length ? events.slice(0, 12).map(e => `<div class="small"><span class="muted">${esc(formatRelative(e.at || 0))}</span> · ${esc(e.message || e.type || "security event")}</div>`).join("") : `<p class="small muted">No security events yet.</p>`;
+    host.innerHTML = `
+      <div class="notice is-info" style="margin-bottom:8px">${icon("shield")}<div><strong>${sec.lockdown ? "Lockdown is ON" : "Shield is active"}</strong> · ${esc(String(sec.suspiciousProbes || 0))} suspicious probes · ${blocked.length} blocked IP${blocked.length === 1 ? "" : "s"} · ${reports.length} copy report${reports.length === 1 ? "" : "s"}${sec.canManage ? "" : " · manager only changes"}</div></div>
+      <div class="field-label">Copy reports</div>
+      <div class="recent-list">${reportRows}</div>
+      <div class="field-label mt-3">Recent security events</div>
+      <div class="stack">${eventRows}</div>`;
   }
 
   async function generateAdminCodes() {
@@ -15526,6 +15589,22 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       return;
     }
     if (action === "generate-codes") { generateAdminCodes(); return; }
+    if (action === "sec-refresh") { loadAdminSecurity(); return; }
+    if (action === "sec-lockdown") {
+      const sec = state.devtools.security || {};
+      performAdminAction({ action: "lockdown", enabled: !sec.lockdown }, { successMessage: !sec.lockdown ? "Lockdown turned ON — unsigned-in API traffic is paused" : "Lockdown turned OFF", closeModal: false }).then(() => loadAdminSecurity());
+      return;
+    }
+    if (action === "sec-unblock") {
+      performAdminAction({ action: "unblock-all" }, { successMessage: "Unblocked every IP", closeModal: false }).then(() => loadAdminSecurity());
+      return;
+    }
+    if (action === "sec-copy-trust" || action === "sec-copy-dismiss") {
+      const hostName = el.dataset.host || "";
+      if (!hostName) return;
+      performAdminAction({ action: action === "sec-copy-trust" ? "copy-trust" : "copy-dismiss", host: hostName }, { successMessage: action === "sec-copy-trust" ? `Trusted ${hostName}` : `Dismissed ${hostName}`, closeModal: false }).then(() => loadAdminSecurity());
+      return;
+    }
     if (action === "revoke-code") {
       const code = el.dataset.code || "";
       if (!code) return;
@@ -20059,6 +20138,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
     applyThemeMode(themeKey());
     applyLayoutMode(layoutKey());
     applyReduceMotion(Boolean(state.settings && state.settings.reduceMotion));
+    reportNexusCopyBeacon();
     document.documentElement.classList.toggle("is-hidden", document.hidden);
     document.addEventListener("visibilitychange", () => {
       document.documentElement.classList.toggle("is-hidden", document.hidden);

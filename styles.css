@@ -3432,3 +3432,12 @@ html[data-reduced-motion="1"] *, html[data-reduced-motion="1"] *::before, html[d
 @media (max-width: 560px) {
   .call-row .row-end, .call-contact-row .row-end { width: 100%; justify-content: flex-start; padding-left: 39px; flex-wrap: wrap; }
 }
+
+
+
+/* 5.4.0 — Nexus Shield and copy reports */
+.shield-row { min-height: 0; padding: 6px 4px; }
+.shield-row .row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; overflow: hidden; }
+.shield-row .row-title { display: block; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shield-row .row-sub { display: block; font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shield-row .row-end { display: inline-flex; gap: 4px; flex: none; }
