@@ -38,7 +38,7 @@ Everything runs on Cloudflare's free tiers: Pages (static hosting), Workers (100
    ADMIN_EMAILS = "mymythosss@gmail.com, rb386401@princetonisd.net, sj320624@princetonisd.net, t0uchgrass.4102@gmail.com"
    ADMIN_DEV_CODE = "optional-hmac-fallback"
    ```
-   The four emails listed in `ADMIN_EMAILS` are the Dev emails. They skip the access code at sign-in and are the only accounts that get Admin / Dev Tools.
+   The emails listed in `ADMIN_EMAILS` are the Dev emails. They skip the access code at sign-in and open Dev Tools. t0uchgrass.4102@gmail.com and sj320624@princetonisd.net are the Owners (every Dev Tool: codes, whitelist/blacklist, Guest Mode, developer emails, broadcasts); the other Dev emails are Admins with limited, read-only Dev Tools.
 3. Set a signing secret (recommended):
    ```bash
    npx wrangler secret put TOKEN_SECRET
@@ -106,7 +106,7 @@ If the Worker is unreachable (or you have not deployed it yet), click **Open loc
 
 | Tier | Access |
 | --- | --- |
-| Dev emails | The four Dev (owner) emails only; they skip the access code, get the Dev unlock animation, Dev Tools, user management, broadcasts, code generation, and 30-second heartbeat presence. This is not an "A-Tier" code — no other tier gets Dev Tools. |
+| Dev emails | The Dev emails only; they skip the access code. Owners get every Dev Tool (codes, tiers, whitelist/blacklist, Guest Mode, broadcasts, developer emails, lockdown and refresh); Admins get limited Dev Tools (view overview, users, activity, diagnostics and the developer list). No other tier gets Dev Tools. |
 | Guest | Added in Guest Mode by a Dev — email only, no access code. Everything except Dev Tools, unlimited, no time limit (stays active until Guest Mode is removed or blacklisted), and a Guest welcome animation on sign-in. Not a B, C, or F code. |
 | B-Tier | Everything unlimited, with no time limit: B codes never expire and the signed-in session stays active until an admin blacklists or stops that user. No Dev Tools. |
 | C-Tier | Everything unlimited, but only for today: C codes and sessions both end tonight at midnight (the admin's time zone). A new code is needed the next day. No Dev Tools. |

@@ -1,5 +1,5 @@
 {
-  "version": "5.6.0",
+  "version": "5.7.0",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -452,6 +452,17 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "Owners and Admins: owner-only controls, Dev codes and no Guest button at login (5.7.0)",
+      "items": [
+        "Dev Tools now uses Owners and Admins. Owners (manager emails) keep every tool: make and revoke codes, whitelist and blacklist, add or remove Guest Mode, manage developer emails, broadcasts, lockdown, copy-host actions and force refresh.",
+        "The other Dev emails are Admins: they sign in with no code and open Dev Tools, but only get some of the tools — they can view the overview, users, activity, telemetry, diagnostics and security status and read the developer list. Owner-only buttons are disabled for them and the Worker answers 403 MANAGER_ONLY for owner actions.",
+        "Make a code has a new Dev option: an owner types the Dev email and gets a code that works only for that email. Signing in with it makes that email a Dev (Admin) with limited Dev Tools, and the owner can remove them in Developer emails later. The command deck accepts code dev <email> too.",
+        "The Continue as Guest button and the quick-proxy box are gone from the login page. Guest Mode stays: an owner adds an email, and that person signs in with just their email — no code — as full B-Tier.",
+        "The Manager badge is now Owner, other Dev emails show an Admin badge, and the workspace tier shows Owner for owners and Admin for admins."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "Frontend and Worker ship as one version, /elweb removed, Cloak Hub tools on /cloak (5.6.0)",
