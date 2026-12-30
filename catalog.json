@@ -1,5 +1,5 @@
 {
-  "version": "4.6.0",
+  "version": "4.6.1",
   "updated": "2026-12-29",
   "site": {
     "name": "Nexus",
@@ -451,6 +451,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "Gmail matching for developer and manager emails (4.6.1)",
+      "items": [
+        "The Gmail thing from Xies/ElWeb is now part of the Nexus developer list too: Gmail addresses match with or without dots, with +tags, and as googlemail.com, so t0uchgrass4102@gmail.com, t0uchgrass.4102+anything@gmail.com and t0uchgrass4102@googlemail.com all count as the same manager/developer email.",
+        "The Developer emails card says so in its help text, and the Manager badge and (you) marker use the same Gmail-aware matching."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "Developer emails with manager-only control, like ElWeb (4.6.0)",

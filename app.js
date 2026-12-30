@@ -12063,7 +12063,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
           </section>
           <section class="card" aria-label="Developer emails">
             <div class="card-title">${icon("shield")} Developer emails <span class="spacer"></span><span class="badge" id="devDevelopersCount">—</span></div>
-            <p class="field-help" style="margin-bottom:8px">Listed emails skip access codes and open Dev Tools, just like ElWeb's developer list. Only the developer managers (<strong>sj320624@princetonisd.net</strong> and <strong>t0uchgrass.4102@gmail.com</strong>) can add or remove developer emails; built-in owners stay fixed.</p>
+            <p class="field-help" style="margin-bottom:8px">Listed emails skip access codes and open Dev Tools, just like ElWeb's developer list. Only the developer managers (<strong>sj320624@princetonisd.net</strong> and <strong>t0uchgrass.4102@gmail.com</strong>) can add or remove developer emails; built-in owners stay fixed. Gmail addresses work with or without dots, with +tags, and as googlemail.com — they all count as the same email.</p>
             <div id="devDevelopers"><p class="small muted">Loading developer emails…</p></div>
           </section>
           <section class="card" aria-label="Diagnostics">
@@ -12488,6 +12488,16 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     }
   }
 
+  function devCanonEmail(value) {
+    const raw = String(value || "").trim().toLowerCase();
+    const at = raw.indexOf("@");
+    if (at < 1) return raw;
+    let local = raw.slice(0, at), domain = raw.slice(at + 1);
+    if (domain === "googlemail.com") domain = "gmail.com";
+    if (domain === "gmail.com") local = local.split("+")[0].replace(/\./g, "");
+    return `${local}@${domain}`;
+  }
+
   function renderDevDevelopers() {
     const host = $("#devDevelopers");
     const badge = $("#devDevelopersCount");
@@ -12499,20 +12509,21 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       if (badge) badge.textContent = "—";
       return;
     }
-    const managers = (dev.managers || []).map(e => String(e).toLowerCase());
-    const extra = (dev.extra || []).map(e => String(e).toLowerCase());
+    const managers = (dev.managers || []).map(devCanonEmail);
+    const extra = (dev.extra || []).map(devCanonEmail);
     const canManage = Boolean(dev.canManage);
     if (badge) badge.textContent = `${dev.emails.length} developer${dev.emails.length === 1 ? "" : "s"}`;
+    const myCanon = devCanonEmail(state.user?.email || "");
     const rows = dev.emails.map(email => {
-      const lower = String(email).toLowerCase();
-      const isManager = managers.includes(lower);
-      const isExtra = extra.includes(lower);
+      const canon = devCanonEmail(email);
+      const isManager = managers.includes(canon);
+      const isExtra = extra.includes(canon);
       const flags = `${isManager ? `<span class="badge badge-yellow">${icon("crown", "icon icon-sm")} Manager</span>` : ""}${isExtra ? `<span class="badge badge-blue">Added</span>` : ""}`;
       const removeBtn = canManage && isExtra && !isManager
         ? `<button type="button" class="btn btn-xs btn-danger" data-dev-action="dev-remove" data-email="${attr(email)}">${icon("x", "icon icon-sm")} Remove</button>`
         : "";
       return `<div class="row-between dev-dev-row" style="padding:6px 0;border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap">
-        <span class="small" style="font-weight:600;word-break:break-word">${esc(email)}${email.toLowerCase() === String(state.user?.email || "").toLowerCase() ? ` <span class="muted">(you)</span>` : ""}</span>
+        <span class="small" style="font-weight:600;word-break:break-word">${esc(email)}${canon === myCanon ? ` <span class="muted">(you)</span>` : ""}</span>
         <span class="cluster">${flags}${removeBtn}</span>
       </div>`;
     }).join("");
@@ -12522,7 +12533,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
           <button type="submit" class="btn btn-primary btn-sm">${icon("plus", "icon icon-sm")} Add</button>
         </form>`
       : `<p class="field-help" style="margin-top:8px">Read-only for you — only the developer managers can add or remove developer emails.</p>`;
-    host.innerHTML = `<div>${rows}</div>${form}`;
+    host.innerHTML = `<div>${rows}</div><p class="field-help" style="margin-top:6px">Gmail addresses match with or without dots, with +tags, and as googlemail.com — all count as the same email.</p>${form}`;
   }
 
   async function handleDevDeveloperAction(action, el) {
