@@ -12827,7 +12827,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
 
   function devToolsViewHtml() {
     return `<div class="devtools-root" id="devtoolsRoot">
-      ${pageHeadHtml("Dev Tools", "Control room: command deck, live telemetry, fleet pulse, service radar, moderation, signed access codes, broadcasts and diagnostics. Owners can change everything; Admins get view-only Dev Tools and a limited set of actions.", `<button type="button" class="btn" data-dev-action="load-overview">${icon("refresh-cw")} Refresh data</button><button type="button" class="btn btn-primary" data-dev-action="force-refresh" ${isDevManagerUser() ? "" : "disabled"} title="${isDevManagerUser() ? "Run the daily health refresh now" : "Owner only"}">${icon("zap")} Force daily refresh</button>`, "terminal")}
+      ${pageHeadHtml("Dev Tools", "Control room: command deck, live telemetry, fleet pulse, service radar, moderation, signed access codes, broadcasts and diagnostics. Owners can change everything; Admins get view-only Dev Tools and a limited set of actions.", `<button type="button" class="btn" data-dev-action="load-overview">${icon("refresh-cw")} Refresh data</button><button type="button" class="btn btn-primary" data-dev-action="force-refresh" ${isDevManagerUser() ? "" : "disabled"} title="${isDevManagerUser() ? "Run the daily health refresh now" : "Owner Tools — owners only"}">${icon("zap")} Force daily refresh</button>`, "terminal")}
       <div class="card dev-strip" aria-label="Control strip">
         <div class="dev-strip-group">
           <span class="badge badge-green dev-live-pill"><span class="status-dot" style="animation:none"></span> ${isDevManagerUser() ? "Owner access" : "Admin access"}</span>
@@ -12874,13 +12874,13 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       <div class="devtools-grid mt-4">
         <div class="stack">
           <section class="card" aria-label="Guest Mode preview" id="devGuestModeCard">
-            <div class="card-title">${icon("eye")} Guest Mode <span class="spacer"></span><span class="badge badge-blue">Preview as a Guest</span></div>
+            <div class="card-title">${icon("eye")} Guest Mode <span class="spacer"></span><span class="badge">Owner Tools</span><span class="badge badge-blue">Preview as a Guest</span></div>
             <p class="field-help" style="margin-bottom:10px">Add a friend as a Guest: type their email and enter Guest Mode. They can then sign in on their own device with just that email — no code — and get full B-Tier (everything unlocked: every page and every AI model, unlimited, no time limit) while this browser previews their view.</p>
             <form class="input-group" id="devGuestForm" style="margin-bottom:8px" autocomplete="off">
               <input class="field" id="devGuestEmail" type="email" placeholder="name@example.com — friend's email for Guest Mode" aria-label="Email to add in Guest Mode" required>
-              <button type="submit" class="btn btn-primary" ${isDevManagerUser() ? "" : "disabled"} title="${isDevManagerUser() ? "Let this email in as a Guest" : "Owner only"}">${icon("sparkles")} Enter Guest Mode</button>
+              <button type="submit" class="btn btn-primary" ${isDevManagerUser() ? "" : "disabled"} title="${isDevManagerUser() ? "Let this email in as a Guest" : "Owner Tools — owners only"}">${icon("sparkles")} Enter Guest Mode</button>
             </form>
-            <p class="field-help">Works for any email — Dev emails and emails with a B, C, or F override still show the Guest view in Guest Mode. Tap <strong>Return to Dev</strong> in the bar at the top of the app to switch back. Remove Guest access any time from Live Users → click the email.${isDevManagerUser() ? "" : " Owner only — Admins can view Guest Mode but can't change it."}</p>
+            <p class="field-help">Works for any email — Dev emails and emails with a B, C, or F override still show the Guest view in Guest Mode. Tap <strong>Return to Dev</strong> in the bar at the top of the app to switch back. Remove Guest access any time from Live Users → click the email.${isDevManagerUser() ? "" : " Owner Tools — Admins can view Guest Mode but can't change it."}</p>
           </section>
           <section class="card" aria-label="Live users">
             <div class="card-title">${icon("users")} Live Users &amp; Access <span class="spacer"></span><span class="badge" id="devUsersCount">—</span></div>
@@ -12919,18 +12919,22 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
           </section>
         </div>
         <aside class="stack">
+          <section class="card" aria-label="Owner Tools" id="devOwnerToolsCard">
+            <div class="card-title">${icon("crown")} Owner Tools <span class="spacer"></span><span class="badge badge-yellow">Owners only</span></div>
+            <p class="field-help">${isDevManagerUser() ? "Broadcast, access codes, developer emails, Guest Mode and Security Shield changes are your Owner Tools." : "Owner Tools are for owners only. Admins can view them, but the buttons are locked."}</p>
+          </section>
           <section class="card" aria-label="Global broadcast">
-            <div class="card-title">${icon("megaphone")} Broadcast Studio <span class="spacer"></span><span class="badge">live banner</span></div>
+            <div class="card-title">${icon("megaphone")} Broadcast Studio <span class="spacer"></span><span class="badge">Owner Tools</span><span class="badge">live banner</span></div>
             <div class="chip-row" style="margin-bottom:8px">${BROADCAST_TEMPLATES.map((t, i) => `<button type="button" class="chip" data-dev-action="broadcast-template" data-template-index="${i}">${esc(t.label)}</button>`).join("")}</div>
             <div class="field-row"><label class="field-label" for="broadcastMessage">Announcement</label><textarea class="textarea" id="broadcastMessage" rows="3" maxlength="380" placeholder="Instantly show a banner to every online user..."></textarea></div>
             <div class="field-row" style="grid-template-columns:1fr 1fr;display:grid;gap:8px"><div><label class="field-label" for="broadcastTone">Tone</label><select class="select" id="broadcastTone"><option value="info">Info</option><option value="warning">Warning</option><option value="success">Success</option></select></div><div><label class="field-label" for="broadcastHours">Visible for</label><select class="select" id="broadcastHours"><option value="1">1 hour</option><option value="6">6 hours</option><option value="24" selected>24 hours</option><option value="72">3 days</option><option value="168">7 days</option></select></div></div>
             <div class="dev-broadcast-draft" id="devBroadcastDraftPreview"></div>
-            <div class="cluster"><button type="button" class="btn btn-primary" data-dev-action="send-broadcast" ${isDevManagerUser() ? "" : "disabled"} title="${isDevManagerUser() ? "Send a banner to every online user" : "Owner only"}">${icon("send")} Send broadcast</button></div>
+            <div class="cluster"><button type="button" class="btn btn-primary" data-dev-action="send-broadcast" ${isDevManagerUser() ? "" : "disabled"} title="${isDevManagerUser() ? "Send a banner to every online user" : "Owner Tools — owners only"}">${icon("send")} Send broadcast</button></div>
             <div id="devBroadcastPreview" class="mt-3"><p class="small muted">No broadcast is live.</p></div>
           </section>
           <section class="card" aria-label="Make an access code">
-            <div class="card-title">${icon("key")} Make a code <span class="spacer"></span><span class="badge">Owner emails only</span></div>
-            <p class="field-help" style="margin-bottom:10px">Tap how long it should work, then <strong>Make code</strong>. The code is 8 easy characters like <span class="inline-code">ABCD-EFGH</span> — send it to the person; they enter their email and the code on the sign-in screen (spaces, dashes, and lowercase are fine).${isDevManagerUser() ? "" : " Only an owner (t0uchgrass.4102@gmail.com) can make or revoke codes."}</p>
+            <div class="card-title">${icon("key")} Make a code <span class="spacer"></span><span class="badge">Owner Tools</span></div>
+            <p class="field-help" style="margin-bottom:10px">Tap how long it should work, then <strong>Make code</strong>. The code is 8 easy characters like <span class="inline-code">ABCD-EFGH</span> — send it to the person; they enter their email and the code on the sign-in screen (spaces, dashes, and lowercase are fine).${isDevManagerUser() ? "" : " Owner Tools: only an owner (t0uchgrass.4102@gmail.com) can make or revoke codes."}</p>
             <div class="code-tier-grid" role="radiogroup" aria-label="How long the code works">
               <button type="button" class="code-tier-option is-active" data-dev-action="pick-code-tier" data-code-tier="B" role="radio" aria-checked="true"><span class="code-tier-letter">B</span><span class="code-tier-text"><strong>Until I stop them</strong><span>Never expires — blacklist to end it</span></span></button>
               <button type="button" class="code-tier-option" data-dev-action="pick-code-tier" data-code-tier="C" role="radio" aria-checked="false"><span class="code-tier-letter">C</span><span class="code-tier-text"><strong>Today only</strong><span>Ends tonight at midnight</span></span></button>
@@ -12964,12 +12968,12 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
             <div id="devRecentCodes"><p class="small muted">No codes generated on this device yet.</p></div>
           </section>
           <section class="card" aria-label="Developer emails">
-            <div class="card-title">${icon("shield")} Developer emails <span class="spacer"></span><span class="badge" id="devDevelopersCount">—</span></div>
+            <div class="card-title">${icon("shield")} Developer emails <span class="spacer"></span><span class="badge">Owner Tools</span><span class="badge" id="devDevelopersCount">—</span></div>
             <p class="field-help" style="margin-bottom:8px">Listed emails skip access codes and open Dev Tools, just like ElWeb's developer list. Owners (such as <strong>t0uchgrass.4102@gmail.com</strong>) can add or remove developer emails; Admins open Dev Tools with limited tools and read this list; built-in developer emails stay fixed. Gmail addresses work with or without dots, with +tags, and as googlemail.com — they all count as the same email.</p>
             <div id="devDevelopers"><p class="small muted">Loading developer emails…</p></div>
           </section>
           <section class="card" aria-label="Security Shield">
-            <div class="card-title">${icon("shield-alert")} Security Shield <span class="spacer"></span><span class="badge" id="devShieldBadge">—</span></div>
+            <div class="card-title">${icon("shield-alert")} Security Shield <span class="spacer"></span><span class="badge">Owner Tools</span><span class="badge" id="devShieldBadge">—</span></div>
             <p class="field-help" style="margin-bottom:10px">Anti-hacking and anti-takeover: scanner paths get blocked automatically and Lockdown stops unsigned-in API traffic. Anti-copy: any other website hosting Nexus reports itself the moment someone opens it.</p>
             <div class="cluster" style="margin-bottom:10px">
               <button type="button" class="btn btn-sm" data-dev-action="sec-refresh">${icon("refresh-cw")} Refresh</button>
@@ -13453,7 +13457,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
           <input class="field" id="devDevEmail" type="email" placeholder="Add a developer email…" aria-label="Developer email to add" required>
           <button type="submit" class="btn btn-primary btn-sm">${icon("plus", "icon icon-sm")} Add</button>
         </form>`
-      : `<p class="field-help" style="margin-top:8px">Read-only for you — only an owner can add or remove developer emails.</p>`;
+      : `<p class="field-help" style="margin-top:8px">Read-only for you — Owner Tools: only an owner can add or remove developer emails.</p>`;
     host.innerHTML = `<div>${rows}</div><p class="field-help" style="margin-top:6px">Gmail addresses match with or without dots, with +tags, and as googlemail.com — all count as the same email.</p>${form}`;
   }
 
@@ -13800,7 +13804,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       body: `
         <div class="cluster" style="margin-bottom:12px">${statusBadgeHtml(user.status)}${user.tier && ["admin", "B", "C", "F", "guest"].includes(user.tier) ? tierBadge(user.tier, user.tierLabel) : `<span class="badge">${esc(user.tierLabel || user.tier || "No tier")}</span>`}${userFlagsHtml(user)}</div>
         <div class="diag-grid" style="margin-bottom:12px"><div class="diag-box"><span>Section</span><strong style="font-size:13px">${esc(user.section || "—")}</strong></div><div class="diag-box"><span>Last seen</span><strong style="font-size:13px">${user.lastSeen ? esc(formatRelative(user.lastSeen)) : "—"}</strong></div></div>
-        ${isDevManagerUser() ? "" : `<div class="notice is-info" style="margin-bottom:10px">${icon("lock")}<div><strong>Owner only.</strong> Only an owner (t0uchgrass.4102@gmail.com) can change tiers, blacklist, whitelist or Guest Mode.</div></div>`}
+        ${isDevManagerUser() ? "" : `<div class="notice is-info" style="margin-bottom:10px">${icon("lock")}<div><strong>Owner Tools.</strong> Only an owner (t0uchgrass.4102@gmail.com) can change tiers, blacklist, whitelist or Guest Mode.</div></div>`}
         <div class="field-label">Whitelist / blacklist</div>
         <div class="user-action-list">
           ${user.blacklisted
@@ -13833,7 +13837,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
 
   async function performAdminAction(payload, options = {}) {
     if (state.devtools.busy) return;
-    if (!isDevManagerUser()) { toast("Only an owner (t0uchgrass.4102@gmail.com) can do that.", "info", 3200); return false; }
+    if (!isDevManagerUser()) { toast("Owner Tools: only an owner (t0uchgrass.4102@gmail.com) can do that.", "info", 3200); return false; }
     state.devtools.busy = true;
     const res = await apiFetch("/api/admin/action", { method: "POST", body: payload, timeoutMs: 18000 });
     state.devtools.busy = false;
@@ -13868,7 +13872,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.7.0",
+        version: (state.catalog && state.catalog.version) || "5.7.1",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -13910,7 +13914,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     }).join("") : `<p class="small muted">No copies reported yet — any site copying Nexus and running its code reports here as soon as someone opens it.</p>`;
     const eventRows = events.length ? events.slice(0, 12).map(e => `<div class="small"><span class="muted">${esc(formatRelative(e.at || 0))}</span> · ${esc(e.message || e.type || "security event")}</div>`).join("") : `<p class="small muted">No security events yet.</p>`;
     host.innerHTML = `
-      <div class="notice is-info" style="margin-bottom:8px">${icon("shield")}<div><strong>${sec.lockdown ? "Lockdown is ON" : "Shield is active"}</strong> · ${esc(String(sec.suspiciousProbes || 0))} suspicious probes · ${blocked.length} blocked IP${blocked.length === 1 ? "" : "s"} · ${reports.length} copy report${reports.length === 1 ? "" : "s"}${sec.canManage ? "" : " · owner only changes"}</div></div>
+      <div class="notice is-info" style="margin-bottom:8px">${icon("shield")}<div><strong>${sec.lockdown ? "Lockdown is ON" : "Shield is active"}</strong> · ${esc(String(sec.suspiciousProbes || 0))} suspicious probes · ${blocked.length} blocked IP${blocked.length === 1 ? "" : "s"} · ${reports.length} copy report${reports.length === 1 ? "" : "s"}${sec.canManage ? "" : " · Owner Tools locked for admins"}</div></div>
       <div class="field-label">Copy reports</div>
       <div class="recent-list">${reportRows}</div>
       <div class="field-label mt-3">Recent security events</div>
@@ -13919,7 +13923,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
 
   async function generateAdminCodes() {
     if (state.devtools.busy) return;
-    if (!isDevManagerUser()) { toast("Only an owner can generate codes.", "info", 3000); return; }
+    if (!isDevManagerUser()) { toast("Owner Tools: only an owner can generate codes.", "info", 3000); return; }
     const tierEl = $("#codeTier"), hoursEl = $("#codeHours"), countEl = $("#codeCount"), singleEl = $("#codeSingleUse"), devEmailEl = $("#codeDevEmail");
     const tier = ["B", "C", "F", "admin"].includes(state.devtools.codeTier) ? state.devtools.codeTier : (tierEl ? tierEl.value : "B");
     const devEmail = String(devEmailEl ? devEmailEl.value : "").trim().toLowerCase();
@@ -15657,7 +15661,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (action === "revoke-code") {
       const code = el.dataset.code || "";
       if (!code) return;
-      if (!isDevManagerUser()) { toast("Only an owner can revoke codes.", "info", 3000); return; }
+      if (!isDevManagerUser()) { toast("Owner Tools: only an owner can revoke codes.", "info", 3000); return; }
       apiFetch("/api/admin/codes", { method: "POST", body: { action: "revoke", code }, timeoutMs: 12000 }).then(res => {
         if (res.ok && res.data && res.data.ok) {
           state.generatedCodes = state.generatedCodes.filter(item => item.code !== code);

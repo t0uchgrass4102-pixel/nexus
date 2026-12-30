@@ -1,5 +1,5 @@
 {
-  "version": "5.7.0",
+  "version": "5.7.1",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -452,6 +452,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "Dev Tools names the owner-only controls Owner Tools (5.7.1)",
+      "items": [
+        "Everything only an owner can use is now grouped and badged Owner Tools in Dev Tools — Broadcast Studio, Make a code, Developer emails, Security Shield, Guest Mode and the owner-only buttons. Admins see the Owner Tools cards with their buttons locked.",
+        "Owner-only toasts, notices and the user action menu say Owner Tools too."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "Owners and Admins: owner-only controls, Dev codes and no Guest button at login (5.7.0)",
