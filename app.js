@@ -25,7 +25,7 @@
     musicFavorites: "portal.music.favorites.v2",
     musicCache: "portal.music.cache.v2",
     sim: "portal.sim.v1",
-    aiCatalog: "portal.aiCatalog.v4",
+    aiCatalog: "portal.aiCatalog.v5",
     panicKey: "nexusPanicKey",
     perf: "portal.perf.v1",
     catalogCache: "portal.catalog.cache.v1",
@@ -53,6 +53,8 @@
     aiScreenMode: "portal.ai.screenmode.v1",
     aiAutoRead: "portal.ai.autoread.v1",
     aiAutoReadSec: "portal.ai.autoreadsec.v1",
+    aiScreenEngine: "portal.ai.screenengine.v1",
+    aiUnlimited: "portal.ai.unlimitedrun.v1",
     devLive: "portal.devtools.live.v1",
     workspace: "portal.workspace.v1"
   };
@@ -274,6 +276,11 @@
     try { localStorage.setItem(LS.layout, value); } catch {}
     return value;
   }
+  function applyReduceMotion(on) {
+    const value = Boolean(on);
+    try { document.documentElement.dataset.reducedMotion = value ? "1" : "0"; } catch {}
+    return value;
+  }
   const DEFAULT_SHORTCUTS = [
     { label: "YouTube", icon: "play", url: "https://www.youtube.com/" },
     { label: "Discord", icon: "message-circle", url: "https://discord.com/app" },
@@ -412,7 +419,7 @@
       panicKey: "Ctrl+Shift+X", panicUrl: "https://www.google.com/",
       autoBlank: false, autoHealth: true, musicMini: true, cloakAlways: true, searchEngine: "duckduckgo",
       theme: "light", layout: "classic", homeStyle: "nexus",
-      defaultAiModel: "", workspaceFontSize: 13
+      defaultAiModel: "", workspaceFontSize: 13, reduceMotion: false
     },
     customProxies: [],
     activeProxyId: "primary",
@@ -433,7 +440,8 @@
       pendingImage: "", pendingName: "", lastRequest: null, typingLabel: "", cooldownUntil: 0,
       style: "balanced", effort: "balanced", chatId: "", chats: null, showChats: false,
       web: false, agent: false, byok: { url: "", model: "", key: "" }, lastSources: null, screenMode: "quiz",
-      autoRead: false, autoReadSec: 8,
+      autoRead: false, autoReadSec: 8, screenEngine: "vision", ocrBusy: false,
+      unlimitedRun: false, unlimitedTurns: 0,
       catalogFilter: "all", catalogQuery: "", modelTouched: false,
       voice: { active: false, rec: null, input: null, base: "" }
     },
@@ -680,7 +688,8 @@
       layout: savedSettings.layout === "compact" ? "compact" : "classic",
       homeStyle: savedSettings.homeStyle === "classroom" ? "classroom" : "nexus",
       defaultAiModel: typeof savedSettings.defaultAiModel === "string" ? clamp(savedSettings.defaultAiModel, 80) : "",
-      workspaceFontSize: Math.max(11, Math.min(20, Math.round(Number(savedSettings.workspaceFontSize) || 13)))
+      workspaceFontSize: Math.max(11, Math.min(20, Math.round(Number(savedSettings.workspaceFontSize) || 13))),
+      reduceMotion: savedSettings.reduceMotion === true
     };
     const savedFav = lsGet(LS.favorites, []);
     state.favorites = new Set(Array.isArray(savedFav) ? savedFav.filter(x => typeof x === "string") : []);
@@ -742,6 +751,8 @@
     try { const sm = localStorage.getItem(LS.aiScreenMode); state.ai.screenMode = SCREEN_AI_MODES.some(m => m.id === sm) ? sm : "quiz"; } catch {}
     try { state.ai.autoRead = localStorage.getItem(LS.aiAutoRead) === "1"; } catch {}
     try { const ars = Number(localStorage.getItem(LS.aiAutoReadSec)); state.ai.autoReadSec = [5, 8, 12, 20, 30].includes(ars) ? ars : 8; } catch {}
+    try { state.ai.screenEngine = localStorage.getItem(LS.aiScreenEngine) === "ocr" ? "ocr" : "vision"; } catch {}
+    try { state.ai.unlimitedRun = localStorage.getItem(LS.aiUnlimited) === "1"; } catch {}
     {
       const savedByok = lsGet(LS.aiByok, null);
       state.ai.byok = {
@@ -10884,6 +10895,8 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (model.provider) bits.push(`${model.provider} • no credits needed`);
     if (getUserTier() === "C" && tierDefinition("C").aiDaily != null) bits.push(`C-Tier limit: ${tierDefinition("C").aiDaily} messages/day.`);
     if (isLimitedGuest()) bits.push("Guest includes 3 AI models — ask a Dev to add your email in Guest Mode to unlock every AI model and every page.");
+    if (model.id === "nova") bits.push("Nova is Nexus's coding-agent persona on the free cloud models: ask it to build or fix code, use file: blocks to open the files in Workspace, and press Image to make a picture. Dev emails get Unlimited run.");
+    if (model.provider === "Nexus Cloud") bits.push("Nexus Cloud model — free, no key, with automatic fallback across providers.");
     return bits.filter(Boolean).join(" ");
   }
   function aiModelOptionsHtml() {
@@ -10894,7 +10907,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(model);
     });
-    const order = ["Nexus", "On this device", "Bring your own AI", "Cloudflare Workers AI", "Freebuff", "LLM7 Free", "Pollinations Free", "BlockRun", "Free.ai", "VLM Run", "Kilo Gateway", "FLM Free", "JarvisClaw", "AI Horde", "Google Gemini"];
+    const order = ["Nexus", "Nexus Cloud", "On this device", "Bring your own AI", "Cloudflare Workers AI", "Freebuff", "LLM7 Free", "Pollinations Free", "BlockRun", "Free.ai", "VLM Run", "Kilo Gateway", "FLM Free", "JarvisClaw", "AI Horde", "Google Gemini"];
     const keys = [...groups.keys()].sort((a, b) => {
       const ai = order.indexOf(a), bi = order.indexOf(b);
       return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi) || a.localeCompare(b);
@@ -11120,10 +11133,12 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       const fp = screenFrameFingerprint(data);
       if (fp === state.screen.autoLastFp) return;
       state.screen.autoLastFp = fp;
+      if (state.ai.busy || state.ai.ocrBusy) return;
+      state.ai.draft = "";
+      if (state.ai.screenEngine === "ocr") { sendScreenOcr(data, ""); return; }
       state.ai.pendingImage = data;
       state.ai.pendingName = "Screen auto-read";
       if (!isLimitedGuest()) state.ai.model = "vision";
-      state.ai.draft = "";
       sendAIMessage(screenAIPrompt(""));
     }, 1000);
   }
@@ -11177,10 +11192,10 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   }
   function aiComposerHtml() {
     const model = currentAIModel();
-    const placeholder = state.ai.pendingImage ? "Ask about this screenshot…" : (model.kind === "image" ? "Describe the image you want to generate…" : (model.kind === "vision" ? "Ask about a screenshot, or attach one…" : (model.local ? "Ask the on-device model…" : "Message Multi-AI…")));
+    const placeholder = state.ai.pendingImage ? "Ask about this screenshot…" : (model.kind === "image" ? "Describe the image you want to generate…" : (model.kind === "vision" ? "Ask about a screenshot, or attach one…" : (model.local ? "Ask the on-device model…" : (model.id === "nova" ? "Ask Nova to build, fix or explain something…" : "Message Multi-AI…"))));
     const aiWait = aiCooldownRemaining();
     const sendLabel = aiWait > 0 ? `Wait ${aiWait}s` : icon(state.ai.busy ? "loader" : "send", state.ai.busy ? "icon spinner" : "icon");
-    const noteLeft = model.local ? `On this device • ~${model.size} first download, then private & offline` : (model.id === "byok" ? "Your own API • no Nexus limit" : aiQuotaText());
+    const noteLeft = model.local ? `On this device • ~${model.size} first download, then private & offline` : (model.id === "byok" ? "Your own API • no Nexus limit" : (model.id === "nova" ? `Nova coding agent${state.ai.unlimitedRun && isAdminUser() ? " • Unlimited run on" : ""} • ${aiQuotaText()}` : aiQuotaText()));
     return `<div class="ai-composer-wrap">
       ${aiAttachmentsHtml()}${aiScreenPreviewHtml()}
       <div class="ai-composer">
@@ -11192,7 +11207,10 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
           <button type="button" class="ai-tool-btn" data-ai-action="snap" title="Capture this tab or screen and send to AI">${icon("camera")} Snap Tab</button>
           <button type="button" class="ai-tool-btn ${state.ai.web ? "is-on" : ""}" data-ai-action="toggle-web" aria-pressed="${state.ai.web ? "true" : "false"}" title="Search the web first and ground the answer in the results">${icon("globe")} Web</button>
           <button type="button" class="ai-tool-btn ${state.ai.agent ? "is-on" : ""}" data-ai-action="toggle-agent" aria-pressed="${state.ai.agent ? "true" : "false"}" title="Agent mode: searches the web, plans the steps and gives an action plan">${icon("cpu")} Agent</button>
+          ${model.id === "nova" ? `<button type="button" class="ai-tool-btn" data-ai-action="nova-image" title="Make an AI image from your message">${icon("image")} Image</button>` : ""}
+          ${model.id === "nova" && isAdminUser() ? `<button type="button" class="ai-tool-btn ${state.ai.unlimitedRun ? "is-on" : ""}" data-ai-action="toggle-unlimited" aria-pressed="${state.ai.unlimitedRun ? "true" : "false"}" title="Dev only — Nova keeps working turn after turn until you press Stop">${icon("repeat")} ${state.ai.unlimitedRun ? "Stop unlimited" : "Unlimited run"}</button>` : ""}
           <select class="select ai-mode-select" data-ai-screen-mode aria-label="Screen AI mode" title="${attr(`Screen AI: ${screenAIModeDef().hint}`)}">${SCREEN_AI_MODES.map(m => `<option value="${m.id}" ${state.ai.screenMode === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
+          <select class="select ai-mode-select" data-ai-screen-engine aria-label="Screen AI engine" title="How Screen AI reads the screen: a vision model, or on-device OCR that sends only the text">${[["vision", "Vision model"], ["ocr", "OCR + text AI"]].map(([id, label]) => `<option value="${id}" ${state.ai.screenEngine === id ? "selected" : ""}>${esc(label)}</option>`).join("")}</select>
           <select class="select ai-mode-select" data-ai-style aria-label="Answer style" title="Answer style">
             <option value="concise" ${state.ai.style === "concise" ? "selected" : ""}>Concise</option>
             <option value="balanced" ${state.ai.style === "balanced" ? "selected" : ""}>Balanced</option>
@@ -11494,6 +11512,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
         logClient("ok", localDef ? "AI reply from an on-device model" : "AI reply from your own API");
         state.ai.lastRequest = null;
         saveAICurrentChat();
+        if (payload.model === "nova") novaScheduleContinue(text);
       } catch (err) {
         const message = (err && err.message) ? String(err.message) : "The request failed. Try again.";
         state.ai.messages.push({ role: "assistant", content: message, error: true, at: Date.now() });
@@ -11558,6 +11577,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       }
       logClient("ok", `AI reply via ${res.data.provider || "provider"}`);
       saveAICurrentChat();
+      if (payload.model === "nova") novaScheduleContinue(res.data.text || "");
     } else {
       const data = res.data || {};
       let message = data.error || (res.networkError ? "Could not reach the Worker. Check your connection and try again." : "The AI request failed. Try again.");
@@ -11576,6 +11596,120 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
   function retryAI() {
     if (state.ai.busy || !state.ai.lastRequest) return;
     performAIRequest(state.ai.lastRequest, { isRetry: true });
+  }
+
+  /* ---------- Nova coding-agent persona (free models, Dev-only Unlimited run, AI images) ---------- */
+
+  function saveUnlimitedRun() {
+    try { localStorage.setItem(LS.aiUnlimited, state.ai.unlimitedRun ? "1" : "0"); } catch {}
+  }
+  function toggleNovaUnlimited() {
+    if (!isAdminUser()) { toast("Unlimited run is for Dev emails.", "info", 2400); return; }
+    if (state.ai.model !== "nova") { toast("Pick the Nova model to use Unlimited run.", "info", 2400); return; }
+    state.ai.unlimitedRun = !state.ai.unlimitedRun;
+    state.ai.unlimitedTurns = 0;
+    saveUnlimitedRun();
+    renderAIPanels({ scroll: false });
+    if (state.ai.unlimitedRun) {
+      toast("Unlimited run on — Nova keeps working until you press Stop.", "info", 2800);
+      if (!state.ai.busy && state.ai.messages.some(m => m.role === "user")) setTimeout(novaUnlimitedContinue, 400);
+    } else {
+      toast("Unlimited run stopped.", "info", 2200);
+    }
+  }
+  function novaUnlimitedContinue() {
+    if (!state.ai.unlimitedRun || !isAdminUser() || state.ai.busy || !canUseAI()) return;
+    if (state.ai.model !== "nova") return;
+    if (!state.ai.messages.some(m => m.role === "user")) return;
+    if (state.ai.unlimitedTurns >= 40) {
+      state.ai.unlimitedRun = false;
+      saveUnlimitedRun();
+      state.ai.unlimitedTurns = 0;
+      renderAIPanels({ scroll: false });
+      toast("Unlimited run paused after 40 turns.", "info", 2800);
+      return;
+    }
+    state.ai.unlimitedTurns += 1;
+    sendAIMessage("Continue. Take the next concrete step on the task, using your files or code when useful. When the whole task is finished, end your reply with TASK COMPLETE.");
+  }
+  function novaScheduleContinue(replyText) {
+    if (!state.ai.unlimitedRun || !isAdminUser() || state.ai.model !== "nova") return;
+    if (/TASK COMPLETE/i.test(String(replyText || ""))) {
+      state.ai.unlimitedRun = false;
+      saveUnlimitedRun();
+      state.ai.unlimitedTurns = 0;
+      toast("Unlimited run finished — TASK COMPLETE.", "success", 2600);
+      renderAIPanels({ scroll: false });
+      return;
+    }
+    setTimeout(novaUnlimitedContinue, 1200);
+  }
+  function novaGenerateImage(promptText) {
+    if (!canUseAI()) { toast("Multi-AI is locked on F-Tier Preview.", "info", 2400); return; }
+    if (state.ai.busy) { toast("Wait for the current answer first.", "info", 1800); return; }
+    const prompt = clamp(String(promptText != null ? promptText : state.ai.draft || "").trim(), 1500);
+    if (!prompt) { toast("Describe the image you want Nova to make.", "warn"); return; }
+    state.ai.draft = "";
+    state.ai.pendingImage = ""; state.ai.pendingName = "";
+    state.ai.messages.push({ role: "user", content: `Make an image: ${prompt}`, at: Date.now() });
+    renderAIPanels({ scroll: true });
+    performAIRequest({ model: "image", messages: [{ role: "user", content: prompt }] }, {});
+  }
+
+  /* ---------- Screen AI OCR engine (Tesseract in this browser, text sent to a free text AI) ---------- */
+
+  const TESSERACT_LIB_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+  let tesseractPromise = null;
+  let screenOcrWorker = null;
+  function loadTesseractLib() {
+    if (window.Tesseract && typeof window.Tesseract.createWorker === "function") return Promise.resolve(window.Tesseract);
+    if (!tesseractPromise) {
+      tesseractPromise = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = TESSERACT_LIB_URL;
+        script.async = true;
+        script.onload = () => resolve(window.Tesseract || null);
+        script.onerror = () => { tesseractPromise = null; reject(new Error("The OCR engine did not load.")); };
+        document.head.appendChild(script);
+      });
+    }
+    return tesseractPromise;
+  }
+  async function screenOcrRead(dataUrl) {
+    const T = await loadTesseractLib();
+    if (!T || typeof T.createWorker !== "function") throw new Error("The OCR engine did not load.");
+    if (!screenOcrWorker) screenOcrWorker = await T.createWorker("eng");
+    const result = await screenOcrWorker.recognize(dataUrl);
+    return String(result && result.data && result.data.text || "").replace(/[ \t]+\n/g, "\n").trim();
+  }
+  async function sendScreenOcr(dataUrl, typed) {
+    state.ai.ocrBusy = true;
+    let text = "";
+    try { text = await screenOcrRead(dataUrl); }
+    catch (err) {
+      state.ai.ocrBusy = false;
+      toast((err && err.message) || "Screen OCR failed — using the vision model instead.", "warn", 3200);
+      state.ai.pendingImage = dataUrl;
+      state.ai.pendingName = "Screen capture";
+      if (!isLimitedGuest()) state.ai.model = "vision";
+      sendAIMessage(screenAIPrompt(typed));
+      return;
+    }
+    state.ai.ocrBusy = false;
+    if (!text) {
+      toast("No readable text found — asking the vision model instead.", "info", 2600);
+      state.ai.pendingImage = dataUrl;
+      state.ai.pendingName = "Screen capture";
+      if (!isLimitedGuest()) state.ai.model = "vision";
+      sendAIMessage(screenAIPrompt(typed));
+      return;
+    }
+    const current = state.ai.model;
+    if (current === "vision" || current === "image") {
+      state.ai.model = isLimitedGuest() ? "fast" : "fast";
+    }
+    state.ai.draft = "";
+    sendAIMessage(`${screenAIPrompt(typed)}\n\nText read from the screen:\n${text.slice(0, 6000)}`);
   }
 
   function readFileAsDataUrl(file) {
@@ -11722,11 +11856,16 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     try { data = await grabFrameFromStream(stream); }
     catch (err) { toast(err.message || "Could not capture the screen.", "error"); return; }
     stopScreenShare(false);
+    const typed = state.ai.draft.trim();
+    state.ai.draft = "";
+    if (state.ai.screenEngine === "ocr") {
+      if (state.ai.busy) { toast("Wait for the current answer first.", "info", 2000); return; }
+      sendScreenOcr(data, typed);
+      return;
+    }
     state.ai.pendingImage = data;
     state.ai.pendingName = "Screen capture";
     if (!isLimitedGuest()) state.ai.model = "vision";
-    const typed = state.ai.draft.trim();
-    state.ai.draft = "";
     sendAIMessage(screenAIPrompt(typed));
   }
 
@@ -11749,6 +11888,11 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       await new Promise(resolve => setTimeout(resolve, 460));
       const data = await grabFrameFromStream(stream);
       try { stream.getTracks().forEach(t => t.stop()); } catch {}
+      if (state.ai.screenEngine === "ocr") {
+        sendScreenOcr(data, "");
+        toast("Screenshot sent to Screen AI", "success", 2400);
+        return;
+      }
       state.ai.pendingImage = data;
       state.ai.pendingName = "Active tab capture";
       if (!isLimitedGuest()) state.ai.model = "vision";
@@ -13858,6 +14002,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
         <section class="settings-section">
           <h3>${icon("sliders")} Preferences &amp; data</h3>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingAutoHealth" ${s.autoHealth ? "checked" : ""}><span class="switch-track"></span><span>Auto-check proxy health on load and once a day</span></label></div>
+          <div class="field-row"><label class="switch"><input type="checkbox" id="settingReduceMotion" ${s.reduceMotion ? "checked" : ""}><span class="switch-track"></span><span>Reduce motion — fewer animations and transitions</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingMusicMini" ${s.musicMini ? "checked" : ""}><span class="switch-track"></span><span>Show the mini music player on other pages</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingCloakAlways" ${s.cloakAlways ? "checked" : ""}><span class="switch-track"></span><span>Always use Internet Cloak — open every web link in the full-window cloak</span></label></div>
                     <div class="field-row"><label class="field-label" for="settingAccent">Color pattern</label><select class="select" id="settingAccent">${Object.keys(ACCENT_THEMES).map(key => `<option value="${key}" ${accentKey() === key ? "selected" : ""}>${esc(ACCENT_THEMES[key].label)}</option>`).join("")}</select><p class="field-help">Changes only the accent color used for primary buttons, links, the active sidebar row and focus rings. Saved in this browser and reset by Clear local data.</p></div>
@@ -13934,6 +14079,9 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     state.settings.autoHealth = autoHealth ? Boolean(autoHealth.checked) : state.settings.autoHealth;
     const musicMini = $("#settingMusicMini");
     state.settings.musicMini = musicMini ? Boolean(musicMini.checked) : state.settings.musicMini;
+    const reduceMotionEl = $("#settingReduceMotion");
+    state.settings.reduceMotion = reduceMotionEl ? Boolean(reduceMotionEl.checked) : state.settings.reduceMotion;
+    applyReduceMotion(state.settings.reduceMotion);
     const cloakAlways = $("#settingCloakAlways");
     state.settings.cloakAlways = cloakAlways ? Boolean(cloakAlways.checked) : state.settings.cloakAlways;
     const perfEl = $("#settingPerfMode");
@@ -14423,6 +14571,15 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       toast(`Model set to ${currentAIModel().name}`, "success", 2000);
       return;
     }
+    if (action === "nova-image") {
+      const scope = el.closest("[data-ai-surface]");
+      const input = scope ? scope.querySelector("[data-ai-input]") : null;
+      const prompt = input && input.value.trim() ? input.value : state.ai.draft;
+      if (input) input.value = "";
+      novaGenerateImage(prompt);
+      return;
+    }
+    if (action === "toggle-unlimited") { toggleNovaUnlimited(); return; }
     if (action === "suggestion") {
       const prompt = el.dataset.prompt || "";
       const model = el.dataset.model || "fast";
@@ -15553,6 +15710,12 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     if (target.matches("[data-ai-screen-mode]")) {
       state.ai.screenMode = SCREEN_AI_MODES.some(m => m.id === target.value) ? target.value : "quiz";
       try { localStorage.setItem(LS.aiScreenMode, state.ai.screenMode); } catch {}
+      return;
+    }
+    if (target.matches("[data-ai-screen-engine]")) {
+      state.ai.screenEngine = target.value === "ocr" ? "ocr" : "vision";
+      try { localStorage.setItem(LS.aiScreenEngine, state.ai.screenEngine); } catch {}
+      toast(state.ai.screenEngine === "ocr" ? "Screen AI will read the screen with OCR and send only the text." : "Screen AI will send the screenshot to a vision model.", "info", 2400);
       return;
     }
     if (target.matches("[data-ai-autoread-sec]")) {
@@ -19535,6 +19698,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
     applyPerfMode();
     applyThemeMode(themeKey());
     applyLayoutMode(layoutKey());
+    applyReduceMotion(Boolean(state.settings && state.settings.reduceMotion));
     document.documentElement.classList.toggle("is-hidden", document.hidden);
     document.addEventListener("visibilitychange", () => {
       document.documentElement.classList.toggle("is-hidden", document.hidden);

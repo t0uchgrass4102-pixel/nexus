@@ -3386,3 +3386,13 @@ html body .page-head h1 { letter-spacing: -0.03em !important; }
 .ai-catalog-title span { font-size: 10.5px; color: var(--muted); }
 .ai-catalog-head .spacer { flex: 1; }
 .ai-catalog-card .field-help { margin: 0; }
+
+
+
+/* 5.0.0 — Nova coding agent, Nexus Cloud models, OCR Screen AI, reduce motion */
+html[data-reduced-motion="1"] *, html[data-reduced-motion="1"] *::before, html[data-reduced-motion="1"] *::after {
+  animation-duration: .001ms !important;
+  animation-delay: 0s !important;
+  transition-duration: .001ms !important;
+  scroll-behavior: auto !important;
+}

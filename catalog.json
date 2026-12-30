@@ -1,5 +1,5 @@
 {
-  "version": "4.9.0",
+  "version": "5.0.0",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -431,7 +431,8 @@
       { "id": "vision", "name": "Vision & Screenshot Pro", "short": "Reads images", "kind": "vision", "icon": "eye", "description": "Analyzes screenshots, mistakes, UI details, and text in images." },
       { "id": "reasoning", "name": "Homework & Study Helper", "short": "Step by step", "kind": "text", "icon": "graduation-cap", "description": "Explains problems carefully and checks its work." },
       { "id": "coding", "name": "Coding Assistant", "short": "Build and debug", "kind": "text", "icon": "code", "description": "Writes, reviews, and fixes code with brief explanations." },
-      { "id": "image", "name": "Image Generator", "short": "Creates images", "kind": "image", "icon": "image", "description": "Generates an image from your prompt using Pollinations." }
+      { "id": "image", "name": "Image Generator", "short": "Creates images", "kind": "image", "icon": "image", "description": "Generates an image from your prompt using Pollinations." },
+      { "id": "nova", "name": "Nova — coding agent", "short": "Code, images, workspace", "kind": "text", "icon": "sparkles", "description": "Nexus's coding-agent persona: plans, writes and debugs code, sends files to Workspace and makes AI images. Dev emails get Unlimited run." }
     ]
   },
   "music": {
@@ -451,6 +452,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "Nova coding agent, the 30 free cloud models and OCR Screen AI come to Nexus (5.0.0)",
+      "items": [
+        "Nova is Nexus's coding-agent persona on top of the free models: it plans, writes complete files in file: blocks your replies can open in Workspace, and makes AI images from the chat with the Image button. Dev emails also get Unlimited run, which keeps Nova working turn after turn until you press Stop or it finishes with TASK COMPLETE.",
+        "All 30 free cloud models from ElWeb's AI Studio are in the Multi-AI Hub under Nexus Cloud: OVH endpoints (GPT-OSS 120B/20B, Llama 3.3 70B, Qwen 3.8/3.6/3.5, DeepSeek V4.1 Flash, Gemma 4 26B, Mistral Small 3.2, Nemotron 3 Omni, Qwen2.5-VL 72B and Qwen3-VL 30B), Kilo Gateway's free models (Kilo Auto, Solar Mini 4.5, Flint 1.1, LFM3, Intellect 4, Nemotron Super VL/Nano Omni/3.5 Lightning), Grex's free models (Gemma 4 31B, DeepSeek V4, Kimi K4, GLM 5.3, Llama 4 Maverick, Auto), FreeAI 35B, plus Nexus Auto.",
+        "Screen AI now has ElWeb's OCR engine option: switch the screen engine to OCR + text AI and Nexus reads the shared screen or screenshot on-device with Tesseract and sends only the text to a free text model (every 5–30 seconds with Auto-read).",
+        "Settings has a Reduce motion switch that turns off animations across Nexus."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "ElWeb parity: Workspace files + console + Code AI, model catalog, Auto-read Screen AI (4.9.0)",
