@@ -1,5 +1,5 @@
 {
-  "version": "5.7.1",
+  "version": "5.8.0",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -452,6 +452,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-30",
+      "title": "Cleanup: tidy sidebar and a calmer Home page (5.8.0)",
+      "items": [
+        "The sidebar now shows six main pages — Home, Multi-AI Hub, Web Proxies, Movies, Music and Games — and puts everything else under a collapsible More tools section that opens by itself when you're on one of those pages. Dev Tools sits in its own Dev group and shows Owner or Admin.",
+        "Home is much quieter: the search box, eight Quick tools tiles and the Ask Nexus AI card are up front. Instant Play, the full tool grid, How Nexus works and Core status moved into a collapsible All tools, Instant Play and status section.",
+        "White and orange are unchanged, and every page and route is still one tap or two away."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "Dev Tools names the owner-only controls Owner Tools (5.7.1)",

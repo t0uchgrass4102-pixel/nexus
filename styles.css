@@ -3441,3 +3441,29 @@ html[data-reduced-motion="1"] *, html[data-reduced-motion="1"] *::before, html[d
 .shield-row .row-title { display: block; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shield-row .row-sub { display: block; font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shield-row .row-end { display: inline-flex; gap: 4px; flex: none; }
+
+
+
+/* 5.8.0 — Cleanup: tidy sidebar with More tools, quieter Home page */
+.nav-more > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 6px; user-select: none; }
+.nav-more > summary::-webkit-details-marker { display: none; }
+.nav-more > summary::after { content: "▾"; font-size: 10px; line-height: 1; color: var(--muted-2); }
+.nav-more[open] > summary::after { content: "▴"; }
+.nav-more > summary:hover { color: var(--text-2); }
+.home-quick-tools { margin-top: 16px; }
+.home-tools-grid-quick { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+.home-more { margin-top: 16px; border: 1px solid var(--border); border-radius: 14px; background: #fff; overflow: hidden; }
+.home-more > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 14px; cursor: pointer; font-size: 12.5px; font-weight: 650; color: var(--text-2); user-select: none; }
+.home-more > summary::-webkit-details-marker { display: none; }
+.home-more > summary span { display: inline-flex; align-items: center; gap: 7px; }
+.home-more > summary::after { content: "▾"; font-size: 11px; color: var(--muted-2); }
+.home-more[open] > summary::after { content: "▴"; }
+.home-more[open] > summary { border-bottom: 1px solid var(--border); }
+.home-more > summary:hover { background: #f9fafb; }
+.home-more-body { padding: 12px; gap: 12px; }
+.home-more-body .home-tools { margin-top: 0; }
+.home-more-body .home-tools-grid .home-tool { min-height: 54px; }
+html[data-theme="dark"] .home-more { background: var(--n-surface) !important; border-color: var(--n-border) !important; }
+html[data-theme="dark"] .home-more > summary { color: var(--n-text-2) !important; }
+html[data-theme="dark"] .home-more[open] > summary { border-color: var(--n-border) !important; }
+html[data-theme="dark"] .home-more > summary:hover { background: var(--n-hover) !important; }

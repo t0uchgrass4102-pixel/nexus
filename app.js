@@ -2468,38 +2468,35 @@
     const groups = [
       { label: "Main", items: [
         { route: "home", label: "Home", icon: "home" },
-        { route: "recents", label: "Recents", icon: "clock" },
-        { route: "favorites", label: "Favorites", icon: "star" },
-        { route: "calls", label: "Calls", icon: "mic" },
-        { route: "messages", label: "Messages", icon: "message-circle" },
-        { route: "friends", label: "Friends", icon: "users" },
-        { cloak: true, label: "Internet Cloak", icon: "layers" },
-        { route: "trust", label: "How It Works", icon: "shield" },
-        { route: "whats-new", label: "What's New", icon: "sparkles", badge: "New", badgeClass: "nav-badge" }
-      ]},
-      { label: "Entertainment", items: [
-        { route: "games", label: "Games", icon: "gamepad" },
+        { route: "ai", label: "Multi-AI Hub", icon: "bot", lockedWhenPreview: true },
+        { route: "proxies", label: "Web Proxies", icon: "globe" },
         { route: "movies", label: "Movies", icon: "film" },
-        { route: "soundboard", label: "Soundboard", icon: "volume-2" }
+        { route: "music", label: "Music", icon: "headphones" },
+        { route: "games", label: "Games", icon: "gamepad" }
       ]},
-      { label: "Apps & Tools", items: [
-        { route: "social", label: "Social & Media", icon: "share-2", subs: [
-          { route: "youtube", label: "YouTube", icon: "play" },
-          { route: "tiktok", label: "TikTok", icon: "music" },
-          { route: "roblox", label: "Roblox", icon: "box" }
-        ]},
+      { label: "More tools", collapsible: true, items: [
+        { route: "youtube", label: "YouTube", icon: "play" },
+        { route: "tiktok", label: "TikTok", icon: "music" },
+        { route: "roblox", label: "Roblox", icon: "box" },
+        { route: "social", label: "Social & Media", icon: "share-2" },
         { route: "notes", label: "Notes & Planner", icon: "clipboard" },
         { route: "workspace", label: "Workspace", icon: "code" },
         { route: "quiz", label: "Quiz & Study Tools", icon: "book-open" },
-        { route: "music", label: "Music", icon: "headphones" },
         { route: "chromebook", label: "Simulations", icon: "laptop" },
-        { route: "proxies", label: "Web Proxies", icon: "globe" },
-        { route: "ai", label: "Multi-AI Hub", icon: "bot", lockedWhenPreview: true }
+        { route: "soundboard", label: "Soundboard", icon: "volume-2" },
+        { route: "messages", label: "Messages", icon: "message-circle" },
+        { route: "calls", label: "Calls", icon: "mic" },
+        { route: "friends", label: "Friends", icon: "users" },
+        { route: "recents", label: "Recents", icon: "clock" },
+        { route: "favorites", label: "Favorites", icon: "star" },
+        { cloak: true, label: "Internet Cloak", icon: "layers" },
+        { route: "trust", label: "How It Works", icon: "shield" },
+        { route: "whats-new", label: "What's New", icon: "sparkles", badge: "New", badgeClass: "nav-badge" }
       ]}
     ];
     if (isAdminUser()) {
-      groups.push({ label: "Admin", items: [
-        { route: "devtools", label: "Dev Tools", icon: "terminal", badge: "Admin", badgeClass: "nav-badge nav-badge-dev" }
+      groups.push({ label: "Dev", items: [
+        { route: "devtools", label: "Dev Tools", icon: "terminal", badge: isDevManagerUser() ? "Owner" : "Admin", badgeClass: "nav-badge nav-badge-dev" }
       ]});
     }
     return groups;
@@ -2528,17 +2525,26 @@
 
   function renderSidebar() {
     const groups = navGroups();
-    dom.sidebarNav.innerHTML = groups.map(group => `
-      <div class="nav-group">
-        <div class="nav-label">${esc(group.label)}</div>
-        ${group.items.map(item => `
+    dom.sidebarNav.innerHTML = groups.map(group => {
+      const itemsHtml = group.items.map(item => `
           ${navItemHtml(item)}
           ${Array.isArray(item.subs) ? `<div class="nav-sublinks">${item.subs.map(sub => {
             const subLocked = isLimitedGuest() && !guestRouteAllowed(sub.route);
             return `<button type="button" class="nav-sublink ${state.currentRoute === sub.route ? "is-active" : ""} ${subLocked ? "is-locked" : ""}" data-route="${attr(sub.route)}" ${state.currentRoute === sub.route ? 'aria-current="page"' : ""}>${icon(sub.icon)}${esc(sub.label)}${subLocked ? `<span class="nav-lock" title="Locked for Guest">${icon("lock")}</span>` : ""}</button>`;
           }).join("")}</div>` : ""}
-        `).join("")}
-      </div>`).join("");
+        `).join("");
+      if (group.collapsible) {
+        const hasActive = group.items.some(item => item.route === state.currentRoute || (Array.isArray(item.subs) && item.subs.some(sub => sub.route === state.currentRoute)));
+        return `<details class="nav-group nav-more"${hasActive ? " open" : ""}>
+          <summary class="nav-label nav-more-summary">${esc(group.label)}</summary>
+          ${itemsHtml}
+        </details>`;
+      }
+      return `<div class="nav-group">
+        <div class="nav-label">${esc(group.label)}</div>
+        ${itemsHtml}
+      </div>`;
+    }).join("");
     dom.sidebarBottom.innerHTML = `
       <button type="button" class="nav-item" data-action="settings">${icon("settings")}<span class="nav-text">Settings</span><span class="nav-chevron">${icon("chevron-right")}</span></button>
       <button type="button" class="nav-item" data-action="blank-launcher">${icon("external-link")}<span class="nav-text">about:blank Launcher</span><span class="nav-chevron">${icon("chevron-right")}</span></button>
@@ -3067,11 +3073,20 @@
     if (/^[a-z0-9-]+(\.[a-z]{2,})(\/[^\s]*)?$/i.test(text) && !/\s/.test(text)) { openInNexusBrowser(`https://${text}`); return; }
     openInNexusBrowser(searchEngineUrl(text));
   }
-  function homeToolTilesHtml() {
+  const HOME_QUICK_TOOLS = [
+    { route: "ai", label: "Multi-AI Hub", icon: "bot" },
+    { route: "youtube", label: "YouTube", icon: "play" },
+    { route: "movies", label: "Movies", icon: "film" },
+    { route: "music", label: "Music", icon: "headphones" },
+    { route: "games", label: "Games", icon: "gamepad" },
+    { route: "proxies", label: "Proxy Browser", icon: "globe" },
+    { route: "notes", label: "Notes & Planner", icon: "clipboard" },
+    { route: "chromebook", label: "Simulations", icon: "laptop" }
+  ];
+  function homeToolTilesHtml(mode = "all") {
     const tools = [
       { route: "games", label: "Games", icon: "gamepad" },
       { route: "portals", label: "Portals", icon: "layout-grid" },
-      
       { route: "music", label: "Music", icon: "headphones" },
       { route: "soundboard", label: "Soundboard", icon: "volume-2" },
       { route: "messages", label: "Messages", icon: "message-circle" },
@@ -3080,7 +3095,6 @@
       { route: "roblox", label: "Roblox", icon: "box" },
       { route: "chromebook", label: "Simulations", icon: "laptop" },
       { route: "cloud", label: "Cloud", icon: "cloud" },
-      
       { route: "notes", label: "Notes & Planner", icon: "clipboard" },
       { route: "quiz", label: "Quiz & Study", icon: "book-open" },
       { route: "social", label: "Social", icon: "share-2" },
@@ -3090,9 +3104,15 @@
       { route: "favorites", label: "Favorites", icon: "star" },
       { route: "whats-new", label: "What's New", icon: "sparkles" },
       { route: "ps5", label: "PS5 Port", icon: "gamepad" },
+      { route: "workspace", label: "Workspace", icon: "code" },
+      { route: "calls", label: "Calls", icon: "mic" },
+      { route: "friends", label: "Friends", icon: "users" },
       { route: "devtools", label: "Dev Tools", icon: "terminal", adminOnly: true }
     ];
+    if (mode === "quick") return HOME_QUICK_TOOLS.map(t => `<button type="button" class="home-tool" data-route="${attr(t.route)}">${icon(t.icon)}<span>${esc(t.label)}</span></button>`).join("");
+    const quickRoutes = new Set(HOME_QUICK_TOOLS.map(t => t.route));
     return tools
+      .filter(t => !quickRoutes.has(t.route))
       .filter(t => !t.adminOnly || isAdminUser())
       .map(t => `<button type="button" class="home-tool" data-route="${attr(t.route)}">${icon(t.icon)}<span>${esc(t.label)}</span></button>`)
       .join("");
@@ -3170,12 +3190,12 @@
         </form>
       </section>
 
-      <section class="card home-core-card" id="homeCoreStatus" aria-label="Core status">${coreStatusHtml()}</section>
-
-      <section class="card home-instant-card" aria-label="Instant Play">
-        <div class="card-title">${icon("zap")} Instant Play — no sign-up <span class="spacer"></span><button type="button" class="text-btn" data-route="games">All games</button></div>
-        <div class="chip-row home-instant-row">${arcadeListView().slice(0, 8).map(g => `<button type="button" class="chip" data-home-arcade="${attr(g.id)}">${icon(g.icon || "gamepad", "icon icon-sm")} ${esc(g.title)}</button>`).join("")}</div>
-        <p class="field-help">Tap a game and it starts right away — no download, no sign-up.</p>
+      <section class="home-tools home-quick-tools" aria-label="Quick tools">
+        <div class="row-between home-tools-head">
+          <div><h2>Quick tools</h2><p class="small muted">The pages you open most.</p></div>
+          <button type="button" class="btn btn-sm" data-route="whats-new">${icon("sparkles", "icon icon-sm")} What's New</button>
+        </div>
+        <div class="home-tools-grid home-tools-grid-quick">${homeToolTilesHtml("quick")}</div>
       </section>
 
       <section class="card home-ai-card" aria-label="Ask Nexus AI">
@@ -3190,14 +3210,24 @@
           </form>` : `<p class="field-help">Open <button type="button" class="text-btn" data-route="ai">Multi-AI Hub</button> for details.</p>`}
       </section>
 
-      <section class="home-tools" aria-label="All Nexus tools">
-        <div class="row-between home-tools-head">
-          <div><h2>More tools</h2><p class="small muted">Every other page is one tap away.</p></div>
-          <button type="button" class="btn btn-sm" data-route="whats-new">${icon("sparkles", "icon icon-sm")} What's New</button>
+      <details class="home-more" aria-label="All tools, Instant Play and status">
+        <summary><span>${icon("layout-grid", "icon icon-sm")} All tools, Instant Play and status</span></summary>
+        <div class="home-more-body stack">
+          <section class="card home-instant-card" aria-label="Instant Play">
+            <div class="card-title">${icon("zap")} Instant Play — no sign-up <span class="spacer"></span><button type="button" class="text-btn" data-route="games">All games</button></div>
+            <div class="chip-row home-instant-row">${arcadeListView().slice(0, 8).map(g => `<button type="button" class="chip" data-home-arcade="${attr(g.id)}">${icon(g.icon || "gamepad", "icon icon-sm")} ${esc(g.title)}</button>`).join("")}</div>
+            <p class="field-help">Tap a game and it starts right away — no download, no sign-up.</p>
+          </section>
+          <section class="home-tools" aria-label="All Nexus tools">
+            <div class="row-between home-tools-head">
+              <div><h2>All tools</h2><p class="small muted">Every other page in one place.</p></div>
+            </div>
+            <div class="home-tools-grid">${homeToolTilesHtml("all")}</div>
+            <div class="home-trust-row"><button type="button" class="btn" data-route="trust">${icon("shield")} How Nexus works — what it does and does not do</button></div>
+          </section>
+          <section class="card home-core-card" id="homeCoreStatus" aria-label="Core status">${coreStatusHtml()}</section>
         </div>
-        <div class="home-tools-grid">${homeToolTilesHtml()}</div>
-        <div class="home-trust-row"><button type="button" class="btn" data-route="trust">${icon("shield")} How Nexus works — what it does and does not do</button></div>
-      </section>`;
+      </details>`;
   }
 
 
@@ -13872,7 +13902,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.7.1",
+        version: (state.catalog && state.catalog.version) || "5.8.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
