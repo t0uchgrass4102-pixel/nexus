@@ -3446,44 +3446,107 @@
       .join("");
   }
   function welcomeBodyHtml() {
-    return `<div class="stack">
-      <div class="notice is-info">${icon("sparkles")}<div><strong>Nexus is free for the whole school.</strong> No ads, no tracking, no fee. One place for free AIs, movies, music, games, notes, quiz tools, a private browser and an anti-blocker cloak.</div></div>
-      <div class="trust-grid">
-        <section class="card" aria-label="Everything in one place">
-          <div class="card-title">${icon("zap")} Everything in one place</div>
-          <ul class="trust-list">
-            <li><strong>Multi-AI Hub:</strong> free cloud and on-device models with no credits, including homework help, coding help, vision and image making.</li>
-            <li><strong>Movies &amp; Music:</strong> public-domain films from the Internet Archive plus full free songs with queues, playlists and a mini player.</li>
-            <li><strong>Games &amp; Arcade:</strong> 14 Instant Play games, an online room for two-player matches, and a game portal directory.</li>
-            <li><strong>Notes, Quiz &amp; Focus:</strong> a homework planner, flashcards, trivia and a study timer that stay on the device.</li>
-            <li><strong>Browser &amp; Internet Cloak:</strong> pages open through the Nexus Worker, with find, zoom, reader, read aloud and bookmarks.</li>
-            <li><strong>Anti-Blocker:</strong> passive Teacher Shield, tab disguise and stealth links for GoGuardian, Securly, Lightspeed and more.</li>
-          </ul>
-        </section>
-        <section class="card" aria-label="Why Nexus instead of ElWeb">
-          <div class="card-title">${icon("check-circle")} Why Nexus instead of ElWeb</div>
-          <ul class="trust-list">
-            <li><strong>Your whole school gets in on day one:</strong> an owner adds the school email domain and every student and teacher signs in with no code as full B-Tier.</li>
-            <li><strong>More than a proxy:</strong> ElWeb is a clean proxy window; Nexus adds AI, movies, music, games, notes, quiz, focus timer and a full cloak toolkit.</li>
-            <li><strong>Quieter and private:</strong> no ads on Nexus's own pages, no ad slots added to pages, nothing sent to advertisers, and passwords are never read by Lens or Reader.</li>
-            <li><strong>Built for Chromebooks, iPads and phones:</strong> installs like an app and keeps its shell for offline use.</li>
-            <li><strong>Teachers stay in control:</strong> owner tools for codes, Guest Mode, whitelist/blacklist, school broadcast, lockdown and a security shield.</li>
-          </ul>
-        </section>
-      </div>
-      <section class="card" aria-label="For your school">
-        <div class="card-title">${icon("graduation-cap")} For your school</div>
-        <ol class="howto-list">
-          <li><span class="step-num">1</span><span><strong>Owners add the school domain.</strong> Owner Panel → School access → type <span class="inline-code">myschool.org</span> → Add domain. Every email at that domain now signs in with no code as B-Tier.</span></li>
-          <li><span class="step-num">2</span><span><strong>Tell everyone where to go.</strong> Share the Nexus link or a stealth entry address like <span class="inline-code">/classroom</span> or <span class="inline-code">/docs</span>, and send one school broadcast from the Owner Panel.</span></li>
-          <li><span class="step-num">3</span><span><strong>Manage people in seconds.</strong> Blacklist one email, add Guest Mode for visitors, make B/C/F codes for other schools or events, and turn on whitelist-only mode or lockdown whenever you need.</span></li>
-        </ol>
+    const faq = [
+      ["What is Nexus?", "Nexus is a free portal that runs in your browser. One place for free AI models, public pages through its proxy, public-domain movies, music, instant-play games, notes and study tools — no install, no sign up and no fee. A Cloudflare Worker does the work behind it."],
+      ["What is Internet Cloak?", "Internet Cloak is the full-window browser inside Nexus. Open it from the sign-in page, the sidebar or /cloak: a small top bar for the address, Back, Reload and Exit, and a large frame for the page. Links, forms and images stay routed through Nexus, and the tab can be disguised as a school page."],
+      ["What are the movies, music and games?", "Cloak Hub adds public-domain films from the Internet Archive, free songs with queues and playlists, 14 instant-play games, an arcade room for two players and nine simulated devices — all in the same window."],
+      ["Is Nexus really free?", "Yes. Nexus adds no ads, no tracking and no fee. AI, movies, music, games and proxy pages are included on every access level, with no credits to buy."],
+      ["Do I need an account or an access code?", "No. Type an email and press Continue, use Continue without email, or sign in with Google — nothing to sign up for and no code to remember. Standard gives the mid AI models, screen sharing and every page; owner emails also get every model and the Owner Panel."],
+      ["Can I log in or pay through Nexus?", "Nexus is built for reading public pages. Sites keep their own cookies in a private jar, but do not enter sensitive passwords or payment details — for important accounts and payments, use the original site."],
+      ["Why do some websites look broken?", "Pages that need many background requests, video streaming, cross-site logins or bot checks can look broken through a proxy. Use the original site if a page does not work."],
+      ["Does Nexus hide my traffic from everyone?", "No. Proxied sites see the Nexus Worker's connection instead of your own address, but your network can still see that you use Nexus, and Nexus is not a VPN."],
+      ["Which pages work best?", "News, articles, wikis, documentation, public games and search results — public pages you read once and move on from."]
+    ];
+    return `<div class="why">
+      <header class="why-hero">
+        <p class="why-eyebrow">Why Nexus</p>
+        <h2>Less clutter between you and the page.</h2>
+        <p class="why-lede">Open public pages, free AI, movies, music and games in one clean window — without installing anything, creating an account, or adding another step to your workflow.</p>
+        <div class="why-actions">
+          <button type="button" class="btn btn-primary" data-why-action="start">Try it with any public page</button>
+          <button type="button" class="btn" data-why-action="faq">Read the common questions</button>
+        </div>
+      </header>
+
+      <section class="why-panel" aria-label="How the route works">
+        <p class="why-eyebrow">How the route works</p>
+        <h3>Sites see Nexus, not your connection.</h3>
+        <p class="why-copy">Your browser asks Nexus for the page. Nexus fetches it from the site and passes it back, rewritten so links, styles and images keep working.</p>
+        <div class="why-route" role="img" aria-label="You request the page, Nexus fetches it, the website answers">
+          <div class="why-node"><span class="why-node-k">You</span><span class="why-node-v">Request the page</span></div>
+          <span class="why-route-arrow" aria-hidden="true">→</span>
+          <div class="why-node is-accent"><span class="why-node-k">Nexus</span><span class="why-node-v">Fetch the page</span></div>
+          <span class="why-route-arrow" aria-hidden="true">→</span>
+          <div class="why-node"><span class="why-node-k">Website</span><span class="why-node-v">Answer</span></div>
+        </div>
       </section>
-      <section class="card" aria-label="Install Nexus like an app">
-        <div class="card-title">${icon("laptop")} Install it like an app</div>
-        <p class="field-help"><strong>Chromebook or Chrome:</strong> open Nexus, then use the install icon in the address bar or ⋮ → Cast, save and share → Install page as app. <strong>iPhone or iPad:</strong> Share → Add to Home Screen. Nexus opens full screen, installs in one tap, and keeps the app shell for offline use.</p>
+
+      <ol class="why-points">
+        <li><span class="why-num">01</span><div><h4>Paste, search, open.</h4><p>Use a full link or type a question. Search results open through the same clean window, with no extra tab or extension.</p></div></li>
+        <li><span class="why-num">02</span><div><h4>More than a proxy window.</h4><p>Free AI models, public-domain movies, music, instant-play games, notes and a study timer sit beside the page you asked for.</p></div></li>
+        <li><span class="why-num">03</span><div><h4>No ads added.</h4><p>Nexus puts no ad slots, pop-ups or tracking scripts on its own pages. What you see is the tool and the page you asked for.</p></div></li>
+        <li><span class="why-num">04</span><div><h4>Works in your browser.</h4><p>No app, extension, account or access code. Use it on a Chromebook, iPad or phone, then close the tab when you are done.</p></div></li>
+        <li><span class="why-num">05</span><div><h4>Honest about the limits.</h4><p>Nexus is built for reading public pages and free AI, not for logging in, paying or streaming. The common questions explain what to expect.</p></div></li>
+      </ol>
+      <button type="button" class="why-textlink" data-why-action="faq">Read the common questions <span aria-hidden="true">→</span></button>
+
+      <section class="why-panel" aria-label="From link to page">
+        <p class="why-eyebrow">How it works</p>
+        <h3>From link to page in three steps.</h3>
+        <p class="why-copy">No settings to learn. Nexus does the routing, so you can get to the page and get on with your day.</p>
+        <ol class="why-steps">
+          <li><span class="why-step-num">1</span><div><strong>Paste a link or ask a question</strong><p>Type a website address, or search the web from the same box. No account, code or setup is needed.</p></div></li>
+          <li><span class="why-step-num">2</span><div><strong>Nexus fetches the page</strong><p>The Nexus Worker requests the page, follows redirects and checks that the address is public before it connects.</p></div></li>
+          <li><span class="why-step-num">3</span><div><strong>Read and keep moving</strong><p>Links, styles and images stay routed through Nexus. Use the bar to open another address, see the original or exit.</p></div></li>
+        </ol>
+        <div class="why-actions"><button type="button" class="btn btn-primary" data-why-action="start">Try it with any public page</button></div>
+      </section>
+
+      <section class="why-panel" aria-label="Why Nexus instead of ElWeb">
+        <p class="why-eyebrow">Why Nexus instead of ElWeb</p>
+        <ul class="why-vs-list">
+          <li><strong>The whole school gets in on day one.</strong> An owner adds the school domain and everyone signs in with no code, as full B-Tier.</li>
+          <li><strong>More than a proxy.</strong> ElWeb is one clean proxy window; Nexus puts AI, movies, music, games, notes and study tools around it.</li>
+          <li><strong>Nobody has to sign up.</strong> ElWeb asks people to open the proxy; Nexus lets you skip the email entirely and still unlock every page.</li>
+          <li><strong>Quieter and private.</strong> No ads on Nexus's own pages, no ad slots added to pages, and passwords are never read.</li>
+          <li><strong>Owners stay in control.</strong> The Owner Panel has codes, Guest Mode, school access, broadcasts, lockdown and a security shield.</li>
+        </ul>
+      </section>
+
+      <section class="why-faq" id="welcomeFaq" aria-label="Common questions">
+        <p class="why-eyebrow">Common questions</p>
+        <h3>Good to know before you browse.</h3>
+        <p class="why-copy">Nexus is a free portal and proxy tool, not a VPN or a private browser. Here is what it does, what it does not do, and when to use the original site instead.</p>
+        <div class="why-faq-list">
+          ${faq.map(([q, a]) => `<details class="why-faq-item"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}
+        </div>
+      </section>
+
+      <section class="why-panel why-cta" aria-label="Ready when you are">
+        <p class="why-eyebrow">Ready when you are</p>
+        <h3>One clean window to the next page.</h3>
+        <p class="why-copy">Free for the whole school. No ads, no tracking, no fee. Install it like an app any time: on Chrome or a Chromebook use the install icon in the address bar, on iPhone or iPad use Share → Add to Home Screen.</p>
+        <div class="why-actions"><button type="button" class="btn btn-primary" data-why-action="start">Open Nexus</button></div>
       </section>
     </div>`;
+  }
+  function handleWhyAction(action) {
+    if (action === "faq") {
+      const faqHost = document.getElementById("welcomeFaq");
+      if (faqHost) {
+        const first = faqHost.querySelector("details");
+        if (first) first.open = true;
+        try { faqHost.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { faqHost.scrollIntoView(); }
+      }
+      return;
+    }
+    closeModal();
+    if (!state.user) {
+      const input = document.getElementById("loginEmail");
+      if (input) { try { input.focus(); } catch {} }
+      return;
+    }
+    navigate("proxies");
   }
   function welcomeViewHtml() {
     return `${pageHeadHtml("Why Nexus", "One free home for school: AI, movies, music, games, notes and a private browser — no ads, no tracking, no sign-up fees.", `<button type="button" class="btn btn-primary" data-route="home">${icon("home")} Open Nexus</button>`, "sparkles")}
@@ -3491,12 +3554,12 @@
   }
   function openWelcomeModal() {
     openModal(modalShell({
-      title: "Why Nexus?",
-      subtitle: "What Nexus gives your whole school — free, private and ready on day one.",
+      title: "Why Nexus",
+      subtitle: "How Nexus routes a page, what it adds around it, and what it does not do.",
       iconName: "sparkles",
       size: "xl",
       body: welcomeBodyHtml(),
-      footer: `<button type="button" class="btn btn-primary" data-modal-close>Got it</button>`
+      footer: `<button type="button" class="btn" data-modal-close>Close</button><button type="button" class="btn btn-primary" data-why-action="start">Try it with any public page</button>`
     }), { type: "welcome" });
   }
 
@@ -14347,7 +14410,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.24.0",
+        version: (state.catalog && state.catalog.version) || "5.25.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -16492,6 +16555,8 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
 
     const modalClose = target.closest("[data-modal-close]");
     if (modalClose) { closeModal(); return; }
+    const whyActionEl = target.closest("[data-why-action]");
+    if (whyActionEl) { handleWhyAction(whyActionEl.dataset.whyAction || ""); return; }
     const readerActionEl = target.closest("[data-reader-action]");
     if (readerActionEl) { handleReaderAction(readerActionEl.dataset.readerAction || "", readerActionEl); return; }
     const homeArcadeEl = target.closest("[data-home-arcade]");

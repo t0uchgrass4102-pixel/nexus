@@ -1,5 +1,5 @@
 {
-  "version": "5.24.0",
+  "version": "5.25.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -462,6 +462,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Why Nexus, right on the login page (5.25.0)",
+      "items": [
+        "The sign-in page has a quiet Why Nexus block: two short lines and a See how Nexus works link, so the form stays clean.",
+        "The Why Nexus page is written for Nexus, not copied from ElWeb: how the route works, five things Nexus does differently, how it works in three steps, a Why Nexus instead of ElWeb section, and honest common questions.",
+        "Try it with any public page closes the page and puts you straight into the email box, or opens Web Proxies if you are already signed in."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Owner emails only, and Dev Tools is now the Owner Panel (5.24.0)",
