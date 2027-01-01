@@ -1,6 +1,6 @@
 {
-  "version": "5.12.0",
-  "updated": "2026-12-30",
+  "version": "5.13.0",
+  "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
     "badge": "Auto-Updated Daily • Free • All-in-One Media, Proxy & Multi-AI Hub",
@@ -55,8 +55,7 @@
     { "name": "ProxySite", "url": "https://www.proxysite.com/", "tag": "Free proxy", "note": "Free web proxy with a big server network, no install." },
     { "name": "ProxFree", "url": "https://www.proxfree.com/", "tag": "Free proxy", "note": "Free proxy running since 2011 with exit-location choices." },
     { "name": "hide.me proxy", "url": "https://hide.me/en/proxy", "tag": "Free proxy", "note": "Free web proxy with three locations and no account." },
-    { "name": "VPNBook web proxy", "url": "https://www.vpnbook.com/webproxy", "tag": "Free proxy", "note": "Free SSL web proxy, no download or signup." },
-    { "name": "ElWeb", "url": "https://elweb-upfql7.freebuff.site/", "tag": "Free portal", "note": "Free proxy browser with Cloak Hub — movies, simulators and emulators." }
+    { "name": "VPNBook web proxy", "url": "https://www.vpnbook.com/webproxy", "tag": "Free proxy", "note": "Free SSL web proxy, no download or signup." }
   ],
   "arcade": [
     { "id": "2048", "title": "2048", "blurb": "Slide tiles and reach 2048.", "controls": "Arrows / WASD or swipe", "icon": "layout-grid" },
@@ -464,6 +463,19 @@
   "changelog": [
     {
       "date": "2026-12-31",
+      "title": "Internet Cloak matches ElWeb's browser tools and adds more (5.13.0)",
+      "items": [
+        "Search engine picker on the Cloak page with DuckDuckGo, Google, Bing, Wikipedia, YouTube, GitHub, Startpage, Brave, Ecosia and Qwant, plus bangs: start a search with !g, !d, !b, !w, !yt, !gh, !s, !br, !e or !q to use another engine once. The chosen engine is remembered on this device.",
+        "Library history now has a time range picker (All time, Today, Last 7 days, Last 30 days) and understands smart search words like today, yesterday, last week and last month inside the search box.",
+        "Page tools gains Site layout (Auto / Desktop / Mobile, which chooses the screen sites see) and Page actions: Copy page text, Print page, Fullscreen and Clear Cloak data, with a status line that says what happened.",
+        "Cloak Hub appearance adds a System theme that follows the device's light or dark setting, and the Python workspace can copy the code and a terminal command like python3 ai_workspace.py.",
+        "Emulators now has a searchable directory with categories (PCs & systems, Consoles, Apps & tools) covering v86, PCjs, Infinite Mac, JSLinux, WebVM, 98.js, daedalOS, Windows 96 and 93, Internet Archive playable collections, EmulatorJS, JSNES, WebRetro, TIC-80 and Ruffle.",
+        "Movies in Cloak Hub can be sorted A–Z, newest first or oldest first, and Surprise me opens a random film in the Cloak page.",
+        "ElWeb was removed from the Web Proxies free servers list."
+      ]
+    },
+    {
+      "date": "2026-12-31",
       "title": "School-ready: school domain sign-in and the Why Nexus / Why instead of ElWeb page (5.12.0)",
       "items": [
         "School access: Dev Tools → Owner Tools now has a School access card. An owner types a school email domain (like myschool.org) and every email at that domain signs in with no access code as full B-Tier — so the whole school can start on day one. Blacklist still blocks one person, and removing the domain turns it off.",
@@ -493,7 +505,7 @@
       "date": "2026-12-31",
       "title": "More free servers from others: proxy and portal backups (5.10.0)",
       "items": [
-        "Web Proxies → Proxy nodes, service status & how it works now lists More free servers from others: CroxyProxy, ProxyOrb, BlockAway, ProxySite, ProxFree, hide.me proxy, VPNBook web proxy and ElWeb. Every one is free, needs no account, and runs on its own servers paid for by its owners — open one in a new tab if Nexus is blocked, busy or slow.",
+        "Web Proxies → Proxy nodes, service status & how it works now lists More free servers from others: CroxyProxy, ProxyOrb, BlockAway, ProxySite, ProxFree, hide.me proxy and VPNBook web proxy. Every one is free, needs no account, and runs on its own servers paid for by its owners — open one in a new tab if Nexus is blocked, busy or slow.",
         "The list comes from catalog.json (freeServers), so more free servers can be added later without code changes; only https:// links with no signup are listed.",
         "Neutral Nexus entry addresses added for /ixl, /khan and /classes alongside /classroom, /docs, /drive, /study, /homework and /schedule."
       ]
