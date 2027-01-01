@@ -398,7 +398,7 @@ async function verifySignedToken(env, token, expectedScope) {
     const payload = safeJsonParse(decoder.decode(b64urlDecode(parts[1])), null);
     if (!payload || payload.v !== 1 || payload.scope !== expectedScope) return null;
     if (!payload.sub || !payload.exp || payload.exp <= Math.floor(Date.now() / 1000)) return null;
-    if (!["admin", "dev", "B", "C", "F", "guest"].includes(payload.tier)) return null;
+    if (!["admin", "dev", "B", "C", "F", "S", "guest"].includes(payload.tier)) return null;
     return payload;
   } catch {
     return null;

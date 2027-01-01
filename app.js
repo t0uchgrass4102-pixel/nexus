@@ -1862,7 +1862,7 @@
 
   function mergeUser(user) {
     if (!user || !user.email) return null;
-    const tier = ["admin", "B", "C", "F", "guest"].includes(user.tier) ? user.tier : "F";
+    const tier = ["admin", "B", "C", "F", "S", "guest"].includes(user.tier) ? user.tier : "F";
     const def = tierDefinition(tier);
     return {
       ...user,
@@ -14115,7 +14115,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         usersHost.innerHTML = `<div class="table-wrap"><table class="data-table"><thead><tr><th>Email</th><th>Tier</th><th>Status</th><th>Section</th><th>Last seen</th><th>Flags</th></tr></thead><tbody>${data.users.map(user => `
           <tr>
             <td><div class="user-cell"><span class="avatar">${esc(String(user.email || "?").slice(0, 1).toUpperCase())}</span><button type="button" class="email-btn" data-dev-action="open-user" data-email="${attr(user.email)}" title="Open user actions">${esc(user.email)}</button></div></td>
-            <td>${user.tier && ["admin", "B", "C", "F", "guest"].includes(user.tier) ? tierBadge(user.tier, user.tierLabel) : `<span class="badge">${esc(user.tierLabel || user.tier || "—")}</span>`}</td>
+            <td>${user.tier && ["admin", "B", "C", "F", "S", "guest"].includes(user.tier) ? tierBadge(user.tier, user.tierLabel) : `<span class="badge">${esc(user.tierLabel || user.tier || "—")}</span>`}</td>
             <td>${statusBadgeHtml(user.status)}</td>
             <td>${esc(user.section || "—")}</td>
             <td>${user.lastSeen ? `<span title="${attr(formatDateTime(user.lastSeen))}">${esc(formatRelative(user.lastSeen))}</span>` : "—"}</td>
@@ -14277,7 +14277,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     openModal(modalShell({
       title: clean, subtitle: "One-click user actions apply immediately. Existing sessions pick up changes on their next heartbeat.", iconName: "user", size: "",
       body: `
-        <div class="cluster" style="margin-bottom:12px">${statusBadgeHtml(user.status)}${user.tier && ["admin", "B", "C", "F", "guest"].includes(user.tier) ? tierBadge(user.tier, user.tierLabel) : `<span class="badge">${esc(user.tierLabel || user.tier || "No tier")}</span>`}${userFlagsHtml(user)}</div>
+        <div class="cluster" style="margin-bottom:12px">${statusBadgeHtml(user.status)}${user.tier && ["admin", "B", "C", "F", "S", "guest"].includes(user.tier) ? tierBadge(user.tier, user.tierLabel) : `<span class="badge">${esc(user.tierLabel || user.tier || "No tier")}</span>`}${userFlagsHtml(user)}</div>
         <div class="diag-grid" style="margin-bottom:12px"><div class="diag-box"><span>Section</span><strong style="font-size:13px">${esc(user.section || "—")}</strong></div><div class="diag-box"><span>Last seen</span><strong style="font-size:13px">${user.lastSeen ? esc(formatRelative(user.lastSeen)) : "—"}</strong></div></div>
         ${isDevManagerUser() ? "" : `<div class="notice is-info" style="margin-bottom:10px">${icon("lock")}<div><strong>Owner Tools.</strong> Only an owner (t0uchgrass.4102@gmail.com) can change tiers, blacklist, whitelist or Guest Mode.</div></div>`}
         <div class="field-label">Whitelist / blacklist</div>
