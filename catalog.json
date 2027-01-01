@@ -1,5 +1,5 @@
 {
-  "version": "5.17.0",
+  "version": "5.17.1",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -461,6 +461,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Compact AI composer and normal scrolling on phones (5.17.1)",
+      "items": [
+        "The Multi-AI composer no longer takes over the screen on phones: Screen AI mode, Screen AI engine, Answer style and Effort now sit in one slim swipeable row instead of four full-width rows, and the main page scrolls normally through the chat instead of trapping you in a fixed box.",
+        "In the Ask AI drawer the message list keeps the space and the footer stays compact at the bottom, so you can scroll your conversation freely without a giant control bar covering it.",
+        "Vertical scrolling works everywhere on Nexus again — pages scroll normally with no hidden overflow and no oversized sticky bars."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Device detection, automatic sizing and battery status (5.17.0)",

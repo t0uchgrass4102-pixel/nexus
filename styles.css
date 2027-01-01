@@ -3665,3 +3665,26 @@ html[data-device="desktop"] .view { padding: 22px 28px 56px !important; }
 html[data-device="desktop"] .btn { min-height: 36px; }
 html[data-device="desktop"] .nav-item { height: 36px; }
 html[data-device="desktop"] .ai-tool-btn { height: 30px; font-size: 11px; }
+
+/* 5.17.1 — compact AI composer on phones and normal page scrolling */
+.ai-composer-selects { display: contents; }
+@media (max-width: 720px) {
+  .ai-full-view { height: auto !important; min-height: 0 !important; overflow: visible !important; }
+  .ai-full-view .ai-messages { overflow-y: visible; flex: none; }
+  .ai-composer-wrap { padding: 6px 8px 8px !important; }
+  .ai-composer textarea { min-height: 36px; padding: 8px 10px 2px; }
+  .ai-composer-tools { flex-wrap: wrap; row-gap: 4px; padding: 4px 4px 5px; }
+  .ai-composer-tools .spacer { display: none; }
+  .ai-send-btn { margin-left: auto; height: 28px; order: 8; }
+  .ai-composer-selects { display: flex; flex: 1 1 100%; order: 9; gap: 4px; min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 0 1px 2px; scrollbar-width: none; }
+  .ai-composer-selects::-webkit-scrollbar { display: none; }
+  .ai-composer-selects .ai-mode-select { flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; height: 27px; min-height: 27px; font-size: 11px; padding: 0 22px 0 8px; }
+  .ai-tool-btn { height: 27px; padding: 0 6px; font-size: 10.5px; }
+  .ai-composer-note { flex-direction: row; flex-wrap: wrap; gap: 2px 8px; }
+  .ai-composer-note .quota { white-space: normal; }
+}
+/* The AI drawer stays a fixed panel, but its messages get the room and its footer is compact. */
+@media (max-width: 720px) {
+  .ai-drawer .ai-composer-wrap { padding: 6px 8px max(8px, env(safe-area-inset-bottom)) !important; }
+  .ai-drawer .ai-messages { flex: 1; overflow-y: auto; }
+}

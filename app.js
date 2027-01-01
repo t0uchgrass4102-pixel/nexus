@@ -11891,6 +11891,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
           <button type="button" class="ai-tool-btn ${state.ai.agent ? "is-on" : ""}" data-ai-action="toggle-agent" aria-pressed="${state.ai.agent ? "true" : "false"}" title="Agent mode: searches the web, plans the steps and gives an action plan">${icon("cpu")} Agent</button>
           ${model.id === "nova" ? `<button type="button" class="ai-tool-btn" data-ai-action="nova-image" title="Make an AI image from your message">${icon("image")} Image</button>` : ""}
           ${model.id === "nova" && isAdminUser() ? `<button type="button" class="ai-tool-btn ${state.ai.unlimitedRun ? "is-on" : ""}" data-ai-action="toggle-unlimited" aria-pressed="${state.ai.unlimitedRun ? "true" : "false"}" title="Dev only — Nova keeps working turn after turn until you press Stop">${icon("repeat")} ${state.ai.unlimitedRun ? "Stop unlimited" : "Unlimited run"}</button>` : ""}
+          <span class="ai-composer-selects">
           <select class="select ai-mode-select" data-ai-screen-mode aria-label="Screen AI mode" title="${attr(`Screen AI: ${screenAIModeDef().hint}`)}">${SCREEN_AI_MODES.map(m => `<option value="${m.id}" ${state.ai.screenMode === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
           <select class="select ai-mode-select" data-ai-screen-engine aria-label="Screen AI engine" title="How Screen AI reads the screen: a vision model, or on-device OCR that sends only the text">${[["vision", "Vision model"], ["ocr", "OCR + text AI"]].map(([id, label]) => `<option value="${id}" ${state.ai.screenEngine === id ? "selected" : ""}>${esc(label)}</option>`).join("")}</select>
           <select class="select ai-mode-select" data-ai-style aria-label="Answer style" title="Answer style">
@@ -11903,6 +11904,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
             <option value="balanced" ${state.ai.effort === "balanced" ? "selected" : ""}>Balanced</option>
             <option value="deep" ${state.ai.effort === "deep" ? "selected" : ""}>Deep</option>
           </select>
+          </span>
           <span class="spacer"></span>
           <button type="button" class="ai-send-btn" data-ai-action="send" aria-label="${attr(aiWait > 0 ? `Wait ${aiWait}s` : "Send message")}" ${state.ai.busy || aiWait > 0 ? "disabled" : ""}>${sendLabel}</button>
         </div>
@@ -14256,7 +14258,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.17.0",
+        version: (state.catalog && state.catalog.version) || "5.17.1",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
