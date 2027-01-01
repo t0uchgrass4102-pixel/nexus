@@ -6,7 +6,7 @@
   let active = null;
 
   function accentVar(name, fallback) { try { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback; } catch (e) { return fallback; } }
-  function accentColor() { return accentVar("--acc-400", accentColor()); }
+  function accentColor() { return accentVar("--acc-400", "#fb923c"); }
   function readBest(id) { try { return Number(localStorage.getItem(PREFIX + id) || 0) || 0; } catch (e) { return 0; } }
   function writeBest(id, value) { try { localStorage.setItem(PREFIX + id, String(value)); } catch (e) {} }
   function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }

@@ -1,5 +1,5 @@
 {
-  "version": "5.18.0",
+  "version": "5.18.1",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -461,6 +461,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Instant Play launches at the top of the page, arcade draw fix (5.18.1)",
+      "items": [
+        "Instant Play games now open at the top of the Games page right above the game cards, and Nexus scrolls them into view reliably from Home, search or the Games page — tap a game and it is on screen and running straight away.",
+        "Fixed an arcade color helper that called itself forever on the games page, which could stop Snake, Breakout, Pong and Block Stack from drawing sometimes."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Games launch instantly with one tap (5.18.0)",

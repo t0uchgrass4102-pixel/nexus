@@ -3693,11 +3693,11 @@
       ${pageHeadHtml("Games", "All of Nexus's games in one place — Instant Play games start the moment you tap them, and real games from their real sites open right inside Nexus.", `<button type="button" class="btn" data-route="cloud">${icon("cloud")} Cloud &amp; Sandbox</button><button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
       <section class="card mt-2" id="instantPlayCard" aria-label="Instant Play games">
         <div class="card-title">${icon("zap")} Instant Play <span class="spacer"></span><span class="badge">${arcade.length} games · tap to play</span></div>
-        <p class="field-help">Tap a game and it launches right here instantly — no download, no sign-up, no extra launch button.</p>
+        <p class="field-help">Tap a game and it launches right here instantly — no download, no sign-up, no extra launch button. The game opens at the top of this card.</p>
+        <div id="arcadeStage" class="arcade-stage" hidden></div>
         <div class="tool-grid arcade-grid mt-2" id="instantPlayGrid" role="group" aria-label="Instant Play games">
           ${arcade.map(g => `<button type="button" class="tool-card arcade-card" data-arcade-game="${attr(g.id)}"><span class="tool-icon">${icon(g.icon || "gamepad")}</span><span class="tool-title">${esc(g.title)}</span>${g.blurb ? `<span class="tool-sub">${esc(g.blurb)}</span>` : ""}<span class="tool-reason">${icon("play", "icon icon-sm")}Tap to play now</span></button>`).join("")}
         </div>
-        <div id="arcadeStage" class="arcade-stage" hidden></div>
       </section>
       <section class="card mt-4" id="gameLibrary" aria-label="Nexus Game Library">
         <div class="card-title">${icon("gamepad")} Nexus Game Library <span class="spacer"></span><span class="badge" data-game-sync>${esc(gameSaveStatusLabel())}</span></div>
@@ -14266,7 +14266,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.18.0",
+        version: (state.catalog && state.catalog.version) || "5.18.1",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -17435,7 +17435,14 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (!mountStage || !window.NexusArcade) return;
     mountStage.hidden = false;
     window.NexusArcade.mount(mountStage, id, { back() { stopArcadeGame(); }, room: activeRoom || undefined });
-    try { mountStage.scrollIntoView({ behavior: "smooth", block: "start" }); } catch {}
+    const bringGameIntoView = () => {
+      try {
+        const top = mountStage.getBoundingClientRect().top + window.scrollY - 76;
+        window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+      } catch { try { mountStage.scrollIntoView(); } catch {} }
+    };
+    setTimeout(bringGameIntoView, 40);
+    setTimeout(bringGameIntoView, 260);
   }
   function stopArcadeGame() {
     if (window.NexusArcade) window.NexusArcade.stop();
