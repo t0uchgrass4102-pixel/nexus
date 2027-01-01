@@ -1,5 +1,5 @@
 {
-  "version": "5.8.0",
+  "version": "5.9.0",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -21,7 +21,7 @@
       "name": "Primary Worker",
       "subtitle": "Built-in Cloudflare Worker proxy",
       "type": "worker",
-      "base": "/api/proxy?url=",
+      "base": "/api/page?url=",
       "healthUrl": "/api/health",
       "builtin": true,
       "timeoutMs": 12000
@@ -452,6 +452,18 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Anti-Blocker: Teacher Shield, filter scan, stealth entry addresses (5.9.0)",
+      "items": [
+        "Website Cloak now has an Anti-Blocker section for GoGuardian, Securly, Lightspeed, Linewize, Blocksi, Hapara, Cisco Umbrella, iboss, ContentKeeper, Bark, Gaggle and Fortinet/Palo Alto/SonicWall firewalls — with a short note on how Nexus stays out of each one.",
+        "Teacher Shield hides Nexus the moment the tab loses focus, goes to the background, or sits idle for 45 seconds: it shows the chosen decoy study page (Docs, Classroom, Khan, IXL, Princeton ISD or New Tab) and restores Nexus when you come back or press a key.",
+        "Scan this tab for school filters checks the page, scripts, iframes and frame text for filter markers and block pages, and tells you what it finds in this tab.",
+        "Turn on stealth now applies the tab disguise and turns on Teacher Shield in one tap.",
+        "New neutral stealth entry addresses on the Worker — /classroom, /docs, /drive and /study — serve the same Nexus app so the address bar never shows /nx or Nexus. They are listed as one-tap links in Anti-Blocker.",
+        "The Worker proxy now answers at the neutral address /api/page and the app and cloak use it by default, so network logs never show the word proxy; /api/proxy still works for old links and custom proxy nodes. The proxied pages, link rewriting, cookie jar, ad hiding and leak protection are unchanged."
+      ]
+    },
     {
       "date": "2026-12-30",
       "title": "Cleanup: tidy sidebar and a calmer Home page (5.8.0)",

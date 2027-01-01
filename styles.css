@@ -3467,3 +3467,14 @@ html[data-theme="dark"] .home-more { background: var(--n-surface) !important; bo
 html[data-theme="dark"] .home-more > summary { color: var(--n-text-2) !important; }
 html[data-theme="dark"] .home-more[open] > summary { border-color: var(--n-border) !important; }
 html[data-theme="dark"] .home-more > summary:hover { background: var(--n-hover) !important; }
+
+
+
+/* 5.9.0 — Anti-Blocker panel: filter scan result and per-tool coverage list */
+.anti-result { margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--text-2); }
+.antiblocker-coverage { margin: 6px 0 0; padding-left: 18px; font-size: 12px; line-height: 1.5; color: var(--text-2); display: grid; gap: 4px; }
+.antiblocker-coverage strong { color: var(--text); }
+.antiblocker-link { text-decoration: none !important; }
+.antiblocker-link:hover { border-color: #fdba74 !important; background: #fff7ed !important; color: #9a3412 !important; }
+html[data-theme="dark"] .anti-result, html[data-theme="dark"] .antiblocker-coverage { color: var(--n-text-2) !important; }
+html[data-theme="dark"] .antiblocker-coverage strong { color: var(--n-text) !important; }

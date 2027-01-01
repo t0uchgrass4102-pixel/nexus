@@ -418,7 +418,7 @@
       disguise: "docs", cloakPreset: "docs", cloakMethod: "off",
       cloakCustomTitle: "", cloakCustomFavicon: "", cloakSafeUrl: "https://www.google.com/",
       panicKey: "Ctrl+Shift+X", panicUrl: "https://www.google.com/",
-      autoBlank: false, autoHealth: true, musicMini: true, cloakAlways: true, searchEngine: "duckduckgo",
+      autoBlank: false, blurShield: false, autoHealth: true, musicMini: true, cloakAlways: true, searchEngine: "duckduckgo",
       theme: "light", layout: "classic", homeStyle: "nexus",
       defaultAiModel: "", workspaceFontSize: 13, reduceMotion: false
     },
@@ -462,7 +462,7 @@
     roblox: { query: "", sort: "top-trending", items: [], loading: false, error: "", searched: false, nextToken: "", source: "" },
     arcadeRoom: { code: "", playerId: "", game: "", seat: 0, room: null, timer: null, polling: false, error: "", bridge: null, onUpdate: null },
     tabs: { list: [], activeId: "", ready: false, pending: null },
-    panic: { active: false, preset: "", previousTitle: "", previousFavicon: "" },
+    panic: { active: false, preset: "", previousTitle: "", previousFavicon: "", auto: false },
     view: { route: "home", params: new URLSearchParams() },
     search: { query: "", results: [], open: false, activeIndex: -1 },
     palette: { open: false, query: "", results: [], activeIndex: 0 },
@@ -709,6 +709,7 @@
       })(),
       panicUrl: typeof savedSettings.panicUrl === "string" && /^https?:\/\//i.test(savedSettings.panicUrl) ? savedSettings.panicUrl : "https://www.google.com/",
       autoBlank: Boolean(savedSettings.autoBlank),
+      blurShield: Boolean(savedSettings.blurShield),
       autoHealth: savedSettings.autoHealth !== false,
       musicMini: savedSettings.musicMini !== false,
       movieCleanAudio: savedSettings.movieCleanAudio !== false,
@@ -1576,7 +1577,7 @@
       if (!state.proxyToken) return "";
       const wantedUa = options && (options.ua === "desktop" || options.ua === "mobile") ? options.ua : "";
       const ua = wantedUa || (isTikTokTarget(cleanTarget) ? "mobile" : "desktop");
-      return `${apiUrl("/api/proxy")}?url=${encodeURIComponent(cleanTarget)}&pt=${encodeURIComponent(state.proxyToken)}&ua=${ua}`;
+      return `${apiUrl("/api/page")}?url=${encodeURIComponent(cleanTarget)}&pt=${encodeURIComponent(state.proxyToken)}&ua=${ua}`;
     }
     const base = String(node.base || "").trim();
     if (!base) return "";
@@ -13902,7 +13903,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.8.0",
+        version: (state.catalog && state.catalog.version) || "5.9.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -14205,6 +14206,32 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       <div class="field-row"><label class="field-label" for="cloakPanicUrl">Panic safe URL (optional)</label><input class="field" id="cloakPanicUrl" type="url" inputmode="url" value="${attr(s.panicUrl)}" placeholder="https://www.google.com/" autocomplete="off"><p class="field-help">Saved with your cloak settings for your own reference; the panic page stays on Nexus until you close it.</p></div>
       <div class="field-row"><label class="field-label">Quick cloak pages</label><div class="chip-row"><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="classroom">Classroom</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="docs">Docs</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="school">Princeton ISD</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="ixl">IXL</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="khan">Khan Academy</button><button type="button" class="chip" data-settings-action="show-cloak-page" data-preset="newtab">New Tab</button></div><p class="field-help">Opens a simple fake page (with its own title and favicon) over Nexus. Press Escape or click any fake link to come back.</p></div>
       <label class="switch" style="margin-top:4px"><input type="checkbox" id="cloakAutoBlank" ${s.autoBlank ? "checked" : ""}><span class="switch-track"></span><span>Auto-launch about:blank when opening a <span class="inline-code">?cloak=1</span> link</span></label>
+      <div class="field-row" style="margin-top:12px">
+        <div class="card-title" style="margin-bottom:4px">${icon("shield-alert")} Anti-Blocker — GoGuardian, Securly, Lightspeed, Linewize and more</div>
+        <p class="field-help">Nexus fetches proxied pages from its Cloudflare Worker, so district DNS filters, firewalls and SSL inspection see Cloudflare — not the sites you open. Tab Disguise hides the title and favicon, about:blank Embed hides the address, and Teacher Shield hides the screen when the tab loses focus.</p>
+        <label class="switch" style="margin-top:4px"><input type="checkbox" id="cloakBlurShield" ${s.blurShield ? "checked" : ""}><span class="switch-track"></span><span>Teacher Shield: hide Nexus on blur and when idle — show the decoy study page whenever this tab goes to the background, loses focus or sits idle for 45 seconds, and restore it the moment you come back</span></label>
+        <div class="cluster mt-2"><button type="button" class="btn btn-sm" data-settings-action="anti-scan">${icon("search")} Scan this tab for school filters</button><button type="button" class="btn btn-sm btn-primary" data-settings-action="anti-stealth">${icon("ghost")} Turn on stealth now</button></div>
+        <div class="anti-result" id="antiBlockerScan" aria-live="polite">Tap Scan to check this tab for GoGuardian, Securly, Lightspeed, Linewize, Blocksi, Hapara, Cisco Umbrella, iboss, ContentKeeper, Bark, Gaggle and firewall tools.</div>
+        <details class="mt-2"><summary class="field-label" style="cursor:pointer">How Nexus stays invisible to each tool</summary>
+          <ul class="antiblocker-coverage">
+            <li><strong>GoGuardian (Admin + Teacher):</strong> Admin sees Cloudflare fetching the page instead of the target URL, plus a disguised tab title and favicon; Teacher thumbnails, tab lists and Scenes see the Docs/Classroom decoy with Teacher Shield or the panic page; tabs a teacher closes come back with the saved session.</li>
+            <li><strong>Securly (Filter, SmartPAC, Classroom, Aware):</strong> SmartPAC inspects the Cloudflare connection, Classroom thumbnails are hidden by Teacher Shield, and Aware keyword scans see the disguise title instead of Nexus.</li>
+            <li><strong>Lightspeed (Filter/Relay, SmartAgent, SmartPlay):</strong> the on-device agent sees Cloudflare traffic only; Teacher Shield hides the screen. If SmartPlay blocks YouTube, open YouTube through Nexus's proxy or mirror modes.</li>
+            <li><strong>Linewize + Classwize:</strong> content-aware AI scans the Cloudflare connection; Classwize thumbnails see the decoy page.</li>
+            <li><strong>Blocksi:</strong> tab disguise, about:blank Embed and Teacher Shield cover screen control and parent alerts.</li>
+            <li><strong>Hapara (Highlights):</strong> tab title, favicon and Teacher Shield hide screens and tab names; tabs reopen from the saved session.</li>
+            <li><strong>Cisco Umbrella:</strong> DNS filtering only sees the Cloudflare domain; if one Nexus address is blocked, use another entry (public site, preview or about:blank).</li>
+            <li><strong>iboss &amp; ContentKeeper:</strong> HTTPS/SSL inspection sees Cloudflare and the disguised title, not the pages inside Nexus.</li>
+            <li><strong>Bark for Schools &amp; Gaggle:</strong> they scan school email and Drive — Nexus never touches those accounts.</li>
+            <li><strong>Fortinet, Palo Alto, SonicWall:</strong> the gateway firewall sees only HTTPS to Cloudflare; footprint words like "proxy" stay out of the tab title and URL in about:blank.</li>
+          </ul>
+        </details>
+        <div class="field-row mt-2">
+          <label class="field-label">Stealth entry addresses</label>
+          <div class="chip-row antiblocker-links">${stealthEntryLinksHtml()}</div>
+          <p class="field-help">Neutral paths on the Worker serve the same Nexus app, so the address bar shows /classroom, /docs, /drive or /study instead of /nx — handy when a filter blocks a Nexus path or looks for the word proxy. Open one in a new tab (or use about:blank Embed) to keep Nexus out of the tab list.</p>
+        </div>
+      </div>
       <div class="cluster mt-3"><button type="button" class="btn btn-sm" data-settings-action="apply-cloak-now">${icon("wand-2")} Apply cloak now</button><button type="button" class="btn btn-sm" data-settings-action="open-blank-from-modal">${icon("external-link")} Open about:blank now</button></div>
     </section>`;
   }
@@ -14212,7 +14239,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   function readCloakFieldsFromDom() {
     const methodEl = $("#cloakMethodSelect"), presetEl = $("#cloakPresetSelect");
     const titleEl = $("#cloakCustomTitle"), favEl = $("#cloakCustomFavicon");
-    const safeEl = $("#cloakSafeUrl"), panicKeyEl = $("#cloakPanicKey"), panicUrlEl = $("#cloakPanicUrl"), autoEl = $("#cloakAutoBlank");
+    const safeEl = $("#cloakSafeUrl"), panicKeyEl = $("#cloakPanicKey"), panicUrlEl = $("#cloakPanicUrl"), autoEl = $("#cloakAutoBlank"), blurEl = $("#cloakBlurShield");
     const cloakChanged = Boolean(methodEl || presetEl);
     const method = methodEl && ["off", "tab", "blank"].includes(methodEl.value) ? methodEl.value : state.settings.cloakMethod;
     const preset = presetEl && (DISGUISES[presetEl.value] || presetEl.value === "custom") ? presetEl.value : state.settings.cloakPreset;
@@ -14227,11 +14254,12 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const panicUrl = panicRaw ? panicRaw : "https://www.google.com/";
     if (!/^https?:\/\//i.test(panicUrl)) return { ok: false, error: "Panic URL must start with http:// or https://." };
     const autoBlank = autoEl ? Boolean(autoEl.checked) : Boolean(state.settings.autoBlank);
+    const blurShield = blurEl ? Boolean(blurEl.checked) : Boolean(state.settings.blurShield);
     return {
       ok: true, cloakChanged, values: {
         cloakMethod: method, cloakPreset: preset, disguise: DISGUISES[preset] ? preset : state.settings.disguise,
         cloakCustomTitle: customTitle, cloakCustomFavicon: customFavicon, cloakSafeUrl: safeUrl,
-        panicKey, panicUrl, autoBlank
+        panicKey, panicUrl, autoBlank, blurShield
       }
     };
   }
@@ -14415,6 +14443,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const previousTitle = state.panic.previousTitle;
     const previousFavicon = state.panic.previousFavicon;
     state.panic.active = false;
+    state.panic.auto = false;
     state.panic.preset = "";
     state.panic.previousTitle = "";
     state.panic.previousFavicon = "";
@@ -14422,6 +14451,116 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     else if (state.disguiseApplied) document.title = getActiveDisguise().title;
     if (dom.appFavicon) dom.appFavicon.href = previousFavicon || state.defaultFavicon;
     logClient("info", "Panic page closed — previous page restored");
+  }
+
+  /* Anti-Blocker: Teacher Shield (hide on blur) and school-filter detection. */
+  const FILTER_SIGNATURES = [
+    { name: "GoGuardian", rx: /goguardian/i },
+    { name: "Securly", rx: /securly/i },
+    { name: "Lightspeed", rx: /lightspeed|relay\.lightspeed/i },
+    { name: "Linewize", rx: /linewize|classwize/i },
+    { name: "Blocksi", rx: /blocksi/i },
+    { name: "Hapara", rx: /hapara/i },
+    { name: "Cisco Umbrella", rx: /umbrella|opendns/i },
+    { name: "iboss", rx: /iboss/i },
+    { name: "ContentKeeper", rx: /contentkeeper/i },
+    { name: "Bark for Schools", rx: /bark\s*for\s*schools|barkschools/i },
+    { name: "Gaggle", rx: /gaggle/i },
+    { name: "Fortinet", rx: /fortinet|fortigate/i },
+    { name: "Palo Alto", rx: /paloalto|palo-alto/i },
+    { name: "SonicWall", rx: /sonicwall/i }
+  ];
+  function blurShieldPresetKey() {
+    const p = state.settings.cloakPreset || "docs";
+    return PANIC_PRESETS[p] ? p : "classroom";
+  }
+  function showBlurShield() {
+    if (!state.settings.blurShield || state.panic.active) return;
+    if (!state.user || !dom.app || dom.app.hidden) return;
+    showPanicPage(blurShieldPresetKey());
+    state.panic.auto = Boolean(state.panic.active);
+  }
+  function hideBlurShield() {
+    if (!state.panic.active || !state.panic.auto) return;
+    restorePanicPage();
+  }
+  function initBlurShield() {
+    let lastActivity = Date.now();
+    const noteActivity = () => { lastActivity = Date.now(); };
+    ["pointermove", "pointerdown", "keydown", "touchstart", "scroll", "wheel"].forEach(evt => {
+      try { document.addEventListener(evt, noteActivity, { passive: true, capture: true }); } catch { document.addEventListener(evt, noteActivity, true); }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) showBlurShield();
+      else hideBlurShield();
+    });
+    window.addEventListener("blur", () => {
+      setTimeout(() => {
+        try { if (document.hidden || !document.hasFocus()) showBlurShield(); } catch {}
+      }, 160);
+    });
+    window.addEventListener("focus", hideBlurShield);
+    document.addEventListener("pointerdown", () => { if (state.panic.active && state.panic.auto) restorePanicPage(); }, true);
+    document.addEventListener("keydown", event => {
+      if (state.panic.active && state.panic.auto && event.key !== "Escape") restorePanicPage();
+    }, true);
+    setInterval(() => {
+      if (!state.settings.blurShield || state.panic.active) return;
+      if (!state.user || !dom.app || dom.app.hidden || document.hidden) return;
+      if (Date.now() - lastActivity > 45000) showBlurShield();
+    }, 5000);
+  }
+  function stealthEntryBase() {
+    let base = "";
+    try {
+      base = state.apiBase && /^https?:\/\//i.test(state.apiBase) ? state.apiBase : location.origin;
+    } catch { base = ""; }
+    return /^https?:\/\//i.test(base) ? base.replace(/\/+$/, "") : "";
+  }
+  function stealthEntryLinksHtml() {
+    const base = stealthEntryBase();
+    if (!base) return "";
+    const host = base.replace(/^https?:\/\//i, "");
+    return [["/classroom", "Classroom"], ["/docs", "Docs"], ["/drive", "Drive"], ["/study", "Study"]]
+      .map(([path, label]) => `<a class="chip antiblocker-link" href="${attr(base + path)}" target="_blank" rel="noopener" title="${attr(label)} — ${attr(base + path)}">${esc(path)}</a>`)
+      .join("");
+  }
+  function scanSchoolFilters() {
+    const found = new Set();
+    const parts = [];
+    try {
+      parts.push(location.href);
+      document.querySelectorAll("script[src],link[href],iframe[src],img[src]").forEach(el => {
+        const url = el.getAttribute("src") || el.getAttribute("href") || "";
+        if (url && !url.startsWith("data:")) parts.push(url);
+      });
+      document.querySelectorAll("[class],[id]").forEach(el => {
+        if (el.closest && el.closest(".antiblocker-coverage")) return;
+        const cls = typeof el.className === "string" ? el.className : "";
+        if (cls || el.id) parts.push(cls + " " + el.id);
+      });
+      document.querySelectorAll("iframe").forEach(frame => {
+        try {
+          const doc = frame.contentDocument;
+          if (doc && doc.body) parts.push((doc.body.innerText || "").slice(0, 6000), doc.title || "");
+        } catch {}
+      });
+    } catch {}
+    const hay = parts.join(" ");
+    for (const sig of FILTER_SIGNATURES) if (sig.rx.test(hay)) found.add(sig.name);
+    if (/this site is blocked|page blocked|access to this (page|site) has been blocked|blocked by (your )?(school|district|network|filter|administrator)|url blocked/i.test(hay)) found.add("A school filter block page");
+    return [...found];
+  }
+  function renderAntiBlockerScan() {
+    const host = document.getElementById("antiBlockerScan");
+    if (!host) return;
+    const found = scanSchoolFilters();
+    if (found.length) {
+      host.innerHTML = `<span class="badge badge-yellow">${icon("alert-triangle", "icon icon-sm")} Detected in this tab</span> ${found.map(f => `<span class="badge">${esc(f)}</span>`).join(" ")}<div class="field-help" style="margin-top:4px">Keep Tab Disguise and Teacher Shield on, and use about:blank Embed if your URL is filtered.</div>`;
+    } else {
+      host.innerHTML = `<span class="badge badge-green">${icon("check-circle", "icon icon-sm")} No school filter detected in this tab</span><div class="field-help" style="margin-top:4px">Extensions and DNS filters do not show up in page code until they inject a block page. Tab Disguise, about:blank Embed and Teacher Shield protect you either way.</div>`;
+    }
+    return found;
   }
 
   function handlePanicKeydown(event) {
@@ -14534,7 +14673,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const oldBase = state.apiBase;
     let newBase = String(baseEl ? baseEl.value.trim() : state.apiBase).replace(/\/+$/, "");
     if (newBase && !/^https?:\/\//i.test(newBase)) { toast("Worker API Base URL must start with http:// or https://.", "warn"); return; }
-    const oldCloak = JSON.stringify({ m: state.settings.cloakMethod, p: state.settings.cloakPreset, t: state.settings.cloakCustomTitle, f: state.settings.cloakCustomFavicon, s: state.settings.cloakSafeUrl, k: state.settings.panicKey, u: state.settings.panicUrl, a: state.settings.autoBlank });
+    const oldCloak = JSON.stringify({ m: state.settings.cloakMethod, p: state.settings.cloakPreset, t: state.settings.cloakCustomTitle, f: state.settings.cloakCustomFavicon, s: state.settings.cloakSafeUrl, k: state.settings.panicKey, u: state.settings.panicUrl, a: state.settings.autoBlank, b: state.settings.blurShield });
     state.apiBase = newBase;
     lsSet(LS.apiBase, state.apiBase);
     CLIENT_KEYS.forEach(k => {
@@ -14601,7 +14740,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       persistCloakValues(cloakRead.values);
     }
     const fromGate = state.modalFromGate;
-    const cloakChanged = cloakRead ? (JSON.stringify({ m: state.settings.cloakMethod, p: state.settings.cloakPreset, t: state.settings.cloakCustomTitle, f: state.settings.cloakCustomFavicon, s: state.settings.cloakSafeUrl, k: state.settings.panicKey, u: state.settings.panicUrl, a: state.settings.autoBlank }) !== oldCloak) : false;
+    const cloakChanged = cloakRead ? (JSON.stringify({ m: state.settings.cloakMethod, p: state.settings.cloakPreset, t: state.settings.cloakCustomTitle, f: state.settings.cloakCustomFavicon, s: state.settings.cloakSafeUrl, k: state.settings.panicKey, u: state.settings.panicUrl, a: state.settings.autoBlank, b: state.settings.blurShield }) !== oldCloak) : false;
     closeModal();
     toast("Settings saved", "success", 2000);
     if (fromGate || !state.user || dom.app.hidden) {
@@ -15787,6 +15926,17 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       const preset = el && el.dataset ? el.dataset.preset || "classroom" : "classroom";
       closeModal();
       showPanicPage(preset);
+      return;
+    }
+    if (action === "anti-scan") { renderAntiBlockerScan(); return; }
+    if (action === "anti-stealth") {
+      const read = readCloakFieldsFromDom();
+      if (!read.ok) { toast(read.error, "error", 3400); return; }
+      const values = { ...read.values, cloakMethod: "tab", blurShield: true };
+      persistCloakValues(values);
+      closeModal();
+      applyCloakMethod("tab");
+      toast("Stealth is on — tab disguised and Teacher Shield hiding Nexus on blur.", "success", 3000);
       return;
     }
   }
@@ -20235,6 +20385,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
     cacheDom();
     initIconsAndPlaceholders();
     bindStaticEvents();
+    initBlurShield();
     initOffline();
     aiFileInput();
     updateTopbarScroll();
