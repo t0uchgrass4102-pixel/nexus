@@ -1,5 +1,5 @@
 {
-  "version": "5.21.0",
+  "version": "5.22.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -11,7 +11,7 @@
   "tiers": {
     "admin": { "label": "Admin", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": true },
     "guest": { "label": "Guest (limited)", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
-    "S": { "label": "Self-code", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
+    "S": { "label": "Standard", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
     "B": { "label": "B-Tier", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
     "C": { "label": "C-Tier", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
     "F": { "label": "F-Tier Preview", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false }
@@ -462,6 +462,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Simple email sign-in — no sign up, no code; Dev emails get the good models (5.22.0)",
+      "items": [
+        "The sign-in page is just your email again: type any email and press Continue — no sign up and no access code. The self-code sign-up is gone.",
+        "Normal emails get the mid AI models (Fast General AI, Vision, Homework & Study Helper, Coding Assistant) and can share their screen to the AI. Everything else in Nexus is unlocked.",
+        "Dev emails keep every model and every tool, Dev Tools included."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Access codes are back, with self-generated 1-week codes (5.21.0)",
