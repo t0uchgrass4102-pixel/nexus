@@ -691,7 +691,7 @@
     CLIENT_KEYS.forEach(k => { state.keys[k] = typeof savedKeys[k] === "string" ? savedKeys[k] : ""; });
     const savedSettings = lsGet(LS.settings, {});
     const validPreset = (savedSettings.cloakPreset && (DISGUISES[savedSettings.cloakPreset] || savedSettings.cloakPreset === "custom")) ? savedSettings.cloakPreset : (DISGUISES[savedSettings.disguise] ? savedSettings.disguise : "docs");
-    const validMethod = ["off", "tab", "blank"].includes(savedSettings.cloakMethod) ? savedSettings.cloakMethod : "off";
+    const validMethod = savedSettings.cloakMethod === "blank" ? "blank" : "tab";
     state.settings = {
       disguise: savedSettings.disguise && DISGUISES[savedSettings.disguise] ? savedSettings.disguise : (DISGUISES[validPreset] ? validPreset : "docs"),
       cloakPreset: validPreset,
@@ -709,7 +709,7 @@
       })(),
       panicUrl: typeof savedSettings.panicUrl === "string" && /^https?:\/\//i.test(savedSettings.panicUrl) ? savedSettings.panicUrl : "https://www.google.com/",
       autoBlank: Boolean(savedSettings.autoBlank),
-      blurShield: Boolean(savedSettings.blurShield),
+      blurShield: true,
       autoHealth: savedSettings.autoHealth !== false,
       musicMini: savedSettings.musicMini !== false,
       movieCleanAudio: savedSettings.movieCleanAudio !== false,
@@ -13903,7 +13903,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.9.0",
+        version: (state.catalog && state.catalog.version) || "5.9.1",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -14208,9 +14208,9 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       <label class="switch" style="margin-top:4px"><input type="checkbox" id="cloakAutoBlank" ${s.autoBlank ? "checked" : ""}><span class="switch-track"></span><span>Auto-launch about:blank when opening a <span class="inline-code">?cloak=1</span> link</span></label>
       <div class="field-row" style="margin-top:12px">
         <div class="card-title" style="margin-bottom:4px">${icon("shield-alert")} Anti-Blocker — GoGuardian, Securly, Lightspeed, Linewize and more</div>
-        <p class="field-help">Nexus fetches proxied pages from its Cloudflare Worker, so district DNS filters, firewalls and SSL inspection see Cloudflare — not the sites you open. Tab Disguise hides the title and favicon, about:blank Embed hides the address, and Teacher Shield hides the screen when the tab loses focus.</p>
-        <label class="switch" style="margin-top:4px"><input type="checkbox" id="cloakBlurShield" ${s.blurShield ? "checked" : ""}><span class="switch-track"></span><span>Teacher Shield: hide Nexus on blur and when idle — show the decoy study page whenever this tab goes to the background, loses focus or sits idle for 45 seconds, and restore it the moment you come back</span></label>
-        <div class="cluster mt-2"><button type="button" class="btn btn-sm" data-settings-action="anti-scan">${icon("search")} Scan this tab for school filters</button><button type="button" class="btn btn-sm btn-primary" data-settings-action="anti-stealth">${icon("ghost")} Turn on stealth now</button></div>
+        <p class="field-help">Nexus fetches proxied pages from its Cloudflare Worker, so district DNS filters, firewalls and SSL inspection see Cloudflare — not the sites you open. Tab Disguise is always on so the tab title and favicon show a school preset, about:blank Embed hides the address, and Teacher Shield is passive — no switch to remember.</p>
+        <p class="field-help"><strong>Teacher Shield is always on:</strong> whenever this tab goes to the background, loses focus or sits idle for 45 seconds, Nexus quietly shows the decoy study page and restores itself the moment you come back or press a key.</p>
+        <div class="cluster mt-2"><button type="button" class="btn btn-sm" data-settings-action="anti-scan">${icon("search")} Scan this tab for school filters</button></div>
         <div class="anti-result" id="antiBlockerScan" aria-live="polite">Tap Scan to check this tab for GoGuardian, Securly, Lightspeed, Linewize, Blocksi, Hapara, Cisco Umbrella, iboss, ContentKeeper, Bark, Gaggle and firewall tools.</div>
         <details class="mt-2"><summary class="field-label" style="cursor:pointer">How Nexus stays invisible to each tool</summary>
           <ul class="antiblocker-coverage">
@@ -14254,7 +14254,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const panicUrl = panicRaw ? panicRaw : "https://www.google.com/";
     if (!/^https?:\/\//i.test(panicUrl)) return { ok: false, error: "Panic URL must start with http:// or https://." };
     const autoBlank = autoEl ? Boolean(autoEl.checked) : Boolean(state.settings.autoBlank);
-    const blurShield = blurEl ? Boolean(blurEl.checked) : Boolean(state.settings.blurShield);
+    const blurShield = true;
     return {
       ok: true, cloakChanged, values: {
         cloakMethod: method, cloakPreset: preset, disguise: DISGUISES[preset] ? preset : state.settings.disguise,
@@ -14297,6 +14297,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       footer: `<button type="button" class="btn" data-modal-close>Cancel</button><button type="button" class="btn" data-settings-action="restore-cloak">${icon("rotate-ccw")} Off / Reset</button><button type="button" class="btn btn-primary" data-settings-action="save-cloak">${icon("check")} Save &amp; apply</button>`
     }), { type: "cloak" });
     syncCloakCustomFields();
+    setTimeout(() => { try { renderAntiBlockerScan(); } catch {} }, 80);
   }
 
   function openShortcutsModal() {
@@ -14475,7 +14476,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     return PANIC_PRESETS[p] ? p : "classroom";
   }
   function showBlurShield() {
-    if (!state.settings.blurShield || state.panic.active) return;
+    if (state.panic.active) return;
     if (!state.user || !dom.app || dom.app.hidden) return;
     showPanicPage(blurShieldPresetKey());
     state.panic.auto = Boolean(state.panic.active);
@@ -14505,7 +14506,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       if (state.panic.active && state.panic.auto && event.key !== "Escape") restorePanicPage();
     }, true);
     setInterval(() => {
-      if (!state.settings.blurShield || state.panic.active) return;
+      if (state.panic.active) return;
       if (!state.user || !dom.app || dom.app.hidden || document.hidden) return;
       if (Date.now() - lastActivity > 45000) showBlurShield();
     }, 5000);
@@ -15929,16 +15930,6 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       return;
     }
     if (action === "anti-scan") { renderAntiBlockerScan(); return; }
-    if (action === "anti-stealth") {
-      const read = readCloakFieldsFromDom();
-      if (!read.ok) { toast(read.error, "error", 3400); return; }
-      const values = { ...read.values, cloakMethod: "tab", blurShield: true };
-      persistCloakValues(values);
-      closeModal();
-      applyCloakMethod("tab");
-      toast("Stealth is on — tab disguised and Teacher Shield hiding Nexus on blur.", "success", 3000);
-      return;
-    }
   }
 
   function handleGenericAction(action) {

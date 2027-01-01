@@ -1,5 +1,5 @@
 {
-  "version": "5.9.0",
+  "version": "5.9.1",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -452,6 +452,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Anti-Blocker is passive: Teacher Shield and tab disguise always on (5.9.1)",
+      "items": [
+        "Teacher Shield is no longer a switch: it is always on. When the tab goes to the background, loses focus or sits idle for 45 seconds, Nexus quietly shows the decoy study page and restores itself when you come back or press a key.",
+        "Tab Disguise is passive too: Nexus loads with the selected school preset (Google Docs by default) as its tab title and favicon, and the Anti-Blocker scan runs by itself when you open Tab Cloak / Panic Mode.",
+        "The manual Turn on stealth now and Teacher Shield switches are gone; the scan button and stealth entry addresses (/classroom, /docs, /drive, /study) stay."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Anti-Blocker: Teacher Shield, filter scan, stealth entry addresses (5.9.0)",
