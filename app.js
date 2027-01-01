@@ -2561,8 +2561,11 @@
       const route = btn.dataset.route;
       const active = route === state.currentRoute || (route === "social" && ["youtube", "tiktok"].includes(state.currentRoute));
       btn.classList.toggle("is-active", active);
-      if (active) btn.setAttribute("aria-current", "page");
-      else btn.removeAttribute("aria-current");
+      if (active) {
+        btn.setAttribute("aria-current", "page");
+        const more = btn.closest("details.nav-more");
+        if (more) more.open = true;
+      } else btn.removeAttribute("aria-current");
     });
   }
 
@@ -13903,7 +13906,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.9.1",
+        version: (state.catalog && state.catalog.version) || "5.9.2",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -14188,11 +14191,10 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       <h3>${icon("shield")} Website Cloak</h3>
       <div class="field-row"><label class="field-label" for="cloakMethodSelect">Cloak method</label>
         <select class="select" id="cloakMethodSelect">
-          <option value="tab" ${s.cloakMethod === "tab" ? "selected" : ""}>Tab Disguise — change this tab's title and favicon</option>
+          <option value="tab" ${s.cloakMethod !== "blank" ? "selected" : ""}>Tab Disguise — always on: this tab shows your school preset</option>
           <option value="blank" ${s.cloakMethod === "blank" ? "selected" : ""}>about:blank Embed — open in a blank iframe and redirect this tab</option>
-          <option value="off" ${s.cloakMethod === "off" ? "selected" : ""}>Off / Reset — restore the original title and favicon</option>
         </select>
-        <p class="field-help">Tab Disguise stays on this page. about:blank Embed opens a new tab with the site in a full-screen iframe and sends this tab to your safe URL.</p>
+        <p class="field-help">Tab Disguise stays on in this page (it is passive, so there is no off switch). about:blank Embed opens a new tab with the site in a full-screen iframe and sends this tab to your safe URL.</p>
       </div>
       <div class="field-row"><label class="field-label" for="cloakPresetSelect">Appearance preset</label>
         <select class="select" id="cloakPresetSelect">${presetLabels.map(([value, label]) => `<option value="${value}" ${preset === value ? "selected" : ""}>${esc(label)}</option>`).join("")}</select>
@@ -14239,7 +14241,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   function readCloakFieldsFromDom() {
     const methodEl = $("#cloakMethodSelect"), presetEl = $("#cloakPresetSelect");
     const titleEl = $("#cloakCustomTitle"), favEl = $("#cloakCustomFavicon");
-    const safeEl = $("#cloakSafeUrl"), panicKeyEl = $("#cloakPanicKey"), panicUrlEl = $("#cloakPanicUrl"), autoEl = $("#cloakAutoBlank"), blurEl = $("#cloakBlurShield");
+    const safeEl = $("#cloakSafeUrl"), panicKeyEl = $("#cloakPanicKey"), panicUrlEl = $("#cloakPanicUrl"), autoEl = $("#cloakAutoBlank");
     const cloakChanged = Boolean(methodEl || presetEl);
     const method = methodEl && ["off", "tab", "blank"].includes(methodEl.value) ? methodEl.value : state.settings.cloakMethod;
     const preset = presetEl && (DISGUISES[presetEl.value] || presetEl.value === "custom") ? presetEl.value : state.settings.cloakPreset;
@@ -14294,7 +14296,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     openModal(modalShell({
       title: "Tab Cloak / Panic Mode", subtitle: "Choose how Nexus is cloaked, customize the title and favicon, and set a panic key. Everything is stored in this browser only.", iconName: "shield", size: "wide",
       body: `${websiteCloakFieldsHtml()}`,
-      footer: `<button type="button" class="btn" data-modal-close>Cancel</button><button type="button" class="btn" data-settings-action="restore-cloak">${icon("rotate-ccw")} Off / Reset</button><button type="button" class="btn btn-primary" data-settings-action="save-cloak">${icon("check")} Save &amp; apply</button>`
+      footer: `<button type="button" class="btn" data-modal-close>Cancel</button><button type="button" class="btn btn-primary" data-settings-action="save-cloak">${icon("check")} Save &amp; apply</button>`
     }), { type: "cloak" });
     syncCloakCustomFields();
     setTimeout(() => { try { renderAntiBlockerScan(); } catch {} }, 80);
@@ -14491,24 +14493,52 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     ["pointermove", "pointerdown", "keydown", "touchstart", "scroll", "wheel"].forEach(evt => {
       try { document.addEventListener(evt, noteActivity, { passive: true, capture: true }); } catch { document.addEventListener(evt, noteActivity, true); }
     });
+    const mediaPlaying = () => {
+      try {
+        const media = document.querySelectorAll("video, audio");
+        for (const el of media) {
+          if (el && !el.paused && !el.ended && el.readyState > 2 && el.currentTime > 0) return true;
+        }
+      } catch {}
+      return false;
+    };
+    const focusInIframe = () => {
+      try {
+        const active = document.activeElement;
+        if (!active) return false;
+        if (active.tagName === "IFRAME" || active.tagName === "FRAME") return true;
+        return Boolean(active.closest && active.closest("iframe"));
+      } catch { return false; }
+    };
+    const dialogOpen = () => {
+      try {
+        return Boolean(document.querySelector(".modal-root:not([hidden]), .palette-root:not([hidden])"));
+      } catch { return false; }
+    };
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) showBlurShield();
       else hideBlurShield();
     });
     window.addEventListener("blur", () => {
       setTimeout(() => {
-        try { if (document.hidden || !document.hasFocus()) showBlurShield(); } catch {}
+        try {
+          if (focusInIframe()) return;
+          if (document.hidden) showBlurShield();
+          else if (!document.hasFocus()) showBlurShield();
+        } catch {}
       }, 160);
     });
     window.addEventListener("focus", hideBlurShield);
     document.addEventListener("pointerdown", () => { if (state.panic.active && state.panic.auto) restorePanicPage(); }, true);
+    document.addEventListener("pointermove", () => { if (state.panic.active && state.panic.auto) restorePanicPage(); }, true);
     document.addEventListener("keydown", event => {
       if (state.panic.active && state.panic.auto && event.key !== "Escape") restorePanicPage();
     }, true);
     setInterval(() => {
       if (state.panic.active) return;
       if (!state.user || !dom.app || dom.app.hidden || document.hidden) return;
-      if (Date.now() - lastActivity > 45000) showBlurShield();
+      if (document.fullscreenElement || mediaPlaying() || focusInIframe() || dialogOpen()) { lastActivity = Date.now(); return; }
+      if (Date.now() - lastActivity > 120000) showBlurShield();
     }, 5000);
   }
   function stealthEntryBase() {
@@ -20389,9 +20419,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
       if (aiReadySafe()) { try { state.aiDc.socket.emit("directory:request"); } catch {} return; }
       callIncomingTick();
     }, 9000);
-    if (state.settings.cloakMethod === "tab") {
-      try { applyTabDisguise(); } catch {}
-    }
+    try { applyTabDisguise(); } catch {}
     bootAuth();
   }
 

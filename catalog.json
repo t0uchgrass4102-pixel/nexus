@@ -1,5 +1,5 @@
 {
-  "version": "5.9.1",
+  "version": "5.9.2",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -452,6 +452,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Glitch fixes: Teacher Shield stops false triggers, More tools stays open, disguise always applies (5.9.2)",
+      "items": [
+        "Teacher Shield no longer swaps the screen while you click or type inside an embedded page, video, game or proxy frame, while a video or song is playing, in full screen, or while a dialog or the command palette is open.",
+        "The idle shield now waits 2 minutes instead of 45 seconds, and moving the mouse, clicking, or pressing a key brings Nexus straight back.",
+        "More tools opens by itself whenever the page you open lives in that group (home tiles, search, palette, shortcuts or tabs).",
+        "Tab Disguise applies on every load, even if the page was opened in about:blank mode, and the confusing Off / Reset switch is gone so the disguise cannot be left off by accident."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Anti-Blocker is passive: Teacher Shield and tab disguise always on (5.9.1)",
