@@ -1,5 +1,5 @@
 {
-  "version": "5.15.1",
+  "version": "5.15.2",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -461,6 +461,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Fix: Nexus no longer turns into Google Docs by itself (5.15.2)",
+      "items": [
+        "Fixed the glitch where Nexus changed into another app like Google Docs: the Teacher Shield decoy screen (fake Google Docs page) no longer takes over when the tab loses focus or sits idle, and the tab title and favicon stay Nexus instead of being disguised as Google Docs.",
+        "Both anti-blocker disguises are now opt-in in Settings → Website Cloak: Cloak method has Off (default), Tab Disguise and about:blank Embed, and Teacher Shield has its own switch (off by default). Turn them on whenever you want the school decoy.",
+        "The panic key (Ctrl+Shift+X / Alt+X) still shows the Classroom decoy page and Escape returns to Nexus."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Color pattern picker shows each pattern's real color swatch (5.15.1)",

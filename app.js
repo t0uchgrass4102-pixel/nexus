@@ -449,7 +449,7 @@
       disguise: "docs", cloakPreset: "docs", cloakMethod: "off",
       cloakCustomTitle: "", cloakCustomFavicon: "", cloakSafeUrl: "https://www.google.com/",
       panicKey: "Ctrl+Shift+X", panicUrl: "https://www.google.com/",
-      autoBlank: false, blurShield: false, autoHealth: true, musicMini: true, cloakAlways: true, searchEngine: "duckduckgo",
+      autoBlank: false, blurShield: false, teacherShield: false, autoHealth: true, musicMini: true, cloakAlways: true, searchEngine: "duckduckgo",
       theme: "light", layout: "classic", homeStyle: "nexus",
       defaultAiModel: "", workspaceFontSize: 13, reduceMotion: false
     },
@@ -722,7 +722,9 @@
     CLIENT_KEYS.forEach(k => { state.keys[k] = typeof savedKeys[k] === "string" ? savedKeys[k] : ""; });
     const savedSettings = lsGet(LS.settings, {});
     const validPreset = (savedSettings.cloakPreset && (DISGUISES[savedSettings.cloakPreset] || savedSettings.cloakPreset === "custom")) ? savedSettings.cloakPreset : (DISGUISES[savedSettings.disguise] ? savedSettings.disguise : "docs");
-    const validMethod = savedSettings.cloakMethod === "blank" ? "blank" : "tab";
+    const settingsFormatOld = savedSettings.teacherShield === undefined;
+    const submittedMethod = savedSettings.cloakMethod === "tab" || savedSettings.cloakMethod === "blank" ? savedSettings.cloakMethod : "off";
+    const validMethod = settingsFormatOld ? "off" : submittedMethod;
     state.settings = {
       disguise: savedSettings.disguise && DISGUISES[savedSettings.disguise] ? savedSettings.disguise : (DISGUISES[validPreset] ? validPreset : "docs"),
       cloakPreset: validPreset,
@@ -741,6 +743,7 @@
       panicUrl: typeof savedSettings.panicUrl === "string" && /^https?:\/\//i.test(savedSettings.panicUrl) ? savedSettings.panicUrl : "https://www.google.com/",
       autoBlank: Boolean(savedSettings.autoBlank),
       blurShield: true,
+      teacherShield: savedSettings.teacherShield === true,
       autoHealth: savedSettings.autoHealth !== false,
       musicMini: savedSettings.musicMini !== false,
       movieCleanAudio: savedSettings.movieCleanAudio !== false,
@@ -14152,7 +14155,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.15.1",
+        version: (state.catalog && state.catalog.version) || "5.15.2",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -14437,11 +14440,13 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       <h3>${icon("shield")} Website Cloak</h3>
       <div class="field-row"><label class="field-label" for="cloakMethodSelect">Cloak method</label>
         <select class="select" id="cloakMethodSelect">
-          <option value="tab" ${s.cloakMethod !== "blank" ? "selected" : ""}>Tab Disguise — always on: this tab shows your school preset</option>
+          <option value="off" ${s.cloakMethod !== "tab" && s.cloakMethod !== "blank" ? "selected" : ""}>Off — Nexus keeps its own tab title and favicon</option>
+          <option value="tab" ${s.cloakMethod === "tab" ? "selected" : ""}>Tab Disguise — this tab shows your school preset</option>
           <option value="blank" ${s.cloakMethod === "blank" ? "selected" : ""}>about:blank Embed — open in a blank iframe and redirect this tab</option>
         </select>
-        <p class="field-help">Tab Disguise stays on in this page (it is passive, so there is no off switch). about:blank Embed opens a new tab with the site in a full-screen iframe and sends this tab to your safe URL.</p>
+        <p class="field-help">Off keeps Nexus's own title and favicon. Tab Disguise makes the tab title and favicon look like the preset below. about:blank Embed opens a new tab with the site in a full-screen iframe and sends this tab to your safe URL.</p>
       </div>
+      <label class="switch" style="margin-top:4px"><input type="checkbox" id="cloakTeacherShield" ${s.teacherShield ? "checked" : ""}><span class="switch-track"></span><span>Teacher Shield — show a fake Google Docs screen when this tab loses focus or sits idle for 2 minutes (off by default)</span></label>
       <div class="field-row"><label class="field-label" for="cloakPresetSelect">Appearance preset</label>
         <select class="select" id="cloakPresetSelect">${presetLabels.map(([value, label]) => `<option value="${value}" ${preset === value ? "selected" : ""}>${esc(label)}</option>`).join("")}</select>
       </div>
@@ -14456,8 +14461,8 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       <label class="switch" style="margin-top:4px"><input type="checkbox" id="cloakAutoBlank" ${s.autoBlank ? "checked" : ""}><span class="switch-track"></span><span>Auto-launch about:blank when opening a <span class="inline-code">?cloak=1</span> link</span></label>
       <div class="field-row" style="margin-top:12px">
         <div class="card-title" style="margin-bottom:4px">${icon("shield-alert")} Anti-Blocker — GoGuardian, Securly, Lightspeed, Linewize and more</div>
-        <p class="field-help">Nexus fetches proxied pages from its Cloudflare Worker, so district DNS filters, firewalls and SSL inspection see Cloudflare — not the sites you open. Tab Disguise is always on so the tab title and favicon show a school preset, about:blank Embed hides the address, and Teacher Shield is passive — no switch to remember.</p>
-        <p class="field-help"><strong>Teacher Shield is always on:</strong> whenever this tab goes to the background, loses focus or sits idle for 45 seconds, Nexus quietly shows the decoy study page and restores itself the moment you come back or press a key.</p>
+        <p class="field-help">Nexus fetches proxied pages from its Cloudflare Worker, so district DNS filters, firewalls and SSL inspection see Cloudflare — not the sites you open. Tab Disguise and Teacher Shield are optional now (both off by default so Nexus stays Nexus); turn them on above when you want the school decoy, and about:blank Embed hides the address.</p>
+        <p class="field-help"><strong>Teacher Shield (when switched on):</strong> whenever this tab goes to the background, loses focus or sits idle for 2 minutes, Nexus quietly shows the decoy study page and restores itself the moment you come back or press a key.</p>
         <div class="cluster mt-2"><button type="button" class="btn btn-sm" data-settings-action="anti-scan">${icon("search")} Scan this tab for school filters</button></div>
         <div class="anti-result" id="antiBlockerScan" aria-live="polite">Tap Scan to check this tab for GoGuardian, Securly, Lightspeed, Linewize, Blocksi, Hapara, Cisco Umbrella, iboss, ContentKeeper, Bark, Gaggle and firewall tools.</div>
         <details class="mt-2"><summary class="field-label" style="cursor:pointer">How Nexus stays invisible to each tool</summary>
@@ -14502,12 +14507,14 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const panicUrl = panicRaw ? panicRaw : "https://www.google.com/";
     if (!/^https?:\/\//i.test(panicUrl)) return { ok: false, error: "Panic URL must start with http:// or https://." };
     const autoBlank = autoEl ? Boolean(autoEl.checked) : Boolean(state.settings.autoBlank);
+    const shieldEl = $("#cloakTeacherShield");
+    const teacherShield = shieldEl ? Boolean(shieldEl.checked) : Boolean(state.settings.teacherShield);
     const blurShield = true;
     return {
       ok: true, cloakChanged, values: {
         cloakMethod: method, cloakPreset: preset, disguise: DISGUISES[preset] ? preset : state.settings.disguise,
         cloakCustomTitle: customTitle, cloakCustomFavicon: customFavicon, cloakSafeUrl: safeUrl,
-        panicKey, panicUrl, autoBlank, blurShield
+        panicKey, panicUrl, autoBlank, blurShield, teacherShield
       }
     };
   }
@@ -14516,6 +14523,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     Object.assign(state.settings, values);
     state.settings.disguise = DISGUISES[state.settings.cloakPreset] ? state.settings.cloakPreset : "docs";
     saveSettings();
+    if (!state.settings.teacherShield) { try { hideBlurShield(); } catch {} }
   }
 
   function applyCloakMethod(method) {
@@ -14724,6 +14732,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     return PANIC_PRESETS[p] ? p : "classroom";
   }
   function showBlurShield() {
+    if (!state.settings.teacherShield) return;
     if (state.panic.active) return;
     if (!state.user || !dom.app || dom.app.hidden) return;
     showPanicPage(blurShieldPresetKey());
@@ -20720,7 +20729,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
       if (aiReadySafe()) { try { state.aiDc.socket.emit("directory:request"); } catch {} return; }
       callIncomingTick();
     }, 9000);
-    try { applyTabDisguise(); } catch {}
+    try { if (state.settings.cloakMethod === "tab") applyTabDisguise(); else restoreTabDisguise(); } catch {}
     bootAuth();
   }
 
