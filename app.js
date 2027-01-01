@@ -1094,6 +1094,7 @@
       },
       tiers: FALLBACK_TIERS,
       proxies: [],
+      freeServers: [],
       games: { items: [], trendingPool: [] },
       portals: { items: [] },
       movies: { featured: [] },
@@ -1125,6 +1126,9 @@
       site: { ...base.site, ...(data.site || {}) },
       tiers: { ...FALLBACK_TIERS, ...(data.tiers || {}) },
       proxies: Array.isArray(data.proxies) ? data.proxies.filter(Boolean) : [],
+      freeServers: Array.isArray(data.freeServers)
+        ? data.freeServers.filter(s => s && typeof s.name === "string" && typeof s.url === "string" && /^https:\/\//i.test(s.url)).slice(0, 30)
+        : [],
       games: { items: Array.isArray(data.games?.items) ? data.games.items : [], trendingPool: Array.isArray(data.games?.trendingPool) ? data.games.trendingPool : [] },
       portals: { items: Array.isArray(data.portals?.items) ? data.portals.items : [] },
       movies: {
@@ -10293,6 +10297,14 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
             <div class="quick-list" role="list">${proxyServiceRowsHtml()}</div>
             <p class="proxy-help">Uses the saved health check and the daily Worker check — no new network check runs on every page load.</p>
           </section>
+          <section class="card card-quiet" aria-label="More free servers from others">
+            <div class="card-title">${icon("globe-2")} More free servers from others <span class="spacer"></span><span class="badge badge-green">Free • no signup</span></div>
+            <p class="proxy-help" style="margin-bottom:8px">Free proxy and portal sites that run on their own servers and pay for their own hosting. Open one in a new tab if Nexus is blocked, busy or slow — every one is free and needs no account.</p>
+            <div class="quick-list" role="list">
+              ${(Array.isArray(state.catalog?.freeServers) ? state.catalog.freeServers : []).map(s => `<div class="quick-row" role="listitem"><span class="row-icon">${icon("globe")}</span><span class="row-text"><span class="row-title">${esc(s.name)} <span class="badge">${esc(s.tag || "Free")}</span></span><span class="row-sub">${esc(s.note || "")}</span></span><a class="btn btn-sm" href="${attr(s.url)}" target="_blank" rel="noopener noreferrer" title="Open ${attr(s.name)} in a new tab">${icon("external-link", "icon icon-sm")} Open</a></div>`).join("") || `<p class="small muted">The list of free servers will appear once the catalog finishes loading.</p>`}
+            </div>
+            <p class="proxy-help mt-2">These sites are run by other people and companies, not by Nexus. They may show ads or change on their own — Nexus does not control them.</p>
+          </section>
           <section class="card card-quiet" aria-label="How the proxy works">
             <div class="card-title">${icon("shield")} How it works</div>
             <ol class="howto-list">
@@ -13906,7 +13918,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.9.2",
+        version: (state.catalog && state.catalog.version) || "5.10.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }

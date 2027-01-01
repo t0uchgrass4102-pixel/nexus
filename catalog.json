@@ -1,5 +1,5 @@
 {
-  "version": "5.9.2",
+  "version": "5.10.0",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -48,6 +48,16 @@
     }
   ],
   "proxyHelp": "Built-in search, ad hiding, and a panic key are included.",
+  "freeServers": [
+    { "name": "CroxyProxy", "url": "https://www.croxyproxy.com/", "tag": "Free proxy", "note": "Free web proxy browser with video support; no signup, ads on its page." },
+    { "name": "ProxyOrb", "url": "https://proxyorb.com/", "tag": "Free proxy", "note": "Free online proxy browser, no account; optional ad-free Plus." },
+    { "name": "BlockAway", "url": "https://www.blockaway.net/", "tag": "Free proxy", "note": "Free proxy for school or work, no install; premium optional." },
+    { "name": "ProxySite", "url": "https://www.proxysite.com/", "tag": "Free proxy", "note": "Free web proxy with a big server network, no install." },
+    { "name": "ProxFree", "url": "https://www.proxfree.com/", "tag": "Free proxy", "note": "Free proxy running since 2011 with exit-location choices." },
+    { "name": "hide.me proxy", "url": "https://hide.me/en/proxy", "tag": "Free proxy", "note": "Free web proxy with three locations and no account." },
+    { "name": "VPNBook web proxy", "url": "https://www.vpnbook.com/webproxy", "tag": "Free proxy", "note": "Free SSL web proxy, no download or signup." },
+    { "name": "ElWeb", "url": "https://elweb-upfql7.freebuff.site/", "tag": "Free portal", "note": "Free proxy browser with Cloak Hub — movies, simulators and emulators." }
+  ],
   "arcade": [
     { "id": "2048", "title": "2048", "blurb": "Slide tiles and reach 2048.", "controls": "Arrows / WASD or swipe", "icon": "layout-grid" },
     { "id": "snake", "title": "Snake", "blurb": "Eat, grow, don't bite yourself.", "controls": "Arrows / WASD or swipe", "icon": "activity" },
@@ -452,6 +462,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "More free servers from others: proxy and portal backups (5.10.0)",
+      "items": [
+        "Web Proxies → Proxy nodes, service status & how it works now lists More free servers from others: CroxyProxy, ProxyOrb, BlockAway, ProxySite, ProxFree, hide.me proxy, VPNBook web proxy and ElWeb. Every one is free, needs no account, and runs on its own servers paid for by its owners — open one in a new tab if Nexus is blocked, busy or slow.",
+        "The list comes from catalog.json (freeServers), so more free servers can be added later without code changes; only https:// links with no signup are listed.",
+        "Neutral Nexus entry addresses added for /ixl, /khan and /classes alongside /classroom, /docs, /drive, /study, /homework and /schedule."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Glitch fixes: Teacher Shield stops false triggers, More tools stays open, disguise always applies (5.9.2)",
