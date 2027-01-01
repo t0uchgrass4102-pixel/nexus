@@ -3496,3 +3496,4 @@ html[data-theme="dark"] .antiblocker-coverage strong { color: var(--n-text) !imp
 html[data-theme="dark"] .account-card { background: var(--n-surface) !important; border-color: var(--n-border) !important; }
 html[data-theme="dark"] .account-card .avatar-lg { background: var(--n-hover) !important; color: var(--n-text) !important; }
 html[data-theme="dark"] .account-email { color: var(--n-text-2) !important; }
+.sb-key { margin-left: auto; flex: none; font-size: 9.5px; font-weight: 700; line-height: 1.3; padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; opacity: .55; }

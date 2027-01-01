@@ -9636,10 +9636,11 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     }
     return item.url || "";
   }
-  function sbTileHtml(item) {
+  const SB_KEYS = "1234567890qwertyuiopasdfghjkl";
+  function sbTileHtml(item, keyLabel) {
     const active = state.soundboard.activeId === item.id;
     const custom = Boolean(item.custom);
-    const button = `<button type="button" class="sb-tile ${active ? "is-active" : ""}" data-sb-id="${attr(item.id)}" aria-label="Play ${attr(item.title)}"><span class="sb-ico">${icon(custom ? "music" : "volume-2")}</span><span class="sb-name">${esc(item.title)}</span>${custom ? `<span class="sb-badge">Yours</span>` : ""}</button>`;
+    const button = `<button type="button" class="sb-tile ${active ? "is-active" : ""}" data-sb-id="${attr(item.id)}" aria-label="Play ${attr(item.title)}"><span class="sb-ico">${icon(custom ? "music" : "volume-2")}</span><span class="sb-name">${esc(item.title)}</span>${keyLabel ? `<span class="sb-key" aria-hidden="true">${esc(String(keyLabel).toUpperCase())}</span>` : ""}${custom ? `<span class="sb-badge">Yours</span>` : ""}</button>`;
     if (!custom) return button;
     return `<div class="sb-tile-wrap">${button}<button type="button" class="sb-remove" data-sb-remove="${attr(item.id)}" aria-label="Remove ${attr(item.title)}" title="Remove your sound">${icon("x", "icon icon-sm")}</button></div>`;
   }
@@ -9663,13 +9664,13 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       grid.innerHTML = `<div class="sb-status">No sounds found. Try another search above.</div>` + (showMore ? sbLoadMoreHtml() : "");
       return;
     }
-    grid.innerHTML = items.map(sbTileHtml).join("") + sbLoadMoreHtml();
+    grid.innerHTML = items.map((item, idx) => sbTileHtml(item, idx < SB_KEYS.length ? SB_KEYS[idx] : "")).join("") + sbLoadMoreHtml();
   }
   function soundboardPageHtml() {
     sbLoadCache();
     const sb = state.soundboard;
     const quick = SB_QUICK.map(term => `<button type="button" class="sb-chip" data-sb-term="${attr(term)}">${esc(sbTermLabel(term))}</button>`).join("");
-    return `${pageHeadHtml("Soundboard", "Real sound buttons searched live from MyInstants — tap a tile to play, use the volume bar below, or add your own sound. No generated sounds.", "", "volume-2")}
+    return `${pageHeadHtml("Soundboard", "Real sound buttons searched live from MyInstants — tap a tile to play, use the number and letter keys (1–0, Q–P, A–L) for the matching pads, use the volume bar below, or add your own sound. No generated sounds.", "", "volume-2")}
       <div class="sb-wrap">
         <div class="sb-head"><span class="sb-brand">NEXUS</span><span class="sb-mark">${icon("volume-2")}</span></div>
         <form class="sb-search" id="sbSearchForm" autocomplete="off">
@@ -14119,7 +14120,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.14.0",
+        version: (state.catalog && state.catalog.version) || "5.14.1",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -17004,6 +17005,16 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const targetEl = target instanceof Element ? target : null;
     const isEditable = Boolean(targetEl && (targetEl.closest("input, textarea, select, [contenteditable='true']")));
 
+    if (currentRoute() === "soundboard" && !isEditable && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const sbKey = String(event.key || "").toLowerCase();
+      if (sbKey.length === 1) {
+        const sbIndex = SB_KEYS.indexOf(sbKey);
+        if (sbIndex >= 0) {
+          const sbItems = sbVisibleItems();
+          if (sbItems[sbIndex]) { event.preventDefault(); playSbSound(sbItems[sbIndex].id); return; }
+        }
+      }
+    }
     if (shortcutById("palette").matches(event)) {
       event.preventDefault();
       if (!state.user || dom.app.hidden) return;

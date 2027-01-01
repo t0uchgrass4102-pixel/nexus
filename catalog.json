@@ -1,5 +1,5 @@
 {
-  "version": "5.14.0",
+  "version": "5.14.1",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -461,6 +461,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Soundboard keyboard shortcuts like ElWeb (5.14.1)",
+      "items": [
+        "Soundboard pads now show their keyboard key and play with the number and letter keys (1–0, Q–P, A–L), just like ElWeb's soundboard. Keys are ignored while typing in the search box or a form field.",
+        "The Soundboard header notes the key legend so new users can find it."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "ElWeb parity pass: Cloak tabs, settings, downloads, demo ROMs, Google sign-in and profiles (5.14.0)",
