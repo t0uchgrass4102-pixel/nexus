@@ -1879,8 +1879,85 @@
     resetGateCodeField();
     scheduleGateCheck();
     updateGateConnection();
+    loadGoogleSignIn();
     renderMiniPlayer();
     renderFocusMini();
+  }
+
+  /* ---------- Sign in with Google (Google Identity Services ID token) ---------- */
+  const googleAuth = { configured: false, clientId: "", loaded: false };
+  function safePictureUrl(value) {
+    const s = String(value || "").trim();
+    return /^https:\/\//i.test(s) ? s : "";
+  }
+  async function loadGoogleSignIn() {
+    if (!dom.gate) return;
+    try {
+      const res = await apiFetch("/api/auth/google-config", { method: "GET", noAuth: true, noKeys: true, skipAuthHandling: true, quiet: true, timeoutMs: 6000 });
+      if (res.ok && res.data && res.data.ok && res.data.configured && res.data.clientId) {
+        googleAuth.configured = true;
+        googleAuth.clientId = String(res.data.clientId);
+        renderGoogleButton();
+      }
+    } catch {}
+  }
+  function renderGoogleButton() {
+    const wrap = document.getElementById("googleSignInWrap");
+    const holder = document.getElementById("googleSignInButton");
+    const orEl = document.getElementById("googleSignInOr");
+    if (!wrap || !holder || !googleAuth.configured) return;
+    wrap.hidden = false;
+    if (orEl) orEl.hidden = false;
+    if (holder.getAttribute("data-ready") === "1") return;
+    const start = () => {
+      try {
+        if (!window.google || !window.google.accounts || !window.google.accounts.id) return false;
+        window.google.accounts.id.initialize({ client_id: googleAuth.clientId, callback: handleGoogleCredential, ux_mode: "popup", auto_select: false, cancel_on_tap_outside: true });
+        holder.innerHTML = "";
+        window.google.accounts.id.renderButton(holder, { type: "standard", theme: "outline", size: "large", text: "continue_with", shape: "pill", width: Math.min(320, Math.max(200, window.innerWidth - 80)) });
+        holder.setAttribute("data-ready", "1");
+        return true;
+      } catch { return false; }
+    };
+    if (start()) return;
+    if (!document.getElementById("googleGsiScript")) {
+      const s = document.createElement("script");
+      s.id = "googleGsiScript";
+      s.src = "https://accounts.google.com/gsi/client";
+      s.async = true;
+      s.defer = true;
+      s.onload = () => { start(); };
+      s.onerror = () => { holder.innerHTML = '<span class="field-help">Google sign-in could not load on this network.</span>'; };
+      document.head.appendChild(s);
+    }
+  }
+  async function handleGoogleCredential(response) {
+    if (!response || !response.credential) return;
+    if (dom.loginError) dom.loginError.hidden = true;
+    let res;
+    try {
+      res = await apiFetch("/api/auth/google", { method: "POST", body: { credential: response.credential }, noAuth: true, noKeys: true, skipAuthHandling: true, timeoutMs: 18000, quiet: true });
+    } catch {
+      showLoginError("Google sign-in failed. Try again.");
+      return;
+    }
+    if (res && res.ok && res.data && res.data.ok) {
+      try { localStorage.setItem(LS.session, res.data.token); } catch {}
+      applySession(res.data);
+      logClient("ok", `Signed in with Google as ${state.user.email}`);
+      const loaded = await loadCatalog();
+      await enterApp({ catalogLoaded: loaded });
+      return;
+    }
+    const d = (res && res.data) || {};
+    if (d.code === "CODE_REQUIRED" && d.email && dom.loginEmail) {
+      dom.loginEmail.value = d.email;
+      scheduleGateCheck();
+      showLoginError(d.error || "Google verified your email. Enter your access code to finish.");
+      if (dom.loginCode) setTimeout(() => { try { dom.loginCode.focus(); } catch {} }, 40);
+      return;
+    }
+    showLoginError(d.error || (res && res.networkError ? "Could not reach the Worker to check Google sign-in." : "Google sign-in failed."));
   }
 
   function hideGate() {
@@ -1941,7 +2018,7 @@
       if (seq !== state.gateCheckSeq) return;
       state.gateCheckPending = false;
       state.gateCheck = res.ok && res.data && res.data.ok
-        ? { email: email.toLowerCase(), dev: Boolean(res.data.dev), guest: Boolean(res.data.guest), override: res.data.override || "", blocked: res.data.blocked || "" }
+        ? { email: email.toLowerCase(), dev: Boolean(res.data.dev), guest: Boolean(res.data.guest), school: Boolean(res.data.school), override: res.data.override || "", blocked: res.data.blocked || "" }
         : null;
       syncGateDevHint();
     }, 350);
@@ -2587,9 +2664,36 @@
     dom.workspaceEmail.title = u.email;
     dom.workspaceTier.innerHTML = `${tierBadge(u.tier, u.tierLabel)}<span class="truncate">${esc(statusLine)}</span>`;
     dom.workspaceMenuEmail.textContent = u.email;
-    dom.workspaceMenuTier.innerHTML = `${esc(u.tierLabel || tierDefinition(u.tier).label || u.tier)}${u.overridden ? " • override" : ""}${u.localPreview ? " • local" : ""}`;
-    dom.workspaceAvatar.textContent = String(u.email || "P").slice(0, 1).toUpperCase();
+    dom.workspaceMenuTier.innerHTML = `${esc(u.tierLabel || tierDefinition(u.tier).label || u.tier)}${u.overridden ? " • override" : ""}${u.localPreview ? " • local" : ""}${u.google ? " • Google" : ""}`;
+    const nameEl = document.getElementById("workspaceMenuName");
+    if (nameEl) { nameEl.hidden = !u.displayName; nameEl.textContent = u.displayName || ""; }
+    if (dom.workspaceAvatar) {
+      const pic = safePictureUrl(u.picture);
+      if (pic) dom.workspaceAvatar.innerHTML = `<img src="${attr(pic)}" alt="" referrerpolicy="no-referrer">`;
+      else dom.workspaceAvatar.textContent = String(u.displayName || u.email || "P").slice(0, 1).toUpperCase();
+    }
     renderGuestPreviewBar();
+  }
+
+  function settingsAccountHtml() {
+    const u = state.user || {};
+    const pic = safePictureUrl(u.picture);
+    const initial = String(u.displayName || u.email || "N").slice(0, 1).toUpperCase();
+    const avatar = pic
+      ? `<span class="avatar avatar-lg"><img src="${attr(pic)}" alt="" referrerpolicy="no-referrer"></span>`
+      : `<span class="avatar avatar-lg">${esc(initial)}</span>`;
+    return `<section class="settings-section">
+      <h3>${icon("user")} Account</h3>
+      <div class="account-card">
+        ${avatar}
+        <div class="account-meta">
+          ${u.displayName ? `<strong>${esc(u.displayName)}</strong>` : ""}
+          <span class="account-email">${esc(u.email || "")}</span>
+          <span class="cluster">${tierBadge(u.tier, u.tierLabel)}${u.google ? `<span class="badge badge-green">${icon("check-circle", "icon icon-sm")} Google verified</span>` : ""}</span>
+        </div>
+      </div>
+      <p class="field-help">${u.google ? "Signed in with Google. Your name and profile picture come from your Google account." : "Signed in with your email and access code."} Your email and profile show in the account menu at the top of the sidebar.</p>
+    </section>`;
   }
 
   function updateTopbarStatus() {
@@ -13084,6 +13188,15 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
             </form>
             <div id="devSchoolDomains" class="mt-2"><p class="small muted">Loading school domains…</p></div>
           </section>
+          <section class="card" aria-label="Google sign-in">
+            <div class="card-title">${icon("user-check")} Google sign-in <span class="spacer"></span><span class="badge">Owner Tools</span>${state.devtools.data && state.devtools.data.googleClientId ? `<span class="badge badge-green">On</span>` : `<span class="badge">Off</span>`}</div>
+            <p class="field-help" style="margin-bottom:8px">Let people sign in with Google and see their Google name and profile picture in Nexus. In Google Cloud Console create an OAuth 2.0 Client ID (Web application), add <span class="inline-code">${esc(location.origin)}</span> to <strong>Authorized JavaScript origins</strong>, then paste the Client ID here. No secret key is needed.</p>
+            <form class="input-group" id="devGoogleClientForm" autocomplete="off">
+              <input class="field" id="devGoogleClientId" type="text" placeholder="123456-abc.apps.googleusercontent.com" aria-label="Google OAuth Client ID" value="${attr((state.devtools.data && state.devtools.data.googleClientId) || "")}" ${isDevManagerUser() ? "" : "disabled"}>
+              <button type="submit" class="btn btn-primary btn-sm" ${isDevManagerUser() ? "" : "disabled"}>${icon("check", "icon icon-sm")} Save</button>
+            </form>
+            <p class="field-help" style="margin-top:6px">Once saved, a Continue with Google button appears on the sign-in page. Owner emails, school-domain emails and Guest Mode emails get straight in; everyone else still enters their access code once after Google verifies their email.</p>
+          </section>
           <section class="card" aria-label="Developer emails">
             <div class="card-title">${icon("shield")} Developer emails <span class="spacer"></span><span class="badge">Owner Tools</span><span class="badge" id="devDevelopersCount">—</span></div>
             <p class="field-help" style="margin-bottom:8px">Listed emails skip access codes and open Dev Tools, just like ElWeb's developer list. Owners (such as <strong>t0uchgrass.4102@gmail.com</strong>) can add or remove developer emails; Admins open Dev Tools with limited tools and read this list; built-in developer emails stay fixed. Gmail addresses work with or without dots, with +tags, and as googlemail.com — they all count as the same email.</p>
@@ -14006,7 +14119,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.13.0",
+        version: (state.catalog && state.catalog.version) || "5.14.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -14722,6 +14835,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const s = state.settings, k = state.keys;
     const body = `
       <div class="settings-grid">
+        ${!fromGate && state.user ? settingsAccountHtml() : ""}
         ${fromGate ? `<section class="settings-section">
           <h3>${icon("server")} Worker connection</h3>
           <div class="field-row"><label class="field-label" for="settingApiBase">Worker API Base URL</label><input class="field" id="settingApiBase" type="url" inputmode="url" value="${attr(state.apiBase)}" placeholder="https://nexus-api.yourname.workers.dev" autocomplete="off"><p class="field-help">Use your free Cloudflare Worker URL (no trailing slash). Leave blank only when the site and API share the same origin or when using local preview.</p></div>
@@ -16845,6 +16959,24 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
           loadAdminOverview({ silent: true });
         } else {
           toast(res.data && res.data.error ? res.data.error : "Could not add that school domain.", "error", 3200);
+        }
+      });
+      return;
+    }
+    if (target.id === "devGoogleClientForm") {
+      event.preventDefault();
+      const input = $("#devGoogleClientId");
+      const clientId = String(input ? input.value : "").trim();
+      if (clientId && !/^[A-Za-z0-9._-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
+        toast("Paste a Google OAuth Client ID like 123456-abc.apps.googleusercontent.com.", "warn", 3200);
+        return;
+      }
+      apiFetch("/api/admin/action", { method: "POST", body: { action: "set-google-client", clientId }, timeoutMs: 15000, quiet: true }).then(res => {
+        if (res.ok && res.data && res.data.ok) {
+          toast(clientId ? "Google sign-in is on — the Continue with Google button now shows on the sign-in page." : "Google sign-in cleared.", "success", 3400);
+          loadAdminOverview({ silent: true });
+        } else {
+          toast(res.data && res.data.error ? res.data.error : "Could not save the Google Client ID.", "error", 3200);
         }
       });
       return;

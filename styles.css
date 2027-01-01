@@ -3478,3 +3478,21 @@ html[data-theme="dark"] .home-more > summary:hover { background: var(--n-hover) 
 .antiblocker-link:hover { border-color: #fdba74 !important; background: #fff7ed !important; color: #9a3412 !important; }
 html[data-theme="dark"] .anti-result, html[data-theme="dark"] .antiblocker-coverage { color: var(--n-text-2) !important; }
 html[data-theme="dark"] .antiblocker-coverage strong { color: var(--n-text) !important; }
+
+/* 5.14.0 — Google sign-in, profile picture & account card */
+.gate-google { margin: 0 0 12px; display: grid; gap: 6px; justify-items: center; }
+.gate-google > div { min-height: 44px; width: 100%; display: flex; justify-content: center; }
+.gate-google-note { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); text-align: center; }
+.gate-or { display: flex; align-items: center; gap: 10px; margin: 2px 0 12px; color: var(--muted); font-size: 11.5px; }
+.gate-or::before, .gate-or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+.workspace-menu-head .avatar { overflow: hidden; flex: none; }
+.workspace-menu-head strong#workspaceMenuName { display: block; }
+.account-card { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); }
+.account-card .avatar-lg { width: 52px; height: 52px; min-width: 52px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px; background: var(--hover); color: var(--text); overflow: hidden; }
+.account-meta { min-width: 0; display: grid; gap: 3px; }
+.account-meta strong { font-size: 14px; }
+.account-email { font-size: 12.5px; color: var(--text-2); word-break: break-all; }
+html[data-theme="dark"] .account-card { background: var(--n-surface) !important; border-color: var(--n-border) !important; }
+html[data-theme="dark"] .account-card .avatar-lg { background: var(--n-hover) !important; color: var(--n-text) !important; }
+html[data-theme="dark"] .account-email { color: var(--n-text-2) !important; }

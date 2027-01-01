@@ -1,5 +1,5 @@
 {
-  "version": "5.13.0",
+  "version": "5.14.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -461,6 +461,21 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "ElWeb parity pass: Cloak tabs, settings, downloads, demo ROMs, Google sign-in and profiles (5.14.0)",
+      "items": [
+        "Internet Cloak now has a real tab strip like ElWeb: new tab, close, switch, new private tab, duplicate tab, reopen closed tab, and tabs restore next time you visit (each tab keeps its own back/forward history). Alt+1…9 switches tabs.",
+        "New Cloak Settings panel: default search engine, start-page shortcuts (add, remove and reset), custom search engines that use %s, appearance (Light/Dark/System, larger text, page style, zoom reset), ad blocker toggle, restore tabs, private mode, site layout, tab actions, backup export/import, browsing-data counters with clear buttons, a keyboard shortcuts table and About.",
+        "Keyboard shortcuts now work in the Cloak browser (also from inside the page): Ctrl/⌘+F find, Ctrl/⌘+D bookmark, Ctrl/⌘+H Library, Ctrl/⌘+J downloads, Ctrl/⌘+P print, Ctrl/⌘ +/−/0 zoom, Alt+←/→ back and forward, Ctrl/⌘+Shift+N private tab and Ctrl/⌘+Shift+T reopen closed tab.",
+        "Cloak Library now tracks Downloads: files you download from proxied pages are listed on this device with open and remove, and backups now include downloads, shortcuts, custom engines, tabs and settings. Copy link was added to Page tools.",
+        "Cloak Hub Real emulators now has three built-in EmulatorJS demos (NES, Game Boy and Game Boy Advance 240p Test Suite homebrew, GPL-2.0, served by the Nexus Worker) and an Install an emulator by system list with first-party download links for 27 systems.",
+        "Cloak Hub Python workspace shows the full source in a View or copy panel, adds a script filename field and ElWeb-style terminal task commands (run demo, projects, history, --help, compile, requirements).",
+        "Sign in with Google: a Continue with Google button on the sign-in gate uses Google Identity Services and the Worker checks the Google ID token (RS256 against Google's keys). Owners paste their Google OAuth Client ID in Dev Tools → Owner Tools.",
+        "Your profile now shows your Google name and profile picture: the sidebar account menu and a new Account card at the top of Settings show the picture, name, email, tier badge and Google verified badge. Email and code accounts keep their initials avatar.",
+        "School-domain emails now show the school hint on the sign-in gate correctly (fixed the school flag check)."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Internet Cloak matches ElWeb's browser tools and adds more (5.13.0)",
