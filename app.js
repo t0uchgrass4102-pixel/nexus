@@ -240,19 +240,19 @@
   }
 
   const ACCENT_THEMES = {
-    orange: { label: "Orange (default)" },
-    pink: { label: "Pink" },
-    purple: { label: "Purple" },
-    blue: { label: "Blue" },
-    green: { label: "Green" },
-    red: { label: "Red" },
-    amber: { label: "Amber gold" },
-    lime: { label: "Lime" },
-    teal: { label: "Teal" },
-    cyan: { label: "Cyan" },
-    indigo: { label: "Indigo" },
-    fuchsia: { label: "Fuchsia" },
-    graphite: { label: "Graphite" }
+    orange: { label: "Orange (default)", swatch: "#f97316" },
+    pink: { label: "Pink", swatch: "#ec4899" },
+    purple: { label: "Purple", swatch: "#8b5cf6" },
+    blue: { label: "Blue", swatch: "#3b82f6" },
+    green: { label: "Green", swatch: "#10b981" },
+    red: { label: "Red", swatch: "#ef4444" },
+    amber: { label: "Amber gold", swatch: "#f59e0b" },
+    lime: { label: "Lime", swatch: "#84cc16" },
+    teal: { label: "Teal", swatch: "#14b8a6" },
+    cyan: { label: "Cyan", swatch: "#06b6d4" },
+    indigo: { label: "Indigo", swatch: "#6366f1" },
+    fuchsia: { label: "Fuchsia", swatch: "#d946ef" },
+    graphite: { label: "Graphite", swatch: "#64748b" }
   };
   function accentKey() {
     try {
@@ -270,6 +270,23 @@
       const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
       return value || fallback;
     } catch { return fallback; }
+  }
+  function applyAccentChoice(value) {
+    if (!ACCENT_THEMES[value]) return;
+    try { localStorage.setItem(LS.accent, value); } catch {}
+    applyAccentTheme(value);
+    const select = document.getElementById("settingAccent");
+    if (select) select.value = value;
+    const swatches = document.getElementById("accentSwatches");
+    if (swatches) {
+      $$("[data-accent-pick]", swatches).forEach(btn => {
+        const on = btn.getAttribute("data-accent-pick") === value;
+        btn.classList.toggle("is-active", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+        btn.textContent = on ? "✓" : "";
+      });
+    }
+    toast(`Color pattern set to ${ACCENT_THEMES[value].label}`, "success", 2000);
   }
   function themeKey() {
     try { const saved = localStorage.getItem(LS.theme); return saved === "dark" ? "dark" : "light"; } catch { return "light"; }
@@ -14135,7 +14152,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.15.0",
+        version: (state.catalog && state.catalog.version) || "5.15.1",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -14884,7 +14901,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingReduceMotion" ${s.reduceMotion ? "checked" : ""}><span class="switch-track"></span><span>Reduce motion — fewer animations and transitions</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingMusicMini" ${s.musicMini ? "checked" : ""}><span class="switch-track"></span><span>Show the mini music player on other pages</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingCloakAlways" ${s.cloakAlways ? "checked" : ""}><span class="switch-track"></span><span>Always use Internet Cloak — open every web link in the full-window cloak</span></label></div>
-                    <div class="field-row"><label class="field-label" for="settingAccent">Color pattern</label><select class="select" id="settingAccent">${Object.keys(ACCENT_THEMES).map(key => `<option value="${key}" ${accentKey() === key ? "selected" : ""}>${esc(ACCENT_THEMES[key].label)}</option>`).join("")}</select><p class="field-help">Recolors everything orange across Nexus — buttons, links, icons, cards, gradients, the active sidebar row, focus rings, charts and games — to the chosen color. White surfaces and cards stay white. Saved in this browser and reset by Clear local data.</p></div>
+                    <div class="field-row"><label class="field-label" for="settingAccent">Color pattern</label><select class="select" id="settingAccent">${Object.keys(ACCENT_THEMES).map(key => `<option value="${key}" ${accentKey() === key ? "selected" : ""}>${esc(ACCENT_THEMES[key].label)}</option>`).join("")}</select><div class="accent-swatches" id="accentSwatches" role="group" aria-label="Color pattern swatches">${Object.keys(ACCENT_THEMES).map(key => { const on = accentKey() === key; return `<button type="button" class="accent-swatch ${on ? "is-active" : ""}" data-accent-pick="${key}" style="--sw:${ACCENT_THEMES[key].swatch}" title="${attr(ACCENT_THEMES[key].label)}" aria-label="${attr(ACCENT_THEMES[key].label)}" aria-pressed="${on ? "true" : "false"}">${on ? "✓" : ""}</button>`; }).join("")}</div><p class="field-help">Each dot shows that pattern's real color. Recolors everything orange across Nexus — buttons, links, icons, cards, gradients, the active sidebar row, focus rings, charts and games — to the chosen color. White surfaces and cards stay white. Saved in this browser and reset by Clear local data.</p></div>
           <div class="field-row"><label class="field-label" for="settingTheme">Theme</label><select class="select" id="settingTheme"><option value="light" ${s.theme !== "dark" ? "selected" : ""}>Light</option><option value="dark" ${s.theme === "dark" ? "selected" : ""}>Dark</option></select><p class="field-help">Dark theme switches every surface, card and text colour. You can also flip it from the account menu at the top of the sidebar.</p></div>
           <div class="field-row"><label class="field-label" for="settingLayout">Layout</label><select class="select" id="settingLayout"><option value="classic" ${s.layout !== "compact" ? "selected" : ""}>Classic — comfortable spacing</option><option value="compact" ${s.layout === "compact" ? "selected" : ""}>Compact — more on screen</option></select><p class="field-help">Compact shrinks the sidebar, top bar, cards and page padding so more fits on a small screen.</p></div>
           <div class="field-row"><label class="field-label" for="settingHomeStyle">Home page</label><select class="select" id="settingHomeStyle"><option value="nexus" ${s.homeStyle !== "classroom" ? "selected" : ""}>Nexus home</option><option value="classroom" ${s.homeStyle === "classroom" ? "selected" : ""}>Classroom home page</option></select><p class="field-help">Classroom home shows a school-style welcome page with announcements, upcoming assignments, this week's calendar and subject resources. The gear on that page opens settings.</p></div>
@@ -16239,6 +16256,8 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   function handleGlobalClick(event) {
     const target = event.target;
     if (!(target instanceof Element)) return;
+    const accentPick = target.closest("[data-accent-pick]");
+    if (accentPick) { applyAccentChoice(accentPick.getAttribute("data-accent-pick") || ""); return; }
     if (state.panic.active) {
       const panicOpen = target.closest("[data-panic-open]");
       if (panicOpen) {
@@ -16719,12 +16738,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       return;
     }
     if (target.id === "settingAccent") {
-      const value = String(target.value || "");
-      if (ACCENT_THEMES[value]) {
-        try { localStorage.setItem(LS.accent, value); } catch {}
-        applyAccentTheme(value);
-        toast(`Color pattern set to ${ACCENT_THEMES[value].label}`, "success", 2000);
-      }
+      applyAccentChoice(String(target.value || ""));
       return;
     }
     if (target.id === "settingSearchEngine") {

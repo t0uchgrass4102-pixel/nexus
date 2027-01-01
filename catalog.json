@@ -1,5 +1,5 @@
 {
-  "version": "5.15.0",
+  "version": "5.15.1",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -461,6 +461,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Color pattern picker shows each pattern's real color swatch (5.15.1)",
+      "items": [
+        "Settings → Color pattern now shows a row of 13 color dots, each painted in that pattern's actual color (pink, purple, blue, green, red, amber, lime, teal, cyan, indigo, fuchsia, graphite, orange) instead of plain text or an orange tint. Tap a dot to switch instantly; the selected one gets a ring and a check mark.",
+        "The color pattern dropdown and the dots stay in sync, and your choice is saved on this device as before."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Color patterns now recolor everything orange, plus 8 new patterns (5.15.0)",
