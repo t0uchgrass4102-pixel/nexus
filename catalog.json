@@ -1,5 +1,5 @@
 {
-  "version": "5.15.2",
+  "version": "5.16.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -461,6 +461,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Phone fit pass: everything on Nexus now fits the screen (5.16.0)",
+      "items": [
+        "Fixed the Multi-AI Hub toolbar spilling off the right edge on phones: the composer tools (Voice, Image, Share Screen, Snap Tab, Web, Agent, selects and Send) now wrap neatly onto rows instead of running off screen, and the mode selects take full-width rows on narrow phones.",
+        "No page can scroll sideways any more: the app shell, view, cards, modals, settings, tables, inputs and AI panel are all clamped to the screen width, long text and emails wrap, and the page itself clips any accidental overflow.",
+        "Every toolbar, row and input group now wraps on small screens: settings forms, filter bars, pill toggles, tabs, workspace toolbars, page header buttons, music dock, top bar and modal bodies all fit at 390 px and narrower.",
+        "The Multi-AI header keeps its title and icon buttons inside the panel, and the page padding is tighter on phones so cards and controls get the full width."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Fix: Nexus no longer turns into Google Docs by itself (5.15.2)",

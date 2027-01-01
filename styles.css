@@ -3547,3 +3547,79 @@ html[data-theme="dark"] .account-email { color: var(--n-text-2) !important; }
 .accent-swatch:hover { transform: scale(1.08); }
 .accent-swatch.is-active { box-shadow: 0 0 0 2px var(--n-surface, #fff), 0 0 0 4px var(--sw); }
 .accent-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 5.16.0 — phone fit pass: nothing on any page spills wider than the screen */
+html, body { max-width: 100%; overflow-x: clip; }
+@supports not (overflow: clip) { html, body { overflow-x: hidden; } }
+body { overscroll-behavior-x: none; }
+.app, .main-area, .main, .view { min-width: 0; max-width: 100%; }
+.view { overflow-wrap: break-word; }
+.view > * { min-width: 0; max-width: 100%; }
+img, svg, video, canvas, iframe, table { max-width: 100%; }
+.card, .settings-section, .tool-card, .result-card, .quick-card, .hero-card, .stat-card, .movie-card, .empty-state, .quiz-shell, .viewer-frame-wrap, .music-dock, .table-wrap, .ai-full-view, .ws-shell, .playlist-card, .note-card { min-width: 0; max-width: 100%; }
+.row-between { min-width: 0; }
+.row-between > * { min-width: 0; }
+input, select, textarea, .field, .select, .textarea { min-width: 0; max-width: 100%; }
+.field-row { min-width: 0; }
+.field-row > * { min-width: 0; }
+.input-group { flex-wrap: wrap; }
+.input-group .field { flex: 1 1 150px; }
+.msg, .msg-bubble { max-width: 100%; overflow-wrap: anywhere; }
+.modal, .palette, .sheet, .toast { max-width: calc(100vw - 12px); }
+.modal-body { overflow-x: hidden; overflow-wrap: anywhere; }
+.filter-bar .field { min-width: 0; flex: 1 1 180px; }
+.pill-toggle, .game-lib-tabs, .music-tabs { max-width: 100%; overflow-x: auto; }
+.ws-toolbar, .ws-toolbar-sub { flex-wrap: wrap; max-width: 100%; }
+.ai-panel, .ai-panel-head, .ai-model-bar, .ai-messages, .ai-composer-wrap, .ai-drawer, .ai-full-view { min-width: 0; max-width: 100%; }
+.ai-panel-title > div { min-width: 0; flex: 1; }
+.ai-panel-title h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-model-bar .select { min-width: 0; flex: 1 1 140px; max-width: 100%; }
+.ai-model-bar .btn, .ai-model-bar .ai-keys-btn { flex: 0 1 auto; min-width: 0; }
+.ai-composer-tools { flex-wrap: wrap; row-gap: 5px; }
+.ai-composer-tools .spacer { flex: 1 1 auto; }
+.ai-composer-tools .ai-mode-select { flex: 0 1 auto; max-width: 100%; }
+.ai-composer-note { flex-wrap: wrap; }
+.ai-composer-note .quota { white-space: normal; }
+.ai-screen-bar { flex-wrap: wrap; }
+.ai-suggestion { max-width: 100%; white-space: normal; height: auto; text-align: left; }
+.ai-full-view { width: 100%; }
+.ai-messages { overflow-x: hidden; }
+@media (max-width: 720px) {
+  .view { padding-left: 12px !important; padding-right: 12px !important; }
+  .broadcast-slot, .guest-preview-slot { padding-left: 12px; padding-right: 12px; }
+  .topbar { gap: 6px !important; }
+  .topbar-actions { min-width: 0; gap: 2px !important; }
+  .topbar-actions .status-pill { max-width: 104px; overflow: hidden; text-overflow: ellipsis; }
+  .row-between { flex-wrap: wrap; }
+  .page-head-actions { width: 100%; }
+  .page-head-actions .btn { flex: 1 1 auto; }
+  .ai-panel-head { flex-wrap: wrap; gap: 4px; padding: 10px 10px 8px 12px; }
+  .ai-panel-title { flex: 1 1 auto; min-width: 0; gap: 6px; }
+  .ai-panel-head .icon-btn { width: 30px; height: 30px; flex: none; }
+  .ai-composer-wrap { padding: 8px 8px 10px !important; }
+  .ai-composer-tools { padding: 5px 4px 6px; gap: 3px; }
+  .ai-tool-btn { padding: 0 6px; font-size: 10px; height: 27px; }
+  .ai-composer-tools .ai-mode-select { flex: 1 1 calc(50% - 4px); min-width: 0; height: 28px; min-height: 28px; font-size: 10.5px; }
+  .ai-composer-tools .spacer { display: none; }
+  .ai-send-btn { margin-left: auto; height: 29px; }
+  .ai-composer-note { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .ai-full-view .ai-panel-head { padding: 10px 10px 8px 12px; }
+  .ai-full-view .ai-model-bar { padding: 8px 10px; }
+  .ai-full-view .ai-messages { padding: 12px 10px 8px; }
+  .ai-full-view .msg { max-width: 94%; }
+  .ai-screen-bar { left: 4px; right: 4px; bottom: 4px; }
+  .modal-root { padding: 6px; }
+  .modal-body { padding: 12px !important; }
+  .settings-section { padding: 12px !important; }
+  .music-dock-main { flex-wrap: wrap; }
+  .dev-top-grid, .two-col, .three-col { grid-template-columns: minmax(0, 1fr); }
+  .data-table { min-width: 520px; }
+}
+@media (max-width: 420px) {
+  .ai-panel-title { flex: 1 1 calc(100% - 34px); }
+  .ai-panel-head { justify-content: flex-start; }
+  .ai-panel-head .icon-btn { width: 29px; height: 29px; }
+  .ai-composer-tools .ai-mode-select { flex: 1 1 100%; }
+  .page-head h1 { font-size: 20px !important; }
+  .data-table { min-width: 460px; }
+}
