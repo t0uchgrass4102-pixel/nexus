@@ -1,5 +1,5 @@
 {
-  "version": "5.16.0",
+  "version": "5.17.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -461,6 +461,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Device detection, automatic sizing and battery status (5.17.0)",
+      "items": [
+        "Nexus now detects what device you are on — iPhone, iPad, Android phone/tablet, Chromebook, Windows, Mac or Linux — and sizes the whole interface automatically: tighter buttons, cards, text and padding on phones, roomier touch targets on tablets, and full-size controls on computers.",
+        "Settings now has a Device & battery card showing the detected device and auto-size mode, your screen size and pixel ratio, and your battery: percentage, On battery or Charging, a bar, and estimated time left or time until full when the browser shares it.",
+        "Battery updates live as it charges or drains. On browsers that keep battery private (Safari on iPhone and iPad), the card says so clearly instead of failing.",
+        "The device profile refreshes when the screen rotates or the window is resized, so the size mode follows your device."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Phone fit pass: everything on Nexus now fits the screen (5.16.0)",

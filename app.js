@@ -308,6 +308,107 @@
     try { localStorage.setItem(LS.layout, value); } catch {}
     return value;
   }
+
+  /* ---------- Device detection, automatic sizing and battery status ---------- */
+  let deviceInfo = null;
+  const batteryWatch = { supported: false, loading: true, level: null, charging: null, chargingTime: NaN, dischargingTime: NaN };
+  function detectDevice() {
+    const ua = navigator.userAgent || "";
+    const touch = (navigator.maxTouchPoints || 0) > 1 || "ontouchstart" in window;
+    const iPadOS = /Macintosh/i.test(ua) && touch;
+    const isIPhone = /iPhone|iPod/i.test(ua);
+    const isIPad = /iPad/i.test(ua) || iPadOS;
+    const isAndroid = /Android/i.test(ua);
+    const isCrOS = /CrOS/i.test(ua);
+    const isWindows = /Windows/i.test(ua);
+    const isMac = /Macintosh|Mac OS X/i.test(ua) && !isIPad && !isIPhone;
+    const isLinux = /Linux/i.test(ua) && !isAndroid && !isCrOS;
+    let platform = "unknown", label = "Device";
+    if (isIPhone) { platform = "ios"; label = "iPhone"; }
+    else if (isIPad) { platform = "ipados"; label = "iPad"; }
+    else if (isAndroid) { platform = "android"; label = "Android device"; }
+    else if (isCrOS) { platform = "chromeos"; label = "Chromebook"; }
+    else if (isWindows) { platform = "windows"; label = "Windows computer"; }
+    else if (isMac) { platform = "macos"; label = "Mac"; }
+    else if (isLinux) { platform = "linux"; label = "Linux computer"; }
+    const shortSide = Math.min(window.innerWidth || 0, window.innerHeight || 0, screen.width || 9999, screen.height || 9999);
+    let kind = "desktop";
+    if (isIPhone || (isAndroid && /Mobile/i.test(ua))) kind = "phone";
+    else if (isIPad || (isAndroid && !/Mobile/i.test(ua)) || (touch && shortSide >= 600) || (isWindows && touch && shortSide < 600)) kind = "tablet";
+    if (isWindows && touch && shortSide < 600) kind = "phone";
+    if (isAndroid) label = kind === "tablet" ? "Android tablet" : "Android phone";
+    return { kind, platform, label, touch, viewportW: window.innerWidth || 0, viewportH: window.innerHeight || 0, dpr: window.devicePixelRatio || 1 };
+  }
+  function applyDeviceProfile() {
+    deviceInfo = detectDevice();
+    try {
+      document.documentElement.dataset.device = deviceInfo.kind;
+      document.documentElement.dataset.platform = deviceInfo.platform;
+    } catch {}
+    return deviceInfo;
+  }
+  function initBatteryWatch() {
+    if (!navigator.getBattery) { batteryWatch.loading = false; batteryWatch.supported = false; return; }
+    batteryWatch.supported = true;
+    navigator.getBattery().then(bat => {
+      const update = () => {
+        batteryWatch.loading = false;
+        batteryWatch.level = typeof bat.level === "number" ? bat.level : null;
+        batteryWatch.charging = Boolean(bat.charging);
+        batteryWatch.chargingTime = bat.chargingTime;
+        batteryWatch.dischargingTime = bat.dischargingTime;
+        renderDeviceInfo();
+      };
+      update();
+      ["levelchange", "chargingchange", "chargingtimechange", "dischargingtimechange"].forEach(evt => { try { bat.addEventListener(evt, update); } catch {} });
+    }).catch(() => { batteryWatch.loading = false; renderDeviceInfo(); });
+  }
+  function settingsDeviceHtml() {
+    return `<section class="settings-section" aria-label="Device and battery">
+      <h3>${icon("smartphone")} Device &amp; battery</h3>
+      <div class="device-info-grid">
+        <div><span class="field-label">Device</span><strong id="deviceKindLabel">Detecting…</strong><span class="field-help" id="devicePlatformLabel"></span></div>
+        <div><span class="field-label">Screen</span><strong id="deviceScreenLabel">—</strong><span class="field-help" id="deviceDprLabel"></span></div>
+        <div><span class="field-label">Battery</span><strong id="deviceBatteryLabel">Checking…</strong><div class="device-battery-bar"><span id="deviceBatteryFill" style="width:0%"></span></div><span class="field-help" id="deviceBatteryNote"></span></div>
+      </div>
+      <p class="field-help">Nexus detects your device automatically and sizes buttons, cards, text and spacing for it: compact on phones, roomier on tablets and full size on computers. Battery level shows on devices and browsers that share it (Chrome, Edge, Android, Chromebooks); Safari on iPhone and iPad keeps battery private.</p>
+    </section>`;
+  }
+  function renderDeviceInfo() {
+    const info = deviceInfo || detectDevice();
+    const kindEl = document.getElementById("deviceKindLabel");
+    if (!kindEl) return;
+    const kindText = info.kind === "phone" ? "Phone" : info.kind === "tablet" ? "Tablet" : "Computer";
+    kindEl.textContent = (info.label && info.label !== "Device" ? info.label + " · " : "") + kindText;
+    const platEl = document.getElementById("devicePlatformLabel");
+    if (platEl) platEl.textContent = "Auto size: " + (info.kind === "phone" ? "compact phone" : info.kind === "tablet" ? "roomy tablet" : "full desktop") + (info.touch ? " · touch screen" : "");
+    const scrEl = document.getElementById("deviceScreenLabel");
+    if (scrEl) scrEl.textContent = `${window.innerWidth} × ${window.innerHeight} px`;
+    const dprEl = document.getElementById("deviceDprLabel");
+    if (dprEl) dprEl.textContent = `Screen ${screen.width || "?"} × ${screen.height || "?"} · pixel ratio ${window.devicePixelRatio || 1}`;
+    const batEl = document.getElementById("deviceBatteryLabel");
+    const fillEl = document.getElementById("deviceBatteryFill");
+    const noteEl = document.getElementById("deviceBatteryNote");
+    if (!batEl) return;
+    if (!batteryWatch.supported) {
+      batEl.textContent = "Not available on this browser";
+      if (fillEl) fillEl.style.width = "0%";
+      if (noteEl) noteEl.textContent = "Safari on iPhone and iPad hides battery from websites.";
+    } else if (batteryWatch.loading || batteryWatch.level == null) {
+      batEl.textContent = "Checking…";
+      if (noteEl) noteEl.textContent = "";
+    } else {
+      const pct = Math.round(batteryWatch.level * 100);
+      batEl.textContent = `${pct}% · ${batteryWatch.charging ? "Charging" : "On battery"}`;
+      if (fillEl) fillEl.style.width = `${pct}%`;
+      if (noteEl) {
+        const mins = s => Math.round(s / 60);
+        if (batteryWatch.charging && isFinite(batteryWatch.chargingTime) && batteryWatch.chargingTime > 0) noteEl.textContent = `Full in about ${mins(batteryWatch.chargingTime)} min`;
+        else if (!batteryWatch.charging && isFinite(batteryWatch.dischargingTime) && batteryWatch.dischargingTime > 0) noteEl.textContent = `About ${mins(batteryWatch.dischargingTime)} min left`;
+        else noteEl.textContent = "";
+      }
+    }
+  }
   function applyReduceMotion(on) {
     const value = Boolean(on);
     try { document.documentElement.dataset.reducedMotion = value ? "1" : "0"; } catch {}
@@ -14155,7 +14256,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.16.0",
+        version: (state.catalog && state.catalog.version) || "5.17.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -14878,6 +14979,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const body = `
       <div class="settings-grid">
         ${!fromGate && state.user ? settingsAccountHtml() : ""}
+        ${!fromGate ? settingsDeviceHtml() : ""}
         ${fromGate ? `<section class="settings-section">
           <h3>${icon("server")} Worker connection</h3>
           <div class="field-row"><label class="field-label" for="settingApiBase">Worker API Base URL</label><input class="field" id="settingApiBase" type="url" inputmode="url" value="${attr(state.apiBase)}" placeholder="https://nexus-api.yourname.workers.dev" autocomplete="off"><p class="field-help">Use your free Cloudflare Worker URL (no trailing slash). Leave blank only when the site and API share the same origin or when using local preview.</p></div>
@@ -14934,6 +15036,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       footer: `<button type="button" class="btn" data-modal-close>Cancel</button><button type="button" class="btn btn-primary" data-settings-action="save">${icon("check")} Save settings</button>`
     }), { type: "settings", fromGate });
     syncCloakCustomFields();
+    renderDeviceInfo();
     if (fromGate) state.modalFromGate = true;
   }
 
@@ -20701,6 +20804,10 @@ registerProcessor("movie-gate", MovieGateProcessor);
     applyPerfMode();
     applyThemeMode(themeKey());
     applyLayoutMode(layoutKey());
+    applyDeviceProfile();
+    initBatteryWatch();
+    window.addEventListener("resize", () => { applyDeviceProfile(); renderDeviceInfo(); }, { passive: true });
+    window.addEventListener("orientationchange", () => { setTimeout(() => { applyDeviceProfile(); renderDeviceInfo(); }, 120); }, { passive: true });
     applyReduceMotion(Boolean(state.settings && state.settings.reduceMotion));
     reportNexusCopyBeacon();
     document.documentElement.classList.toggle("is-hidden", document.hidden);
