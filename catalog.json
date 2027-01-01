@@ -1,5 +1,5 @@
 {
-  "version": "5.25.1",
+  "version": "5.26.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -462,6 +462,17 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Self-generated codes, guests become whitelisted, and Sign up with Google (5.26.0)",
+      "items": [
+        "Press Continue with your email and Nexus makes your own code for you — a real 7-day Standard code kept for your email (no sign up and no code to type). The code is shown when you sign in. Owner emails are recognised with the signed owner check and go straight in as Owner.",
+        "The long sign-in paragraph is gone: the gate says it in one line.",
+        "Guest Mode is now the Whitelist: every email that was in Guest Mode moved to the whitelist and is just a normal account with email sign-in. The Owner Panel has a Whitelist card with the list and Remove buttons, and Live Users no longer shows Guest Mode.",
+        "Sign up with Google: the gate shows a Sign up with Google button when a Google Client ID is set; it creates a Standard account with no form and no code, and owner emails get the Owner Panel.",
+        "Tier list on the gate now shows Owner, Standard, B, C and F."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Why Nexus polish (5.25.1)",

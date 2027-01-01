@@ -2067,7 +2067,7 @@
         if (!window.google || !window.google.accounts || !window.google.accounts.id) return false;
         window.google.accounts.id.initialize({ client_id: googleAuth.clientId, callback: handleGoogleCredential, ux_mode: "popup", auto_select: false, cancel_on_tap_outside: true });
         holder.innerHTML = "";
-        window.google.accounts.id.renderButton(holder, { type: "standard", theme: "outline", size: "large", text: "continue_with", shape: "pill", width: Math.min(320, Math.max(200, window.innerWidth - 80)) });
+        window.google.accounts.id.renderButton(holder, { type: "standard", theme: "outline", size: "large", text: "signup_with", shape: "pill", width: Math.min(320, Math.max(200, window.innerWidth - 80)) });
         holder.setAttribute("data-ready", "1");
         return true;
       } catch { return false; }
@@ -2178,10 +2178,7 @@
     const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
     const check = valid && state.gateCheck && state.gateCheck.email === email.toLowerCase() ? state.gateCheck : null;
     const dev = isKnownDevEmail(email) || Boolean(check && check.dev);
-    const guest = !dev && Boolean(check && check.guest);
-    const school = !dev && !guest && Boolean(check && check.school);
-    const override = !dev && !guest && check ? check.override || "" : "";
-    const blocked = !dev && !guest && !override && check ? check.blocked || "" : "";
+    const blocked = !dev && check ? check.blocked || "" : "";
     let message = "";
     let tone = "";
     let label = "Continue";
@@ -2192,18 +2189,7 @@
       message = isOwnerEmail
         ? "Owner email detected — press Continue to Nexus."
         : "Admin email detected — press Continue to Nexus.";
-    } else if (guest) {
-      tone = "is-guest";
-      label = "Continue";
-      message = "Guest Mode email — full B-Tier access. Press Continue.";
-    } else if (school) {
-      tone = "is-guest";
-      label = "Continue";
-      message = "School email — full B-Tier access. Press Continue.";
-    } else if (override) {
-      tone = "is-guest";
-      message = `${tierDefinition(override).label || override} override — press Continue.`;
-    } else if (valid && check) {
+    } else if (valid && check && blocked) {
       if (blocked === "blacklisted") { tone = "is-warn"; message = "This email is blacklisted — ask an owner to restore it."; }
       else if (blocked === "whitelist") { tone = "is-warn"; message = "Whitelist-only mode is on — this email needs to be whitelisted first."; }
     }
@@ -2230,7 +2216,7 @@
     dom.loginSubmit.disabled = true;
     let res;
     try {
-      res = await apiFetch("/api/auth/login", {
+      res = await apiFetch("/api/auth/self-code", {
         method: "POST", body: { email }, skipAuthHandling: true, noAuth: true, noKeys: true, timeoutMs: 18000, quiet: true
       });
     } finally {
@@ -2249,9 +2235,14 @@
     try { localStorage.setItem(LS.session, res.data.token); } catch {}
     applySession(res.data);
     rememberDevToken(res.data);
-    logClient("ok", `Signed in as ${state.user.email}`);
+    const madeSelfCode = res.data && res.data.selfCode ? String(res.data.selfCode) : "";
+    if (madeSelfCode) {
+      try { localStorage.setItem("nexus.selfCode", JSON.stringify({ email: state.user.email, code: madeSelfCode, expiresAt: res.data.selfCodeExpiresAt || 0 })); } catch {}
+    }
+    logClient("ok", `Signed in as ${state.user.email}${madeSelfCode ? ` with self-generated code ${madeSelfCode}` : ""}`);
     const loaded = await loadCatalog();
     await enterApp({ catalogLoaded: loaded });
+    if (madeSelfCode) toast(`Your self-generated code: ${madeSelfCode} — good for 7 days`, "success", 4200);
   }
 
   async function startNoEmailSession() {
@@ -3509,7 +3500,7 @@
           <li><strong>More than a proxy.</strong> ElWeb is one clean proxy window; Nexus puts AI, movies, music, games, notes and study tools around it.</li>
           <li><strong>Nobody has to sign up.</strong> ElWeb asks people to open the proxy; Nexus lets you skip the email entirely and still unlock every page.</li>
           <li><strong>Quieter and private.</strong> No ads on Nexus's own pages, no ad slots added to pages, and passwords are never read.</li>
-          <li><strong>Owners stay in control.</strong> The Owner Panel has codes, Guest Mode, school access, broadcasts, lockdown and a security shield.</li>
+          <li><strong>Owners stay in control.</strong> The Owner Panel has codes, the whitelist, school access, broadcasts, lockdown and a security shield.</li>
         </ul>
       </section>
 
@@ -13351,7 +13342,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       <div class="card" style="padding:12px"><div class="stat-grid" id="devStats"><div class="stat-card"><div class="stat-label">Loading admin overview</div><div class="stat-value is-small">…</div><div class="stat-sub">Reading users, metrics, and KV state.</div></div></div></div>
       <section class="card dev-console-card" aria-label="Command deck">
         <div class="card-title">${icon("terminal")} Command Deck <span class="spacer"></span><span class="badge">type a command</span><button type="button" class="btn btn-xs" data-dev-action="clear-console">${icon("trash-2")} Clear</button></div>
-        <p class="field-help" style="margin-bottom:8px">Type a command and press Enter — it runs the real admin action. Try <span class="inline-code">help</span>, <span class="inline-code">whitelist name@example.com</span>, <span class="inline-code">tier B name@example.com</span>, <span class="inline-code">guest add name@example.com</span>, <span class="inline-code">broadcast: Hello everyone</span>, <span class="inline-code">code B</span>, <span class="inline-code">refresh</span>.</p>
+        <p class="field-help" style="margin-bottom:8px">Type a command and press Enter — it runs the real admin action. Try <span class="inline-code">help</span>, <span class="inline-code">whitelist name@example.com</span>, <span class="inline-code">tier B name@example.com</span>, <span class="inline-code">blacklist name@example.com</span>, <span class="inline-code">broadcast: Hello everyone</span>, <span class="inline-code">code B</span>, <span class="inline-code">refresh</span>.</p>
         <form class="dev-console-form" id="devCommandForm" autocomplete="off">
           <span class="dev-console-prompt">nexus@dev:~$</span>
           <input class="field dev-console-input" id="devCommandInput" type="text" placeholder="type a command…" spellcheck="false" autocapitalize="off" aria-label="Dev command">
@@ -13379,14 +13370,15 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       </section>
       <div class="devtools-grid mt-4">
         <div class="stack">
-          <section class="card" aria-label="Guest Mode preview" id="devGuestModeCard">
-            <div class="card-title">${icon("eye")} Guest Mode <span class="spacer"></span><span class="badge">Owner Tools</span><span class="badge badge-blue">Preview as a Guest</span></div>
-            <p class="field-help" style="margin-bottom:10px">Add a friend as a Guest: type their email and enter Guest Mode. They can then sign in on their own device with just that email — no code — and get full B-Tier (everything unlocked: every page and every AI model, unlimited, no time limit) while this browser previews their view.</p>
-            <form class="input-group" id="devGuestForm" style="margin-bottom:8px" autocomplete="off">
-              <input class="field" id="devGuestEmail" type="email" placeholder="name@example.com — friend's email for Guest Mode" aria-label="Email to add in Guest Mode" required>
-              <button type="submit" class="btn btn-primary" ${isDevManagerUser() ? "" : "disabled"} title="${isDevManagerUser() ? "Let this email in as a Guest" : "Owner Tools — owners only"}">${icon("sparkles")} Enter Guest Mode</button>
+          <section class="card" aria-label="Whitelist" id="devWhitelistCard">
+            <div class="card-title">${icon("user-check")} Whitelist <span class="spacer"></span><span class="badge">Owner Tools</span><span class="badge" id="devWhitelistCount">—</span></div>
+            <p class="field-help" style="margin-bottom:10px">Type an email to whitelist it. Whitelisted emails are normal accounts: they sign in with just their email like everyone else, and they are always let in when whitelist-only mode is on. Everyone who was in Guest Mode before is already here.</p>
+            <form class="input-group" id="devWhitelistForm" style="margin-bottom:8px" autocomplete="off">
+              <input class="field" id="devWhitelistEmail" type="email" placeholder="name@example.com — email to whitelist" aria-label="Email to whitelist" required>
+              <button type="submit" class="btn btn-primary" ${isDevManagerUser() ? "" : "disabled"} title="${isDevManagerUser() ? "Add this email to the whitelist" : "Owner Tools — owners only"}">${icon("plus")} Add to whitelist</button>
             </form>
-            <p class="field-help">Works for any email — owner emails and emails with a B, C, or F override still show the Guest view in Guest Mode. Tap <strong>Return to Dev</strong> in the bar at the top of the app to switch back. Remove Guest access any time from Live Users → click the email.${isDevManagerUser() ? "" : " Owner Tools — Admins can view Guest Mode but can't change it."}</p>
+            <div id="devWhitelistList" class="mt-2"><p class="small muted">Loading whitelist…</p></div>
+            <p class="field-help">Remove an email any time from the list above or from Live Users → click the email.${isDevManagerUser() ? "" : " Owner Tools — Admins can view the whitelist but can't change it."}</p>
           </section>
           <section class="card" aria-label="Live users">
             <div class="card-title">${icon("users")} Live Users &amp; Access <span class="spacer"></span><span class="badge" id="devUsersCount">—</span></div>
@@ -13427,7 +13419,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         <aside class="stack">
           <section class="card" aria-label="Owner Tools" id="devOwnerToolsCard">
             <div class="card-title">${icon("crown")} Owner Tools <span class="spacer"></span><span class="badge badge-yellow">Owners only</span></div>
-            <p class="field-help">${isDevManagerUser() ? "Broadcast, access codes, developer emails, Guest Mode and Security Shield changes are your Owner Tools." : "Owner Tools are for owners only. Admins can view them, but the buttons are locked."}</p>
+            <p class="field-help">${isDevManagerUser() ? "Broadcast, access codes, admin emails, the whitelist and Security Shield changes are your Owner Tools." : "Owner Tools are for owners only. Admins can view them, but the buttons are locked."}</p>
           </section>
           <section class="card" aria-label="Global broadcast">
             <div class="card-title">${icon("megaphone")} Broadcast Studio <span class="spacer"></span><span class="badge">Owner Tools</span><span class="badge">live banner</span></div>
@@ -13488,7 +13480,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
               <input class="field" id="devGoogleClientId" type="text" placeholder="123456-abc.apps.googleusercontent.com" aria-label="Google OAuth Client ID" value="${attr((state.devtools.data && state.devtools.data.googleClientId) || "")}" ${isDevManagerUser() ? "" : "disabled"}>
               <button type="submit" class="btn btn-primary btn-sm" ${isDevManagerUser() ? "" : "disabled"}>${icon("check", "icon icon-sm")} Save</button>
             </form>
-            <p class="field-help" style="margin-top:6px">Once saved, a Continue with Google button appears on the sign-in page. Owner emails, school-domain emails and Guest Mode emails get straight in; everyone else still enters their access code once after Google verifies their email.</p>
+            <p class="field-help" style="margin-top:6px">Once saved, a Sign up with Google button appears on the sign-in page. Google creates a Standard account with no code and no form to fill in; owner emails and school-domain emails get straight in as well.</p>
           </section>
           <section class="card" aria-label="Developer emails">
             <div class="card-title">${icon("shield")} Developer emails <span class="spacer"></span><span class="badge">Owner Tools</span><span class="badge" id="devDevelopersCount">—</span></div>
@@ -13562,8 +13554,6 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       "  unwhitelist <email>         remove from whitelist",
       "  blacklist <email>           ban and kick immediately",
       "  unblacklist <email>         remove from blacklist",
-      "  guest add <email>           no-code Guest Mode sign-in",
-      "  guest remove <email>        remove Guest Mode access",
       "  tier <B|C|F> <email>        set a tier override",
       "  clear tier <email>          remove a tier override",
       "  broadcast: <message>        send a global banner",
@@ -13600,7 +13590,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
             `Worker v${d.worker?.version || "?"} • colo ${d.worker?.colo || "—"} • KV ${d.worker?.kv ? "bound" : "in-memory"} • AI binding ${d.worker?.aiBinding ? "on" : "off"}`,
             `Requests ${Number(d.metrics?.totalRequests) || 0} • errors ${Number(d.metrics?.serverErrors) || 0} • latency p50 ${Math.round(Number(d.metrics?.p50Ms) || 0)} ms / p95 ${Math.round(Number(d.metrics?.p95Ms) || 0)} ms`,
             `Users ${d.users.length} known • ${d.users.filter(u => u.status === "online").length} online • ${d.users.filter(u => u.status === "idle").length} idle`,
-            `Lists: ${(d.lists?.blacklist || []).length} blacklisted, ${(d.lists?.whitelist || []).length} whitelisted, ${(d.lists?.guests || []).length} guests, ${(d.lists?.overrides || []).length} overrides`,
+            `Lists: ${(d.lists?.blacklist || []).length} blacklisted, ${(d.lists?.whitelist || []).length} whitelisted, ${(d.lists?.overrides || []).length} overrides`,
             `Broadcast: ${d.broadcast ? d.broadcast.message : "none live"}`,
             `Whitelist-only login: ${d.whitelistMode ? "on" : "off"}`
           ].join("\n");
@@ -13614,11 +13604,11 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       else if (head === "guest") {
         const email = emailOf(text);
         const sub = (words[1] || "").toLowerCase();
-        if (!email) { ok = false; out = "Include an email, e.g. guest add name@example.com"; }
+        if (!email) { ok = false; out = "Include an email, e.g. whitelist name@example.com"; }
         else {
-          const action = /remove|off|delete/.test(sub) ? "remove-guest" : "add-guest";
+          const action = /remove|off|delete/.test(sub) ? "unwhitelist" : "whitelist";
           const r = await devAdminAction({ action, email });
-          ok = r.ok; out = r.ok ? `${action === "add-guest" ? "Guest Mode on" : "Guest Mode removed"}: ${email}` : r.error;
+          ok = r.ok; out = r.ok ? `${action === "whitelist" ? "Whitelisted" : "Removed from whitelist"}: ${email}` : r.error;
         }
       }
       else if (head === "tier") {
@@ -13809,10 +13799,10 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       return;
     }
     const users = Array.isArray(data.users) ? data.users : [];
-    const tiers = { Admin: 0, "B-Tier": 0, "C-Tier": 0, "F-Tier": 0, Guest: 0, Other: 0 };
+    const tiers = { Admin: 0, Standard: 0, "B-Tier": 0, "C-Tier": 0, "F-Tier": 0, Other: 0 };
     users.forEach(u => {
       if (u.isAdmin || u.tier === "admin") tiers.Admin += 1;
-      else if (u.guest || u.tier === "guest") tiers.Guest += 1;
+      else if (u.tier === "guest") tiers.Other += 1;
       else if (tiers[tierDefinition(u.tier)?.label] !== undefined) tiers[tierDefinition(u.tier)?.label] += 1;
       else tiers.Other += 1;
     });
@@ -13834,7 +13824,6 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       <div class="chip-row mt-2">
         <span class="badge">${(data.lists?.blacklist || []).length} blacklisted</span>
         <span class="badge">${(data.lists?.whitelist || []).length} whitelisted</span>
-        <span class="badge badge-blue">${(data.lists?.guests || []).length} Guest Mode</span>
         <span class="badge">${(data.lists?.overrides || []).length} overrides</span>
       </div>`;
     if (badge) badge.textContent = `${users.length} known`;
@@ -13905,7 +13894,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         `Worker v${d.worker?.version || "?"} • colo ${d.worker?.colo || "—"} • KV ${d.worker?.kv ? "bound" : "in-memory"} • AI binding ${d.worker?.aiBinding ? "on" : "off"}`,
         `Uptime ${Math.round(Number(d.metrics?.uptimeSeconds) || 0)}s • requests ${Number(d.metrics?.totalRequests) || 0} • errors ${Number(d.metrics?.serverErrors) || 0} • latency p50 ${Math.round(Number(d.metrics?.p50Ms) || 0)} ms / p95 ${Math.round(Number(d.metrics?.p95Ms) || 0)} ms`,
         `Users: ${d.users.length} known • ${d.users.filter(u => u.status === "online").length} online • ${d.users.filter(u => u.status === "idle").length} idle`,
-        `Lists: blacklist [${(d.lists?.blacklist || []).join(", ")}] • whitelist [${(d.lists?.whitelist || []).join(", ")}] • guests [${(d.lists?.guests || []).join(", ")}] • overrides [${(d.lists?.overrides || []).map(o => `${o.email}→${o.tier}`).join(", ")}]`,
+        `Lists: blacklist [${(d.lists?.blacklist || []).join(", ")}] • whitelist [${(d.lists?.whitelist || []).join(", ")}] • overrides [${(d.lists?.overrides || []).map(o => `${o.email}→${o.tier}`).join(", ")}]`,
         `Whitelist-only login: ${d.whitelistMode ? "on" : "off"} • broadcast: ${d.broadcast ? d.broadcast.message : "none"}`,
         `Health: ${results.filter(r => r.ok).length}/${results.length} up${failing.length ? ` • failing: ${failing.join(", ")}` : ""}`,
         `Top routes: ${(d.metrics?.routes || []).slice(0, 5).map(r => `${r.route} (${r.count})`).join(", ") || "—"}`
@@ -13960,6 +13949,25 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       return;
     }
     host.innerHTML = `<div class="stack" style="gap:5px">${list.map(d => `<div class="row-between" style="padding:6px 0;border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap"><span class="small" style="font-weight:600">@${esc(d)}</span><span class="cluster"><span class="badge badge-green">No code • B-Tier</span>${isDevManagerUser() ? `<button type="button" class="btn btn-xs btn-danger" data-dev-action="school-domain-remove" data-domain="${attr(d)}">${icon("x", "icon icon-sm")} Remove</button>` : ""}</span></div>`).join("")}</div>`;
+  }
+
+  function renderDevWhitelist() {
+    const host = $("#devWhitelistList");
+    const badge = $("#devWhitelistCount");
+    if (!host) return;
+    const data = state.devtools.data;
+    const list = data && Array.isArray(data.lists?.whitelist) ? data.lists.whitelist : null;
+    if (!list) {
+      host.innerHTML = `<p class="small muted">${state.devtools.loading ? "Loading whitelist…" : "The whitelist is unavailable."}</p>`;
+      if (badge) badge.textContent = "—";
+      return;
+    }
+    if (badge) badge.textContent = `${list.length} email${list.length === 1 ? "" : "s"}`;
+    if (!list.length) {
+      host.innerHTML = `<p class="small muted">No whitelisted emails yet — add one above.</p>`;
+      return;
+    }
+    host.innerHTML = `<div class="stack" style="gap:5px">${list.map(email => `<div class="row-between" style="padding:6px 0;border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap"><span class="small" style="font-weight:600;word-break:break-word">${esc(email)}</span><span class="cluster"><span class="badge badge-green">Whitelisted</span>${isDevManagerUser() ? `<button type="button" class="btn btn-xs btn-danger" data-dev-action="whitelist-remove" data-email="${attr(email)}">${icon("x", "icon icon-sm")} Remove</button>` : ""}</span></div>`).join("")}</div>`;
   }
 
   function renderDevDevelopers() {
@@ -14143,7 +14151,6 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   function userFlagsHtml(user) {
     const flags = [];
     if (user.isAdmin) flags.push(`<span class="badge badge-yellow">Owner</span>`);
-    if (user.guest) flags.push(`<span class="badge badge-blue">Guest Mode</span>`);
     if (user.blacklisted) flags.push(`<span class="badge badge-red">Blacklisted</span>`);
     if (user.whitelisted) flags.push(`<span class="badge badge-green">Whitelisted</span>`);
     if (user.override) flags.push(`<span class="badge badge-blue">Override ${esc(user.override)}</span>`);
@@ -14231,7 +14238,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
           ${data.worker?.setupMode ? `<div class="notice is-warn mt-3">${icon("key")}<div><strong>Default admin credentials are active.</strong> Change <span class="inline-code">ADMIN_EMAILS</span> and <span class="inline-code">ADMIN_DEV_CODE</span> in <span class="inline-code">wrangler.toml</span> before sharing the site.</div></div>` : ""}
           <div class="small muted mt-3">Worker v${esc(data.worker?.version || "?")} • region ${esc(data.worker?.colo || "—")} • AI binding ${data.worker?.aiBinding ? "on" : "optional"} • last health check ${h?.checkedAt ? esc(formatDateTime(h.checkedAt)) : "not run"} • uptime ${Math.round(Number(data.metrics?.uptimeSeconds) || 0)}s</div>
           ${routes.length ? `<div class="mt-3"><div class="field-label">Top Worker routes</div>${routes.map(r => `<div class="row-between small" style="padding:4px 0;border-bottom:1px solid var(--border)"><span class="mono">${esc(r.route)}</span><span class="muted">${r.count} req • avg ${r.avgMs} ms • p95 ${r.p95Ms} ms</span></div>`).join("")}</div>` : ""}
-          <div class="mt-3"><div class="field-label">Stored lists</div><div class="emails-list">${(data.lists.blacklist || []).map(e => `<span class="email-chip">${icon("ban", "icon icon-sm")}${esc(e)}</span>`).join("")}${(data.lists.whitelist || []).map(e => `<span class="email-chip">${icon("check", "icon icon-sm")}${esc(e)}</span>`).join("")}${(data.lists.guests || []).map(e => `<span class="email-chip">${icon("sparkles", "icon icon-sm")}${esc(e)}</span>`).join("")}${(data.lists.overrides || []).map(o => `<span class="email-chip">${esc(o.email)} → ${esc(o.tier)}</span>`).join("")}${!(data.lists.blacklist?.length || data.lists.whitelist?.length || data.lists.guests?.length || data.lists.overrides?.length) ? `<span class="small muted">No blacklist, whitelist, Guest Mode emails, or tier overrides yet.</span>` : ""}</div></div>`;
+          <div class="mt-3"><div class="field-label">Stored lists</div><div class="emails-list">${(data.lists.blacklist || []).map(e => `<span class="email-chip">${icon("ban", "icon icon-sm")}${esc(e)}</span>`).join("")}${(data.lists.whitelist || []).map(e => `<span class="email-chip">${icon("check", "icon icon-sm")}${esc(e)}</span>`).join("")}${(data.lists.overrides || []).map(o => `<span class="email-chip">${esc(o.email)} → ${esc(o.tier)}</span>`).join("")}${!(data.lists.blacklist?.length || data.lists.whitelist?.length || data.lists.overrides?.length) ? `<span class="small muted">No blacklist, whitelist or tier overrides yet.</span>` : ""}</div></div>`;
       }
     }
     const copyLast = $("#copyLastCodesBtn");
@@ -14249,6 +14256,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     renderDevConsole();
     renderDevDevelopers();
     renderDevSchoolDomains();
+    renderDevWhitelist();
     updateDevStrip();
     drawDevTelemetry();
     renderDevPulse();
@@ -14333,7 +14341,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       user = {
         email: clean, tier: override ? override.tier : "—", tierLabel: override ? (tierDefinition(override.tier).label || override.tier) : "—",
         status: "offline", section: "—", lastSeen: 0, blacklisted: Boolean(data?.lists?.blacklist?.includes(clean)),
-        whitelisted: Boolean(data?.lists?.whitelist?.includes(clean)), guest: Boolean(data?.lists?.guests?.includes(clean)),
+        whitelisted: Boolean(data?.lists?.whitelist?.includes(clean)),
         override: override?.tier || null,
         isAdmin: Boolean(Array.isArray(data?.ownerEmails) && data.ownerEmails.includes(clean))
       };
@@ -14344,7 +14352,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       body: `
         <div class="cluster" style="margin-bottom:12px">${statusBadgeHtml(user.status)}${user.tier && ["admin", "B", "C", "F", "S", "guest"].includes(user.tier) ? tierBadge(user.tier, user.tierLabel) : `<span class="badge">${esc(user.tierLabel || user.tier || "No tier")}</span>`}${userFlagsHtml(user)}</div>
         <div class="diag-grid" style="margin-bottom:12px"><div class="diag-box"><span>Section</span><strong style="font-size:13px">${esc(user.section || "—")}</strong></div><div class="diag-box"><span>Last seen</span><strong style="font-size:13px">${user.lastSeen ? esc(formatRelative(user.lastSeen)) : "—"}</strong></div></div>
-        ${isDevManagerUser() ? "" : `<div class="notice is-info" style="margin-bottom:10px">${icon("lock")}<div><strong>Owner Tools.</strong> Only an owner (t0uchgrass.4102@gmail.com) can change tiers, blacklist, whitelist or Guest Mode.</div></div>`}
+        ${isDevManagerUser() ? "" : `<div class="notice is-info" style="margin-bottom:10px">${icon("lock")}<div><strong>Owner Tools.</strong> Only an owner (t0uchgrass.4102@gmail.com) can change tiers, blacklist or whitelist.</div></div>`}
         <div class="field-label">Whitelist / blacklist</div>
         <div class="user-action-list">
           ${user.blacklisted
@@ -14354,15 +14362,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
             ? `<button type="button" data-dev-action="unwhitelist" data-email="${attr(clean)}">${icon("user-minus")} Remove from whitelist</button>`
             : `<button type="button" data-dev-action="whitelist" data-email="${attr(clean)}">${icon("user-check")} Whitelist this email</button>`}
         </div>
-        <div class="field-label mt-3">Guest Mode (no-code sign-in)</div>
-        ${user.isAdmin
-          ? `<p class="field-help">Owner emails skip the code and always sign in as Admin. Use Owner Panel → Guest Mode to preview their Guest view.</p>`
-          : `<div class="user-action-list">
-          ${user.guest
-            ? `<button type="button" data-dev-action="remove-guest" data-email="${attr(clean)}">${icon("user-minus")} Remove Guest Mode access</button>`
-            : `<button type="button" data-dev-action="add-guest" data-email="${attr(clean)}">${icon("sparkles")} Add to Guest Mode — full B-Tier, no code</button>`}
-        </div>
-        <p class="field-help mt-2">Guest Mode gives full B-Tier with no code: every page and every AI model unlocked, unlimited, no time limit. Removing it ends their session on the next heartbeat.</p>`}
+        <p class="field-help mt-2">Whitelisted emails are normal accounts: they sign in with just their email, and whitelist-only mode lets them straight in.${user.isAdmin ? " Owner emails always sign in as Owner." : ""}</p>
         <div class="field-label mt-3">Tier override</div>
         <div class="tier-select-row">
           <button type="button" class="btn btn-sm" data-dev-action="set-tier" data-email="${attr(clean)}" data-tier="B">${icon("crown")} Set B-Tier</button>
@@ -14412,7 +14412,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.25.1",
+        version: (state.catalog && state.catalog.version) || "5.26.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -16291,6 +16291,14 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
 
   function handleDevAction(action, el) {
     const email = el.dataset.email || "";
+    if (action === "whitelist-remove") {
+      if (!isDevManagerUser()) { toast("Owner Tools: only an owner can change the whitelist.", "info", 3000); return; }
+      apiFetch("/api/admin/action", { method: "POST", body: { action: "unwhitelist", email }, timeoutMs: 15000, quiet: true }).then(res => {
+        if (res.ok && res.data && res.data.ok) { toast(`${email} removed from the whitelist`, "info", 2400); loadAdminOverview({ silent: true }); }
+        else toast(res.data && res.data.error ? res.data.error : "Could not remove that email from the whitelist.", "error", 3000);
+      });
+      return;
+    }
     if (action === "load-overview") { loadAdminOverview(); if (isAdminUser()) loadLobbyReports({ silent: true }); return; }
     if (action === "toggle-live") { devToggleLive(); return; }
     if (action === "copy-report") { copyDevReport(); return; }
@@ -17233,10 +17241,20 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       if (btn) btn.click();
       return;
     }
-    if (target.id === "devGuestForm") {
+    if (target.id === "devWhitelistForm") {
       event.preventDefault();
-      const input = $("#devGuestEmail");
-      enterDevGuestMode(input ? input.value : "");
+      const input = $("#devWhitelistEmail");
+      const email = String(input ? input.value : "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("Enter a valid email address to whitelist.", "warn", 2600); return; }
+      apiFetch("/api/admin/action", { method: "POST", body: { action: "whitelist", email }, timeoutMs: 15000, quiet: true }).then(res => {
+        if (res.ok && res.data && res.data.ok) {
+          if (input) input.value = "";
+          toast(`${email} added to the whitelist`, "success", 2600);
+          loadAdminOverview({ silent: true });
+        } else {
+          toast(res.data && res.data.error ? res.data.error : "Could not whitelist that email.", "error", 3200);
+        }
+      });
       return;
     }
     if (target.id === "devCommandForm") {
