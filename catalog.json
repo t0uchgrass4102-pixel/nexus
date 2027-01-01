@@ -1,5 +1,5 @@
 {
-  "version": "5.10.0",
+  "version": "5.11.0",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -462,6 +462,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Internet Cloak Page tools: find in page, zoom, page style, reader and read aloud (5.11.0)",
+      "items": [
+        "Internet Cloak now has a Tools button in its toolbar. Find in page searches the page with ↑/↓ match stepping and a match counter; zoom goes 50%–175% and is saved on this device.",
+        "Page style filters the page you are reading to Normal, Dim or Dark without changing the site, and stays applied as you move between pages.",
+        "Reader pulls the article out of the page into a clean reading view with a reading-time line, A− / A+ text size saved on this device, and Read aloud with Pause and Stop (when the browser supports speech).",
+        "Tools, Reader and the other cloak panels close each other cleanly, Escape closes the reader or tools first, and the page style and zoom reapply after every page load."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "More free servers from others: proxy and portal backups (5.10.0)",
