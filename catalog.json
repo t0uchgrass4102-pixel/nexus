@@ -1,5 +1,5 @@
 {
-  "version": "5.19.0",
+  "version": "5.20.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -461,6 +461,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Sign in with just your email — no access code needed (5.20.0)",
+      "items": [
+        "The sign-in gate now asks only for your email: enter any email and press Continue for full B-Tier access — no access code to get, remember or type. Dev emails still open Admin / Owner Dev Tools.",
+        "Google sign-in also works without a code now — verify with Google and you are in as full B-Tier.",
+        "Blacklist, whitelist-only mode, school domains, Guest Mode and tier overrides still work exactly as before."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Movie Watchlist saved on this device (5.19.0)",

@@ -1963,7 +1963,7 @@
       const setup = Boolean(health.data && health.data.setupMode);
       if (setup) {
         dom.gateHint.hidden = false;
-        dom.gateHint.innerHTML = `<strong>First-time setup detected.</strong> Add your Dev emails to <code>ADMIN_EMAILS</code> in <code>wrangler.toml</code>. Dev emails skip the access code and are the only accounts with Admin / Dev Tools.`;
+        dom.gateHint.innerHTML = `<strong>First-time setup detected.</strong> Add your Dev emails to <code>ADMIN_EMAILS</code> in <code>wrangler.toml</code>. Dev emails get Admin / Dev Tools.`;
       } else {
         dom.gateHint.hidden = true;
         dom.gateHint.textContent = "";
@@ -2088,13 +2088,6 @@
       return;
     }
     const d = (res && res.data) || {};
-    if (d.code === "CODE_REQUIRED" && d.email && dom.loginEmail) {
-      dom.loginEmail.value = d.email;
-      scheduleGateCheck();
-      showLoginError(d.error || "Google verified your email. Enter your access code to finish.");
-      if (dom.loginCode) setTimeout(() => { try { dom.loginCode.focus(); } catch {} }, 40);
-      return;
-    }
     showLoginError(d.error || (res && res.networkError ? "Could not reach the Worker to check Google sign-in." : "Google sign-in failed."));
   }
 
@@ -2173,39 +2166,31 @@
     const school = !dev && !guest && Boolean(check && check.school);
     const override = !dev && !guest && check ? check.override || "" : "";
     const blocked = !dev && !guest && !override && check ? check.blocked || "" : "";
-    const code = dom.loginCode ? dom.loginCode.value.trim() : "";
     let message = "";
     let tone = "";
     let label = "Continue";
-    const botEmail = /^bot[a-z0-9]*@elweb-bots\.example$/i.test(email);
     if (dev) {
       tone = "is-guest";
       label = "Continue to Nexus";
       const isOwnerEmail = DEV_MANAGER_EMAILS.some(m => canonicalEmailClient(m) === canonicalEmailClient(email));
       message = isOwnerEmail
-        ? "Owner email detected — no access code needed. Press Continue to Nexus."
-        : "Admin (Dev) email detected — no access code needed. Press Continue to Nexus.";
-    } else if (botEmail) {
-      tone = "is-guest";
-      label = "Sign in as Bot";
-      message = "Bot account — type BotPass123! in the code box to sign in as B-Tier.";
+        ? "Owner email detected — press Continue to Nexus."
+        : "Admin (Dev) email detected — press Continue to Nexus.";
     } else if (guest) {
       tone = "is-guest";
       label = "Continue";
-      message = "Guest Mode — no access code needed, you get full B-Tier. Press Continue.";
+      message = "Guest Mode email — full B-Tier access. Press Continue.";
     } else if (school) {
       tone = "is-guest";
       label = "Continue";
-      message = "School email — no access code needed, you get full B-Tier. Press Continue.";
+      message = "School email — full B-Tier access. Press Continue.";
     } else if (override) {
       tone = "is-guest";
-      message = `${tierDefinition(override).label || override} override — no access code needed. Press Continue.`;
+      message = `${tierDefinition(override).label || override} override — press Continue.`;
     } else if (valid && check) {
       if (blocked === "blacklisted") { tone = "is-warn"; message = "This email is blacklisted — ask an owner to restore it."; }
       else if (blocked === "whitelist") { tone = "is-warn"; message = "Whitelist-only mode is on — this email needs to be whitelisted first."; }
-      else if (!code) { tone = "is-warn"; message = "This email needs a B, C, or F code — or ask an owner to add it in Guest Mode."; }
     }
-    if (code && !dev) message = "";
     hint.hidden = !message;
     hint.classList.toggle("is-guest", tone === "is-guest");
     hint.classList.toggle("is-warn", tone === "is-warn");
@@ -2216,8 +2201,6 @@
   }
 
   function resetGateCodeField() {
-    if (dom.loginCode) { dom.loginCode.value = ""; dom.loginCode.type = "password"; }
-    if (dom.toggleCodeVisibility) dom.toggleCodeVisibility.textContent = "Show";
     syncGateDevHint();
   }
 
@@ -2225,7 +2208,6 @@
     if (event) event.preventDefault();
     if (!dom.loginForm || dom.loginSubmit.classList.contains("is-loading")) return;
     const email = dom.loginEmail.value.trim();
-    const code = dom.loginCode.value.trim();
     if (!email) { showLoginError("Enter your email address."); return; }
     dom.loginError.hidden = true;
     dom.loginSubmit.classList.add("is-loading");
@@ -2233,7 +2215,7 @@
     let res;
     try {
       res = await apiFetch("/api/auth/login", {
-        method: "POST", body: { email, code }, skipAuthHandling: true, noAuth: true, noKeys: true, timeoutMs: 18000, quiet: true
+        method: "POST", body: { email }, skipAuthHandling: true, noAuth: true, noKeys: true, timeoutMs: 18000, quiet: true
       });
     } finally {
       dom.loginSubmit.classList.remove("is-loading");
@@ -2245,13 +2227,11 @@
         ? ((res && res.data && res.data.error) || `Slow down a moment. Try again in ${cooldownWait}s.`)
         : (res && res.data && res.data.error ? res.data.error : (res && res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Sign-in failed."));
       showLoginError(message);
-      if (res && res.data && res.data.code === "CODE_REQUIRED" && dom.loginCode) setTimeout(() => { try { dom.loginCode.focus(); } catch {} }, 30);
       logClient("warn", `Sign-in failed: ${message}`);
       return;
     }
     try { localStorage.setItem(LS.session, res.data.token); } catch {}
     applySession(res.data);
-    dom.loginCode.value = "";
     logClient("ok", `Signed in as ${state.user.email}`);
     const loaded = await loadCatalog();
     await enterApp({ catalogLoaded: loaded });
@@ -2830,7 +2810,7 @@
           <span class="cluster">${tierBadge(u.tier, u.tierLabel)}${u.google ? `<span class="badge badge-green">${icon("check-circle", "icon icon-sm")} Google verified</span>` : ""}</span>
         </div>
       </div>
-      <p class="field-help">${u.google ? "Signed in with Google. Your name and profile picture come from your Google account." : "Signed in with your email and access code."} Your email and profile show in the account menu at the top of the sidebar.</p>
+      <p class="field-help">${u.google ? "Signed in with Google. Your name and profile picture come from your Google account." : "Signed in with your email."} Your email and profile show in the account menu at the top of the sidebar.</p>
     </section>`;
   }
 
@@ -14270,7 +14250,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.19.0",
+        version: (state.catalog && state.catalog.version) || "5.20.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -16702,7 +16682,6 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (id === "broadcastMessage") { updateBroadcastDraftPreview(); return; }
     if (id === "ttInput") { state.tiktok.query = target.value; return; }
     if (id === "loginEmail") { scheduleGateCheck(); return; }
-    if (id === "loginCode") { syncGateDevHint(); return; }
     if (id === "browserAddressInput") { state.browser.input = target.value; return; }
     if (id === "robloxSearchInput") { state.roblox.query = clamp(target.value, 80); return; }
     if (id === "musicSearchInput") { state.music.query = target.value; return; }
@@ -20789,7 +20768,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
 
   function cacheDom() {
     const ids = [
-      "authGate", "app", "loginForm", "loginEmail", "loginDevHint", "loginCode", "loginCodeWrap", "loginError", "loginSubmit", "toggleCodeVisibility",
+      "authGate", "app", "loginForm", "loginEmail", "loginDevHint", "loginError", "loginSubmit",
       "gateHint", "gatePreviewBtn", "gateSettingsBtn", "workspaceBtn", "workspaceMenu", "workspaceEmail", "workspaceTier",
       "workspaceAvatar", "workspaceMenuEmail", "workspaceMenuTier", "quickSearchBtn", "sidebarNav", "sidebarBottom",
       "sidebar", "sidebarScrim", "menuBtn", "topbar", "topbarTitle", "statusBadge", "statusText", "stopSoundsTop",
@@ -20892,15 +20871,6 @@ registerProcessor("movie-gate", MovieGateProcessor);
     setupSimBridge();
     window.addEventListener("message", handleFrameMessage);
     bindMusicAudio();
-    if (dom.toggleCodeVisibility) {
-      dom.toggleCodeVisibility.addEventListener("click", () => {
-        if (!dom.loginCode) return;
-        const showing = dom.loginCode.type === "text";
-        dom.loginCode.type = showing ? "password" : "text";
-        dom.toggleCodeVisibility.textContent = showing ? "Show" : "Hide";
-        dom.toggleCodeVisibility.setAttribute("aria-label", showing ? "Show access code" : "Hide access code");
-      });
-    }
     const guestBtn = document.getElementById("guestSessionBtn");
     if (guestBtn) guestBtn.addEventListener("click", startGuestSession);
     if (dom.gateSettingsBtn) dom.gateSettingsBtn.addEventListener("click", () => openSettingsModal({ fromGate: true }));
