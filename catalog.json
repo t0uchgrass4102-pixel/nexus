@@ -1,5 +1,5 @@
 {
-  "version": "5.22.0",
+  "version": "5.23.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -462,6 +462,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Continue without email — and Dev is remembered on this device (5.23.0)",
+      "items": [
+        "The sign-in page has a Continue without email button: no email, no sign up, no code. It creates a normal Standard account for this device (mid AI models, screen sharing, every page unlocked).",
+        "It still knows when you're a Dev: signing in as a Dev on this device leaves a signed Dev token in this browser, so Continue without email signs you straight back in as that Dev with every model and Dev Tools.",
+        "Signing in with a normal email clears the remembered Dev on this device."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Simple email sign-in — no sign up, no code; Dev emails get the good models (5.22.0)",

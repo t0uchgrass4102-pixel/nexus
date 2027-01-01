@@ -1078,7 +1078,17 @@
   }
 
   const DEVICE_ID_KEY = "nexus.device";
+  const DEV_TOKEN_KEY = "nexus.devToken";
   let deviceIdMemo = "";
+  function savedDevToken() {
+    try { return localStorage.getItem(DEV_TOKEN_KEY) || ""; } catch { return ""; }
+  }
+  function rememberDevToken(data) {
+    try {
+      if (data && typeof data.devToken === "string" && data.devToken) localStorage.setItem(DEV_TOKEN_KEY, data.devToken);
+      else if (data && data.user && data.user.tier !== "admin") localStorage.removeItem(DEV_TOKEN_KEY);
+    } catch {}
+  }
   function deviceId() {
     if (deviceIdMemo) return deviceIdMemo;
     let stored = "";
@@ -2087,6 +2097,7 @@
     if (res && res.ok && res.data && res.data.ok) {
       try { localStorage.setItem(LS.session, res.data.token); } catch {}
       applySession(res.data);
+      rememberDevToken(res.data);
       logClient("ok", `Signed in with Google as ${state.user.email}`);
       const loaded = await loadCatalog();
       await enterApp({ catalogLoaded: loaded });
@@ -2237,7 +2248,43 @@
     }
     try { localStorage.setItem(LS.session, res.data.token); } catch {}
     applySession(res.data);
+    rememberDevToken(res.data);
     logClient("ok", `Signed in as ${state.user.email}`);
+    const loaded = await loadCatalog();
+    await enterApp({ catalogLoaded: loaded });
+  }
+
+  async function startNoEmailSession() {
+    const btn = dom.gateNoEmailBtn || document.getElementById("gateNoEmailBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Signing in…"; }
+    if (dom.loginError) dom.loginError.hidden = true;
+    let res;
+    try {
+      res = await apiFetch("/api/auth/device", {
+        method: "POST", body: { deviceId: deviceId(), devToken: savedDevToken() }, skipAuthHandling: true, noAuth: true, noKeys: true, timeoutMs: 18000, quiet: true
+      });
+    } catch {
+      res = null;
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Continue without email"; }
+    }
+    if (!res || !res.ok || !res.data || !res.data.ok) {
+      const wait = coolDownSec(res);
+      const message = wait
+        ? ((res && res.data && res.data.error) || `Slow down a moment. Try again in ${wait}s.`)
+        : (res && res.data && res.data.error ? res.data.error : (res && res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Sign-in failed."));
+      showLoginError(message);
+      logClient("warn", `No-email sign-in failed: ${message}`);
+      return;
+    }
+    try { localStorage.setItem(LS.session, res.data.token); } catch {}
+    if (res.data.deviceId) {
+      deviceIdMemo = String(res.data.deviceId);
+      try { localStorage.setItem(DEVICE_ID_KEY, deviceIdMemo); } catch {}
+    }
+    rememberDevToken(res.data);
+    applySession(res.data);
+    logClient("ok", res.data.dev && state.user && isAdminUser() ? "Signed in without email as the remembered Dev" : "Signed in without email");
     const loaded = await loadCatalog();
     await enterApp({ catalogLoaded: loaded });
   }
@@ -2274,6 +2321,7 @@
       const res = await apiFetch("/api/auth/me", { skipAuthHandling: true, timeoutMs: 12000, quiet: true });
       if (res.ok && res.data && res.data.ok) {
         applySession(res.data);
+        rememberDevToken(res.data);
         logClient("ok", `Session restored for ${state.user.email}`);
         const loaded = await loadCatalog();
         await enterApp({ catalogLoaded: loaded });
@@ -14299,7 +14347,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.22.0",
+        version: (state.catalog && state.catalog.version) || "5.23.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -20817,7 +20865,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
 
   function cacheDom() {
     const ids = [
-      "authGate", "app", "loginForm", "loginEmail", "loginDevHint", "loginError", "loginSubmit",
+      "authGate", "app", "loginForm", "loginEmail", "loginDevHint", "loginError", "loginSubmit", "gateNoEmailBtn",
       "gateHint", "gatePreviewBtn", "gateSettingsBtn", "workspaceBtn", "workspaceMenu", "workspaceEmail", "workspaceTier",
       "workspaceAvatar", "workspaceMenuEmail", "workspaceMenuTier", "quickSearchBtn", "sidebarNav", "sidebarBottom",
       "sidebar", "sidebarScrim", "menuBtn", "topbar", "topbarTitle", "statusBadge", "statusText", "stopSoundsTop",
@@ -20920,6 +20968,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
     setupSimBridge();
     window.addEventListener("message", handleFrameMessage);
     bindMusicAudio();
+    if (dom.gateNoEmailBtn) dom.gateNoEmailBtn.addEventListener("click", startNoEmailSession);
     const guestBtn = document.getElementById("guestSessionBtn");
     if (guestBtn) guestBtn.addEventListener("click", startGuestSession);
     if (dom.gateSettingsBtn) dom.gateSettingsBtn.addEventListener("click", () => openSettingsModal({ fromGate: true }));

@@ -3719,3 +3719,9 @@ html[data-theme="dark"] .watchlist-item { background: var(--nx-card-2); border-c
 /* 5.21.0 — self-code button on the sign-in gate */
 .gate-selfcode { margin: 10px 0 2px; display: grid; gap: 6px; justify-items: start; }
 .gate-selfcode .btn { min-height: 34px; }
+
+
+
+/* 5.23.0 — Continue without email on the sign-in gate */
+.gate-noemail { margin: 12px 0 2px; display: grid; gap: 6px; justify-items: start; }
+.gate-noemail .btn { min-height: 36px; }
