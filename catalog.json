@@ -1,5 +1,5 @@
 {
-  "version": "5.11.1",
+  "version": "5.12.0",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -462,6 +462,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "School-ready: school domain sign-in and the Why Nexus / Why instead of ElWeb page (5.12.0)",
+      "items": [
+        "School access: Dev Tools → Owner Tools now has a School access card. An owner types a school email domain (like myschool.org) and every email at that domain signs in with no access code as full B-Tier — so the whole school can start on day one. Blacklist still blocks one person, and removing the domain turns it off.",
+        "The sign-in gate recognises school emails and says School email — no access code needed, you get full B-Tier. Press Continue.",
+        "New Why Nexus page (route welcome, in More tools) and a Why Nexus? button on the login gate: it lists everything Nexus gives a school, a Why Nexus instead of ElWeb comparison, the three steps for an owner to add the school domain, and install instructions for Chromebook, iPhone and iPad.",
+        "Gate subtitle now says school-domain emails go straight in as full B-Tier with no code."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Cloak Page tools script fix (5.11.1)",

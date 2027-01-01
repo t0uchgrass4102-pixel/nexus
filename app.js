@@ -79,7 +79,7 @@
     music: "Music", chromebook: "Simulations",
     notes: "Notes & Planner",
     workspace: "Workspace",
-    quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Dev Tools", ps5: "PS5 Port", roblox: "Roblox", trust: "How Nexus Works"
+    quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Dev Tools", ps5: "PS5 Port", roblox: "Roblox", trust: "How Nexus Works", welcome: "Why Nexus"
   };
 
   const ROUTE_ICONS = {
@@ -89,7 +89,7 @@
     music: "headphones", chromebook: "laptop",
     notes: "clipboard",
     workspace: "code",
-    quiz: "book-open", proxies: "globe", ai: "bot", devtools: "terminal", ps5: "gamepad", roblox: "box", trust: "shield"
+    quiz: "book-open", proxies: "globe", ai: "bot", devtools: "terminal", ps5: "gamepad", roblox: "box", trust: "shield", welcome: "sparkles"
   };
 
   /* ---------- Keyboard shortcuts (one shared list: the key handlers and the Shortcuts dialog both read it) ---------- */
@@ -1955,6 +1955,7 @@
     const check = valid && state.gateCheck && state.gateCheck.email === email.toLowerCase() ? state.gateCheck : null;
     const dev = isKnownDevEmail(email) || Boolean(check && check.dev);
     const guest = !dev && Boolean(check && check.guest);
+    const school = !dev && !guest && Boolean(check && check.school);
     const override = !dev && !guest && check ? check.override || "" : "";
     const blocked = !dev && !guest && !override && check ? check.blocked || "" : "";
     const code = dom.loginCode ? dom.loginCode.value.trim() : "";
@@ -1977,6 +1978,10 @@
       tone = "is-guest";
       label = "Continue";
       message = "Guest Mode — no access code needed, you get full B-Tier. Press Continue.";
+    } else if (school) {
+      tone = "is-guest";
+      label = "Continue";
+      message = "School email — no access code needed, you get full B-Tier. Press Continue.";
     } else if (override) {
       tone = "is-guest";
       message = `${tierDefinition(override).label || override} override — no access code needed. Press Continue.`;
@@ -2495,6 +2500,7 @@
         { route: "recents", label: "Recents", icon: "clock" },
         { route: "favorites", label: "Favorites", icon: "star" },
         { cloak: true, label: "Internet Cloak", icon: "layers" },
+        { route: "welcome", label: "Why Nexus", icon: "sparkles" },
         { route: "trust", label: "How It Works", icon: "shield" },
         { route: "whats-new", label: "What's New", icon: "sparkles", badge: "New", badgeClass: "nav-badge" }
       ]}
@@ -2846,6 +2852,7 @@
     else if (route === "chromebook") dom.view.innerHTML = simViewHtml();
     else if (route === "roblox") dom.view.innerHTML = robloxViewHtml();
     else if (route === "trust") dom.view.innerHTML = trustViewHtml();
+    else if (route === "welcome") dom.view.innerHTML = welcomeViewHtml();
     else if (route === "ai") dom.view.innerHTML = aiFullViewHtml();
     else if (route === "devtools") dom.view.innerHTML = isAdminUser() ? devToolsViewHtml() : unauthorizedViewHtml();
     else if (route === "ps5") dom.view.innerHTML = ps5PortViewHtml();
@@ -3125,6 +3132,61 @@
       .map(t => `<button type="button" class="home-tool" data-route="${attr(t.route)}">${icon(t.icon)}<span>${esc(t.label)}</span></button>`)
       .join("");
   }
+  function welcomeBodyHtml() {
+    return `<div class="stack">
+      <div class="notice is-info">${icon("sparkles")}<div><strong>Nexus is free for the whole school.</strong> No ads, no tracking, no fee. One place for free AIs, movies, music, games, notes, quiz tools, a private browser and an anti-blocker cloak.</div></div>
+      <div class="trust-grid">
+        <section class="card" aria-label="Everything in one place">
+          <div class="card-title">${icon("zap")} Everything in one place</div>
+          <ul class="trust-list">
+            <li><strong>Multi-AI Hub:</strong> free cloud and on-device models with no credits, including homework help, coding help, vision and image making.</li>
+            <li><strong>Movies &amp; Music:</strong> public-domain films from the Internet Archive plus full free songs with queues, playlists and a mini player.</li>
+            <li><strong>Games &amp; Arcade:</strong> 14 Instant Play games, an online room for two-player matches, and a game portal directory.</li>
+            <li><strong>Notes, Quiz &amp; Focus:</strong> a homework planner, flashcards, trivia and a study timer that stay on the device.</li>
+            <li><strong>Browser &amp; Internet Cloak:</strong> pages open through the Nexus Worker, with find, zoom, reader, read aloud and bookmarks.</li>
+            <li><strong>Anti-Blocker:</strong> passive Teacher Shield, tab disguise and stealth links for GoGuardian, Securly, Lightspeed and more.</li>
+          </ul>
+        </section>
+        <section class="card" aria-label="Why Nexus instead of ElWeb">
+          <div class="card-title">${icon("check-circle")} Why Nexus instead of ElWeb</div>
+          <ul class="trust-list">
+            <li><strong>Your whole school gets in on day one:</strong> an owner adds the school email domain and every student and teacher signs in with no code as full B-Tier.</li>
+            <li><strong>More than a proxy:</strong> ElWeb is a clean proxy window; Nexus adds AI, movies, music, games, notes, quiz, focus timer and a full cloak toolkit.</li>
+            <li><strong>Quieter and private:</strong> no ads on Nexus's own pages, no ad slots added to pages, nothing sent to advertisers, and passwords are never read by Lens or Reader.</li>
+            <li><strong>Built for Chromebooks, iPads and phones:</strong> installs like an app and keeps its shell for offline use.</li>
+            <li><strong>Teachers stay in control:</strong> owner tools for codes, Guest Mode, whitelist/blacklist, school broadcast, lockdown and a security shield.</li>
+          </ul>
+        </section>
+      </div>
+      <section class="card" aria-label="For your school">
+        <div class="card-title">${icon("graduation-cap")} For your school</div>
+        <ol class="howto-list">
+          <li><span class="step-num">1</span><span><strong>Owners add the school domain.</strong> Dev Tools → School access → type <span class="inline-code">myschool.org</span> → Add domain. Every email at that domain now signs in with no code as B-Tier.</span></li>
+          <li><span class="step-num">2</span><span><strong>Tell everyone where to go.</strong> Share the Nexus link or a stealth entry address like <span class="inline-code">/classroom</span> or <span class="inline-code">/docs</span>, and send one school broadcast from Dev Tools.</span></li>
+          <li><span class="step-num">3</span><span><strong>Manage people in seconds.</strong> Blacklist one email, add Guest Mode for visitors, make B/C/F codes for other schools or events, and turn on whitelist-only mode or lockdown whenever you need.</span></li>
+        </ol>
+      </section>
+      <section class="card" aria-label="Install Nexus like an app">
+        <div class="card-title">${icon("laptop")} Install it like an app</div>
+        <p class="field-help"><strong>Chromebook or Chrome:</strong> open Nexus, then use the install icon in the address bar or ⋮ → Cast, save and share → Install page as app. <strong>iPhone or iPad:</strong> Share → Add to Home Screen. Nexus opens full screen, installs in one tap, and keeps the app shell for offline use.</p>
+      </section>
+    </div>`;
+  }
+  function welcomeViewHtml() {
+    return `${pageHeadHtml("Why Nexus", "One free home for school: AI, movies, music, games, notes and a private browser — no ads, no tracking, no sign-up fees.", `<button type="button" class="btn btn-primary" data-route="home">${icon("home")} Open Nexus</button>`, "sparkles")}
+      <div class="stack">${welcomeBodyHtml()}</div>`;
+  }
+  function openWelcomeModal() {
+    openModal(modalShell({
+      title: "Why Nexus?",
+      subtitle: "What Nexus gives your whole school — free, private and ready on day one.",
+      iconName: "sparkles",
+      size: "xl",
+      body: welcomeBodyHtml(),
+      footer: `<button type="button" class="btn btn-primary" data-modal-close>Got it</button>`
+    }), { type: "welcome" });
+  }
+
   function trustViewHtml() {
     return `${pageHeadHtml("How Nexus Works", "A short, plain explanation of what Nexus does with a link, what it does not do, and where its limits are.", `<button type="button" class="btn btn-primary" data-route="home">${icon("home")} Try a link</button>`, "shield")}
       <div class="trust-grid">
@@ -13013,6 +13075,15 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
             <div class="card-title">${icon("clipboard")} Codes made on this device <span class="spacer"></span><button type="button" class="btn btn-xs" data-dev-action="clear-recent-codes">Clear</button></div>
             <div id="devRecentCodes"><p class="small muted">No codes generated on this device yet.</p></div>
           </section>
+          <section class="card" aria-label="School access">
+            <div class="card-title">${icon("graduation-cap")} School access <span class="spacer"></span><span class="badge">Owner Tools</span></div>
+            <p class="field-help" style="margin-bottom:8px">Add your school's email domain (like <span class="inline-code">myschool.org</span>). Anyone with an email on that domain signs in with no access code as full B-Tier — every student and teacher can use Nexus on day one. Blacklist still blocks one person, and removing the domain turns it off.</p>
+            <form class="input-group" id="devSchoolDomainForm" autocomplete="off">
+              <input class="field" id="devSchoolDomain" type="text" placeholder="myschool.org" aria-label="School email domain" ${isDevManagerUser() ? "" : "disabled"} required>
+              <button type="submit" class="btn btn-primary btn-sm" ${isDevManagerUser() ? "" : "disabled"}>${icon("plus", "icon icon-sm")} Add domain</button>
+            </form>
+            <div id="devSchoolDomains" class="mt-2"><p class="small muted">Loading school domains…</p></div>
+          </section>
           <section class="card" aria-label="Developer emails">
             <div class="card-title">${icon("shield")} Developer emails <span class="spacer"></span><span class="badge">Owner Tools</span><span class="badge" id="devDevelopersCount">—</span></div>
             <p class="field-help" style="margin-bottom:8px">Listed emails skip access codes and open Dev Tools, just like ElWeb's developer list. Owners (such as <strong>t0uchgrass.4102@gmail.com</strong>) can add or remove developer emails; Admins open Dev Tools with limited tools and read this list; built-in developer emails stay fixed. Gmail addresses work with or without dots, with +tags, and as googlemail.com — they all count as the same email.</p>
@@ -13469,6 +13540,22 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     return `${local}@${domain}`;
   }
 
+  function renderDevSchoolDomains() {
+    const host = $("#devSchoolDomains");
+    if (!host) return;
+    const data = state.devtools.data;
+    const list = data && Array.isArray(data.schoolDomains) ? data.schoolDomains : null;
+    if (!list) {
+      host.innerHTML = `<p class="small muted">${state.devtools.loading ? "Loading school domains…" : "School domains are unavailable."}</p>`;
+      return;
+    }
+    if (!list.length) {
+      host.innerHTML = `<p class="small muted">No school domains yet — add one above to let your whole school in with no codes.</p>`;
+      return;
+    }
+    host.innerHTML = `<div class="stack" style="gap:5px">${list.map(d => `<div class="row-between" style="padding:6px 0;border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap"><span class="small" style="font-weight:600">@${esc(d)}</span><span class="cluster"><span class="badge badge-green">No code • B-Tier</span>${isDevManagerUser() ? `<button type="button" class="btn btn-xs btn-danger" data-dev-action="school-domain-remove" data-domain="${attr(d)}">${icon("x", "icon icon-sm")} Remove</button>` : ""}</span></div>`).join("")}</div>`;
+  }
+
   function renderDevDevelopers() {
     const host = $("#devDevelopers");
     const badge = $("#devDevelopersCount");
@@ -13755,6 +13842,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     refreshInspectorPanels();
     renderDevConsole();
     renderDevDevelopers();
+    renderDevSchoolDomains();
     updateDevStrip();
     drawDevTelemetry();
     renderDevPulse();
@@ -13918,7 +14006,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.11.1",
+        version: (state.catalog && state.catalog.version) || "5.12.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -15795,6 +15883,17 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (action === "clear-console") { state.devtools.console = []; renderDevConsole(); return; }
     if (action === "dev-cmd") { runDevCommand(el.dataset.cmd || ""); return; }
     if (action === "dev-add" || action === "dev-remove") { handleDevDeveloperAction(action, el); return; }
+    if (action === "school-domain-remove") {
+      const domain = String(el && el.dataset ? el.dataset.domain || "" : "").trim().toLowerCase();
+      if (!domain) return;
+      apiFetch("/api/admin/action", { method: "POST", body: { action: "remove-school-domain", domain }, timeoutMs: 15000, quiet: true }).then(res => {
+        if (res.ok && res.data && res.data.ok) {
+          toast(`@${domain} removed from School access`, "info", 2400);
+          loadAdminOverview({ silent: true });
+        } else toast(res.data && res.data.error ? res.data.error : "Could not remove that school domain.", "error", 3000);
+      });
+      return;
+    }
     if (action === "broadcast-template") {
       const idx = Number(el.dataset.templateIndex);
       const tpl = BROADCAST_TEMPLATES[Number.isInteger(idx) ? idx : -1];
@@ -16732,6 +16831,22 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (target.id === "devDevForm") {
       event.preventDefault();
       handleDevDeveloperAction("dev-add", null);
+      return;
+    }
+    if (target.id === "devSchoolDomainForm") {
+      event.preventDefault();
+      const input = $("#devSchoolDomain");
+      const domain = String(input ? input.value : "").trim().toLowerCase().replace(/^@/, "");
+      if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) { toast("Enter a school domain like myschool.org.", "warn", 2600); return; }
+      apiFetch("/api/admin/action", { method: "POST", body: { action: "add-school-domain", domain }, timeoutMs: 15000, quiet: true }).then(res => {
+        if (res.ok && res.data && res.data.ok) {
+          if (input) input.value = "";
+          toast(`@${domain} can now sign in with no code as B-Tier`, "success", 2800);
+          loadAdminOverview({ silent: true });
+        } else {
+          toast(res.data && res.data.error ? res.data.error : "Could not add that school domain.", "error", 3200);
+        }
+      });
       return;
     }
   }
@@ -20299,6 +20414,8 @@ registerProcessor("movie-gate", MovieGateProcessor);
     const guestBtn = document.getElementById("guestSessionBtn");
     if (guestBtn) guestBtn.addEventListener("click", startGuestSession);
     if (dom.gateSettingsBtn) dom.gateSettingsBtn.addEventListener("click", () => openSettingsModal({ fromGate: true }));
+    const gateWelcomeBtn = document.getElementById("gateWelcomeBtn");
+    if (gateWelcomeBtn) gateWelcomeBtn.addEventListener("click", openWelcomeModal);
     if (dom.gatePreviewBtn) dom.gatePreviewBtn.addEventListener("click", enterLocalPreview);
     const gateCloakLink = $('.gate-footer a[href="/cloak"]');
     if (gateCloakLink) gateCloakLink.addEventListener("click", (event) => {
