@@ -1,5 +1,5 @@
 {
-  "version": "5.11.0",
+  "version": "5.11.1",
   "updated": "2026-12-30",
   "site": {
     "name": "Nexus",
@@ -462,6 +462,13 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Cloak Page tools script fix (5.11.1)",
+      "items": [
+        "Fixed a quote-escaping bug in the new Page tools script that stopped the cloak page from loading; Find in page, Zoom, Page style, Reader and Read aloud now run."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Internet Cloak Page tools: find in page, zoom, page style, reader and read aloud (5.11.0)",
