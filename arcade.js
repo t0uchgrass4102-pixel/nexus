@@ -5,6 +5,8 @@
   const games = [];
   let active = null;
 
+  function accentVar(name, fallback) { try { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback; } catch (e) { return fallback; } }
+  function accentColor() { return accentVar("--acc-400", accentColor()); }
   function readBest(id) { try { return Number(localStorage.getItem(PREFIX + id) || 0) || 0; } catch (e) { return 0; } }
   function writeBest(id, value) { try { localStorage.setItem(PREFIX + id, String(value)); } catch (e) {} }
   function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -80,7 +82,7 @@
       const placeFood = () => { let p; do { p = { x: Math.floor(Math.random() * N), y: Math.floor(Math.random() * N) }; } while (snake.some(s => s.x === p.x && s.y === p.y)); food = p; };
       const draw = () => {
         g.fillStyle = "#0f172a"; g.fillRect(0, 0, c.width, c.height);
-        g.fillStyle = "#fb923c"; g.fillRect(food.x * S + 3, food.y * S + 3, S - 6, S - 6);
+        g.fillStyle = accentColor(); g.fillRect(food.x * S + 3, food.y * S + 3, S - 6, S - 6);
         g.fillStyle = "#34d399";
         snake.forEach((s, i) => { g.globalAlpha = i === 0 ? 1 : 0.72; g.fillRect(s.x * S + 2, s.y * S + 2, S - 4, S - 4); });
         g.globalAlpha = 1;
@@ -123,7 +125,7 @@
       for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) bricks.push({ x: 6 + k * 38, y: 30 + r * 20, alive: true });
       const draw = () => {
         g.fillStyle = "#0f172a"; g.fillRect(0, 0, W, H);
-        g.fillStyle = "#fb923c"; bricks.forEach(b => { if (b.alive) g.fillRect(b.x, b.y, bw, bh); });
+        g.fillStyle = accentColor(); bricks.forEach(b => { if (b.alive) g.fillRect(b.x, b.y, bw, bh); });
         g.fillStyle = "#e5e7eb"; g.fillRect(paddleX, H - 20, padW, padH);
         g.beginPath(); g.arc(ballX, ballY, 5, 0, Math.PI * 2); g.fill();
       };
@@ -175,7 +177,7 @@
       const draw = () => {
         g.fillStyle = "#0f172a"; g.fillRect(0, 0, W, H);
         g.fillStyle = "#34d399"; g.fillRect(px, 0, pipeW, gapY); g.fillRect(px, gapY + gap, pipeW, H - gapY - gap);
-        g.fillStyle = "#fb923c"; g.beginPath(); g.arc(70, y, 10, 0, Math.PI * 2); g.fill();
+        g.fillStyle = accentColor(); g.beginPath(); g.arc(70, y, 10, 0, Math.PI * 2); g.fill();
       };
       const flap = () => { if (over) return; vy = -5.6; };
       const loop = () => {
@@ -415,7 +417,7 @@
         g.fillStyle = "#0f172a"; g.fillRect(0, 0, W, H);
         g.strokeStyle = "rgba(255,255,255,.16)"; g.setLineDash([6, 8]); g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.stroke(); g.setLineDash([]);
         g.fillStyle = "#e5e7eb"; g.fillRect(12, left, 8, PH); g.fillRect(W - 20, right, 8, PH);
-        g.fillStyle = "#fb923c"; g.beginPath(); g.arc(ball.x, ball.y, R, 0, Math.PI * 2); g.fill();
+        g.fillStyle = accentColor(); g.beginPath(); g.arc(ball.x, ball.y, R, 0, Math.PI * 2); g.fill();
         g.fillStyle = "rgba(255,255,255,.75)"; g.font = "bold 20px system-ui, sans-serif"; g.textAlign = "center";
         g.fillText(String(s1), W / 2 - 34, 28); g.fillText(String(s2), W / 2 + 34, 28);
       };
@@ -476,7 +478,7 @@
     id: "blockstack", title: "Block Stack",
     create(board, api) {
       const COLS = 10, ROWS = 16, S = 24;
-      const COLORS = ["#22d3ee", "#facc15", "#a78bfa", "#22c55e", "#ef4444", "#3b82f6", "#fb923c"];
+      const COLORS = ["#22d3ee", "#facc15", "#a78bfa", "#22c55e", "#ef4444", "#3b82f6", accentColor()];
       const SHAPES = [
         [[1, 1, 1, 1]],
         [[1, 1], [1, 1]],

@@ -1,5 +1,5 @@
 {
-  "version": "5.14.1",
+  "version": "5.15.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -461,6 +461,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Color patterns now recolor everything orange, plus 8 new patterns (5.15.0)",
+      "items": [
+        "Every orange color in Nexus now follows the chosen color pattern — buttons and their gradients, links, icons, the brand mark, hover borders, focus rings, cards' soft tints, background gradients, shadows, badges, the sidebar highlights, charts, arcade canvas games and the Internet Cloak page. Picking Pink turns all of it pink and Purple turns all of it purple; white cards and surfaces stay white.",
+        "Added 8 more color patterns: Red, Amber gold, Lime, Teal, Cyan, Indigo, Fuchsia and Graphite, for 13 patterns in total (Orange, Pink, Purple, Blue, Green, Red, Amber gold, Lime, Teal, Cyan, Indigo, Fuchsia, Graphite).",
+        "Each pattern has its own full shade range (tints, borders, deep colors and dark-mode shades), so light mode, dark mode, the Soundboard panel and Internet Cloak all match the selected color instead of showing leftover orange.",
+        "Internet Cloak now picks up the color pattern you chose in Settings (or from its ?accent= link), and the Dev Tools latency chart and arcade games draw with the selected accent color."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Soundboard keyboard shortcuts like ElWeb (5.14.1)",

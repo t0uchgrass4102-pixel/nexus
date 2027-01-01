@@ -241,10 +241,18 @@
 
   const ACCENT_THEMES = {
     orange: { label: "Orange (default)" },
+    pink: { label: "Pink" },
+    purple: { label: "Purple" },
     blue: { label: "Blue" },
     green: { label: "Green" },
-    purple: { label: "Purple" },
-    pink: { label: "Pink" }
+    red: { label: "Red" },
+    amber: { label: "Amber gold" },
+    lime: { label: "Lime" },
+    teal: { label: "Teal" },
+    cyan: { label: "Cyan" },
+    indigo: { label: "Indigo" },
+    fuchsia: { label: "Fuchsia" },
+    graphite: { label: "Graphite" }
   };
   function accentKey() {
     try {
@@ -256,6 +264,12 @@
     const value = ACCENT_THEMES[key] ? key : "orange";
     try { document.documentElement.dataset.accent = value; } catch {}
     return value;
+  }
+  function accentCssVar(name, fallback) {
+    try {
+      const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      return value || fallback;
+    } catch { return fallback; }
   }
   function themeKey() {
     try { const saved = localStorage.getItem(LS.theme); return saved === "dark" ? "dark" : "light"; } catch { return "light"; }
@@ -3173,6 +3187,7 @@
     try {
       const cloakUrl = new URL(href, window.location.href);
       cloakUrl.searchParams.set("se", searchEngineKey());
+      cloakUrl.searchParams.set("accent", accentKey());
       if (cloakUrl.origin !== window.location.origin && state.proxyToken) {
         cloakUrl.searchParams.set("pt", state.proxyToken);
       }
@@ -13441,7 +13456,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
     const textColor = "#6b7280";
-    const lineColor = "#ea580c";
+    const lineColor = accentCssVar("--acc-600", "#ea580c");
     const gridColor = "rgba(120, 113, 108, 0.18)";
     const rows = [
       { key: "p50", label: "Latency p50 (ms)", color: lineColor },
@@ -13491,7 +13506,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         ctx.lineTo(plotX + plotW, plotY + plotH);
         ctx.lineTo(plotX, plotY + plotH);
         ctx.closePath();
-        ctx.fillStyle = "rgba(234, 88, 12, 0.08)";
+        ctx.fillStyle = "rgba(" + accentCssVar("--acc-rgb-600", "234, 88, 12") + ", 0.08)";
         ctx.fill();
         ctx.beginPath();
         ctx.arc(plotX + plotW, plotY + plotH - (values[values.length - 1] / max) * plotH, 2.6, 0, Math.PI * 2);
@@ -14120,7 +14135,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.14.1",
+        version: (state.catalog && state.catalog.version) || "5.15.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -14869,7 +14884,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingReduceMotion" ${s.reduceMotion ? "checked" : ""}><span class="switch-track"></span><span>Reduce motion — fewer animations and transitions</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingMusicMini" ${s.musicMini ? "checked" : ""}><span class="switch-track"></span><span>Show the mini music player on other pages</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingCloakAlways" ${s.cloakAlways ? "checked" : ""}><span class="switch-track"></span><span>Always use Internet Cloak — open every web link in the full-window cloak</span></label></div>
-                    <div class="field-row"><label class="field-label" for="settingAccent">Color pattern</label><select class="select" id="settingAccent">${Object.keys(ACCENT_THEMES).map(key => `<option value="${key}" ${accentKey() === key ? "selected" : ""}>${esc(ACCENT_THEMES[key].label)}</option>`).join("")}</select><p class="field-help">Changes only the accent color used for primary buttons, links, the active sidebar row and focus rings. Saved in this browser and reset by Clear local data.</p></div>
+                    <div class="field-row"><label class="field-label" for="settingAccent">Color pattern</label><select class="select" id="settingAccent">${Object.keys(ACCENT_THEMES).map(key => `<option value="${key}" ${accentKey() === key ? "selected" : ""}>${esc(ACCENT_THEMES[key].label)}</option>`).join("")}</select><p class="field-help">Recolors everything orange across Nexus — buttons, links, icons, cards, gradients, the active sidebar row, focus rings, charts and games — to the chosen color. White surfaces and cards stay white. Saved in this browser and reset by Clear local data.</p></div>
           <div class="field-row"><label class="field-label" for="settingTheme">Theme</label><select class="select" id="settingTheme"><option value="light" ${s.theme !== "dark" ? "selected" : ""}>Light</option><option value="dark" ${s.theme === "dark" ? "selected" : ""}>Dark</option></select><p class="field-help">Dark theme switches every surface, card and text colour. You can also flip it from the account menu at the top of the sidebar.</p></div>
           <div class="field-row"><label class="field-label" for="settingLayout">Layout</label><select class="select" id="settingLayout"><option value="classic" ${s.layout !== "compact" ? "selected" : ""}>Classic — comfortable spacing</option><option value="compact" ${s.layout === "compact" ? "selected" : ""}>Compact — more on screen</option></select><p class="field-help">Compact shrinks the sidebar, top bar, cards and page padding so more fits on a small screen.</p></div>
           <div class="field-row"><label class="field-label" for="settingHomeStyle">Home page</label><select class="select" id="settingHomeStyle"><option value="nexus" ${s.homeStyle !== "classroom" ? "selected" : ""}>Nexus home</option><option value="classroom" ${s.homeStyle === "classroom" ? "selected" : ""}>Classroom home page</option></select><p class="field-help">Classroom home shows a school-style welcome page with announcements, upcoming assignments, this week's calendar and subject resources. The gear on that page opens settings.</p></div>
@@ -20564,7 +20579,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
     if (gateCloakLink) gateCloakLink.addEventListener("click", (event) => {
       if (!state.apiBase) return;
       event.preventDefault();
-      window.location.href = apiUrl("/cloak");
+      window.location.href = apiUrl("/cloak") + "?accent=" + encodeURIComponent(accentKey());
     });
     if (dom.menuBtn) dom.menuBtn.addEventListener("click", () => toggleSidebar());
     if (dom.sidebarScrim) dom.sidebarScrim.addEventListener("click", closeSidebar);
