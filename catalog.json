@@ -1,5 +1,5 @@
 {
-  "version": "5.23.0",
+  "version": "5.24.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -462,6 +462,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Owner emails only, and Dev Tools is now the Owner Panel (5.24.0)",
+      "items": [
+        "Only the two owner emails (t0uchgrass.4102@gmail.com and sj320624@princetonisd.net) are admins now. The other two Dev emails are Standard accounts: mid AI models, screen sharing and every page unlocked.",
+        "Dev Tools is renamed the Owner Panel everywhere — sidebar, page, buttons, messages and errors — and it sits under an Owner group.",
+        "A session from an email that is no longer an owner becomes a Standard session instead of being signed out."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Continue without email — and Dev is remembered on this device (5.23.0)",

@@ -81,7 +81,7 @@
     music: "Music", chromebook: "Simulations",
     notes: "Notes & Planner",
     workspace: "Workspace",
-    quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Dev Tools", ps5: "PS5 Port", roblox: "Roblox", trust: "How Nexus Works", welcome: "Why Nexus"
+    quiz: "Quiz & Study Tools", proxies: "Web Proxies", ai: "Multi-AI Hub", devtools: "Owner Panel", ps5: "PS5 Port", roblox: "Roblox", trust: "How Nexus Works", welcome: "Why Nexus"
   };
 
   const ROUTE_ICONS = {
@@ -536,7 +536,7 @@
 
   const SEARCH_SUGGESTIONS = ["lofi hip hop radio", "MrBeast latest", "FNAF gameplay", "learn JavaScript"];
   const CLIENT_KEYS = ["gemini", "hf", "pollinations", "llm7", "freebuff"];
-  const DEV_EMAILS = ["mymythosss@gmail.com", "rb386401@princetonisd.net", "sj320624@princetonisd.net", "t0uchgrass.4102@gmail.com"];
+  const DEV_EMAILS = ["sj320624@princetonisd.net", "t0uchgrass.4102@gmail.com"];
 
   const state = {
     catalog: null,
@@ -1442,7 +1442,7 @@
     addNavAction("quiz", "Solo trivia, flashcard trainer, focus timer, and study tools", "Apps & Tools", "book-open");
     addNavAction("proxies", "Proxy manager and sandbox browser", "Apps & Tools", "globe");
     addNavAction("ai", "Multi-AI assistant with screenshots", "Apps & Tools", "bot");
-    addNavAction("devtools", "Admin users, codes, broadcast, and diagnostics", "Dev Tools", "terminal");
+    addNavAction("devtools", "Admin users, codes, broadcast, and diagnostics", "Owner Panel", "terminal");
     const cat = state.catalog || minimalCatalog();
 
     (cat.games?.items || []).forEach(item => addAction({
@@ -1494,7 +1494,7 @@
       });
     });
     state.actionList.sort((a, b) => {
-      const order = ["Main", "Entertainment", "Arcade Games", "Daily Featured Games", "Game Portals & Classroom", "Movies", "Cloud & Social Apps", "Cloud & Sandbox", "Meme Soundboard", "Apps & Tools", "Music", "Multi-AI Hub", "Dev Tools"];
+      const order = ["Main", "Entertainment", "Arcade Games", "Daily Featured Games", "Game Portals & Classroom", "Movies", "Cloud & Social Apps", "Cloud & Sandbox", "Meme Soundboard", "Apps & Tools", "Music", "Multi-AI Hub", "Owner Panel"];
       const diff = order.indexOf(a.group) - order.indexOf(b.group);
       return diff || a.title.localeCompare(b.title);
     });
@@ -1978,7 +1978,7 @@
       const setup = Boolean(health.data && health.data.setupMode);
       if (setup) {
         dom.gateHint.hidden = false;
-        dom.gateHint.innerHTML = `<strong>First-time setup detected.</strong> Add your Dev emails to <code>ADMIN_EMAILS</code> in <code>wrangler.toml</code>. Dev emails get Admin / Dev Tools.`;
+        dom.gateHint.innerHTML = `<strong>First-time setup detected.</strong> Add your owner emails to <code>ADMIN_EMAILS</code> in <code>wrangler.toml</code>. Owner emails get Admin / the Owner Panel.`;
       } else {
         dom.gateHint.hidden = true;
         dom.gateHint.textContent = "";
@@ -2191,7 +2191,7 @@
       const isOwnerEmail = DEV_MANAGER_EMAILS.some(m => canonicalEmailClient(m) === canonicalEmailClient(email));
       message = isOwnerEmail
         ? "Owner email detected — press Continue to Nexus."
-        : "Admin (Dev) email detected — press Continue to Nexus.";
+        : "Admin email detected — press Continue to Nexus.";
     } else if (guest) {
       tone = "is-guest";
       label = "Continue";
@@ -2406,7 +2406,7 @@
     renderWorkspace();
     logClient("info", `Tier updated remotely to ${state.user.tierLabel}`);
     if (wasAdmin && !isAdminUser() && currentRoute() === "devtools") {
-      toast("Admin access changed. Dev Tools are now hidden.", "warn");
+      toast("Admin access changed. Owner Panel is now hidden.", "warn");
       navigate("home");
       return;
     }
@@ -2754,8 +2754,8 @@
       ]}
     ];
     if (isAdminUser()) {
-      groups.push({ label: "Dev", items: [
-        { route: "devtools", label: "Dev Tools", icon: "terminal", badge: isDevManagerUser() ? "Owner" : "Admin", badgeClass: "nav-badge nav-badge-dev" }
+      groups.push({ label: "Owner", items: [
+        { route: "devtools", label: "Owner Panel", icon: "terminal", badge: isDevManagerUser() ? "Owner" : "Admin", badgeClass: "nav-badge nav-badge-dev" }
       ]});
     }
     return groups;
@@ -2832,7 +2832,7 @@
     const u = state.user;
     if (!u) return;
     const tierStatusText = {
-      admin: "Owner • Dev Tools enabled",
+      admin: "Owner • Owner Panel enabled",
       guest: "Guest • AI Hub, YouTube, 1 movie",
       S: "Standard • mid AI models • screen share",
       B: "B-Tier • until blacklisted",
@@ -3222,7 +3222,7 @@
           ${icon("lock")}
           <h3>${esc(title)} is locked on a self-code</h3>
           <p>A self-generated code includes everything except <strong>Movies</strong>. Multi-AI Hub has 1 AI model (Fast General AI), and sharing your screen to the AI works.</p>
-          <p>Ask a developer for a code to unlock everything except Dev Tools.</p>
+          <p>Ask a developer for a code to unlock everything except the Owner Panel.</p>
           <div class="cluster">
             <button type="button" class="btn btn-primary" data-route="home">${icon("home")} Back to Home</button>
             <button type="button" class="btn" data-route="ai">${icon("bot")} Multi-AI Hub</button>
@@ -3435,7 +3435,7 @@
       { route: "workspace", label: "Workspace", icon: "code" },
       { route: "calls", label: "Calls", icon: "mic" },
       { route: "friends", label: "Friends", icon: "users" },
-      { route: "devtools", label: "Dev Tools", icon: "terminal", adminOnly: true }
+      { route: "devtools", label: "Owner Panel", icon: "terminal", adminOnly: true }
     ];
     if (mode === "quick") return HOME_QUICK_TOOLS.map(t => `<button type="button" class="home-tool" data-route="${attr(t.route)}">${icon(t.icon)}<span>${esc(t.label)}</span></button>`).join("");
     const quickRoutes = new Set(HOME_QUICK_TOOLS.map(t => t.route));
@@ -3474,8 +3474,8 @@
       <section class="card" aria-label="For your school">
         <div class="card-title">${icon("graduation-cap")} For your school</div>
         <ol class="howto-list">
-          <li><span class="step-num">1</span><span><strong>Owners add the school domain.</strong> Dev Tools → School access → type <span class="inline-code">myschool.org</span> → Add domain. Every email at that domain now signs in with no code as B-Tier.</span></li>
-          <li><span class="step-num">2</span><span><strong>Tell everyone where to go.</strong> Share the Nexus link or a stealth entry address like <span class="inline-code">/classroom</span> or <span class="inline-code">/docs</span>, and send one school broadcast from Dev Tools.</span></li>
+          <li><span class="step-num">1</span><span><strong>Owners add the school domain.</strong> Owner Panel → School access → type <span class="inline-code">myschool.org</span> → Add domain. Every email at that domain now signs in with no code as B-Tier.</span></li>
+          <li><span class="step-num">2</span><span><strong>Tell everyone where to go.</strong> Share the Nexus link or a stealth entry address like <span class="inline-code">/classroom</span> or <span class="inline-code">/docs</span>, and send one school broadcast from the Owner Panel.</span></li>
           <li><span class="step-num">3</span><span><strong>Manage people in seconds.</strong> Blacklist one email, add Guest Mode for visitors, make B/C/F codes for other schools or events, and turn on whitelist-only mode or lockdown whenever you need.</span></li>
         </ol>
       </section>
@@ -3625,7 +3625,7 @@
   }
 
   function unauthorizedViewHtml() {
-    return `<div class="empty-state" style="min-height:58vh">${icon("lock")}<h3>Dev Tools are for Dev emails</h3><p>Dev Tools are only for the four Dev (owner) email accounts. B, C, and F access codes never unlock Dev Tools.</p><button type="button" class="btn btn-primary" data-route="home">Back to Home</button></div>`;
+    return `<div class="empty-state" style="min-height:58vh">${icon("lock")}<h3>The Owner Panel is for owners only</h3><p>The Owner Panel is only for the owner email accounts. B, C, and F access codes never unlock it.</p><button type="button" class="btn btn-primary" data-route="home">Back to Home</button></div>`;
   }
 
   function toolCardHtml(actionId, options = {}) {
@@ -3691,7 +3691,7 @@
       </article>`;
     }).join("");
     return `
-      ${pageHeadHtml("What's New", "The daily changelog, catalog freshness, and health-check status in one place.", `<button type="button" class="btn" data-action="refresh-health">${icon("refresh-cw")} Check health now</button>${isAdminUser() ? `<button type="button" class="btn" data-route="devtools">${icon("terminal")} Open Dev Tools</button>` : ""}`, "sparkles")}
+      ${pageHeadHtml("What's New", "The daily changelog, catalog freshness, and health-check status in one place.", `<button type="button" class="btn" data-action="refresh-health">${icon("refresh-cw")} Check health now</button>${isAdminUser() ? `<button type="button" class="btn" data-route="devtools">${icon("terminal")} Open Owner Panel</button>` : ""}`, "sparkles")}
       <div class="card">
         <div class="row-between" style="flex-wrap:wrap;align-items:flex-start">
           <div><div class="card-title" style="margin-bottom:6px">${icon("sparkles")} Daily update status</div><p class="small muted">Catalog version <span class="inline-code">${esc(cat.version || "1.0.0")}</span> • Source <span class="inline-code">${esc(state.catalogSource || "unknown")}</span> • Loaded ${esc(formatDateTime(state.catalogLoadedAt))}</p></div>
@@ -8074,7 +8074,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const { url, key } = aiDcConfig();
     const email = aiDcEmail();
     const bases = aiDcRestBases();
-    if (!bases.length) throw new Error("No AI Data Center address is set. Open Dev Tools → Messages & Calls and add it.");
+    if (!bases.length) throw new Error("No AI Data Center address is set. Open Owner Panel → Messages & Calls and add it.");
     if (!email) throw new Error("Sign in to use Nexus messages and calls.");
     const headers = { "Content-Type": "text/plain;charset=UTF-8" };
     const sessionBody = { email, displayName: (state.user && (state.user.name || state.user.displayName)) || email.split("@")[0] };
@@ -8105,7 +8105,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const ai = state.aiDc;
     const { url } = aiDcConfig();
     const bases = aiDcRestBases();
-    if (!bases.length) throw new Error("No AI Data Center address is set. Open Dev Tools → Messages & Calls and add it.");
+    if (!bases.length) throw new Error("No AI Data Center address is set. Open Owner Panel → Messages & Calls and add it.");
     if (!ai.token || ai.email !== aiDcEmail() || ai.url !== url) await aiDcProvision();
     const method = String(options.method || "GET").toUpperCase();
     const headers = { ...(options.headers || {}) };
@@ -11658,8 +11658,8 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (model.provider) bits.push(`${model.provider} • no credits needed`);
     if (getUserTier() === "C" && tierDefinition("C").aiDaily != null) bits.push(`C-Tier limit: ${tierDefinition("C").aiDaily} messages/day.`);
     if (isLimitedGuest()) bits.push("Guest includes 3 AI models — ask an owner to add your email in Guest Mode to unlock every AI model and every page.");
-    if (isSelfTier()) bits.push("Normal emails include the mid AI models (Fast General, Vision, Homework & Study, Coding Assistant) and screen sharing — a Dev email unlocks every AI model.");
-    if (model.id === "nova") bits.push("Nova is Nexus's coding-agent persona on the free cloud models: ask it to build or fix code, use file: blocks to open the files in Workspace, and press Image to make a picture. Dev emails get Unlimited run.");
+    if (isSelfTier()) bits.push("Normal emails include the mid AI models (Fast General, Vision, Homework & Study, Coding Assistant) and screen sharing — an owner email unlocks every AI model.");
+    if (model.id === "nova") bits.push("Nova is Nexus's coding-agent persona on the free cloud models: ask it to build or fix code, use file: blocks to open the files in Workspace, and press Image to make a picture. Owner emails get Unlimited run.");
     if (model.provider === "Nexus Cloud") bits.push("Nexus Cloud model — free, no key, with automatic fallback across providers.");
     return bits.filter(Boolean).join(" ");
   }
@@ -12378,7 +12378,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     try { localStorage.setItem(LS.aiUnlimited, state.ai.unlimitedRun ? "1" : "0"); } catch {}
   }
   function toggleNovaUnlimited() {
-    if (!isAdminUser()) { toast("Unlimited run is for Dev emails.", "info", 2400); return; }
+    if (!isAdminUser()) { toast("Unlimited run is for owner emails.", "info", 2400); return; }
     if (state.ai.model !== "nova") { toast("Pick the Nova model to use Unlimited run.", "info", 2400); return; }
     state.ai.unlimitedRun = !state.ai.unlimitedRun;
     state.ai.unlimitedTurns = 0;
@@ -13268,7 +13268,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
 
   function devToolsViewHtml() {
     return `<div class="devtools-root" id="devtoolsRoot">
-      ${pageHeadHtml("Dev Tools", "Control room: command deck, live telemetry, fleet pulse, service radar, moderation, signed access codes, broadcasts and diagnostics. Owners can change everything; Admins get view-only Dev Tools and a limited set of actions.", `<button type="button" class="btn" data-dev-action="load-overview">${icon("refresh-cw")} Refresh data</button><button type="button" class="btn btn-primary" data-dev-action="force-refresh" ${isDevManagerUser() ? "" : "disabled"} title="${isDevManagerUser() ? "Run the daily health refresh now" : "Owner Tools — owners only"}">${icon("zap")} Force daily refresh</button>`, "terminal")}
+      ${pageHeadHtml("Owner Panel", "Control room: command deck, live telemetry, fleet pulse, service radar, moderation, signed access codes, broadcasts and diagnostics. Owners can change everything here.", `<button type="button" class="btn" data-dev-action="load-overview">${icon("refresh-cw")} Refresh data</button><button type="button" class="btn btn-primary" data-dev-action="force-refresh" ${isDevManagerUser() ? "" : "disabled"} title="${isDevManagerUser() ? "Run the daily health refresh now" : "Owner Tools — owners only"}">${icon("zap")} Force daily refresh</button>`, "terminal")}
       <div class="card dev-strip" aria-label="Control strip">
         <div class="dev-strip-group">
           <span class="badge badge-green dev-live-pill"><span class="status-dot" style="animation:none"></span> ${isDevManagerUser() ? "Owner access" : "Admin access"}</span>
@@ -13321,7 +13321,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
               <input class="field" id="devGuestEmail" type="email" placeholder="name@example.com — friend's email for Guest Mode" aria-label="Email to add in Guest Mode" required>
               <button type="submit" class="btn btn-primary" ${isDevManagerUser() ? "" : "disabled"} title="${isDevManagerUser() ? "Let this email in as a Guest" : "Owner Tools — owners only"}">${icon("sparkles")} Enter Guest Mode</button>
             </form>
-            <p class="field-help">Works for any email — Dev emails and emails with a B, C, or F override still show the Guest view in Guest Mode. Tap <strong>Return to Dev</strong> in the bar at the top of the app to switch back. Remove Guest access any time from Live Users → click the email.${isDevManagerUser() ? "" : " Owner Tools — Admins can view Guest Mode but can't change it."}</p>
+            <p class="field-help">Works for any email — owner emails and emails with a B, C, or F override still show the Guest view in Guest Mode. Tap <strong>Return to Dev</strong> in the bar at the top of the app to switch back. Remove Guest access any time from Live Users → click the email.${isDevManagerUser() ? "" : " Owner Tools — Admins can view Guest Mode but can't change it."}</p>
           </section>
           <section class="card" aria-label="Live users">
             <div class="card-title">${icon("users")} Live Users &amp; Access <span class="spacer"></span><span class="badge" id="devUsersCount">—</span></div>
@@ -13379,14 +13379,14 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
               <button type="button" class="code-tier-option is-active" data-dev-action="pick-code-tier" data-code-tier="B" role="radio" aria-checked="true"><span class="code-tier-letter">B</span><span class="code-tier-text"><strong>Until I stop them</strong><span>Never expires — blacklist to end it</span></span></button>
               <button type="button" class="code-tier-option" data-dev-action="pick-code-tier" data-code-tier="C" role="radio" aria-checked="false"><span class="code-tier-letter">C</span><span class="code-tier-text"><strong>Today only</strong><span>Ends tonight at midnight</span></span></button>
               <button type="button" class="code-tier-option" data-dev-action="pick-code-tier" data-code-tier="F" role="radio" aria-checked="false"><span class="code-tier-letter">F</span><span class="code-tier-text"><strong>Preview</strong><span>Short test code</span></span></button>
-              <button type="button" class="code-tier-option" data-dev-action="pick-code-tier" data-code-tier="admin" role="radio" aria-checked="false"><span class="code-tier-letter">D</span><span class="code-tier-text"><strong>Dev</strong><span>Admin with limited Dev Tools</span></span></button>
+              <button type="button" class="code-tier-option" data-dev-action="pick-code-tier" data-code-tier="admin" role="radio" aria-checked="false"><span class="code-tier-letter">D</span><span class="code-tier-text"><strong>Admin</strong><span>Limited Owner Panel access</span></span></button>
             </div>
-            <select class="select" id="codeTier" hidden aria-hidden="true" tabindex="-1"><option value="B">B — until I stop them</option><option value="C">C — today only</option><option value="F">F — preview</option><option value="admin">Dev — Admin with limited Dev Tools</option></select>
+            <select class="select" id="codeTier" hidden aria-hidden="true" tabindex="-1"><option value="B">B — until I stop them</option><option value="C">C — today only</option><option value="F">F — preview</option><option value="admin">Admin — limited Owner Panel access</option></select>
             <div class="field-row mt-2" id="codeDevEmailRow" hidden>
               <div>
-                <label class="field-label" for="codeDevEmail">Dev email</label>
+                <label class="field-label" for="codeDevEmail">Admin email</label>
                 <input class="field" id="codeDevEmail" type="email" placeholder="person@example.com" autocomplete="off" spellcheck="false">
-                <p class="field-help">A Dev code works only for this email. When they sign in with it they become a Dev (Admin) with limited Dev Tools, and you can remove them in Developer emails.</p>
+                <p class="field-help">An Admin code works only for this email. When they sign in with it they become an Admin with limited Owner Panel access, and you can remove them in Developer emails.</p>
               </div>
             </div>
             <div class="mt-2"><div class="field-label">Tools this code unlocks</div><div class="chip-row" id="codeFeatureRow">${[["ai", "Multi-AI Hub"], ["byok", "API keys (BYOK)"], ["screenAi", "Screen AI"], ["workspace", "Workspace"], ["browser", "Web Proxies / browser"], ["soundboard", "Soundboard"]].map(([id, label]) => `<label class="chip"><input type="checkbox" class="code-feature-box" value="${id}" checked> ${esc(label)}</label>`).join("")}</div><p class="field-help">Uncheck a tool to lock it for this code (like ElWeb's per-feature passes). All six checked = full access.</p></div>
@@ -13427,7 +13427,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
           </section>
           <section class="card" aria-label="Developer emails">
             <div class="card-title">${icon("shield")} Developer emails <span class="spacer"></span><span class="badge">Owner Tools</span><span class="badge" id="devDevelopersCount">—</span></div>
-            <p class="field-help" style="margin-bottom:8px">Listed emails skip access codes and open Dev Tools, just like ElWeb's developer list. Owners (such as <strong>t0uchgrass.4102@gmail.com</strong>) can add or remove developer emails; Admins open Dev Tools with limited tools and read this list; built-in developer emails stay fixed. Gmail addresses work with or without dots, with +tags, and as googlemail.com — they all count as the same email.</p>
+            <p class="field-help" style="margin-bottom:8px">Listed emails skip access codes and open the Owner Panel. Owners can add or remove admin emails; Admins open the Owner Panel with limited tools and read this list; built-in owner emails stay fixed. Gmail addresses work with or without dots, with +tags, and as googlemail.com — they all count as the same email.</p>
             <div id="devDevelopers"><p class="small muted">Loading developer emails…</p></div>
           </section>
           <section class="card" aria-label="Security Shield">
@@ -13829,7 +13829,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   async function copyDevReport() {
     const d = state.devtools.data;
     const lines = [
-      "Nexus Dev Tools report",
+      "Nexus Owner Panel report",
       `Generated: ${new Date().toLocaleString()}`,
       d ? "" : "(no admin overview loaded yet)"
     ];
@@ -13864,7 +13864,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       a.click();
       a.remove();
       setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 4000);
-      toast("Dev Tools JSON exported", "success", 2200);
+      toast("Owner Panel JSON exported", "success", 2200);
       pushDevConsole("export json", "Downloaded a snapshot of the admin overview.", true);
     } catch (err) {
       toast("Could not export the snapshot.", "error", 3000);
@@ -14206,11 +14206,11 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (devRow) devRow.hidden = tier !== "admin";
     if (hint) {
       hint.textContent = tier === "B"
-        ? "B codes unlock everything except Dev Tools. Pick how long the code lasts under More options — with the tier default it lasts until you stop the person."
+        ? "B codes unlock everything except the Owner Panel. Pick how long the code lasts under More options — with the tier default it lasts until you stop the person."
         : (tier === "C"
           ? "C codes end tonight at midnight unless you pick a different length under More options."
           : (tier === "admin"
-            ? "Dev codes make the email an Admin with limited Dev Tools. They stay a Dev until an owner removes them in Developer emails."
+            ? "Admin codes make the email an Admin with limited Owner Panel access. They stay an Admin until an owner removes them in Developer emails."
             : "F codes are preview passes — choose how long they last under More options."));
     }
   }
@@ -14291,7 +14291,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         </div>
         <div class="field-label mt-3">Guest Mode (no-code sign-in)</div>
         ${user.isAdmin
-          ? `<p class="field-help">Dev emails skip the code and always sign in as Admin. Use Dev Tools → Guest Mode to preview their Guest view.</p>`
+          ? `<p class="field-help">Owner emails skip the code and always sign in as Admin. Use Owner Panel → Guest Mode to preview their Guest view.</p>`
           : `<div class="user-action-list">
           ${user.guest
             ? `<button type="button" data-dev-action="remove-guest" data-email="${attr(clean)}">${icon("user-minus")} Remove Guest Mode access</button>`
@@ -14347,7 +14347,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.23.0",
+        version: (state.catalog && state.catalog.version) || "5.24.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -16207,8 +16207,8 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       state.proxyToken = "";
       state.user = null;
       renderGuestPreviewBar();
-      logClient("warn", "Dev session could not be restored; sign in again with a Dev email.");
-      showGate("Your Dev session ended. Sign in again with your Dev email.");
+      logClient("warn", "Owner session could not be restored; sign in again with an owner email.");
+      showGate("Your owner session ended. Sign in again with your owner email.");
       return;
     }
     rebuildActionIndex();

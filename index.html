@@ -16,7 +16,7 @@
   <link id="appFavicon" rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23FB923C'/%3E%3Cstop offset='1' stop-color='%23EA580C'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M35 11 18 35h13l-2 18 17-25H33l2-17Z' fill='%23fff'/%3E%3C/svg%3E">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon.svg">
-  <link rel="stylesheet" href="styles.css?v=5.23.0">
+  <link rel="stylesheet" href="styles.css?v=5.24.0">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -169,7 +169,7 @@
       <div class="gate-card">
         <div class="gate-kicker"><span class="status-dot"></span> Free-tier Cloudflare portal</div>
         <h1 id="gateTitle">Sign in to get to work.</h1>
-        <p class="gate-sub">Sign in with your email — or skip it. No sign up and no access code needed. Normal emails get the Standard tier (mid AI models + screen sharing) with every page unlocked. Dev emails get every model and Dev Tools.</p>
+        <p class="gate-sub">Sign in with your email — or skip it. No sign up and no access code needed. Normal emails get the Standard tier (mid AI models + screen sharing) with every page unlocked. Owner emails get every model and the Owner Panel.</p>
         <div class="gate-google" id="googleSignInWrap" hidden>
           <div id="googleSignInButton"></div>
           <p class="gate-google-note">Sign in with your Google account — Nexus only receives your name, email and profile picture.</p>
@@ -181,7 +181,7 @@
             <span class="field-icon" data-icon="user"></span>
             <input id="loginEmail" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required>
           </div>
-          <p class="gate-dev-hint" id="loginDevHint" hidden>Dev email detected — press Continue to Nexus.</p>
+          <p class="gate-dev-hint" id="loginDevHint" hidden>Owner email detected — press Continue to Nexus.</p>
           <div class="gate-error" id="loginError" role="alert" hidden></div>
           <button class="btn btn-primary gate-submit" id="loginSubmit" type="submit">
             <span class="btn-label">Continue</span>
@@ -196,11 +196,11 @@
         <details class="gate-tiers">
           <summary>What each access level unlocks</summary>
           <div class="tier-legend">
-            <div><span class="tier-badge tier-admin">Dev</span><p>Dev emails only. Owners get every Dev Tool — codes, whitelist/blacklist, Guest Mode, broadcasts and developer emails. Admins open Dev Tools with a limited set of tools (view only). No other tier gets Dev Tools.</p></div>
+            <div><span class="tier-badge tier-admin">Owner</span><p>Owner emails only. Owners get every model and every Owner Tool — codes, whitelist/blacklist, Guest Mode, school access, broadcasts and admin emails. No other tier gets the Owner Panel.</p></div>
             <div><span class="tier-badge tier-guest">Guest</span><p>Guest Mode: when an owner adds your email in Guest Mode, it gets full B-Tier (everything unlocked, no time limit).</p></div>
-            <div><span class="tier-badge tier-b">B-Tier</span><p>Everything unlimited, with no time limit — access stays active until an owner blacklists or stops it. No Dev Tools.</p></div>
-            <div><span class="tier-badge tier-c">C-Tier</span><p>Everything unlimited, but only for the day — access ends tonight at midnight. No Dev Tools.</p></div>
-            <div><span class="tier-badge tier-f">F-Tier</span><p>Unlimited preview pass with the expiry you choose. No Dev Tools.</p></div>
+            <div><span class="tier-badge tier-b">B-Tier</span><p>Everything unlimited, with no time limit — access stays active until an owner blacklists or stops it. No Owner Panel.</p></div>
+            <div><span class="tier-badge tier-c">C-Tier</span><p>Everything unlimited, but only for the day — access ends tonight at midnight. No Owner Panel.</p></div>
+            <div><span class="tier-badge tier-f">F-Tier</span><p>Unlimited preview pass with the expiry you choose. No Owner Panel.</p></div>
           </div>
         </details>
         <div class="gate-footer">
@@ -300,6 +300,6 @@
   <noscript>
     <div class="noscript">Nexus needs JavaScript enabled to load the dashboard and sign-in gate.</div>
   </noscript>
-  <script src="app.js?v=5.23.0" defer></script>
+  <script src="app.js?v=5.24.0" defer></script>
 </body>
 </html>
