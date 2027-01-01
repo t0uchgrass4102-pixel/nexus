@@ -3714,3 +3714,8 @@ html[data-theme="dark"] .watchlist-item { background: var(--nx-card-2); border-c
   .watchlist-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
   .movie-play-bar .watchlist-btn [data-watchlist-btn-text] { display: none; }
 }
+
+
+/* 5.21.0 — self-code button on the sign-in gate */
+.gate-selfcode { margin: 10px 0 2px; display: grid; gap: 6px; justify-items: start; }
+.gate-selfcode .btn { min-height: 34px; }

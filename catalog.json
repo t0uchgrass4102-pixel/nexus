@@ -1,5 +1,5 @@
 {
-  "version": "5.20.0",
+  "version": "5.21.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -11,6 +11,7 @@
   "tiers": {
     "admin": { "label": "Admin", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": true },
     "guest": { "label": "Guest (limited)", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
+    "S": { "label": "Self-code", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
     "B": { "label": "B-Tier", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
     "C": { "label": "C-Tier", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
     "F": { "label": "F-Tier Preview", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false }
@@ -461,6 +462,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Access codes are back, with self-generated 1-week codes (5.21.0)",
+      "items": [
+        "The sign-in page asks for your email and access code again. A code from a developer unlocks everything except Dev Tools.",
+        "No code? Press Get a self-code: it is made for your email on the spot and lasts 1 week. A self-code includes everything except Movies, and Multi-AI Hub has 1 AI model (Fast General AI) — sharing your screen to the AI still works.",
+        "After your self-code's week ends, you can get another one once you have actually used Nexus: 20 minutes of use in total during the week (you do not have to be on every day). It just needs to be used for a while, not for a second.",
+        "Dev Tools → Make a code now lets you choose how long any code lasts — 1 hour up to 1 year, or the tier default."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Sign in with just your email — no access code needed (5.20.0)",

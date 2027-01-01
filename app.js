@@ -68,6 +68,7 @@
   const FALLBACK_TIERS = {
     admin: { label: "Admin", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: true },
     guest: { label: "Guest (limited)", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
+    S: { label: "Self-code", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
     B: { label: "B-Tier", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
     C: { label: "C-Tier", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
     F: { label: "F-Tier Preview", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false }
@@ -791,6 +792,10 @@
   const GUEST_ALLOWED_ROUTES = ["ai", "youtube", "movies"];
   function isLimitedGuest() { return Boolean(state.user && state.user.tier === "guest" && !state.user.localPreview); }
   function guestRouteAllowed(route) { return GUEST_ALLOWED_ROUTES.includes(route); }
+  /* Self-generated code tier: 1 week, 1 AI model (screen sharing works), Movies locked. */
+  const SELF_AI_MODEL_IDS = ["fast"];
+  function isSelfTier() { return Boolean(state.user && state.user.tier === "S" && !state.user.localPreview); }
+  const SELF_LOCKED_ROUTES = ["movies"];
   const FEATURE_ROUTES = { ai: "ai", workspace: "workspace", proxies: "browser", soundboard: "soundboard" };
   function featureRouteBlocked(route) {
     const need = FEATURE_ROUTES[route];
@@ -2088,6 +2093,13 @@
       return;
     }
     const d = (res && res.data) || {};
+    if (d.code === "CODE_REQUIRED" && d.email && dom.loginEmail) {
+      dom.loginEmail.value = d.email;
+      scheduleGateCheck();
+      showLoginError(d.error || "Google verified your email. Enter your access code — or press Get a self-code — to finish.");
+      if (dom.loginCode) setTimeout(() => { try { dom.loginCode.focus(); } catch {} }, 40);
+      return;
+    }
     showLoginError(d.error || (res && res.networkError ? "Could not reach the Worker to check Google sign-in." : "Google sign-in failed."));
   }
 
@@ -2166,6 +2178,7 @@
     const school = !dev && !guest && Boolean(check && check.school);
     const override = !dev && !guest && check ? check.override || "" : "";
     const blocked = !dev && !guest && !override && check ? check.blocked || "" : "";
+    const code = dom.loginCode ? dom.loginCode.value.trim() : "";
     let message = "";
     let tone = "";
     let label = "Continue";
@@ -2190,7 +2203,9 @@
     } else if (valid && check) {
       if (blocked === "blacklisted") { tone = "is-warn"; message = "This email is blacklisted — ask an owner to restore it."; }
       else if (blocked === "whitelist") { tone = "is-warn"; message = "Whitelist-only mode is on — this email needs to be whitelisted first."; }
+      else if (!code) { tone = "is-warn"; message = "This email needs an access code — enter one, or press Get a self-code below."; }
     }
+    if (code && !dev) message = "";
     hint.hidden = !message;
     hint.classList.toggle("is-guest", tone === "is-guest");
     hint.classList.toggle("is-warn", tone === "is-warn");
@@ -2201,13 +2216,50 @@
   }
 
   function resetGateCodeField() {
+    if (dom.loginCode) { dom.loginCode.value = ""; dom.loginCode.type = "password"; }
+    if (dom.toggleCodeVisibility) { dom.toggleCodeVisibility.textContent = "Show"; dom.toggleCodeVisibility.setAttribute("aria-label", "Show access code"); }
+    const note = document.getElementById("gateSelfCodeNote");
+    if (note) note.textContent = "Self-code: lasts 1 week • 1 AI model • Movies locked. Use Nexus for a while during the week to get another one after it ends.";
     syncGateDevHint();
+  }
+
+  async function requestSelfCode() {
+    const email = dom.loginEmail ? dom.loginEmail.value.trim() : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showLoginError("Enter your email address first, then press Get a self-code.");
+      try { dom.loginEmail.focus(); } catch {}
+      return;
+    }
+    const btn = dom.gateSelfCodeBtn || document.getElementById("gateSelfCodeBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Getting your self-code…"; }
+    if (dom.loginError) dom.loginError.hidden = true;
+    let res;
+    try {
+      res = await apiFetch("/api/auth/self-code", { method: "POST", body: { email }, noAuth: true, noKeys: true, skipAuthHandling: true, quiet: true, timeoutMs: 15000 });
+    } catch {
+      res = null;
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Get a self-code"; }
+    }
+    if (res && res.ok && res.data && res.data.ok && res.data.code) {
+      if (dom.loginCode) { dom.loginCode.value = res.data.code; dom.loginCode.type = "text"; }
+      if (dom.toggleCodeVisibility) { dom.toggleCodeVisibility.textContent = "Hide"; dom.toggleCodeVisibility.setAttribute("aria-label", "Hide access code"); }
+      const note = document.getElementById("gateSelfCodeNote");
+      if (note) note.textContent = `Self-code ready: ${res.data.code} — valid for 1 week. Press Continue to sign in. It includes everything except Movies, and Multi-AI Hub has 1 AI model (screen sharing works).`;
+      syncGateDevHint();
+      logClient("ok", "Self-code generated for " + email);
+      return;
+    }
+    const d = (res && res.data) || {};
+    showLoginError(d.error || (res && res.networkError ? "Could not reach the Worker to get a self-code." : "Could not create a self-code. Try again."));
+    logClient("warn", "Self-code request failed");
   }
 
   async function handleLoginSubmit(event) {
     if (event) event.preventDefault();
     if (!dom.loginForm || dom.loginSubmit.classList.contains("is-loading")) return;
     const email = dom.loginEmail.value.trim();
+    const code = dom.loginCode ? dom.loginCode.value.trim() : "";
     if (!email) { showLoginError("Enter your email address."); return; }
     dom.loginError.hidden = true;
     dom.loginSubmit.classList.add("is-loading");
@@ -2215,7 +2267,7 @@
     let res;
     try {
       res = await apiFetch("/api/auth/login", {
-        method: "POST", body: { email }, skipAuthHandling: true, noAuth: true, noKeys: true, timeoutMs: 18000, quiet: true
+        method: "POST", body: { email, code }, skipAuthHandling: true, noAuth: true, noKeys: true, timeoutMs: 18000, quiet: true
       });
     } finally {
       dom.loginSubmit.classList.remove("is-loading");
@@ -2227,11 +2279,13 @@
         ? ((res && res.data && res.data.error) || `Slow down a moment. Try again in ${cooldownWait}s.`)
         : (res && res.data && res.data.error ? res.data.error : (res && res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Sign-in failed."));
       showLoginError(message);
+      if (res && res.data && res.data.code === "CODE_REQUIRED" && dom.loginCode) setTimeout(() => { try { dom.loginCode.focus(); } catch {} }, 30);
       logClient("warn", `Sign-in failed: ${message}`);
       return;
     }
     try { localStorage.setItem(LS.session, res.data.token); } catch {}
     applySession(res.data);
+    if (dom.loginCode) dom.loginCode.value = "";
     logClient("ok", `Signed in as ${state.user.email}`);
     const loaded = await loadCatalog();
     await enterApp({ catalogLoaded: loaded });
@@ -2345,7 +2399,7 @@
 
   function applyRemoteTier(tier, tierLabel) {
     if (!state.user || state.user.localPreview) return;
-    if (!["admin", "B", "C", "F", "guest"].includes(tier) || state.user.tier === tier) return;
+    if (!["admin", "B", "C", "F", "S", "guest"].includes(tier) || state.user.tier === tier) return;
     const wasAdmin = isAdminUser();
     state.user = mergeUser({ ...state.user, tier, tierLabel: tierLabel || tierDefinition(tier).label });
     rebuildActionIndex();
@@ -2716,15 +2770,16 @@
     }
     const active = state.currentRoute === item.route || (item.route === "social" && ["youtube", "tiktok"].includes(state.currentRoute));
     const guestLocked = isLimitedGuest() && !guestRouteAllowed(item.route);
+    const selfLocked = isSelfTier() && SELF_LOCKED_ROUTES.includes(item.route);
     const featureLocked = featureRouteBlocked(item.route);
-    const locked = guestLocked || featureLocked || (item.lockedWhenPreview && !canUseAI());
-    const lockTitle = guestLocked ? "Locked for Guest — ask an owner for Guest Mode" : (featureLocked ? "Not in your access code" : "Locked on F-Tier Preview");
+    const locked = guestLocked || selfLocked || featureLocked || (item.lockedWhenPreview && !canUseAI());
+    const lockTitle = guestLocked ? "Locked for Guest — ask an owner for Guest Mode" : (selfLocked ? "Locked on a self-code — ask a developer for a code" : (featureLocked ? "Not in your access code" : "Locked on F-Tier Preview"));
     const missedCalls = item.route === "calls" ? missedCallCount() : 0;
     const end = item.badge
       ? `<span class="nav-badge ${item.badgeClass || ""}">${esc(item.badge)}</span>`
       : (missedCalls ? `<span class="nav-badge nav-badge-calls" title="Missed calls">${missedCalls}</span>`
       : (locked ? `<span class="nav-lock" title="${attr(lockTitle)}">${icon("lock")}</span>` : `<span class="nav-chevron">${icon("chevron-right")}</span>`));
-    return `<button type="button" class="nav-item ${active ? "is-active" : ""} ${guestLocked ? "is-locked" : ""}" data-route="${attr(item.route)}" ${active ? 'aria-current="page"' : ""}>
+    return `<button type="button" class="nav-item ${active ? "is-active" : ""} ${guestLocked || selfLocked ? "is-locked" : ""}" data-route="${attr(item.route)}" ${active ? 'aria-current="page"' : ""}>
       ${icon(item.icon)}<span class="nav-text">${esc(item.label)}</span>${end}
     </button>`;
   }
@@ -2777,7 +2832,15 @@
   function renderWorkspace() {
     const u = state.user;
     if (!u) return;
-    const statusLine = u.localPreview ? "Local preview • no Worker" : (u.tier === "admin" ? "Owner • Dev Tools enabled" : (u.tier === "guest" ? "Guest • AI Hub, YouTube, 1 movie" : (u.tier === "B" ? "B-Tier • until blacklisted" : (u.tier === "C" ? "C-Tier • today only" : (u.tier === "F" ? "F-Tier • preview" : "Unlimited access")))));
+    const tierStatusText = {
+      admin: "Owner • Dev Tools enabled",
+      guest: "Guest • AI Hub, YouTube, 1 movie",
+      S: "Self-code • 1 week • 1 AI model • Movies locked",
+      B: "B-Tier • until blacklisted",
+      C: "C-Tier • today only",
+      F: "F-Tier • preview"
+    };
+    const statusLine = u.localPreview ? "Local preview • no Worker" : (tierStatusText[u.tier] || "Unlimited access");
     dom.workspaceEmail.textContent = u.email;
     dom.workspaceEmail.title = u.email;
     dom.workspaceTier.innerHTML = `${tierBadge(u.tier, u.tierLabel)}<span class="truncate">${esc(statusLine)}</span>`;
@@ -3035,6 +3098,14 @@
       if (previousScroll != null) window.scrollTo(0, previousScroll);
       return;
     }
+    if (isSelfTier() && SELF_LOCKED_ROUTES.includes(route)) {
+      dom.view.innerHTML = selfLockedViewHtml(route);
+      decorateFullscreenTargets(dom.view);
+      renderMiniPlayer();
+      renderFocusMini();
+      if (previousScroll != null) window.scrollTo(0, previousScroll);
+      return;
+    }
     if (featureRouteBlocked(route)) {
       dom.view.innerHTML = featureLockedViewHtml(route);
       decorateFullscreenTargets(dom.view);
@@ -3142,6 +3213,26 @@
   }
 
   /* ---------- Limited Guest pass lock screen ---------- */
+
+  function selfLockedViewHtml(route) {
+    const title = ROUTE_TITLES[route] || "This page";
+    return `<div class="guest-locked-view">
+      ${pageHeadHtml(title, "Locked on a self-code.", "", "lock")}
+      <section class="card guest-locked-card">
+        <div class="empty-state">
+          ${icon("lock")}
+          <h3>${esc(title)} is locked on a self-code</h3>
+          <p>A self-generated code includes everything except <strong>Movies</strong>. Multi-AI Hub has 1 AI model (Fast General AI), and sharing your screen to the AI works.</p>
+          <p>Ask a developer for a code to unlock everything except Dev Tools.</p>
+          <div class="cluster">
+            <button type="button" class="btn btn-primary" data-route="home">${icon("home")} Back to Home</button>
+            <button type="button" class="btn" data-route="ai">${icon("bot")} Multi-AI Hub</button>
+            <button type="button" class="btn" data-action="signout">${icon("log-out")} Sign in with a code</button>
+          </div>
+        </div>
+      </section>
+    </div>`;
+  }
 
   function guestLockedViewHtml(route) {
     const title = ROUTE_TITLES[route] || "This page";
@@ -11513,6 +11604,9 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (isLimitedGuest()) {
       return GUEST_AI_MODEL_IDS.map(id => out.find(m => m.id === id)).filter(Boolean);
     }
+    if (isSelfTier()) {
+      return SELF_AI_MODEL_IDS.map(id => out.find(m => m.id === id)).filter(Boolean);
+    }
     return out;
   }
   async function loadAiCatalog(force = false) {
@@ -11537,6 +11631,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   }
   function aiQuotaText() {
     if (isLimitedGuest()) return "Guest pass • 3 AI models • Fast General, Homework & Study, Coding";
+    if (isSelfTier()) return "Self-code • 1 AI model • Fast General AI";
     const def = tierDefinition(getUserTier());
     if (def.aiDaily == null) return `Unlimited AI • ${aiModels().length} free AIs • 0 credits needed`;
     const usage = state.user?.usage?.ai || {};
@@ -11564,6 +11659,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (model.provider) bits.push(`${model.provider} • no credits needed`);
     if (getUserTier() === "C" && tierDefinition("C").aiDaily != null) bits.push(`C-Tier limit: ${tierDefinition("C").aiDaily} messages/day.`);
     if (isLimitedGuest()) bits.push("Guest includes 3 AI models — ask an owner to add your email in Guest Mode to unlock every AI model and every page.");
+    if (isSelfTier()) bits.push("Self-code includes 1 AI model (screen sharing works) — ask a developer for a code to unlock every AI model and Movies.");
     if (model.id === "nova") bits.push("Nova is Nexus's coding-agent persona on the free cloud models: ask it to build or fix code, use file: blocks to open the files in Workspace, and press Image to make a picture. Dev emails get Unlimited run.");
     if (model.provider === "Nexus Cloud") bits.push("Nexus Cloud model — free, no key, with automatic fallback across providers.");
     return bits.filter(Boolean).join(" ");
@@ -11812,7 +11908,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       if (state.ai.screenEngine === "ocr") { sendScreenOcr(data, ""); return; }
       state.ai.pendingImage = data;
       state.ai.pendingName = "Screen auto-read";
-      if (!isLimitedGuest()) state.ai.model = "vision";
+      if (!isLimitedGuest() && !isSelfTier()) state.ai.model = "vision";
       sendAIMessage(screenAIPrompt(""));
     }, 1000);
   }
@@ -12116,6 +12212,8 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     let model = state.ai.model;
     if (isLimitedGuest()) {
       if (!GUEST_AI_MODEL_IDS.includes(model)) model = "fast";
+    } else if (isSelfTier()) {
+      if (!SELF_AI_MODEL_IDS.includes(model)) model = "fast";
     } else {
       if (image && model !== "vision") { model = "vision"; state.ai.model = "vision"; }
       if (!image && model === "image" && promptText !== undefined && options.forceTextModel) model = "fast";
@@ -12367,7 +12465,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       toast((err && err.message) || "Screen OCR failed — using the vision model instead.", "warn", 3200);
       state.ai.pendingImage = dataUrl;
       state.ai.pendingName = "Screen capture";
-      if (!isLimitedGuest()) state.ai.model = "vision";
+      if (!isLimitedGuest() && !isSelfTier()) state.ai.model = "vision";
       sendAIMessage(screenAIPrompt(typed));
       return;
     }
@@ -12376,7 +12474,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       toast("No readable text found — asking the vision model instead.", "info", 2600);
       state.ai.pendingImage = dataUrl;
       state.ai.pendingName = "Screen capture";
-      if (!isLimitedGuest()) state.ai.model = "vision";
+      if (!isLimitedGuest() && !isSelfTier()) state.ai.model = "vision";
       sendAIMessage(screenAIPrompt(typed));
       return;
     }
@@ -12428,7 +12526,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       const dataUrl = await prepareImageFile(file);
       state.ai.pendingImage = dataUrl;
       state.ai.pendingName = clamp(file.name || "Image attached", 60);
-      if (state.ai.model !== "vision" && !isLimitedGuest()) state.ai.model = "vision";
+      if (state.ai.model !== "vision" && !isLimitedGuest() && !isSelfTier()) state.ai.model = "vision";
       if (state.ai.drawerOpen || currentRoute() === "ai") renderAIPanels({ scroll: false, focusInput: true });
       else openAIDrawer({ focus: true });
       toast("Image attached. Ask a question about it.", "success", 2200);
@@ -12541,7 +12639,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     }
     state.ai.pendingImage = data;
     state.ai.pendingName = "Screen capture";
-    if (!isLimitedGuest()) state.ai.model = "vision";
+    if (!isLimitedGuest() && !isSelfTier()) state.ai.model = "vision";
     sendAIMessage(screenAIPrompt(typed));
   }
 
@@ -12571,7 +12669,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       }
       state.ai.pendingImage = data;
       state.ai.pendingName = "Active tab capture";
-      if (!isLimitedGuest()) state.ai.model = "vision";
+      if (!isLimitedGuest() && !isSelfTier()) state.ai.model = "vision";
       state.ai.draft = "";
       sendAIMessage(screenAIPrompt(""));
       toast("Screenshot sent to Multi-AI", "success", 2400);
@@ -13277,8 +13375,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
           </section>
           <section class="card" aria-label="Make an access code">
             <div class="card-title">${icon("key")} Make a code <span class="spacer"></span><span class="badge">Owner Tools</span></div>
-            <p class="field-help" style="margin-bottom:10px">Tap how long it should work, then <strong>Make code</strong>. The code is 8 easy characters like <span class="inline-code">ABCD-EFGH</span> — send it to the person; they enter their email and the code on the sign-in screen (spaces, dashes, and lowercase are fine).${isDevManagerUser() ? "" : " Owner Tools: only an owner (t0uchgrass.4102@gmail.com) can make or revoke codes."}</p>
-            <div class="code-tier-grid" role="radiogroup" aria-label="How long the code works">
+            <p class="field-help" style="margin-bottom:10px">Tap how long it should work, then <strong>Make code</strong>. The code is 8 easy characters like <span class="inline-code">ABCD-EFGH</span> — send it to the person; they enter their email and the code on the sign-in screen (spaces, dashes, and lowercase are fine).${isDevManagerUser() ? "" : " Owner Tools: only an owner (t0uchgrass.4102@gmail.com) can make or revoke codes."}</p><div class="code-tier-grid" role="radiogroup" aria-label="How long the code works">
               <button type="button" class="code-tier-option is-active" data-dev-action="pick-code-tier" data-code-tier="B" role="radio" aria-checked="true"><span class="code-tier-letter">B</span><span class="code-tier-text"><strong>Until I stop them</strong><span>Never expires — blacklist to end it</span></span></button>
               <button type="button" class="code-tier-option" data-dev-action="pick-code-tier" data-code-tier="C" role="radio" aria-checked="false"><span class="code-tier-letter">C</span><span class="code-tier-text"><strong>Today only</strong><span>Ends tonight at midnight</span></span></button>
               <button type="button" class="code-tier-option" data-dev-action="pick-code-tier" data-code-tier="F" role="radio" aria-checked="false"><span class="code-tier-letter">F</span><span class="code-tier-text"><strong>Preview</strong><span>Short test code</span></span></button>
@@ -13300,7 +13397,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
               <summary>More options</summary>
               <div class="field-row" style="grid-template-columns:1fr 1fr;display:grid;gap:8px;margin-top:8px">
                 <div><label class="field-label" for="codeCount">How many codes</label><input class="field" id="codeCount" type="number" min="1" max="10" value="1"></div>
-                <div><label class="field-label" for="codeHours">Preview code lasts</label><select class="select" id="codeHours"><option value="0">Never</option><option value="1">1 hour</option><option value="24" selected>24 hours</option><option value="168">7 days</option><option value="720">30 days</option></select></div>
+                <div><label class="field-label" for="codeHours">How long the code lasts</label><select class="select" id="codeHours"><option value="0">Tier default (B: until stopped · C: tonight · F: no limit)</option><option value="1">1 hour</option><option value="6">6 hours</option><option value="12">12 hours</option><option value="24">1 day</option><option value="72">3 days</option><option value="168">7 days</option><option value="720">30 days</option><option value="2160">90 days</option><option value="8760">1 year</option></select></div>
               </div>
               <label class="switch mt-2"><input type="checkbox" id="codeSingleUse"><span class="switch-track"></span><span>Single-use (only works once)</span></label>
               <p class="field-help mt-2">New codes are stored in <span class="inline-code">PORTAL_KV</span> so any request in any region accepts them; old PH1 signed codes still work. Single-use codes can be redeemed once.</p>
@@ -14105,16 +14202,16 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       btn.classList.toggle("is-active", on);
       btn.setAttribute("aria-checked", String(on));
     });
-    if (hoursEl) hoursEl.disabled = tier !== "F";
+    if (hoursEl) hoursEl.disabled = false;
     if (devRow) devRow.hidden = tier !== "admin";
     if (hint) {
       hint.textContent = tier === "B"
-        ? "B codes never expire. The person stays signed in until you blacklist or stop them."
+        ? "B codes unlock everything except Dev Tools. Pick how long the code lasts under More options — with the tier default it lasts until you stop the person."
         : (tier === "C"
-          ? "C codes are only for today. The code and the person's session both end tonight at midnight."
+          ? "C codes end tonight at midnight unless you pick a different length under More options."
           : (tier === "admin"
             ? "Dev codes make the email an Admin with limited Dev Tools. They stay a Dev until an owner removes them in Developer emails."
-            : "F preview codes use the “Preview code lasts” setting under More options. All tiers are unlimited."));
+            : "F codes are preview passes — choose how long they last under More options."));
     }
   }
 
@@ -14250,7 +14347,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.20.0",
+        version: (state.catalog && state.catalog.version) || "5.21.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -14306,7 +14403,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const tier = ["B", "C", "F", "admin"].includes(state.devtools.codeTier) ? state.devtools.codeTier : (tierEl ? tierEl.value : "B");
     const devEmail = String(devEmailEl ? devEmailEl.value : "").trim().toLowerCase();
     if (tier === "admin" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(devEmail)) { toast("Enter the email address for the Dev code.", "warn", 2800); return; }
-    const expiresInHours = Number(hoursEl ? hoursEl.value : 24);
+    const expiresInHours = Number(hoursEl ? hoursEl.value : 0);
     const count = tier === "admin" ? 1 : Math.max(1, Math.min(10, Math.floor(Number(countEl ? countEl.value : 1) || 1)));
     const singleUse = tier === "admin" ? false : Boolean(singleEl && singleEl.checked);
     let timeZone = "";
@@ -16682,6 +16779,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (id === "broadcastMessage") { updateBroadcastDraftPreview(); return; }
     if (id === "ttInput") { state.tiktok.query = target.value; return; }
     if (id === "loginEmail") { scheduleGateCheck(); return; }
+    if (id === "loginCode") { syncGateDevHint(); return; }
     if (id === "browserAddressInput") { state.browser.input = target.value; return; }
     if (id === "robloxSearchInput") { state.roblox.query = clamp(target.value, 80); return; }
     if (id === "musicSearchInput") { state.music.query = target.value; return; }
@@ -20768,7 +20866,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
 
   function cacheDom() {
     const ids = [
-      "authGate", "app", "loginForm", "loginEmail", "loginDevHint", "loginError", "loginSubmit",
+      "authGate", "app", "loginForm", "loginEmail", "loginDevHint", "loginCode", "loginCodeWrap", "loginError", "loginSubmit", "toggleCodeVisibility", "gateSelfCodeBtn",
       "gateHint", "gatePreviewBtn", "gateSettingsBtn", "workspaceBtn", "workspaceMenu", "workspaceEmail", "workspaceTier",
       "workspaceAvatar", "workspaceMenuEmail", "workspaceMenuTier", "quickSearchBtn", "sidebarNav", "sidebarBottom",
       "sidebar", "sidebarScrim", "menuBtn", "topbar", "topbarTitle", "statusBadge", "statusText", "stopSoundsTop",
@@ -20871,6 +20969,16 @@ registerProcessor("movie-gate", MovieGateProcessor);
     setupSimBridge();
     window.addEventListener("message", handleFrameMessage);
     bindMusicAudio();
+    if (dom.toggleCodeVisibility) {
+      dom.toggleCodeVisibility.addEventListener("click", () => {
+        if (!dom.loginCode) return;
+        const showing = dom.loginCode.type === "text";
+        dom.loginCode.type = showing ? "password" : "text";
+        dom.toggleCodeVisibility.textContent = showing ? "Show" : "Hide";
+        dom.toggleCodeVisibility.setAttribute("aria-label", showing ? "Show access code" : "Hide access code");
+      });
+    }
+    if (dom.gateSelfCodeBtn) dom.gateSelfCodeBtn.addEventListener("click", requestSelfCode);
     const guestBtn = document.getElementById("guestSessionBtn");
     if (guestBtn) guestBtn.addEventListener("click", startGuestSession);
     if (dom.gateSettingsBtn) dom.gateSettingsBtn.addEventListener("click", () => openSettingsModal({ fromGate: true }));
