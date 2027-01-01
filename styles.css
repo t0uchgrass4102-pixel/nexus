@@ -3688,3 +3688,29 @@ html[data-device="desktop"] .ai-tool-btn { height: 30px; font-size: 11px; }
   .ai-drawer .ai-composer-wrap { padding: 6px 8px max(8px, env(safe-area-inset-bottom)) !important; }
   .ai-drawer .ai-messages { flex: 1; overflow-y: auto; }
 }
+
+
+
+/* 5.19.0 — Movie Watchlist */
+.achroma-movie-tile { position: relative; min-width: 0; display: flex; }
+.achroma-movie-tile .achroma-movie-card { width: 100%; }
+.achroma-wl-btn { position: absolute; top: 6px; right: 6px; z-index: 2; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--n-border); border-radius: 999px; background: var(--n-surface); color: var(--n-text-2); cursor: pointer; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
+.achroma-wl-btn:hover, .achroma-wl-btn:focus-visible { color: var(--n-text); border-color: var(--accent, var(--acc-600)); }
+.achroma-wl-btn.is-saved, .watchlist-btn.is-saved { color: var(--accent, var(--acc-600)); border-color: var(--accent, var(--acc-600)); }
+.achroma-wl-btn.is-saved .icon, .watchlist-btn.is-saved .icon { fill: currentColor; }
+html[data-theme="dark"] .achroma-wl-btn { background: var(--nx-card-2); color: var(--nx-ink); border-color: var(--nx-line-2); }
+html[data-theme="dark"] .achroma-wl-btn.is-saved { color: var(--nx-orange); border-color: var(--nx-orange); }
+.watchlist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.watchlist-item { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px; border: 1px solid var(--n-border); border-radius: 12px; background: var(--n-surface); }
+.watchlist-poster { position: relative; display: block; width: 100%; aspect-ratio: 2 / 3; border-radius: 9px; border: 1px solid var(--n-border); background: var(--n-bg); overflow: hidden; }
+.watchlist-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.watchlist-poster img.is-broken { display: none; }
+.watchlist-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.watchlist-title { font-size: 12px; font-weight: 650; line-height: 1.3; color: var(--n-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.watchlist-meta { font-size: 10.5px; color: var(--n-muted); }
+.watchlist-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+html[data-theme="dark"] .watchlist-item { background: var(--nx-card-2); border-color: var(--nx-line-2); }
+@media (max-width: 480px) {
+  .watchlist-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+  .movie-play-bar .watchlist-btn [data-watchlist-btn-text] { display: none; }
+}

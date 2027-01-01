@@ -1,5 +1,5 @@
 {
-  "version": "5.18.1",
+  "version": "5.19.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -461,6 +461,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Movie Watchlist saved on this device (5.19.0)",
+      "items": [
+        "Every movie and show in Nexus Movies now has a bookmark button — on the poster card, the detail page and the movie player bar — that saves it to your Watchlist.",
+        "The Movies page has a Watchlist card listing everything you saved with poster, title, year, a Play button that opens the title in the Nexus player, and a Remove button, plus Clear all with a confirmation.",
+        "Your Watchlist is stored only in this browser, so it stays on this device across reloads."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Instant Play launches at the top of the page, arcade draw fix (5.18.1)",

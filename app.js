@@ -45,6 +45,7 @@
     theme: "portal.theme.v1",
     layout: "portal.layout.v1",
     movieProgress: "portal.movies.progress.v1",
+    movieWatchlist: "portal.movies.watchlist.v1",
     aiStyle: "portal.ai.style.v1",
     aiEffort: "portal.ai.effort.v1",
     aiChats: "portal.ai.chats.v1",
@@ -656,6 +657,7 @@
     cloudGame: { open: false, id: "", name: "", url: "", proxy: false, manualProxy: false, autoProxy: false, probe: null },
     moviePlay: { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, audioFxCapable: false, audioFxOff: false },
     movieProgress: { entries: {} },
+    movieWatchlist: [],
     achromaMovies: {
       type: "movie", mode: "home", loaded: false, loading: false, error: "",
       hero: [], top10: [], rows: [], query: "", results: [], searchLoading: false, searchError: "", genre: ""
@@ -911,6 +913,7 @@
     loadNotesState();
     loadFocusState();
     loadMovieProgress();
+    loadMovieWatchlist();
     try { const st = localStorage.getItem(LS.aiStyle); state.ai.style = ["concise", "balanced", "detailed"].includes(st) ? st : "balanced"; } catch {}
     try { const ef = localStorage.getItem(LS.aiEffort); state.ai.effort = ["quick", "balanced", "deep"].includes(ef) ? ef : "balanced"; } catch {}
     try { state.ai.web = localStorage.getItem(LS.aiWeb) === "1"; } catch {}
@@ -4353,6 +4356,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
       ${pageHeadHtml("Movies", "Full films play right here inside Nexus. No redirects, no new tabs: press a poster and the whole film starts in this page.", `<button type="button" class="btn btn-primary" data-movie-action="browse">${icon("film")} Browse all films</button>`, "film")}
       ${isLimitedGuest() ? `<div class="notice is-info mt-2">${icon("lock")}<div><strong>Guest pass includes 1 movie.</strong> Watch any title below — the same film can be reopened and resumed. Ask an owner to add your email in Guest Mode for unlimited movies and every page unlocked.</div></div>` : ""}
       ${continueList.length ? `<section class="card mt-2" id="moviesContinueCard" aria-label="Continue watching">${movieProgressRowHtml()}</section>` : ""}
+      <section class="card mt-2" id="moviesWatchlistCard" aria-label="Watchlist">${moviesWatchlistSectionHtml()}</section>
       <section class="card mt-2 achroma-movies-card" id="achromaMoviesSection" aria-label="Nexus Movies">
         <div class="card-title">${icon("film")} Nexus Movies <span class="spacer"></span>
           <span class="achroma-media-tabs" role="group" aria-label="Movies or TV shows">
@@ -14266,7 +14270,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.18.1",
+        version: (state.catalog && state.catalog.version) || "5.19.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -16522,6 +16526,13 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       openAchromaMoviePlayer(watchItem, watchNowEl.dataset.achromaStartOver ? { startOver: true } : null);
       return;
     }
+    const watchlistToggleEl = target.closest("[data-watchlist-toggle]");
+    if (watchlistToggleEl) { toggleMovieWatchlistFromButton(watchlistToggleEl); return; }
+    const watchlistPlayEl = target.closest("[data-watchlist-play]");
+    if (watchlistPlayEl) { playFromMovieWatchlist(watchlistPlayEl.dataset.watchlistPlay || ""); return; }
+    const watchlistRemoveEl = target.closest("[data-watchlist-remove]");
+    if (watchlistRemoveEl) { removeFromMovieWatchlist(watchlistRemoveEl.dataset.watchlistRemove || ""); return; }
+    if (target.closest("[data-watchlist-clear]")) { clearMovieWatchlist(); return; }
     const achromaMovieEl = target.closest("[data-achroma-movie]");
     if (achromaMovieEl) { openAchromaMovieModal(achromaMovieEl.dataset.achromaMovie || ""); return; }
     const achromaGenreEl = target.closest("[data-achroma-genre]");
@@ -19491,14 +19502,190 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       ${rows.map(row => chip(row.key, achromaRowLabel(row.key))).join("")}
     </div>`;
   }
+  /* ---------- Movie Watchlist (saved on this device) ---------- */
+  const MOVIE_WATCHLIST_MAX = 200;
+  function movieWatchlistKey(entry) {
+    const mediaType = entry && entry.mediaType === "tv" ? "tv" : "movie";
+    return `${mediaType}:${String(entry && entry.id || "")}`;
+  }
+  function movieWatchlistFind(id, mediaType) {
+    const want = String(id || "");
+    const mt = mediaType === "tv" ? "tv" : "movie";
+    return (state.movieWatchlist || []).find(e => String(e.id) === want && e.mediaType === mt) || null;
+  }
+  function movieWatchlistHas(id, mediaType) { return Boolean(movieWatchlistFind(id, mediaType)); }
+  function loadMovieWatchlist() {
+    const saved = lsGet(LS.movieWatchlist, null);
+    const list = Array.isArray(saved) ? saved : (saved && Array.isArray(saved.items) ? saved.items : []);
+    const seen = new Set();
+    const out = [];
+    for (const raw of list) {
+      if (!raw || typeof raw !== "object") continue;
+      const id = clamp(String(raw.id || "").trim(), 80);
+      if (!id) continue;
+      const mediaType = raw.mediaType === "tv" || raw.media === "tv" ? "tv" : "movie";
+      const key = `${mediaType}:${id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        id,
+        title: clamp(String(raw.title || "Untitled"), 90),
+        year: raw.year != null ? clamp(String(raw.year), 10) : "",
+        poster: /^https?:\/\//i.test(String(raw.poster || "")) ? String(raw.poster) : "",
+        mediaType
+      });
+      if (out.length >= MOVIE_WATCHLIST_MAX) break;
+    }
+    state.movieWatchlist = out;
+  }
+  function saveMovieWatchlist() {
+    lsSet(LS.movieWatchlist, (state.movieWatchlist || []).map(e => ({ id: e.id, title: e.title, year: e.year, poster: e.poster, mediaType: e.mediaType })));
+  }
+  function watchlistEntryToItem(entry) {
+    return {
+      id: entry.id,
+      media: entry.mediaType === "tv" ? "tv" : "movie",
+      title: entry.title || "Untitled",
+      year: entry.year || "",
+      poster: entry.poster || ""
+    };
+  }
+  function watchlistToggleBtnHtml(item, opts = {}) {
+    if (!item || !item.id) return "";
+    const mediaType = item.media === "tv" ? "tv" : "movie";
+    const saved = movieWatchlistHas(item.id, mediaType);
+    const title = item.title || "this title";
+    const cls = opts.iconOnly ? "achroma-wl-btn" : `btn ${opts.sizeClass || "btn-sm"} watchlist-btn`;
+    const actionLabel = saved ? `Remove ${title} from Watchlist` : `Add ${title} to Watchlist`;
+    const titleAttr = saved ? "In Watchlist — tap to remove" : "Add to Watchlist";
+    return `<button type="button" class="${cls} ${saved ? "is-saved" : ""}" data-watchlist-toggle="1" data-watchlist-id="${attr(item.id)}" data-watchlist-media="${attr(mediaType)}" data-watchlist-title="${attr(title)}" aria-pressed="${saved ? "true" : "false"}" aria-label="${attr(actionLabel)}" title="${attr(titleAttr)}">${icon("bookmark", "icon icon-sm")}${opts.iconOnly ? "" : ` <span data-watchlist-btn-text>${saved ? "In Watchlist" : "Watchlist"}</span>`}</button>`;
+  }
+  function refreshMovieWatchlistUi() {
+    $$("[data-watchlist-toggle]").forEach(btn => {
+      const id = btn.dataset.watchlistId || "";
+      const mediaType = btn.dataset.watchlistMedia === "tv" ? "tv" : "movie";
+      const saved = movieWatchlistHas(id, mediaType);
+      const title = btn.dataset.watchlistTitle || "this title";
+      btn.classList.toggle("is-saved", saved);
+      btn.setAttribute("aria-pressed", saved ? "true" : "false");
+      btn.setAttribute("aria-label", saved ? `Remove ${title} from Watchlist` : `Add ${title} to Watchlist`);
+      btn.setAttribute("title", saved ? "In Watchlist — tap to remove" : "Add to Watchlist");
+      const text = btn.querySelector("[data-watchlist-btn-text]");
+      if (text) text.textContent = saved ? "In Watchlist" : "Watchlist";
+    });
+    const section = document.getElementById("moviesWatchlistCard");
+    if (section) section.innerHTML = moviesWatchlistSectionHtml();
+  }
+  function addToMovieWatchlist(item) {
+    if (!item || !item.id) return false;
+    const mediaType = item.media === "tv" ? "tv" : "movie";
+    const id = clamp(String(item.id).trim(), 80);
+    if (!id || movieWatchlistHas(id, mediaType)) return true;
+    state.movieWatchlist = Array.isArray(state.movieWatchlist) ? state.movieWatchlist : [];
+    state.movieWatchlist.unshift({
+      id,
+      title: clamp(String(item.title || "Untitled"), 90),
+      year: item.year != null ? clamp(String(item.year).trim(), 10) : "",
+      poster: /^https?:\/\//i.test(String(item.poster || "")) ? String(item.poster) : "",
+      mediaType
+    });
+    if (state.movieWatchlist.length > MOVIE_WATCHLIST_MAX) state.movieWatchlist.length = MOVIE_WATCHLIST_MAX;
+    saveMovieWatchlist();
+    refreshMovieWatchlistUi();
+    return true;
+  }
+  function removeFromMovieWatchlistEntry(id, mediaType) {
+    const want = String(id || "");
+    const mt = mediaType === "tv" ? "tv" : "movie";
+    const before = (state.movieWatchlist || []).length;
+    state.movieWatchlist = (state.movieWatchlist || []).filter(e => !(String(e.id) === want && e.mediaType === mt));
+    if (state.movieWatchlist.length === before) return false;
+    saveMovieWatchlist();
+    refreshMovieWatchlistUi();
+    return true;
+  }
+  function resolveMovieWatchlistItem(id, mediaType) {
+    const want = String(id || "");
+    const mt = mediaType === "tv" ? "tv" : "movie";
+    const matches = it => it && String(it.id) === want && (it.media === "tv" ? "tv" : "movie") === mt;
+    const am = state.achromaMovies;
+    const pools = [am.current, ...(am.hero || []), ...(am.top10 || []), ...(am.results || []), ...((am.rows || []).map(r => r && r.items ? r.items : []).flat())];
+    for (const it of pools) if (matches(it)) return it;
+    if (state.moviePlay && state.moviePlay.open && matches(state.moviePlay.item)) return state.moviePlay.item;
+    const found = achromaMovieById(want);
+    if (found && (found.media === "tv" ? "tv" : "movie") === mt) return found;
+    return null;
+  }
+  function toggleMovieWatchlistFromButton(btn) {
+    const id = String(btn && btn.dataset ? btn.dataset.watchlistId || "" : "");
+    const mediaType = btn && btn.dataset && btn.dataset.watchlistMedia === "tv" ? "tv" : "movie";
+    if (!id) return;
+    if (movieWatchlistHas(id, mediaType)) {
+      removeFromMovieWatchlistEntry(id, mediaType);
+      toast("Removed from Watchlist", "info", 1600);
+      return;
+    }
+    const item = resolveMovieWatchlistItem(id, mediaType);
+    if (!item) { toast("That title is no longer available.", "warn"); return; }
+    addToMovieWatchlist(item);
+    toast("Added to Watchlist", "success", 1600);
+  }
+  function playFromMovieWatchlist(key) {
+    const entry = (state.movieWatchlist || []).find(e => movieWatchlistKey(e) === String(key || ""));
+    if (!entry) { toast("That title is no longer in your Watchlist.", "warn"); return; }
+    const item = watchlistEntryToItem(entry);
+    state.achromaMovies.current = item;
+    openAchromaMoviePlayer(item);
+  }
+  function removeFromMovieWatchlist(key) {
+    const entry = (state.movieWatchlist || []).find(e => movieWatchlistKey(e) === String(key || ""));
+    if (!entry) return;
+    removeFromMovieWatchlistEntry(entry.id, entry.mediaType);
+    toast("Removed from Watchlist", "info", 1600);
+  }
+  function clearMovieWatchlist() {
+    if (!(state.movieWatchlist || []).length) return;
+    if (!window.confirm("Clear all titles from your Watchlist? This cannot be undone.")) return;
+    state.movieWatchlist = [];
+    saveMovieWatchlist();
+    refreshMovieWatchlistUi();
+    toast("Watchlist cleared", "info", 1800);
+  }
+  function moviesWatchlistSectionHtml() {
+    const list = Array.isArray(state.movieWatchlist) ? state.movieWatchlist : [];
+    const head = `<div class="card-title">${icon("bookmark")} Watchlist <span class="spacer"></span>${list.length ? `<span class="muted small">${list.length} saved</span><button type="button" class="btn btn-sm" data-watchlist-clear="1">${icon("trash-2", "icon icon-sm")} Clear all</button>` : ""}</div>`;
+    if (!list.length) {
+      return `${head}<div class="empty-state movie-state">${icon("bookmark")}<h3>Your Watchlist is empty</h3><p>Tap the bookmark on any movie or show in Nexus Movies and it will be saved here on this device.</p></div>`;
+    }
+    return `${head}<p class="field-help">Saved on this device. Press Play to watch a title in the Nexus player.</p><div class="watchlist-grid mt-2">${list.map(movieWatchlistRowHtml).join("")}</div>`;
+  }
+  function movieWatchlistRowHtml(entry) {
+    const key = movieWatchlistKey(entry);
+    const isTv = entry.mediaType === "tv";
+    const meta = [entry.year, isTv ? "TV Show" : "Movie"].filter(Boolean).join(" • ");
+    return `<article class="watchlist-item">
+      <span class="watchlist-poster"><img src="${attr(entry.poster || "")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="achroma-movie-fallback" aria-hidden="true">${icon(isTv ? "tv" : "film")}</span></span>
+      <span class="watchlist-info">
+        <span class="watchlist-title">${esc(entry.title || "Untitled")}</span>
+        <span class="watchlist-meta">${esc(meta)}</span>
+        <span class="watchlist-actions">
+          <button type="button" class="btn btn-sm btn-primary" data-watchlist-play="${attr(key)}">${icon("play", "icon icon-sm")} Play</button>
+          <button type="button" class="btn btn-sm" data-watchlist-remove="${attr(key)}">${icon("x", "icon icon-sm")} Remove</button>
+        </span>
+      </span>
+    </article>`;
+  }
   function achromaMovieCardHtml(item) {
     if (!item || !item.id) return "";
     const meta = [item.year, item.rating ? `★ ${Number(item.rating).toFixed(1)}` : ""].filter(Boolean).join(" · ");
-    return `<button type="button" class="achroma-movie-card" data-achroma-movie="${attr(item.id)}" aria-label="Open ${attr(item.title)}">
-      <span class="achroma-movie-poster"><img src="${attr(item.poster || "")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="achroma-movie-fallback" aria-hidden="true">${icon(item.media === "tv" ? "tv" : "film")}</span></span>
-      <span class="achroma-movie-title">${esc(clamp(item.title, 70))}</span>
-      ${meta ? `<span class="achroma-movie-meta">${esc(meta)}</span>` : ""}
-    </button>`;
+    return `<div class="achroma-movie-tile">
+      <button type="button" class="achroma-movie-card" data-achroma-movie="${attr(item.id)}" aria-label="Open ${attr(item.title)}">
+        <span class="achroma-movie-poster"><img src="${attr(item.poster || "")}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="achroma-movie-fallback" aria-hidden="true">${icon(item.media === "tv" ? "tv" : "film")}</span></span>
+        <span class="achroma-movie-title">${esc(clamp(item.title, 70))}</span>
+        ${meta ? `<span class="achroma-movie-meta">${esc(meta)}</span>` : ""}
+      </button>
+      ${watchlistToggleBtnHtml(item, { iconOnly: true })}
+    </div>`;
   }
   function achromaMovieHeroHtml(item) {
     if (!item || !item.id) return "";
@@ -19570,9 +19757,10 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const genres = Array.isArray(item.genres) ? item.genres : [];
     const seasonFields = isTv ? `<div class="achroma-tv-fields"><div class="field-row"><label class="field-label" for="achromaTvSeason">Season</label><input class="field" id="achromaTvSeason" type="number" min="1" max="99" value="1" inputmode="numeric"></div><div class="field-row"><label class="field-label" for="achromaTvEpisode">Episode</label><input class="field" id="achromaTvEpisode" type="number" min="1" max="999" value="1" inputmode="numeric"></div></div>` : "";
     const resumeEntry = isTv ? null : movieProgressGet(movieProgressKey("movie", item.id));
+    const watchlistBtn = watchlistToggleBtnHtml(item, { sizeClass: "btn-lg" });
     const watchButtons = resumeEntry
-      ? `<div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-achroma-watch-now="${attr(item.id)}">${icon("play")} Resume at ${esc(formatMovieClock(resumeEntry.time))}</button><button type="button" class="btn btn-lg" data-achroma-watch-now="${attr(item.id)}" data-achroma-start-over="1">${icon("rotate-ccw")} Start over</button></div>`
-      : `<div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-achroma-watch-now="${attr(item.id)}">${icon("play")} Watch now — plays inside Nexus</button></div>`;
+      ? `<div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-achroma-watch-now="${attr(item.id)}">${icon("play")} Resume at ${esc(formatMovieClock(resumeEntry.time))}</button><button type="button" class="btn btn-lg" data-achroma-watch-now="${attr(item.id)}" data-achroma-start-over="1">${icon("rotate-ccw")} Start over</button>${watchlistBtn}</div>`
+      : `<div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-achroma-watch-now="${attr(item.id)}">${icon("play")} Watch now — plays inside Nexus</button>${watchlistBtn}</div>`;
     const body = `<div class="achroma-detail">
       <div class="achroma-detail-poster"><img src="${attr(item.poster || "")}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.classList.add('is-broken');this.nextElementSibling.classList.add('is-shown')"><span class="achroma-movie-fallback" aria-hidden="true">${icon(isTv ? "tv" : "film")}</span></div>
       <div class="achroma-detail-body">
@@ -20441,6 +20629,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
         <button type="button" class="btn btn-sm" data-movie-play-action="close">${icon("arrow-left")} Close</button>
         <span class="cloud-game-title">${icon("film", "icon icon-sm")} <span id="moviePlayTitle"></span></span>
         <span class="cloud-game-tools">
+          ${watchlistToggleBtnHtml(item, { sizeClass: "btn-sm" })}
           <button type="button" class="btn btn-sm" id="moviePlayUnmute" data-movie-play-action="unmute" hidden>${icon("volume-2", "icon icon-sm")} Unmute</button>
           <button type="button" class="btn btn-sm" id="moviePlayRestart" data-movie-play-action="restart" hidden>${icon("rotate-ccw", "icon icon-sm")} Start over</button>
           <button type="button" class="btn btn-sm" data-movie-play-action="skip-intro">${icon("fast-forward", "icon icon-sm")} Skip intro</button>
