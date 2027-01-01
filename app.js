@@ -3459,7 +3459,7 @@
     ];
     return `<div class="why">
       <header class="why-hero">
-        <p class="why-eyebrow">Why Nexus</p>
+        <p class="why-eyebrow">Nexus, explained</p>
         <h2>Less clutter between you and the page.</h2>
         <p class="why-lede">Open public pages, free AI, movies, music and games in one clean window — without installing anything, creating an account, or adding another step to your workflow.</p>
         <div class="why-actions">
@@ -3536,7 +3536,9 @@
       if (faqHost) {
         const first = faqHost.querySelector("details");
         if (first) first.open = true;
-        try { faqHost.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { faqHost.scrollIntoView(); }
+        const scroller = faqHost.closest(".modal-body") || faqHost.closest(".view");
+        if (scroller) scroller.scrollTop = Math.max(0, faqHost.offsetTop - scroller.offsetTop);
+        else { try { faqHost.scrollIntoView(); } catch {} }
       }
       return;
     }
@@ -14410,7 +14412,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.25.0",
+        version: (state.catalog && state.catalog.version) || "5.25.1",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }

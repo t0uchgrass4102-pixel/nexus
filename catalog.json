@@ -1,5 +1,5 @@
 {
-  "version": "5.25.0",
+  "version": "5.25.1",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -462,6 +462,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Why Nexus polish (5.25.1)",
+      "items": [
+        "Read the common questions now jumps straight to the questions with the first one open, and the page no longer repeats the Why Nexus heading at the top.",
+        "Only the two owner emails are admins (t0uchgrass.4102@gmail.com and sj320624@princetonisd.net); Dev Tools is the Owner Panel."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Why Nexus, right on the login page (5.25.0)",
