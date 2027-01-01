@@ -1,5 +1,5 @@
 {
-  "version": "5.17.1",
+  "version": "5.18.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -461,6 +461,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2026-12-31",
+      "title": "Games launch instantly with one tap (5.18.0)",
+      "items": [
+        "The Games page now opens with an Instant Play section at the top: all 14 built-in games are one-tap cards, and tapping one starts the game right there in the page immediately — no extra page, no manual launch button, no scrolling past the game library.",
+        "Tapping an Instant Play game from Home (or search) still launches it right away: Nexus takes you to Games with the game already running at the top instead of hiding it below the library.",
+        "Game Library cards now say Tap to play — starts now and open directly into the in-game player overlay instead of sending you to a separate page to launch the game.",
+        "Two-player room games (Tic-Tac-Toe and Connect Four) now start at the top of the Games page too, right when the room opens."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "Compact AI composer and normal scrolling on phones (5.17.1)",

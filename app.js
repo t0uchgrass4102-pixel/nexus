@@ -3562,6 +3562,7 @@
     let reasonIcon = "external-link";
     if (action.kind === "route") { reason = "Open in Nexus"; reasonIcon = "arrow-right"; }
     if (action.kind === "sound") { reason = "Tap to play"; reasonIcon = "volume-2"; }
+    if (/^(game|trending-game):/.test(String(action.id || ""))) { reason = "Tap to play — starts now"; reasonIcon = "play"; }
     if (action.kind === "ai") { reason = canUseAI() ? "Open Multi-AI" : "Preview • locked"; reasonIcon = canUseAI() ? "sparkles" : "lock"; }
     if (options.reason) { reason = options.reason; if (options.reasonIcon) reasonIcon = options.reasonIcon; }
     return `<button type="button" class="tool-card ${options.featured ? "is-featured" : ""}" data-open-item="${attr(actionId)}">
@@ -3689,10 +3690,18 @@
     const ag = state.achromaGames;
     const tab = ag.tab === "cloud" ? "cloud" : "local";
     return `
-      ${pageHeadHtml("Games", "All of Nexus's games in one place — real games from their real sites, laid out in one grid. Cloud & Sandbox has its own button below.", `<button type="button" class="btn" data-route="cloud">${icon("cloud")} Cloud &amp; Sandbox</button><button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
-      <section class="card mt-2" id="gameLibrary" aria-label="Nexus Game Library">
+      ${pageHeadHtml("Games", "All of Nexus's games in one place — Instant Play games start the moment you tap them, and real games from their real sites open right inside Nexus.", `<button type="button" class="btn" data-route="cloud">${icon("cloud")} Cloud &amp; Sandbox</button><button type="button" class="btn" data-route="portals">${icon("layout-grid")} Game portals</button>`, "gamepad")}
+      <section class="card mt-2" id="instantPlayCard" aria-label="Instant Play games">
+        <div class="card-title">${icon("zap")} Instant Play <span class="spacer"></span><span class="badge">${arcade.length} games · tap to play</span></div>
+        <p class="field-help">Tap a game and it launches right here instantly — no download, no sign-up, no extra launch button.</p>
+        <div class="tool-grid arcade-grid mt-2" id="instantPlayGrid" role="group" aria-label="Instant Play games">
+          ${arcade.map(g => `<button type="button" class="tool-card arcade-card" data-arcade-game="${attr(g.id)}"><span class="tool-icon">${icon(g.icon || "gamepad")}</span><span class="tool-title">${esc(g.title)}</span>${g.blurb ? `<span class="tool-sub">${esc(g.blurb)}</span>` : ""}<span class="tool-reason">${icon("play", "icon icon-sm")}Tap to play now</span></button>`).join("")}
+        </div>
+        <div id="arcadeStage" class="arcade-stage" hidden></div>
+      </section>
+      <section class="card mt-4" id="gameLibrary" aria-label="Nexus Game Library">
         <div class="card-title">${icon("gamepad")} Nexus Game Library <span class="spacer"></span><span class="badge" data-game-sync>${esc(gameSaveStatusLabel())}</span></div>
-        <p class="field-help">Real games from their real sites, opening inside Nexus's player. Tap a game to launch it. Favorites and game saves sync to your account when you sign in; signed out, they stay on this device.</p>
+        <p class="field-help">Real games from their real sites. Tap a game and it opens and starts right inside Nexus's player. Favorites and game saves sync to your account when you sign in; signed out, they stay on this device.</p>
         <div id="gameLibCloud" class="game-lib-pane">
           <div class="input-group mt-2">
             <input class="field" id="gamesSearchInput" type="search" placeholder="Search Nexus games…" aria-label="Search Nexus games" value="${attr(state.gamesFilter.q)}" autocomplete="off">
@@ -3706,14 +3715,13 @@
       </section>
       <section class="card mt-4" id="arcadeRoomCard" aria-label="Online two-player rooms">
         <div class="card-title">${icon("users")} Play online with a friend <span class="spacer"></span><span class="badge">Two-player rooms</span></div>
-        <p class="field-help">Create a room for Tic-Tac-Toe or Connect Four, share the 5-letter code, and your friend joins here. Turns, scores and rematch stay in sync; if the connection drops, the board keeps your moves and tells you when it reconnects.</p>
+        <p class="field-help">Create a room for Tic-Tac-Toe or Connect Four, share the 5-letter code, and your friend joins here. The game starts at the top of this page the moment the room opens.</p>
         <div class="cluster mt-2">
           <select class="select" id="arcadeRoomGame" aria-label="Room game" style="max-width:170px"><option value="tictactoe">Tic-Tac-Toe</option><option value="connect4">Connect Four</option></select>
           <button type="button" class="btn btn-primary" data-room-action="create">${icon("plus")} Create room</button>
           <input class="field" id="arcadeRoomCodeInput" maxlength="6" placeholder="Room code" aria-label="Room code" style="max-width:140px;text-transform:uppercase">
           <button type="button" class="btn" data-room-action="join">${icon("users")} Join room</button>
         </div>
-        <div id="arcadeStage" class="arcade-stage" hidden></div>
         <div id="arcadeRoomStatus" class="field-help mt-2">${esc(roomStatusLine())}</div>
       </section>
       <section class="card mt-4" id="emulatorDirectory" aria-label="Emulator directory">
@@ -14258,7 +14266,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.17.1",
+        version: (state.catalog && state.catalog.version) || "5.18.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
