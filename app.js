@@ -2626,6 +2626,7 @@
       syncMusicRestore();
       playDevUnlockAnimation();
       playGuestUnlockAnimation();
+      maybeShowSpreadModal();
       handleAutoCloakOnBoot();
       consumeProxyContinue();
       if (state.user && state.token && !state.user.localPreview) syncGameDataFromAccount();
@@ -3394,13 +3395,11 @@
   }
   const HOME_QUICK_TOOLS = [
     { route: "ai", label: "Multi-AI Hub", icon: "bot" },
-    { route: "youtube", label: "YouTube", icon: "play" },
     { route: "movies", label: "Movies", icon: "film" },
     { route: "music", label: "Music", icon: "headphones" },
     { route: "games", label: "Games", icon: "gamepad" },
-    { route: "proxies", label: "Proxy Browser", icon: "globe" },
-    { route: "notes", label: "Notes & Planner", icon: "clipboard" },
-    { route: "chromebook", label: "Simulations", icon: "laptop" }
+    { route: "proxies", label: "Web Proxies", icon: "globe" },
+    { route: "notes", label: "Notes", icon: "clipboard" }
   ];
   function homeToolTilesHtml(mode = "all") {
     const tools = [
@@ -3493,12 +3492,12 @@
         <div class="why-actions"><button type="button" class="btn btn-primary" data-why-action="start">Try it with any public page</button></div>
       </section>
 
-      <section class="why-panel" aria-label="Why Nexus instead of ElWeb">
-        <p class="why-eyebrow">Why Nexus instead of ElWeb</p>
+      <section class="why-panel" aria-label="Why Nexus">
+        <p class="why-eyebrow">Why Nexus</p>
         <ul class="why-vs-list">
           <li><strong>The whole school gets in on day one.</strong> An owner adds the school domain and everyone signs in with no code, as full B-Tier.</li>
-          <li><strong>More than a proxy.</strong> ElWeb is one clean proxy window; Nexus puts AI, movies, music, games, notes and study tools around it.</li>
-          <li><strong>Nobody has to sign up.</strong> ElWeb asks people to open the proxy; Nexus lets you skip the email entirely and still unlock every page.</li>
+          <li><strong>More than a proxy.</strong> One clean window with free AI, movies, music, games, notes and study tools right beside the page.</li>
+          <li><strong>Nobody has to sign up.</strong> Type an email or skip it entirely — every page stays unlocked either way.</li>
           <li><strong>Quieter and private.</strong> No ads on Nexus's own pages, no ad slots added to pages, and passwords are never read.</li>
           <li><strong>Owners stay in control.</strong> The Owner Panel has codes, the whitelist, school access, broadcasts, lockdown and a security shield.</li>
         </ul>
@@ -3545,6 +3544,41 @@
     return `${pageHeadHtml("Why Nexus", "One free home for school: AI, movies, music, games, notes and a private browser — no ads, no tracking, no sign-up fees.", `<button type="button" class="btn btn-primary" data-route="home">${icon("home")} Open Nexus</button>`, "sparkles")}
       <div class="stack">${welcomeBodyHtml()}</div>`;
   }
+  const SPREAD_LINK = "https://nexus-z5gt.freemilk.app";
+  const SPREAD_SEEN_KEY = "nexus.spreadSeen";
+  function maybeShowSpreadModal() {
+    try { if (localStorage.getItem(SPREAD_SEEN_KEY) === "1") return; } catch {}
+    if (state.modal || (state.user && state.user.localPreview)) return;
+    setTimeout(() => {
+      if (state.modal || !state.user) return;
+      openModal(modalShell({
+        title: "Spread Nexus around the school",
+        subtitle: "Tell your friends and classmates — even email them the link.",
+        iconName: "share-2",
+        size: "",
+        body: `<div class="spread-modal">
+          <p class="field-help">Anyone can get in with just their email — no sign up and no code. Share this link:</p>
+          <button type="button" class="spread-link" data-copy="${SPREAD_LINK}" data-copy-label="Link copied" title="Tap to copy">${icon("link")}<span>${SPREAD_LINK}</span></button>
+          <div class="cluster mt-3">
+            <button type="button" class="btn btn-primary" data-copy="${SPREAD_LINK}" data-copy-label="Link copied">${icon("copy")} Copy link</button>
+            <a class="btn" href="mailto:?subject=${encodeURIComponent("Try Nexus")}&body=${encodeURIComponent("I use Nexus at school — it opens websites, has free AI, movies, music and games, and you don't need an account or a code. Open it here: " + SPREAD_LINK)}">${icon("send")} Email the link</a>
+            <button type="button" class="btn" id="spreadShareBtn">${icon("share-2")} Share…</button>
+          </div>
+        </div>`,
+        footer: `<button type="button" class="btn btn-primary" data-modal-close>Got it</button>`
+      }), { type: "spread" });
+      const shareBtn = document.getElementById("spreadShareBtn");
+      if (shareBtn) {
+        if (navigator.share) {
+          shareBtn.addEventListener("click", () => {
+            try { navigator.share({ title: "Nexus", text: "Open websites, free AI, movies, music and games — no sign up.", url: SPREAD_LINK }).catch(() => {}); } catch {}
+          });
+        } else shareBtn.hidden = true;
+      }
+      try { localStorage.setItem(SPREAD_SEEN_KEY, "1"); } catch {}
+    }, 900);
+  }
+
   function openWelcomeModal() {
     openModal(modalShell({
       title: "Why Nexus",
@@ -3592,66 +3626,41 @@
   }
   function homeViewHtml() {
     if (state.settings && state.settings.homeStyle === "classroom") return classroomHomeHtml();
-    const activeNode = getActiveProxyNode();
-    const activeLatency = activeNode ? nodeLatencyLabel(activeNode) : null;
-    const proxyNote = activeNode
-      ? `${icon("check-circle", "icon icon-sm")}<span><strong>${esc(activeNode.name)}</strong>${activeLatency && activeLatency.cls !== "is-checking" ? ` • ${esc(activeLatency.text)}` : ""}</span>`
-      : `<span>No proxy node yet — add one in Web Proxies.</span>`;
     const canAI = canUseAI();
-    const aiHint = canAI
-      ? `Free AIs • 0 credits • ${esc(currentAIModel().name)}`
-      : "Multi-AI is locked on F-Tier Preview";
-    const aiSuggestions = [
-      { label: "Explain a tricky idea", prompt: "Explain a tricky idea to me like I'm learning it for the first time. Ask me what topic I want to start with.", icon: "zap" },
-      { label: "Help with homework", prompt: "Help me solve a homework problem step by step. Ask me to paste the problem first.", icon: "graduation-cap" },
-      { label: "Debug my code", prompt: "Review or debug my code. Ask me to paste the code and tell you what it should do.", icon: "code" }
-    ].map(s => `<button type="button" class="chip" data-ai-action="suggestion" data-prompt="${attr(s.prompt)}" data-model="fast">${icon(s.icon, "icon icon-sm")}${esc(s.label)}</button>`).join("");
     return `
-      ${shortcutBarHtml()}
-      <section class="home-hero" aria-label="Open a page through the proxy">
-        <div class="hero-pill"><span class="status-dot"></span><span>${esc(homeBadgeText())}</span></div>
-        <h1 class="hero-title">Open the web, or ask Nexus AI.</h1>
-        <p class="hero-sub">Paste a public web address to open it through the Nexus proxy, or ask the free AI. Everything opens inside Nexus.</p>
+      <section class="home-hero calm-hero" aria-label="Open a page through the proxy">
+        <h1 class="hero-title">Where to?</h1>
+        <p class="hero-sub">Open a public page, or ask Nexus AI. Everything happens right here in this window.</p>
         <form class="home-proxy-box" data-home-form="proxy" autocomplete="off">
           <div class="home-proxy-row">
             <span class="home-proxy-icon">${icon("globe")}</span>
             <input id="homeProxyInput" class="home-proxy-input" type="text" inputmode="url" enterkeyhint="go" spellcheck="false" autocapitalize="off" placeholder="Paste a web address, like wikipedia.org" aria-label="Open a web address through the proxy">
             <button type="submit" class="btn btn-primary">${icon("arrow-right")} Open</button>
           </div>
-          <div class="home-proxy-foot">
-            <span class="home-proxy-node">${proxyNote}</span>
-            <span class="cluster">
-              <button type="button" class="text-btn" data-route="proxies">${icon("globe", "icon icon-sm")} Web Proxies</button>
-              <button type="button" class="text-btn" data-browser-action="cloak">${icon("layers", "icon icon-sm")} Internet Cloak</button>
-            </span>
-          </div>
-          <p class="field-help">For public pages only. Do not enter passwords or payment details. This is not a VPN.</p>
         </form>
+        <p class="home-disclaimer">Public pages only — no passwords or payments. Not a VPN.</p>
       </section>
 
-      <section class="home-tools home-quick-tools" aria-label="Quick tools">
-        <div class="row-between home-tools-head">
-          <div><h2>Quick tools</h2><p class="small muted">The pages you open most.</p></div>
-          <button type="button" class="btn btn-sm" data-route="whats-new">${icon("sparkles", "icon icon-sm")} What's New</button>
-        </div>
+      <section class="home-launch" aria-label="Shortcuts">
         <div class="home-tools-grid home-tools-grid-quick">${homeToolTilesHtml("quick")}</div>
       </section>
 
       <section class="card home-ai-card" aria-label="Ask Nexus AI">
         <div class="home-ai-head">
           <div class="card-title">${icon("sparkles")} Ask Nexus AI</div>
-          <span class="badge badge-green">${esc(aiHint)}</span>
+          ${canAI ? `<span class="small muted">${esc(currentAIModel().name)}</span>` : ""}
         </div>
         ${canAI ? `
           <form class="home-ai-form" data-home-form="ai" autocomplete="off">
-            <textarea id="homeAiInput" class="textarea home-ai-input" rows="3" maxlength="4000" placeholder="Ask a question, or describe an image you want to make…" aria-label="Ask Nexus AI"></textarea>
-            <div class="home-ai-foot"><div class="chip-row">${aiSuggestions}</div><div class="cluster"><button type="button" class="btn" data-ai-action="mic-home" aria-pressed="false" title="Speak to Nexus AI — voice typing">${icon("mic")} <span class="ai-mic-label">Voice</span></button><button type="submit" class="btn btn-primary">${icon("send")} Ask</button></div></div>
+            <textarea id="homeAiInput" class="textarea home-ai-input" rows="2" maxlength="4000" placeholder="Ask a question or paste homework…" aria-label="Ask Nexus AI"></textarea>
+            <div class="home-ai-foot"><span class="small muted">Free, no key needed</span><button type="submit" class="btn btn-primary">${icon("send")} Ask</button></div>
           </form>` : `<p class="field-help">Open <button type="button" class="text-btn" data-route="ai">Multi-AI Hub</button> for details.</p>`}
       </section>
 
-      <details class="home-more" aria-label="All tools, Instant Play and status">
-        <summary><span>${icon("layout-grid", "icon icon-sm")} All tools, Instant Play and status</span></summary>
+      <details class="home-more" aria-label="More in Nexus">
+        <summary><span>${icon("layout-grid", "icon icon-sm")} More in Nexus</span></summary>
         <div class="home-more-body stack">
+          ${shortcutBarHtml()}
           <section class="card home-instant-card" aria-label="Instant Play">
             <div class="card-title">${icon("zap")} Instant Play — no sign-up <span class="spacer"></span><button type="button" class="text-btn" data-route="games">All games</button></div>
             <div class="chip-row home-instant-row">${arcadeListView().slice(0, 8).map(g => `<button type="button" class="chip" data-home-arcade="${attr(g.id)}">${icon(g.icon || "gamepad", "icon icon-sm")} ${esc(g.title)}</button>`).join("")}</div>
@@ -3673,9 +3682,9 @@
   /* ---------- Simple shared views ---------- */
 
   function pageHeadHtml(title, subtitle, actions = "", iconName = "") {
-    const fullBtn = `<button type="button" class="btn" data-fs-action="page" title="Full screen this page">${icon("maximize")} Full screen</button>`;
+    const fullBtn = `<button type="button" class="btn icon-btn page-fs-btn" data-fs-action="page" title="Full screen" aria-label="Full screen">${icon("maximize")}</button>`;
     return `<div class="page-head">
-      <div><div class="eyebrow">${iconName ? `${icon(iconName)} ` : ""}Nexus</div><h1>${esc(title)}</h1>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</div>
+      <div><h1>${esc(title)}</h1>${subtitle ? `<p>${esc(subtitle)}</p>` : ""}</div>
       <div class="page-head-actions">${actions}${fullBtn}</div>
     </div>`;
   }
@@ -7571,7 +7580,7 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
         <div class="stack">
           <div>
             <div class="field-label">Python workspace — offline guess-the-number demo</div>
-            <p class="field-help">The same offline Python demo ElWeb's Cloak Hub ships, running right here. Type a number from 1 to 100 and press Enter.</p>
+            <p class="field-help">An offline Python demo running right here. Type a number from 1 to 100 and press Enter.</p>
             <pre class="inline-code" style="display:block;padding:8px;overflow:auto">import random
 secret = random.randint(1, 100)
 guess = int(input("Guess 1-100: "))
@@ -11421,7 +11430,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
 
   /* ---------- Multi-AI assistant (shared by drawer + full view) ---------- */
 
-  /* Screen AI modes (from ElWeb's Screen AI): what Nexus does with a shared screen or snapped tab. */
+  /* Screen AI modes: what Nexus does with a shared screen or snapped tab. */
   const SCREEN_AI_MODES = [
     { id: "quiz", name: "Quiz answer", hint: "Read the question and pick the answer (Kahoot / Gimkit style).", prompt: "You are Nexus Screen AI, a fast visual study helper. Read the question and answer choices in the screenshot. Identify the question and the choices, pick the best answer, and explain it in one or two short sentences. If the image is blurry, cropped, or unreadable, say exactly what you need to see instead of guessing. Format your reply as:\n\n**Answer:** the answer\n\n**Why:** a short explanation" },
     { id: "hint", name: "Give a hint", hint: "Nudge the learner without giving the full answer.", prompt: "You are a patient tutor looking at the screenshot. Read the problem or question. Give one useful hint that moves the learner forward, without revealing the final answer. Be brief." },
@@ -11430,7 +11439,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     { id: "ask", name: "Ask about screen", hint: "Type your own question about what is on screen.", prompt: "You are Nexus Screen AI. Answer the user's question using the attached screenshot as the main source." }
   ];
 
-  /* BYOK provider presets (same providers ElWeb's API Key AI supports, with OpenAI-compatible base URLs). */
+  /* BYOK provider presets with OpenAI-compatible base URLs. */
   const BYOK_PROVIDERS = [
     { id: "openai", name: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
     { id: "xai", name: "xAI (Grok)", url: "https://api.x.ai/v1", model: "grok-3-mini" },
@@ -13446,7 +13455,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
                 <p class="field-help">An Admin code works only for this email. When they sign in with it they become an Admin with limited Owner Panel access, and you can remove them in Developer emails.</p>
               </div>
             </div>
-            <div class="mt-2"><div class="field-label">Tools this code unlocks</div><div class="chip-row" id="codeFeatureRow">${[["ai", "Multi-AI Hub"], ["byok", "API keys (BYOK)"], ["screenAi", "Screen AI"], ["workspace", "Workspace"], ["browser", "Web Proxies / browser"], ["soundboard", "Soundboard"]].map(([id, label]) => `<label class="chip"><input type="checkbox" class="code-feature-box" value="${id}" checked> ${esc(label)}</label>`).join("")}</div><p class="field-help">Uncheck a tool to lock it for this code (like ElWeb's per-feature passes). All six checked = full access.</p></div>
+            <div class="mt-2"><div class="field-label">Tools this code unlocks</div><div class="chip-row" id="codeFeatureRow">${[["ai", "Multi-AI Hub"], ["byok", "API keys (BYOK)"], ["screenAi", "Screen AI"], ["workspace", "Workspace"], ["browser", "Web Proxies / browser"], ["soundboard", "Soundboard"]].map(([id, label]) => `<label class="chip"><input type="checkbox" class="code-feature-box" value="${id}" checked> ${esc(label)}</label>`).join("")}</div><p class="field-help">Uncheck a tool to lock it for this code. All six checked = full access.</p></div>
             <div class="cluster mt-2"><button type="button" class="btn btn-primary btn-lg" data-dev-action="generate-codes" ${isDevManagerUser() ? "" : "disabled"}>${icon("wand-2")} Make code</button><button type="button" class="btn" data-dev-action="copy-last-codes" id="copyLastCodesBtn" disabled>${icon("copy")} Copy last code</button></div>
             <p class="field-help mt-2" id="codeTierHint">B codes never expire and stay active until you blacklist the person.</p>
             <div class="code-output" id="devCodeOutput"></div>
@@ -14412,7 +14421,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.26.0",
+        version: (state.catalog && state.catalog.version) || "5.27.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -15154,7 +15163,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         <section class="settings-section">
           <h3>${icon("cpu")} On-device AI &amp; your own API</h3>
           <p class="field-help" style="margin-bottom:10px">On-device models appear in the Multi-AI model list under "On this device": the first use downloads the model once into this browser and then it runs privately on your phone — no server, no key, no daily limit. You can also point the hub at your own OpenAI-compatible API (OpenAI, OpenRouter, Groq, a local gateway…). The address, model and key stay in this browser and are sent only to that API.</p>
-          <div class="field-row"><label class="field-label" for="settingByokProvider">Provider</label><select class="select" id="settingByokProvider">${BYOK_PROVIDERS.map(p => `<option value="${p.id}" ${((byokProviderForUrl(state.ai.byok.url) || { id: "custom" }).id) === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select><p class="field-help">Pick the provider whose key you are using — the base URL and a starter model name fill in (same providers as ElWeb's API Key AI, using OpenAI-compatible endpoints). Local gateways use the URL on your network.</p></div>
+          <div class="field-row"><label class="field-label" for="settingByokProvider">Provider</label><select class="select" id="settingByokProvider">${BYOK_PROVIDERS.map(p => `<option value="${p.id}" ${((byokProviderForUrl(state.ai.byok.url) || { id: "custom" }).id) === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select><p class="field-help">Pick the provider whose key you are using — the base URL and a starter model name fill in (using OpenAI-compatible endpoints). Local gateways use the URL on your network.</p></div>
           <div class="field-row"><label class="field-label" for="settingByokUrl">Your API base URL (OpenAI-compatible)</label><input class="field" id="settingByokUrl" type="url" inputmode="url" value="${attr(state.ai.byok.url)}" placeholder="https://api.openai.com/v1" autocomplete="off"></div>
           <div class="field-row"><label class="field-label" for="settingByokModel">Model name</label><input class="field" id="settingByokModel" type="text" value="${attr(state.ai.byok.model)}" placeholder="gpt-4o-mini" autocomplete="off"></div>
           <div class="cluster" style="margin:-4px 0 6px"><button type="button" class="btn btn-sm" data-settings-action="load-byok-models">${icon("refresh-cw", "icon icon-sm")} Load models from this provider</button><span id="byokModelLoadNote" class="field-help"></span></div>
@@ -18152,6 +18161,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const host = document.getElementById("tabStrip");
     if (!host) return;
     host.innerHTML = tabStripHtml();
+    host.classList.toggle("is-single", tabList().length <= 1);
   }
 
   function tabSave() {

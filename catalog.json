@@ -1,5 +1,5 @@
 {
-  "version": "5.26.0",
+  "version": "5.27.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -464,6 +464,17 @@
   "changelog": [
     {
       "date": "2026-12-31",
+      "title": "A calm, clean look — and Spread Nexus around the school (5.27.0)",
+      "items": [
+        "Nexus got a quiet refresh: soft cream paper, one clear action per screen, pill buttons, roomy cards, a short top bar with just the page name and Ask AI, and the tab strip hides itself when only one tab is open.",
+        "The home page is now one question — Where to? — with a single search box, six soft tiles (Multi-AI Hub, Movies, Music, Games, Web Proxies, Notes) and a small Ask Nexus AI card. Everything else sits under More in Nexus.",
+        "Page headers lost the repeated Nexus label and the Full screen text; it is a small icon now.",
+        "When someone opens Nexus for the first time, a pop-up asks them to spread Nexus around the school — with the link ready to copy, Email the link, and Share.",
+        "All mentions of other hub names were taken out of Nexus."
+      ]
+    },
+    {
+      "date": "2026-12-31",
       "title": "Self-generated codes, guests become whitelisted, and Sign up with Google (5.26.0)",
       "items": [
         "Press Continue with your email and Nexus makes your own code for you — a real 7-day Standard code kept for your email (no sign up and no code to type). The code is shown when you sign in. Owner emails are recognised with the signed owner check and go straight in as Owner.",
@@ -486,7 +497,7 @@
       "title": "Why Nexus, right on the login page (5.25.0)",
       "items": [
         "The sign-in page has a quiet Why Nexus block: two short lines and a See how Nexus works link, so the form stays clean.",
-        "The Why Nexus page is written for Nexus, not copied from ElWeb: how the route works, five things Nexus does differently, how it works in three steps, a Why Nexus instead of ElWeb section, and honest common questions.",
+        "The Why Nexus page is written for Nexus: how the route works, five things Nexus does differently, how it works in three steps, a Why Nexus section, and honest common questions.",
         "Try it with any public page closes the page and puts you straight into the email box, or opens Web Proxies if you are already signed in."
       ]
     },
@@ -621,22 +632,22 @@
     },
     {
       "date": "2026-12-31",
-      "title": "Soundboard keyboard shortcuts like ElWeb (5.14.1)",
+      "title": "Soundboard keyboard shortcuts (5.14.1)",
       "items": [
-        "Soundboard pads now show their keyboard key and play with the number and letter keys (1–0, Q–P, A–L), just like ElWeb's soundboard. Keys are ignored while typing in the search box or a form field.",
+        "Soundboard pads now show their keyboard key and play with the number and letter keys (1–0, Q–P, A–L). Keys are ignored while typing in the search box or a form field.",
         "The Soundboard header notes the key legend so new users can find it."
       ]
     },
     {
       "date": "2026-12-31",
-      "title": "ElWeb parity pass: Cloak tabs, settings, downloads, demo ROMs, Google sign-in and profiles (5.14.0)",
+      "title": "Parity pass: Cloak tabs, settings, downloads, demo ROMs, Google sign-in and profiles (5.14.0)",
       "items": [
-        "Internet Cloak now has a real tab strip like ElWeb: new tab, close, switch, new private tab, duplicate tab, reopen closed tab, and tabs restore next time you visit (each tab keeps its own back/forward history). Alt+1…9 switches tabs.",
+        "Internet Cloak now has a real tab strip: new tab, close, switch, new private tab, duplicate tab, reopen closed tab, and tabs restore next time you visit (each tab keeps its own back/forward history). Alt+1…9 switches tabs.",
         "New Cloak Settings panel: default search engine, start-page shortcuts (add, remove and reset), custom search engines that use %s, appearance (Light/Dark/System, larger text, page style, zoom reset), ad blocker toggle, restore tabs, private mode, site layout, tab actions, backup export/import, browsing-data counters with clear buttons, a keyboard shortcuts table and About.",
         "Keyboard shortcuts now work in the Cloak browser (also from inside the page): Ctrl/⌘+F find, Ctrl/⌘+D bookmark, Ctrl/⌘+H Library, Ctrl/⌘+J downloads, Ctrl/⌘+P print, Ctrl/⌘ +/−/0 zoom, Alt+←/→ back and forward, Ctrl/⌘+Shift+N private tab and Ctrl/⌘+Shift+T reopen closed tab.",
         "Cloak Library now tracks Downloads: files you download from proxied pages are listed on this device with open and remove, and backups now include downloads, shortcuts, custom engines, tabs and settings. Copy link was added to Page tools.",
         "Cloak Hub Real emulators now has three built-in EmulatorJS demos (NES, Game Boy and Game Boy Advance 240p Test Suite homebrew, GPL-2.0, served by the Nexus Worker) and an Install an emulator by system list with first-party download links for 27 systems.",
-        "Cloak Hub Python workspace shows the full source in a View or copy panel, adds a script filename field and ElWeb-style terminal task commands (run demo, projects, history, --help, compile, requirements).",
+        "Cloak Hub Python workspace shows the full source in a View or copy panel, adds a script filename field and terminal task commands (run demo, projects, history, --help, compile, requirements).",
         "Sign in with Google: a Continue with Google button on the sign-in gate uses Google Identity Services and the Worker checks the Google ID token (RS256 against Google's keys). Owners paste their Google OAuth Client ID in Dev Tools → Owner Tools.",
         "Your profile now shows your Google name and profile picture: the sidebar account menu and a new Account card at the top of Settings show the picture, name, email, tier badge and Google verified badge. Email and code accounts keep their initials avatar.",
         "School-domain emails now show the school hint on the sign-in gate correctly (fixed the school flag check)."
@@ -644,7 +655,7 @@
     },
     {
       "date": "2026-12-31",
-      "title": "Internet Cloak matches ElWeb's browser tools and adds more (5.13.0)",
+      "title": "Internet Cloak browser tools and more (5.13.0)",
       "items": [
         "Search engine picker on the Cloak page with DuckDuckGo, Google, Bing, Wikipedia, YouTube, GitHub, Startpage, Brave, Ecosia and Qwant, plus bangs: start a search with !g, !d, !b, !w, !yt, !gh, !s, !br, !e or !q to use another engine once. The chosen engine is remembered on this device.",
         "Library history now has a time range picker (All time, Today, Last 7 days, Last 30 days) and understands smart search words like today, yesterday, last week and last month inside the search box.",
@@ -652,16 +663,16 @@
         "Cloak Hub appearance adds a System theme that follows the device's light or dark setting, and the Python workspace can copy the code and a terminal command like python3 ai_workspace.py.",
         "Emulators now has a searchable directory with categories (PCs & systems, Consoles, Apps & tools) covering v86, PCjs, Infinite Mac, JSLinux, WebVM, 98.js, daedalOS, Windows 96 and 93, Internet Archive playable collections, EmulatorJS, JSNES, WebRetro, TIC-80 and Ruffle.",
         "Movies in Cloak Hub can be sorted A–Z, newest first or oldest first, and Surprise me opens a random film in the Cloak page.",
-        "ElWeb was removed from the Web Proxies free servers list."
+        "An old third-party proxy entry was removed from the Web Proxies free servers list."
       ]
     },
     {
       "date": "2026-12-31",
-      "title": "School-ready: school domain sign-in and the Why Nexus / Why instead of ElWeb page (5.12.0)",
+      "title": "School-ready: school domain sign-in and the Why Nexus page (5.12.0)",
       "items": [
         "School access: Dev Tools → Owner Tools now has a School access card. An owner types a school email domain (like myschool.org) and every email at that domain signs in with no access code as full B-Tier — so the whole school can start on day one. Blacklist still blocks one person, and removing the domain turns it off.",
         "The sign-in gate recognises school emails and says School email — no access code needed, you get full B-Tier. Press Continue.",
-        "New Why Nexus page (route welcome, in More tools) and a Why Nexus? button on the login gate: it lists everything Nexus gives a school, a Why Nexus instead of ElWeb comparison, the three steps for an owner to add the school domain, and install instructions for Chromebook, iPhone and iPad.",
+        "New Why Nexus page (route welcome, in More tools) and a Why Nexus? button on the login gate: it lists everything Nexus gives a school, a Why Nexus comparison, the three steps for an owner to add the school domain, and install instructions for Chromebook, iPhone and iPad.",
         "Gate subtitle now says school-domain emails go straight in as full B-Tier with no code."
       ]
     },
@@ -752,10 +763,10 @@
     },
     {
       "date": "2026-12-30",
-      "title": "Frontend and Worker ship as one version, /elweb removed, Cloak Hub tools on /cloak (5.6.0)",
+      "title": "Frontend and Worker ship as one version, old launcher removed, Cloak Hub tools on /cloak (5.6.0)",
       "items": [
         "The frontend and the Worker now always ship the same version: index.html, sw.js, catalog.json and worker.js all read 5.6.0, and the page loads styles.css?v=5.6.0 and app.js?v=5.6.0.",
-        "The /elweb disguised launcher page is gone: the Worker no longer serves /elweb or /elweb.html, and elweb.html was removed from the repo.",
+        "The old disguised launcher page is gone: the Worker no longer serves it, and its file was removed from the repo.",
         "Frontend HTTP headers: a _headers file now declares the app's Content-Security-Policy plus Strict-Transport-Security (max-age=31536000; includeSubDomains), nosniff, Referrer-Policy and Permissions-Policy for static hosting; the Worker already sends the same headers on every page and asset.",
         "The public UI text no longer shows the school email address in manager notes, Dev Tools messages or the changelog; the developer accounts and manager powers themselves are unchanged.",
         "/cloak now has a Cloak Hub panel with Appearance (Light / Dark, Larger text, Reset), the offline Python guess-the-number workspace with terminal, Restart and ai_workspace.py download, Emulators (the nine Nexus device simulations, real emulator links and an EmulatorJS own-ROM player), a searchable public-domain Movies list from the Internet Archive, and a Data & privacy section."
@@ -781,9 +792,9 @@
     },
     {
       "date": "2026-12-30",
-      "title": "Disguised ElWeb glitch link page (5.3.1)",
+      "title": "Disguised glitch link page (5.3.1)",
       "items": [
-        "The Worker now serves /elweb (and /elweb.html), a page that looks like ElWeb Hub and loads ElWeb in a same-origin frame while applying the CSS glitch — so opening it shows a glitched ElWeb Hub."
+        "The Worker now served a disguised page that loaded the hub in a same-origin frame while applying the CSS glitch — so opening it showed a glitched hub."
       ]
     },
     {
@@ -807,7 +818,7 @@
       "date": "2026-12-30",
       "title": "Bot sign-in works from the phone keyboard and says so on the gate (5.2.1)",
       "items": [
-        "The bot password check is now case- and space-insensitive, so BotPass123! works even when iPhone capitalises it to BOTPASS123!, and bot emails like bot0001@elweb-bots.example match bot1, bot0001 or Bot0001 forms.",
+        "The bot password check is now case- and space-insensitive, so BotPass123! works even when iPhone capitalises it to BOTPASS123!, and bot emails like bot0001@nexus-bots.example match bot1, bot0001 or Bot0001 forms.",
         "The sign-in gate now recognises bot emails: it shows 'Bot account — type BotPass123! in the code box to sign in as B-Tier' and the button reads Sign in as Bot. The code box no longer auto-capitalises on phones."
       ]
     },
@@ -817,20 +828,20 @@
       "items": [
         "Access codes can now include only the tools you pick: Dev Tools → Make a code has checkboxes for Multi-AI Hub, API keys (BYOK), Screen AI, Code Workspace, Web Proxies and Soundboard. A code missing a tool locks that page for its holder with a note, and the Worker refuses AI chat without the AI feature.",
         "Codes made on this device have a Revoke button: the Worker marks the code revoked, deletes it from KV and rejects it on sign-in from then on.",
-        "Every model in the All models browser now shows ElWeb-style 1–5 score bars (Level, Coding, Reasoning, Speed) plus its context size.",
+        "Every model in the All models browser now shows 1–5 score bars (Level, Coding, Reasoning, Speed) plus its context size.",
         "Simulations has Cloak Hub extras: the offline Python guess-the-number demo with a terminal and Restart, and an EmulatorJS player that loads a ROM file from your device (NES, SNES, GBA, GB, N64, Genesis, PS1) — Nexus still hosts no ROMs.",
         "Grex models now try Grex server-side when a GREX_API_KEY Worker secret is set, before falling back to Nexus's free chain.",
-        "Bots can sign in to Nexus: ElWeb bot accounts (botNNNN@elweb-bots.example) can sign in with the email and their BotPass123! password — they come in as B-Tier — and any bot email can still use a normal B, C or F access code too."
+        "Bots can sign in to Nexus: bot accounts (botNNNN@nexus-bots.example) can sign in with the email and their BotPass123! password — they come in as B-Tier — and any bot email can still use a normal B, C or F access code too."
       ]
     },
     {
       "date": "2026-12-30",
       "title": "Video calls, camera, screen share and online contacts come to Nexus Calls (5.1.0)",
       "items": [
-        "Nexus Calls now has ElWeb's video calling: press Video on the Calls page or on an online contact to ring with your camera, and answer a video call with one tap. The call dock shows the remote video and a small self-preview; if the camera is blocked it still connects with audio and says so.",
+        "Nexus Calls now has video calling: press Video on the Calls page or on an online contact to ring with your camera, and answer a video call with one tap. The call dock shows the remote video and a small self-preview; if the camera is blocked it still connects with audio and says so.",
         "Inside any call (audio or video) the dock has Camera and Share buttons: turn your camera on or off mid-call, and share your screen to the other person; turning the screen share off puts your camera back. Both switch without dropping the call.",
-        "Calls page now lists who is Online now (signed-in Nexus members active in the last minute and a half, with Refresh) with Audio and Video call buttons, like ElWeb's contacts list.",
-        "Nexus keeps its extras on top: call history with missed/declined/completed and Call back, ringing bar on every page, 55-second ring (ElWeb rings about 45), listen-only fallback when the mic is busy, reconnect recovery, background call audio and missed-call badge."
+        "Calls page now lists who is Online now (signed-in Nexus members active in the last minute and a half, with Refresh) with Audio and Video call buttons.",
+        "Nexus keeps its extras on top: call history with missed/declined/completed and Call back, ringing bar on every page, 55-second ring, listen-only fallback when the mic is busy, reconnect recovery, background call audio and missed-call badge."
       ]
     },
     {
@@ -838,20 +849,20 @@
       "title": "Nova coding agent, the 30 free cloud models and OCR Screen AI come to Nexus (5.0.0)",
       "items": [
         "Nova is Nexus's coding-agent persona on top of the free models: it plans, writes complete files in file: blocks your replies can open in Workspace, and makes AI images from the chat with the Image button. Dev emails also get Unlimited run, which keeps Nova working turn after turn until you press Stop or it finishes with TASK COMPLETE.",
-        "All 30 free cloud models from ElWeb's AI Studio are in the Multi-AI Hub under Nexus Cloud: OVH endpoints (GPT-OSS 120B/20B, Llama 3.3 70B, Qwen 3.8/3.6/3.5, DeepSeek V4.1 Flash, Gemma 4 26B, Mistral Small 3.2, Nemotron 3 Omni, Qwen2.5-VL 72B and Qwen3-VL 30B), Kilo Gateway's free models (Kilo Auto, Solar Mini 4.5, Flint 1.1, LFM3, Intellect 4, Nemotron Super VL/Nano Omni/3.5 Lightning), Grex's free models (Gemma 4 31B, DeepSeek V4, Kimi K4, GLM 5.3, Llama 4 Maverick, Auto), FreeAI 35B, plus Nexus Auto.",
-        "Screen AI now has ElWeb's OCR engine option: switch the screen engine to OCR + text AI and Nexus reads the shared screen or screenshot on-device with Tesseract and sends only the text to a free text model (every 5–30 seconds with Auto-read).",
+        "All 30 free cloud models are in the Multi-AI Hub under Nexus Cloud: OVH endpoints (GPT-OSS 120B/20B, Llama 3.3 70B, Qwen 3.8/3.6/3.5, DeepSeek V4.1 Flash, Gemma 4 26B, Mistral Small 3.2, Nemotron 3 Omni, Qwen2.5-VL 72B and Qwen3-VL 30B), Kilo Gateway's free models (Kilo Auto, Solar Mini 4.5, Flint 1.1, LFM3, Intellect 4, Nemotron Super VL/Nano Omni/3.5 Lightning), Grex's free models (Gemma 4 31B, DeepSeek V4, Kimi K4, GLM 5.3, Llama 4 Maverick, Auto), FreeAI 35B, plus Nexus Auto.",
+        "Screen AI now has an OCR engine option: switch the screen engine to OCR + text AI and Nexus reads the shared screen or screenshot on-device with Tesseract and sends only the text to a free text model (every 5–30 seconds with Auto-read).",
         "Settings has a Reduce motion switch that turns off animations across Nexus."
       ]
     },
     {
       "date": "2026-12-30",
-      "title": "ElWeb parity: Workspace files + console + Code AI, model catalog, Auto-read Screen AI (4.9.0)",
+      "title": "Parity pass: Workspace files + console + Code AI, model catalog, Auto-read Screen AI (4.9.0)",
       "items": [
-        "Workspace now works like ElWeb's: add, rename and delete any number of files (not just the starter three), download the current file, and a Console panel under the editor that shows the preview's console.log/warn/error output and uncaught errors.",
+        "Workspace now works with real files: add, rename and delete any number of files (not just the starter three), download the current file, and a Console panel under the editor that shows the preview's console.log/warn/error output and uncaught errors.",
         "Code AI lives inside Workspace: it sees all your project files plus the console output, answers with a plan, and when it returns files each reply has an Apply & Run button that writes the files and refreshes the preview. AI Studio replies also get Copy, Regenerate, a token estimate, and an Open in Workspace button when the reply contains runnable HTML/CSS/JS files.",
         "Multi-AI Hub has an All models browser: search every cloud, on-device and BYOK model, filter by Free cloud / On-device / Reads images / Needs a key, and pick one with Chat with. Two more on-device models joined the list (Llama 3.2 3B and Phi-3.5 Mini).",
-        "API Key AI catches up with ElWeb's list: Baseten and Azure OpenAI presets, plus Load models from this provider, which fetches the provider's model list and lets you pick one instead of typing it.",
-        "Screen AI gained ElWeb's Auto-read: toggle it on while sharing a screen and Nexus checks the screen every 5, 8, 12, 20 or 30 seconds and sends a new frame only when the picture changes. Settings also has a Default AI model and a Workspace editor text size."
+        "API Key AI catches up: Baseten and Azure OpenAI presets, plus Load models from this provider, which fetches the provider's model list and lets you pick one instead of typing it.",
+        "Screen AI gained Auto-read: toggle it on while sharing a screen and Nexus checks the screen every 5, 8, 12, 20 or 30 seconds and sends a new frame only when the picture changes. Settings also has a Default AI model and a Workspace editor text size."
       ]
     },
     {
@@ -865,26 +876,26 @@
     },
     {
       "date": "2026-12-30",
-      "title": "ElWeb's Screen AI modes and all BYOK providers come to Nexus (4.7.0)",
+      "title": "Screen AI modes and all BYOK providers come to Nexus (4.7.0)",
       "items": [
         "Screen AI is now a real feature in Multi-AI Hub: a mode picker in the composer chooses what Share Screen and Snap Tab do with the screenshot — Quiz answer (Kahoot/Gimkit style: reads the question, picks the answer and explains why), Give a hint, Explain screen, Read text, or Ask about screen (uses what you typed). The choice is remembered on this device.",
-        "BYOK now has every provider ElWeb's API Key AI lists: a Provider picker in Settings (OpenAI, xAI, Groq, Mistral, DeepSeek, OpenRouter, Together, Fireworks, Cerebras, Perplexity, Cohere, Hugging Face, Nebius, SambaNova, Ollama, LM Studio, Custom) fills in the OpenAI-compatible base URL and a starter model name — just paste your key and it appears as 'Your API — model' in the model list.",
-        "Local models keep Nexus ahead too: SmolLM2 135M/360M, Qwen2.5 0.5B/1.5B, Llama 3.2 1B and DeepSeek R1 1.5B still run privately on the device; ElWeb's larger 3B+ local models need bigger ONNX builds that aren't in this pass."
+        "BYOK now has every provider: a Provider picker in Settings (OpenAI, xAI, Groq, Mistral, DeepSeek, OpenRouter, Together, Fireworks, Cerebras, Perplexity, Cohere, Hugging Face, Nebius, SambaNova, Ollama, LM Studio, Custom) fills in the OpenAI-compatible base URL and a starter model name — just paste your key and it appears as 'Your API — model' in the model list.",
+        "Local models keep Nexus ahead too: SmolLM2 135M/360M, Qwen2.5 0.5B/1.5B, Llama 3.2 1B and DeepSeek R1 1.5B still run privately on the device; larger 3B+ local models need bigger ONNX builds that aren't in this pass."
       ]
     },
     {
       "date": "2026-12-30",
       "title": "Gmail matching for developer and manager emails (4.6.1)",
       "items": [
-        "The Gmail thing from Xies/ElWeb is now part of the Nexus developer list too: Gmail addresses match with or without dots, with +tags, and as googlemail.com, so t0uchgrass4102@gmail.com, t0uchgrass.4102+anything@gmail.com and t0uchgrass4102@googlemail.com all count as the same manager/developer email.",
+        "Gmail address matching is now part of the Nexus developer list too: Gmail addresses match with or without dots, with +tags, and as googlemail.com, so t0uchgrass4102@gmail.com, t0uchgrass.4102+anything@gmail.com and t0uchgrass4102@googlemail.com all count as the same manager/developer email.",
         "The Developer emails card says so in its help text, and the Manager badge and (you) marker use the same Gmail-aware matching."
       ]
     },
     {
       "date": "2026-12-30",
-      "title": "Developer emails with manager-only control, like ElWeb (4.6.0)",
+      "title": "Developer emails with manager-only control (4.6.0)",
       "items": [
-        "Dev Tools now has a Developer emails card, the same idea as ElWeb's developer list: listed emails skip access codes and open Dev Tools automatically. Manager emails show a gold Manager badge.",
+        "Dev Tools now has a Developer emails card, a developer list: listed emails skip access codes and open Dev Tools automatically. Manager emails show a gold Manager badge.",
         "Only the developer managers can add or remove developer emails. Everyone else with Dev Tools sees the list read-only. Built-in owners stay fixed and managers can't be removed there.",
         "Manager-only control is enforced on the Worker too: adding or removing developer emails (POST /api/admin/developers) answers 403 for any other account, and added developers are recognized for sign-in, Dev Tools, admin checks and the proxy."
       ]
@@ -930,7 +941,7 @@
       "items": [
         "On-device models: the model list now has an 'On this device' group with SmolLM2 135M (137 MB), SmolLM2 360M (365 MB), Qwen2.5 0.5B (512 MB), Llama 3.2 1B (1.2 GB), Qwen2.5 1.5B (1.6 GB) and DeepSeek R1 1.5B (1.9 GB). They run privately in the browser with transformers.js — the first use downloads the model once into this browser (with a live percentage in the reply bubble) and after that it needs no server, no key and doesn't count toward the daily AI limit. Start with SmolLM2 135M on a phone.",
         "Web toggle in the composer: Nexus searches the web with its own search first, feeds the top results to the model, shows how many results were used on your message and lists the source links under the answer; tapping a source opens it in the Nexus browser.",
-        "Agent toggle: the hub plans the task in short steps, searches the web automatically when needed and finishes with a clear answer or action list — the ElWeb 'Buffy' style workflow, no extra service required.",
+        "Agent toggle: the hub plans the task in short steps, searches the web automatically when needed and finishes with a clear answer or action list — an agent-style workflow, no extra service required.",
         "Bring your own AI (BYOK): add an OpenAI-compatible base URL (OpenAI, OpenRouter, Groq, a local gateway…), a model name and an API key in Settings (or the new AI keys button in the model bar). When set, 'Your API — model' appears in the model list and calls go straight from this device to your endpoint — no Nexus limit. The address, model and key stay in this browser.",
         "CSP updated with 'wasm-unsafe-eval' and blob: scripts so the on-device WebAssembly models can load, and the Multi-AI Hub model bar stays unchanged everywhere else."
       ]
@@ -964,10 +975,10 @@
     },
     {
       "date": "2026-12-29",
-      "title": "Multi-AI keeps your chats on this device, like ElWeb's Projects & chats (4.3.1)",
+      "title": "Multi-AI keeps your chats on this device, Projects & chats (4.3.1)",
       "items": [
         "Multi-AI Hub now saves each conversation on this device the moment a reply arrives, and a new clock button in the panel header lists them: tap a saved chat to reopen it in full, or delete it with the x. Up to 30 chats are kept in localStorage, 'New chat' files the current one before starting a fresh one, and nothing leaves the browser.",
-        "This is the piece ElWeb has as 'Projects & chats · saved in this browser'. Everything added in 4.3.0 stays: the Workspace code editor with live preview, the Answer style and Effort pickers, and the rounder, warmer Nexus look."
+        "Chats are listed as 'Projects & chats · saved in this browser'. Everything added in 4.3.0 stays: the Workspace code editor with live preview, the Answer style and Effort pickers, and the rounder, warmer Nexus look."
       ]
     },
     {
@@ -975,8 +986,8 @@
       "title": "Workspace page, AI answer style and effort, and a neater Nexus look (4.3.0)",
       "items": [
         "New Workspace page in Apps & Tools (route workspace): write index.html, styles.css and app.js in a code editor with file tabs, switch between Code, Preview and side-by-side views, press Run to load the live preview (sandboxed so it can't touch Nexus), Tab inserts spaces, and the whole project is saved on this device in localStorage. New project resets to a small working sample.",
-        "Multi-AI Hub gets the answer controls ElWeb has: an Answer style picker (Concise / Balanced / Detailed) and an Effort picker (Quick / Balanced / Deep) next to the composer. The choice is remembered on this device and quietly shapes the prompt sent to the model; the conversation itself is unchanged.",
-        "A light polish keeps Nexus looking like Nexus: warm paper canvas, orange Ember accents, rounder cards (18px), softer shadows on cards, pill chips, rounder inputs and buttons, and tighter heading spacing — nothing borrowed from ElWeb's forest/lime palette."
+        "Multi-AI Hub gets the answer controls: an Answer style picker (Concise / Balanced / Detailed) and an Effort picker (Quick / Balanced / Deep) next to the composer. The choice is remembered on this device and quietly shapes the prompt sent to the model; the conversation itself is unchanged.",
+        "A light polish keeps Nexus looking like Nexus: warm paper canvas, orange Ember accents, rounder cards (18px), softer shadows on cards, pill chips, rounder inputs and buttons, and tighter heading spacing — with a palette of its own."
       ]
     },
     {
