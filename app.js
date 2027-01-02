@@ -864,7 +864,8 @@
       homeStyle: savedSettings.homeStyle === "classroom" ? "classroom" : "nexus",
       defaultAiModel: typeof savedSettings.defaultAiModel === "string" ? clamp(savedSettings.defaultAiModel, 80) : "",
       workspaceFontSize: Math.max(11, Math.min(20, Math.round(Number(savedSettings.workspaceFontSize) || 13))),
-      reduceMotion: savedSettings.reduceMotion === true
+      reduceMotion: savedSettings.reduceMotion === true,
+      fastLoad: savedSettings.fastLoad !== false
     };
     const savedFav = lsGet(LS.favorites, []);
     state.favorites = new Set(Array.isArray(savedFav) ? savedFav.filter(x => typeof x === "string") : []);
@@ -2307,30 +2308,90 @@
     dom.gatePreviewBtn.textContent = loading ? "Opening preview…" : "Open local preview";
   }
 
+  /* ---------- Fast load (the ElWeb-style speed pass as a chip) ----------
+     ElWeb stays fast because its shell is tiny and it starts everything at once: modules load only
+     when a screen needs them, the page shows first and the data arrives in parallel. Nexus does the
+     same here: the catalog warms while the sign-in screen is showing, the health check, saved
+     session and catalog start together, and games prefetch quietly after the first paint. */
+  let gateCatalogWarm = null;
+  function fastLoadOn() { return Boolean(state.settings && state.settings.fastLoad !== false); }
+  function applyFastLoadMode() {
+    const on = fastLoadOn();
+    try { document.documentElement.classList.toggle("fast-load", on); } catch {}
+    return on;
+  }
+  function preloadCatalogWhileOnGate() {
+    if (!fastLoadOn() || state.catalog || gateCatalogWarm) return gateCatalogWarm;
+    gateCatalogWarm = Promise.resolve(loadCatalog()).catch(() => false).finally(() => { gateCatalogWarm = null; });
+    return gateCatalogWarm;
+  }
+  function prefetchGamesOnIdle() {
+    if (!fastLoadOn()) return;
+    afterPaint(() => {
+      try {
+        if (window.NexusArcade || document.querySelector('link[data-fast-arcade]')) return;
+        const link = document.createElement("link");
+        link.rel = "prefetch";
+        link.href = new URL("arcade.js", document.baseURI).href;
+        link.setAttribute("data-fast-arcade", "1");
+        document.head.appendChild(link);
+      } catch {}
+    });
+  }
+
   async function bootAuth() {
-    const health = await checkWorkerHealth();
-    if (health.ok && state.token) {
-      const res = await apiFetch("/api/auth/me", { skipAuthHandling: true, timeoutMs: 12000, quiet: true });
-      if (res.ok && res.data && res.data.ok) {
-        applySession(res.data);
-        rememberDevToken(res.data);
-        logClient("ok", `Session restored for ${state.user.email}`);
-        const loaded = await loadCatalog();
-        await enterApp({ catalogLoaded: loaded });
+    if (!fastLoadOn()) {
+      const health = await checkWorkerHealth();
+      if (health.ok && state.token) {
+        const res = await apiFetch("/api/auth/me", { skipAuthHandling: true, timeoutMs: 12000, quiet: true });
+        if (res.ok && res.data && res.data.ok) {
+          applySession(res.data);
+          rememberDevToken(res.data);
+          logClient("ok", `Session restored for ${state.user.email}`);
+          const loaded = await loadCatalog();
+          await enterApp({ catalogLoaded: loaded });
+          return;
+        }
+        if (!res.networkError) {
+          clearStoredSession();
+          state.token = "";
+          state.proxyToken = "";
+          state.user = null;
+          showGate(res.data && res.data.code === "BLACKLISTED" ? "Your access was revoked by an owner." : "Your session expired. Please sign in again.");
+          return;
+        }
+        showGate("Could not verify your saved session. Check your connection and try again.");
         return;
       }
-      if (!res.networkError) {
-        clearStoredSession();
-        state.token = "";
-        state.proxyToken = "";
-        state.user = null;
-        showGate(res.data && res.data.code === "BLACKLISTED" ? "Your access was revoked by an owner." : "Your session expired. Please sign in again.");
-        return;
-      }
-      showGate("Could not verify your saved session. Check your connection and try again.");
+      showGate("");
       return;
     }
-    showGate("");
+    const healthPromise = checkWorkerHealth();
+    if (!state.token) {
+      healthPromise.then(() => { preloadCatalogWhileOnGate(); });
+      showGate("");
+      return;
+    }
+    const mePromise = apiFetch("/api/auth/me", { skipAuthHandling: true, timeoutMs: 12000, quiet: true });
+    const catalogPromise = state.catalog ? Promise.resolve(true) : Promise.resolve(loadCatalog()).catch(() => false);
+    const [health, res, catalogLoaded] = await Promise.all([healthPromise, mePromise, catalogPromise]);
+    if (health.ok && res.ok && res.data && res.data.ok) {
+      applySession(res.data);
+      rememberDevToken(res.data);
+      logClient("ok", `Session restored for ${state.user.email}`);
+      await enterApp({ catalogLoaded: Boolean(catalogLoaded) });
+      return;
+    }
+    if (!health.ok) { showGate(""); return; }
+    if (!res.networkError) {
+      clearStoredSession();
+      state.token = "";
+      state.proxyToken = "";
+      state.user = null;
+      showGate(res.data && res.data.code === "BLACKLISTED" ? "Your access was revoked by an owner." : "Your session expired. Please sign in again.");
+      return;
+    }
+    showGate("Could not verify your saved session. Check your connection and try again.");
   }
 
   /* ---------- Heartbeat, tier changes, and broadcasts ---------- */
@@ -2600,7 +2661,6 @@
     renderSidebar();
     renderGuestBar();
     updateTopbarStatus();
-    loadAiCatalog();
     if (!state.ai.modelTouched && state.settings.defaultAiModel && aiModels().some(m => m.id === state.settings.defaultAiModel)) {
       state.ai.model = state.settings.defaultAiModel;
     }
@@ -2623,6 +2683,7 @@
       startHeartbeat();
       startCallWatch();
       aiDcConnect();
+      loadAiCatalog();
       maybeDailyHealthCheck();
       syncMusicRestore();
       playDevUnlockAnimation();
@@ -2630,6 +2691,7 @@
       maybeShowSpreadModal();
       handleAutoCloakOnBoot();
       consumeProxyContinue();
+      prefetchGamesOnIdle();
       if (state.user && state.token && !state.user.localPreview) syncGameDataFromAccount();
     });
     if (state.catalogSource === "cache") {
@@ -14422,7 +14484,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.27.0",
+        version: (state.catalog && state.catalog.version) || "5.28.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -15183,6 +15245,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
           <div class="field-row"><label class="field-label" for="settingLayout">Layout</label><select class="select" id="settingLayout"><option value="classic" ${s.layout !== "compact" ? "selected" : ""}>Classic — comfortable spacing</option><option value="compact" ${s.layout === "compact" ? "selected" : ""}>Compact — more on screen</option></select><p class="field-help">Compact shrinks the sidebar, top bar, cards and page padding so more fits on a small screen.</p></div>
           <div class="field-row"><label class="field-label" for="settingHomeStyle">Home page</label><select class="select" id="settingHomeStyle"><option value="nexus" ${s.homeStyle !== "classroom" ? "selected" : ""}>Nexus home</option><option value="classroom" ${s.homeStyle === "classroom" ? "selected" : ""}>Classroom home page</option></select><p class="field-help">Classroom home shows a school-style welcome page with announcements, upcoming assignments, this week's calendar and subject resources. The gear on that page opens settings.</p></div>
           <div class="field-row"><label class="field-label" for="settingPerfMode">Performance</label><select class="select" id="settingPerfMode"><option value="lite" ${perfMode() === "lite" ? "selected" : ""}>Lite — fewer effects for school Chromebooks</option><option value="full" ${perfMode() === "full" ? "selected" : ""}>Full — blur, shadows and animations</option></select><p class="field-help">Lite turns on by itself on Chromebooks, 4 GB-or-less memory or 4-or-fewer cores. Add <span class="inline-code">?perf=lite</span> or <span class="inline-code">?perf=full</span> to the address to force one.</p></div>
+          <div class="field-row"><label class="field-label">Fast load</label><div class="chip-row"><button type="button" class="chip ${s.fastLoad !== false ? "is-active" : ""}" id="settingFastLoadChip" data-settings-action="toggle-fast-load" aria-pressed="${s.fastLoad !== false ? "true" : "false"}">${icon("zap", "icon icon-sm")} Fast load — ${s.fastLoad !== false ? "on" : "off"}</button></div><p class="field-help">The ElWeb-style speed pass: the catalog warms while you are still on the sign-in screen, the server check, saved session and catalog start together instead of one after another, the extras wait for the first paint, and games prefetch quietly in the background. Tap the chip to turn it on or off.</p></div>
           <div class="field-row"><label class="field-label" for="settingSearchEngine">Search engine</label><select class="select" id="settingSearchEngine">${Object.keys(SEARCH_ENGINES).map(key => `<option value="${key}" ${searchEngineKey() === key ? "selected" : ""}>${esc(SEARCH_ENGINES[key].label)}</option>`).join("")}</select><p class="field-help">Used when you type words into the Home box, Internet Cloak, New Tabs, and Simulations. Bing works best through the proxy; Google and DuckDuckGo can show a captcha.</p></div>
           <div class="field-row"><label class="field-label" for="settingDefaultModel">Default AI model</label><select class="select" id="settingDefaultModel"><option value="">Keep the last model I used</option>${aiModels().map(m => `<option value="${attr(m.id)}" ${state.settings.defaultAiModel === m.id ? "selected" : ""}>${esc(m.name)}${m.local ? " (on-device)" : ""}</option>`).join("")}</select><p class="field-help">Used in the Multi-AI Hub when you have not picked a model yet. Free cloud models use your daily quota; on-device models never do.</p></div>
           <div class="field-row"><label class="field-label" for="settingWorkspaceFont">Workspace editor text size</label><select class="select" id="settingWorkspaceFont">${[11, 12, 13, 14, 16, 18].map(size => `<option value="${size}" ${Math.round(Number(s.workspaceFontSize) || 13) === size ? "selected" : ""}>${size}px</option>`).join("")}</select><p class="field-help">Changes the code editor text size in the Workspace.</p></div>
@@ -16447,6 +16510,20 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
 
   function handleSettingsAction(action, el) {
     if (action === "save") { saveSettingsFromModal(); return; }
+    if (action === "toggle-fast-load") {
+      state.settings.fastLoad = !fastLoadOn();
+      saveSettings();
+      applyFastLoadMode();
+      const chip = $("#settingFastLoadChip");
+      if (chip) {
+        chip.classList.toggle("is-active", state.settings.fastLoad);
+        chip.setAttribute("aria-pressed", state.settings.fastLoad ? "true" : "false");
+        chip.innerHTML = `${icon("zap", "icon icon-sm")} Fast load — ${state.settings.fastLoad ? "on" : "off"}`;
+      }
+      if (state.settings.fastLoad) { preloadCatalogWhileOnGate(); prefetchGamesOnIdle(); }
+      toast(state.settings.fastLoad ? "Fast load on — Nexus warms pages in the background." : "Fast load off — Nexus loads only what you open.", "info", 2400);
+      return;
+    }
     if (action === "load-byok-models") {
       const urlEl = $("#settingByokUrl"), keyEl = $("#settingByokKey"), note = $("#byokModelLoadNote"), row = $("#settingByokModelSelectRow"), select = $("#settingByokModelSelect");
       const base = String(urlEl ? urlEl.value.trim() : "").replace(/\/+$/, "");
@@ -21172,6 +21249,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
   function init() {
     applyAccentTheme(accentKey());
     applyPerfMode();
+    applyFastLoadMode();
     applyThemeMode(themeKey());
     applyLayoutMode(layoutKey());
     applyDeviceProfile();
@@ -21179,7 +21257,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
     window.addEventListener("resize", () => { applyDeviceProfile(); renderDeviceInfo(); }, { passive: true });
     window.addEventListener("orientationchange", () => { setTimeout(() => { applyDeviceProfile(); renderDeviceInfo(); }, 120); }, { passive: true });
     applyReduceMotion(Boolean(state.settings && state.settings.reduceMotion));
-    reportNexusCopyBeacon();
+    afterPaint(() => { try { reportNexusCopyBeacon(); } catch {} });
     document.documentElement.classList.toggle("is-hidden", document.hidden);
     document.addEventListener("visibilitychange", () => {
       document.documentElement.classList.toggle("is-hidden", document.hidden);

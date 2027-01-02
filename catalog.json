@@ -1,5 +1,5 @@
 {
-  "version": "5.27.0",
+  "version": "5.28.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -462,6 +462,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-01",
+      "title": "Fast load — the ElWeb-style speed pass, as a chip (5.28.0)",
+      "items": [
+        "A look at how ElWeb stays quick: a tiny shell that shows at once, feature code loaded only when a screen needs it, data fetched all at the same time instead of one request after another, and small compressed transfers.",
+        "Nexus now does the same where it can: while you are still on the sign-in screen the catalog warms up in the background; the server check, saved session and catalog start together; the AI model list, health check and copy beacon wait for the first paint; and Instant Play games prefetch quietly on idle.",
+        "The page also preconnects to the Nexus server and preloads the app script and stylesheet at high priority so the download starts sooner.",
+        "Fast load is a chip: Settings → Preferences → Fast load. It is on by default; tap the chip to turn it off and Nexus only loads what you open."
+      ]
+    },
     {
       "date": "2026-12-31",
       "title": "A calm, clean look — and Spread Nexus around the school (5.27.0)",
