@@ -1,5 +1,5 @@
 {
-  "version": "5.28.0",
+  "version": "5.29.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -462,6 +462,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-01",
+      "title": "The tiers are gone — one Nexus for everyone (5.29.0)",
+      "items": [
+        "Every access level list and badge is gone: the sign-in page no longer has the tiers list, the sidebar and account menu show no tier, and the Owner Panel's user list and user actions have no Tier column or Tier override buttons.",
+        "Every email now gets every AI model, screen sharing and every page — no mid-model limit, no B/C/F/Standard split. Owner emails still get the Owner Panel.",
+        "Owner Panel → Make a code is now a single kind of code: pick how long it lasts (1 day up to 1 year, or Until I stop it) and tap Make code. Codes work for anyone who signs in with them until the time runs out.",
+        "The command deck's code command takes days and count (code 7 2) and there is no tier command any more."
+      ]
+    },
     {
       "date": "2027-01-01",
       "title": "Fast load — the ElWeb-style speed pass, as a chip (5.28.0)",
