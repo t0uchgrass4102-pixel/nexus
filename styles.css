@@ -4034,3 +4034,5 @@ html[data-device] body .home-tool { border-radius: 18px !important; }
 html body .gate .field-wrap input { border: 0 !important; border-radius: 0 !important; background: transparent !important; padding: 0 !important; box-shadow: none !important; }
 html body .gate .field-wrap { height: 46px !important; border-radius: 999px !important; padding: 0 16px !important; background: var(--calm-card-2) !important; border: 1px solid var(--calm-line) !important; }
 html body .gate .field-wrap:focus-within { border-color: var(--accent) !important; box-shadow: 0 0 0 3px var(--accent-soft) !important; }
+
+html body #loginEmail, html body .gate-form input, html body .gate .field-wrap input { border: 0 !important; box-shadow: none !important; background: transparent !important; border-radius: 0 !important; padding: 0 !important; }
