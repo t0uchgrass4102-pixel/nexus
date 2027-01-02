@@ -1,5 +1,5 @@
 {
-  "version": "5.40.0",
+  "version": "5.41.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -458,6 +458,13 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "Blooket join fixed against the live play page (5.41.0)",
+      "items": [
+        "Blooket's real play page names its name box join-code with a 7-character limit; the Worker now reads that field correctly instead of failing with \"did not return a join form\", so the real bot join can run."
+      ]
+    },
     {
       "date": "2027-01-03",
       "title": "Cheats is one simple card now (5.40.0)",
