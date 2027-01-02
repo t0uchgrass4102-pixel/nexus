@@ -3596,15 +3596,15 @@
         <div class="home-tools-grid home-tools-grid-quick">${homeToolTilesHtml("quick")}</div>
       </section>
 
-      <section class="card home-ai-card" aria-label="Ask Nexus AI">
+      <section class="card home-ai-card" aria-label="Ask Nexus AI" data-fs-skip="1">
         <div class="home-ai-head">
           <div class="card-title">${icon("sparkles")} Ask Nexus AI</div>
-          ${canAI ? `<span class="small muted">${esc(currentAIModel().name)}</span>` : ""}
+          ${canAI ? `<select class="select home-ai-model" data-home-ai-model aria-label="AI model">${aiModelOptionsHtml()}</select>` : ""}
         </div>
         ${canAI ? `
           <form class="home-ai-form" data-home-form="ai" autocomplete="off">
             <textarea id="homeAiInput" class="textarea home-ai-input" rows="2" maxlength="4000" placeholder="Ask a question or paste homework…" aria-label="Ask Nexus AI"></textarea>
-            <div class="home-ai-foot"><span class="small muted">Free, no key needed</span><button type="submit" class="btn btn-primary">${icon("send")} Ask</button></div>
+            <div class="home-ai-foot"><span class="small muted">${esc(state.aiUnlock ? (state.aiUnlock.role === "super" ? "Super Standard • all models unlocked" : (state.aiUnlock.role === "owner" ? "Free, no key needed • all models unlocked" : `Standard • ${Number(state.aiUnlock.unlocked) || 0} of ${Number(state.aiUnlock.total) || 0} models unlocked`)) : "Free, no key needed")}</span><button type="submit" class="btn btn-primary">${icon("send")} Ask</button></div>
           </form>` : `<p class="field-help">Open <button type="button" class="text-btn" data-route="ai">Multi-AI Hub</button> for details.</p>`}
       </section>
 
@@ -14469,7 +14469,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.30.1",
+        version: (state.catalog && state.catalog.version) || "5.31.1",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -16915,6 +16915,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     }
     if (target.matches("[data-focus-setting]")) { handleFocusSetting(target); return; }
     if (target.matches("[data-ai-model-select]")) { setAIModel(target.value); return; }
+    if (target.matches("[data-home-ai-model]")) { setAIModel(target.value); return; }
     if (target.matches("[data-ai-screen-mode]")) {
       state.ai.screenMode = SCREEN_AI_MODES.some(m => m.id === target.value) ? target.value : "quiz";
       try { localStorage.setItem(LS.aiScreenMode, state.ai.screenMode); } catch {}
@@ -17093,7 +17094,8 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       const prompt = clamp(field ? field.value : "", 4000).trim();
       if (!prompt) { toast("Write a question first.", "warn"); return; }
       if (!canUseAI()) { toast("Multi-AI is locked on F-Tier Preview.", "info", 2400); return; }
-      state.ai.model = "fast";
+      const picked = aiModels().find(m => m.id === state.ai.model);
+      if (!picked || aiModelLocked(picked)) state.ai.model = "fast";
       state.ai.draft = "";
       state.ai.pendingImage = "";
       state.ai.pendingName = "";

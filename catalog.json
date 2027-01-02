@@ -1,5 +1,5 @@
 {
-  "version": "5.31.0",
+  "version": "5.31.1",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -458,6 +458,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "The model picker is right on the Home card (5.31.1)",
+      "items": [
+        "The Ask Nexus AI card on Home now has the full AI model picker instead of a single label — choose any unlocked model right there, and Ask uses the one you picked.",
+        "The card shows your unlocked model count for Standard accounts (or all models unlocked for Owner and Super Standard). The Home card no longer has a blank full-screen button."
+      ]
+    },
     {
       "date": "2027-01-03",
       "title": "Guest mode is gone, and Standard unlocks every AI model over time (5.31.0)",

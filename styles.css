@@ -1261,6 +1261,7 @@ body.has-mini-player .call-dock { bottom: calc(max(14px, env(safe-area-inset-bot
 .home-proxy-node strong { color: var(--text); font-weight: 650; }
 .home-ai-card { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .home-ai-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.home-ai-model { max-width: 190px; min-height: 34px; padding: 6px 10px; font-size: 12.5px; }
 .home-ai-form { display: flex; flex-direction: column; gap: 8px; }
 .home-ai-input { width: 100%; resize: vertical; min-height: 76px; }
 .home-ai-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
