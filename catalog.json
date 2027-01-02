@@ -1,5 +1,5 @@
 {
-  "version": "5.32.2",
+  "version": "5.33.1",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -458,6 +458,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "Cheats: choose your bot name, and settings stay saved (5.33.1)",
+      "items": [
+        "Bot Settings now has a Bot name box: type a name like Alex and the bots join as Alex01, Alex02…, or leave it blank for automatic names.",
+        "Perfect Mode is guaranteed 100% correct, and the Cheats page remembers your game, bot name, bot count, speed and answering mode on this device."
+      ]
+    },
     {
       "date": "2027-01-03",
       "title": "Scrolling no longer mixes page text with the header and tabs (5.32.2)",

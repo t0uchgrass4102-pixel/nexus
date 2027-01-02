@@ -25,6 +25,7 @@
     musicFavorites: "portal.music.favorites.v2",
     musicCache: "portal.music.cache.v2",
     subtitleSize: "nexus.subtitleSize",
+    cheats: "nexus.cheats.v1",
     sim: "portal.sim.v1",
     aiCatalog: "portal.aiCatalog.v6",
     panicKey: "nexusPanicKey",
@@ -616,7 +617,7 @@
     aiUnlockAt: 0,
     aiUnlockLoading: false,
     cheats: {
-      game: "kahoot", code: "", bots: 25, speed: "normal", mode: "perfect",
+      game: "kahoot", code: "", botName: "", bots: 25, speed: "normal", mode: "perfect",
       customAccuracy: 75, customMinDelay: 1.2, customMaxDelay: 4.5,
       running: false, paused: false, finished: false, stopped: false,
       botsList: [], totalQuestions: 0, questionIndex: 0, questionElapsedMs: 0,
@@ -921,6 +922,7 @@
     loadShortcutsState();
     loadGameDataState();
     loadAiCatalogCache();
+    loadCheatsSettings();
     const savedCore = lsGet(LS.coreStatus, null);
     if (savedCore && typeof savedCore === "object" && savedCore.items && savedCore.at) {
       state.coreStatus = { at: Number(savedCore.at) || 0, items: savedCore.items, checking: false };
@@ -13312,6 +13314,41 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   function cheatGame(id) { return CHEAT_GAMES.find(g => g.id === id) || CHEAT_GAMES[0]; }
   function cheatMode(id) { return CHEAT_MODES.find(m => m.id === id) || CHEAT_MODES[0]; }
   function cheatSpeed(id) { return CHEAT_SPEEDS.find(s => s.id === id) || CHEAT_SPEEDS[1]; }
+  function cheatCleanBotName(value) {
+    return String(value || "").replace(/[^A-Za-z0-9 _-]/g, "").replace(/\s+/g, " ").slice(0, 16);
+  }
+  function cheatSaveSettings() {
+    const c = state.cheats;
+    lsSet(LS.cheats, {
+      game: c.game, botName: c.botName, bots: c.bots, speed: c.speed, mode: c.mode,
+      customAccuracy: c.customAccuracy, customMinDelay: c.customMinDelay, customMaxDelay: c.customMaxDelay
+    });
+  }
+  function loadCheatsSettings() {
+    const saved = lsGet(LS.cheats, null);
+    if (!saved || typeof saved !== "object") return;
+    const c = state.cheats;
+    if (CHEAT_GAMES.some(g => g.id === saved.game)) c.game = saved.game;
+    if (typeof saved.botName === "string") c.botName = cheatCleanBotName(saved.botName);
+    const n = Math.floor(Number(saved.bots));
+    if (Number.isFinite(n)) c.bots = Math.max(1, Math.min(1000, n));
+    if (CHEAT_SPEEDS.some(s => s.id === saved.speed)) c.speed = saved.speed;
+    if (CHEAT_MODES.some(m => m.id === saved.mode)) c.mode = saved.mode;
+    const acc = Math.round(Number(saved.customAccuracy));
+    if (Number.isFinite(acc)) c.customAccuracy = Math.max(0, Math.min(100, acc));
+    const mn = Number(saved.customMinDelay);
+    if (Number.isFinite(mn)) c.customMinDelay = Math.max(0.2, Math.min(9.5, Math.round(mn * 10) / 10));
+    const mx = Number(saved.customMaxDelay);
+    if (Number.isFinite(mx)) c.customMaxDelay = Math.max(c.customMinDelay + 0.2, Math.min(10, Math.round(mx * 10) / 10));
+  }
+  function cheatBotNamePreview() {
+    const c = state.cheats;
+    const base = String(c.botName || "").trim();
+    if (!base) return "Leave blank for automatic names like Nova01, Echo02…";
+    const count = Math.max(1, Math.min(1000, Math.floor(Number(c.bots) || 1)));
+    if (count === 1) return `Bot will join as ${base}.`;
+    return `Bots will join as ${base}01, ${base}02 … ${base}${String(Math.min(999, count)).padStart(2, "0")}.`;
+  }
   function cheatAccuracy() {
     const c = state.cheats;
     if (c.mode === "perfect") return 1;
@@ -13360,10 +13397,12 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   function cheatPrepareBots() {
     const c = state.cheats;
     const prefixes = ["Nova", "Echo", "Pixel", "Ace", "Luna", "Milo", "Zed", "Kairo", "Rex", "Nyx", "Volt", "Juno", "Orbit", "Tango", "Bolt", "Sora"];
+    const base = cheatCleanBotName(c.botName).trim();
     const list = [];
     for (let i = 0; i < c.bots; i++) {
-      const name = `${prefixes[i % prefixes.length]}${String(i + 1).padStart(2, "0")}`;
-      list.push({ id: i, name, score: 0, correct: 0, wrong: 0, answered: false, answerAtMs: 0, choice: -1, correctAnswer: false, points: 0 });
+      const autoName = `${prefixes[i % prefixes.length]}${String(i + 1).padStart(2, "0")}`;
+      const customName = base ? (c.bots === 1 ? base : `${base}${String(i + 1).padStart(2, "0")}`) : autoName;
+      list.push({ id: i, name: customName, score: 0, correct: 0, wrong: 0, answered: false, answerAtMs: 0, choice: -1, correctAnswer: false, points: 0 });
     }
     c.botsList = list;
   }
@@ -13381,7 +13420,8 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   function cheatResolveBot(bot) {
     const c = state.cheats;
     const q = c.current;
-    const ok = Math.random() < cheatAccuracy();
+    const accuracy = cheatAccuracy();
+    const ok = accuracy >= 1 ? true : (accuracy <= 0 ? false : Math.random() < accuracy);
     let choice = q.correct;
     if (!ok) {
       const wrongs = [0, 1, 2, 3].filter(i => i !== q.correct);
@@ -13508,7 +13548,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const clock = `${String(Math.floor(elapsedSec / 60)).padStart(2, "0")}:${String(elapsedSec % 60).padStart(2, "0")}`;
     return `
       <div class="cheat-dash-head">
-        <div class="cheat-dash-status"><span class="cheat-dash-dot ${c.running && !c.paused ? "is-live" : (c.paused ? "is-paused" : "")}"></span><strong>${esc(status)}</strong><span class="cheat-dash-meta">${esc(game.name)} • ${esc(c.code || "no code")}</span></div>
+        <div class="cheat-dash-status"><span class="cheat-dash-dot ${c.running && !c.paused ? "is-live" : (c.paused ? "is-paused" : "")}"></span><strong>${esc(status)}</strong><span class="cheat-dash-meta">${esc(game.name)} • ${esc(c.code || "no code")}${c.botName ? ` • ${esc(c.botName)}` : ""}</span></div>
         <span class="cheat-dash-clock">${clock}</span>
       </div>
       <div class="cheat-stats">
@@ -13575,6 +13615,11 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
           <section class="card cheat-card" data-fs-skip="1">
             <div class="cheat-step"><span class="cheat-step-num">3</span><div><h3>Bot Settings</h3><p class="field-help">How many bots join and how fast they answer.</p></div></div>
             <div class="cheat-setting-row">
+              <label class="field-label" for="cheatBotName">Bot name <span class="small muted">(optional — leave blank for automatic names)</span></label>
+              <input class="field" id="cheatBotName" type="text" maxlength="16" autocomplete="off" spellcheck="false" placeholder="e.g. Alex" value="${attr(c.botName || "")}" data-cheats-input="botName" data-cheats-lock${lockAttr}>
+              <p class="field-help" id="cheatBotNamePreview">${esc(cheatBotNamePreview())}</p>
+            </div>
+            <div class="cheat-setting-row">
               <label class="field-label" for="cheatBotCount">Number of virtual bots</label>
               <div class="cheat-bot-row">
                 <input class="field cheat-bot-input" id="cheatBotCount" type="number" inputmode="numeric" min="1" max="1000" step="1" value="${attr(c.bots)}" data-cheats-input="bots" data-cheats-lock${lockAttr}>
@@ -13615,6 +13660,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   }
   function renderCheatsView() {
     if (currentRoute() !== "cheats" || !dom.view) return;
+    cheatSaveSettings();
     dom.view.innerHTML = cheatsViewHtml();
     decorateFullscreenTargets(dom.view);
     updateCheatDashboard();
@@ -13653,12 +13699,22 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       if (target.value !== c.code) target.value = c.code;
       return;
     }
+    if (field === "botName") {
+      const clean = cheatCleanBotName(target.value);
+      if (target.value !== clean) target.value = clean;
+      c.botName = clean;
+      const preview = document.getElementById("cheatBotNamePreview");
+      if (preview) preview.textContent = cheatBotNamePreview();
+      return;
+    }
     if (field === "bots") {
       if (String(target.value).trim() === "") { if (isChange) target.value = c.bots; return; }
       const n = Math.max(1, Math.min(1000, Math.floor(Number(target.value) || 25)));
       c.bots = n;
       if (isChange) target.value = n;
       document.querySelectorAll('[data-cheats-action="bot-preset"]').forEach(btn => btn.classList.toggle("is-active", Number(btn.dataset.count) === n));
+      const namePreview = document.getElementById("cheatBotNamePreview");
+      if (namePreview) namePreview.textContent = cheatBotNamePreview();
       return;
     }
     if (field === "speed") {
@@ -14903,7 +14959,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.32.2",
+        version: (state.catalog && state.catalog.version) || "5.33.1",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -17240,7 +17296,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   function handleGlobalInput(event) {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
-    if (target.matches("[data-cheats-input]")) { handleCheatsInput(target, false); return; }
+    if (target.matches("[data-cheats-input]")) { handleCheatsInput(target, false); cheatSaveSettings(); return; }
     const id = target.id;
     if (id === "heroSearchInput") {
       state.search.query = target.value;
@@ -17332,7 +17388,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   function handleGlobalChange(event) {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
-    if (target.matches("[data-cheats-input]")) { handleCheatsInput(target, true); return; }
+    if (target.matches("[data-cheats-input]")) { handleCheatsInput(target, true); cheatSaveSettings(); return; }
     if (target.id === "notesImportInput") {
       const file = target.files && target.files[0];
       importNotesFromFile(file);
