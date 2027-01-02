@@ -10198,10 +10198,7 @@ async function handleAiModels(request, env) {
       .map(m => ({ id: m.id, name: m.name || m.id, provider: "Nexus", description: m.description || "", kind: m.kind || "text", free: true }));
     return json({ ok: true, version: VERSION, total: guestModels.length, models: guestModels, guest: true, limited: true });
   }
-  if (auth.tier === "S") {
-    const memberModels = (catalog.ai?.models || []).map(m => ({ id: m.id, name: m.name || m.id, provider: m.provider || "Nexus", description: m.description || "", kind: m.kind || "text", free: m.free !== false }));
-    return json({ ok: true, version: VERSION, total: memberModels.length, models: memberModels, member: true });
-  }
+  // Every signed-in member gets the full model list now — no tiers.
   const out = [];
   const seen = new Set();
   const add = (m) => { if (!m || !m.id || seen.has(m.id)) return; seen.add(m.id); out.push(m); };
