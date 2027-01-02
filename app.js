@@ -708,7 +708,7 @@
       questionDurationMs: 5000, elapsedMs: 0, correct: 0, wrong: 0,
       distribution: [0, 0, 0, 0], current: null, activity: [], progressPct: 0,
       timer: null, lastTick: 0,
-      joined: 0, failed: 0, attempts: 0, total: 0, sockets: []
+      joined: 0, failed: 0, attempts: 0, total: 0, sockets: [], roomId: ""
     },
     call: { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null },
     calls: { history: [], loading: false, error: "", loadedAt: 0, contacts: [], contactsLoading: false, contactsError: "", contactsLoaded: false },
@@ -13400,7 +13400,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   function cheatMode(id) { return CHEAT_MODES.find(m => m.id === id) || CHEAT_MODES[0]; }
   function cheatSpeed(id) { return CHEAT_SPEEDS.find(s => s.id === id) || CHEAT_SPEEDS[1]; }
   function cheatCleanBotName(value) {
-    return String(value || "").replace(/[^A-Za-z0-9 _-]/g, "").replace(/\s+/g, " ").slice(0, 16);
+    return String(value || "").replace(/[^A-Za-z0-9 _-]/g, "").replace(/\s+/g, " ").slice(0, 20);
   }
   function cheatSaveSettings() {
     const c = state.cheats;
@@ -13538,7 +13538,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     cheatCloseSockets();
     c.running = true; c.paused = false; c.finished = false; c.stopped = false;
     c.total = Math.max(1, Math.min(1000, Math.floor(Number(c.bots) || 25)));
-    c.joined = 0; c.failed = 0; c.attempts = 0; c.activity = []; c.progressPct = 0; c.elapsedMs = 0;
+    c.joined = 0; c.failed = 0; c.attempts = 0; c.activity = []; c.progressPct = 0; c.elapsedMs = 0; c.roomId = "";
     cheatLog("info", `Starting ${cheatsFormatNumber(c.total)} bot${c.total === 1 ? "" : "s"} for ${cheatGame(c.game).name} • ${code}`);
     logClient("ok", `Cheats joining ${cheatGame(c.game).name} ${code} with ${c.total} bots`);
     syncCheatControls();
@@ -13713,16 +13713,27 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       try {
         res = game === "blooket"
           ? await apiFetch("/api/cheats/blooket/join", { method: "POST", body: { pin: code, name, lobby: prep.lobby }, timeoutMs: 20000, quiet: true, skipAuthHandling: true })
-          : await apiFetch("/api/cheats/gimkit/join", { method: "POST", body: { code, name }, timeoutMs: 20000, quiet: true, skipAuthHandling: true });
+          : await apiFetch("/api/cheats/gimkit/join", { method: "POST", body: { code, name, roomId: c.roomId || "" }, timeoutMs: 20000, quiet: true, skipAuthHandling: true });
       } catch { res = null; }
       if (!c.running || c.stopped) break;
       const data = res && res.ok ? res.data : (res && res.data);
       if (data && data.ok && data.ws) {
+        if (data.roomId) c.roomId = String(data.roomId);
         const wsUrl = cheatWsUrlFor(data.ws);
         try {
           const ws = new WebSocket(wsUrl);
           cheatAddSocket(ws);
           if (data.ws.original) ws.onopen = () => { try { ws.send("2"); } catch {} };
+          else if (game === "gimkit") {
+            ws.binaryType = "arraybuffer";
+            ws.onmessage = (ev) => {
+              if (typeof ev.data === "string") return;
+              try {
+                const bytes = new Uint8Array(ev.data);
+                if (bytes[0] === 10) ws.send(new Uint8Array([10]));
+              } catch {}
+            };
+          }
         } catch {}
         c.joined += 1;
         cheatLog("good", `${name} joined the lobby`);
@@ -13730,9 +13741,15 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         c.failed += 1;
         const msg = (data && data.error) || (res && res.networkError ? "Network blocked" : "Join rejected");
         cheatLog("bad", `${name} failed — ${msg}`);
+        if (game === "gimkit" && !c.roomId && data && data.code === "GIMKIT_NOT_FOUND") {
+          c.running = false; c.paused = false; c.finished = true;
+          c.failed = total; c.attempts = total;
+          syncCheatControls(); updateCheatDashboard();
+          return;
+        }
       }
       updateCheatDashboard();
-      await new Promise(r => setTimeout(r, 220));
+      await new Promise(r => setTimeout(r, game === "gimkit" ? 320 : 220));
     }
     if (c.running && !c.stopped) {
       c.running = false; c.paused = false; c.finished = true;
@@ -15136,7 +15153,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.41.1",
+        version: (state.catalog && state.catalog.version) || "5.42.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }

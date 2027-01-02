@@ -1,5 +1,5 @@
 {
-  "version": "5.41.1",
+  "version": "5.42.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -458,6 +458,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "Gimkit bots now join real games (5.42.0)",
+      "items": [
+        "Gimkit's join page hands out a secret that must be hidden inside the words \"Gimkit Web Client V3.1\" with StegCloak before the server accepts a join; the Worker now builds that token the same way Gimkit's own web client does, so the matchmaker stops answering \"There was an error\".",
+        "After the match, the Worker asks the game server for a seat with the real intent field and each bot opens the room socket and answers the room handshake, so it appears in the host's player list.",
+        "The first bot's room is reused for the rest of the run, so a 25-bot batch no longer looks up the game code over and over."
+      ]
+    },
     {
       "date": "2027-01-03",
       "title": "Blooket join fixed against the live play page (5.41.1)",
