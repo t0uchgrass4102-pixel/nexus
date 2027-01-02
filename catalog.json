@@ -1,5 +1,5 @@
 {
-  "version": "5.42.1",
+  "version": "5.43.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -458,6 +458,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "Gimkit bots really join now — Blueboat handshake fixed (5.43.0)",
+      "items": [
+        "Gimkit's original games have no /matchmake/joinById seat request any more: after the matchmaker returns the room, the web client opens the game server's Blueboat socket (wss://<server>/blueboat/?id=…&EIO=3&transport=websocket) and sends a msgpack blueboat_JOIN_ROOM packet carrying the intent. The Worker now hands back that socket and each bot sends the same packet, so it appears in the host's player list.",
+        "Bots answer the Blueboat heartbeat and count as joined once the room sends blueboat_JOINED_ROOM, while a full room or a silent server still fails with a clear status line.",
+        "Map-based Gimkit modes keep the Colyseus seat flow with the intent field the map client sends."
+      ]
+    },
     {
       "date": "2027-01-03",
       "title": "Cheats room status is honest now (5.42.1)",

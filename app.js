@@ -13681,6 +13681,50 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (ws.url) return ws.url;
     return `wss://${ws.publicAddress}/${ws.processId}/${ws.roomId}?sessionId=${ws.sessionId}`;
   }
+  /* msgpack encoder for Gimkit's Blueboat socket.io packets (leading 4 = Engine.IO message). */
+  function cheatMsgpack(value) {
+    const out = [];
+    const put = (v) => {
+      if (v === null || v === undefined) { out.push(0xc0); return; }
+      if (typeof v === "boolean") { out.push(v ? 0xc3 : 0xc2); return; }
+      if (typeof v === "number") {
+        if (!Number.isFinite(v)) { out.push(0xc0); return; }
+        if (Number.isInteger(v)) {
+          if (v >= 0 && v < 128) { out.push(v); return; }
+          if (v >= -32) { out.push(0xe0 | (v + 32)); return; }
+          out.push(0xd2, (v >>> 24) & 0xff, (v >>> 16) & 0xff, (v >>> 8) & 0xff, v & 0xff);
+          return;
+        }
+        const dv = new DataView(new ArrayBuffer(9));
+        dv.setUint8(0, 0xcb);
+        dv.setFloat64(1, v);
+        for (let i = 0; i < 9; i++) out.push(dv.getUint8(i));
+        return;
+      }
+      if (typeof v === "string") {
+        const bytes = new TextEncoder().encode(v);
+        if (bytes.length < 32) out.push(0xa0 | bytes.length);
+        else if (bytes.length < 256) out.push(0xd9, bytes.length);
+        else out.push(0xda, (bytes.length >> 8) & 0xff, bytes.length & 0xff);
+        for (const b of bytes) out.push(b);
+        return;
+      }
+      if (Array.isArray(v)) {
+        if (v.length < 16) out.push(0x90 | v.length);
+        else out.push(0xdc, (v.length >> 8) & 0xff, v.length & 0xff);
+        for (const item of v) put(item);
+        return;
+      }
+      if (typeof v === "object") {
+        const keys = Object.keys(v).filter(k => v[k] !== undefined);
+        if (keys.length < 16) out.push(0x80 | keys.length);
+        else out.push(0xde, (keys.length >> 8) & 0xff, keys.length & 0xff);
+        for (const k of keys) { put(k); put(v[k]); }
+      }
+    };
+    put(value);
+    return new Uint8Array([0x04, ...out]);
+  }
   async function cheatPrepareLobby(game, code) {
     if (game !== "blooket") return { ok: true, lobby: null };
     const res = await apiFetch("/api/cheats/blooket/lobby", { method: "POST", body: { pin: code }, timeoutMs: 20000, quiet: true, skipAuthHandling: true });
@@ -13737,10 +13781,12 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         let settled = false;
         let timer = 0;
         let acked = false;
+        let beat = 0;
         const settle = (ok, msg) => {
           if (settled) return;
           settled = true;
           clearTimeout(timer);
+          clearInterval(beat);
           if (ok) {
             c.joined += 1;
             cheatLog("good", `${name} joined the lobby`);
@@ -13753,9 +13799,39 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         };
         cheatAddSocket(ws, () => { if (!settled) settle(false, "the room socket closed early"); });
         ws.onerror = () => settle(false, "the room socket could not connect");
-        if (data.ws.original) {
-          ws.onopen = () => { try { ws.send("2"); } catch {} settle(true); };
-        } else if (game === "gimkit") {
+        if (game === "gimkit" && data.ws.mode === "blueboat") {
+          ws.binaryType = "arraybuffer";
+          let sent = false;
+          const sendJoin = () => {
+            if (sent) return;
+            sent = true;
+            try {
+              ws.send(cheatMsgpack({ type: 2, data: ["CLIENT_ID_SET", data.ws.clientId], nsp: "/" }));
+              ws.send(cheatMsgpack({ type: 2, data: ["blueboat_JOIN_ROOM", { roomId: data.ws.roomId, options: { intent: data.ws.intentId } }], options: { compress: true }, nsp: "/" }));
+            } catch {}
+            clearInterval(beat);
+            beat = setInterval(() => { try { ws.send("2"); } catch {} }, 20000);
+          };
+          ws.onmessage = (ev) => {
+            if (typeof ev.data === "string") {
+              if (ev.data === "2") { try { ws.send("3"); } catch {} }
+              else if (ev.data.indexOf('"type":0') >= 0) sendJoin();
+              return;
+            }
+            let bytes;
+            try { bytes = new Uint8Array(ev.data); } catch { return; }
+            if (bytes[0] !== 4) return;
+            let raw = "";
+            try { raw = new TextDecoder("latin1").decode(bytes); } catch { return; }
+            if (raw.indexOf("blueboat_JOINED_ROOM") >= 0) {
+              clearInterval(beat);
+              settle(true);
+            } else if (raw.indexOf("ROOM_FULL") >= 0 || raw.indexOf('"FULL"') >= 0) {
+              clearInterval(beat);
+              settle(false, "the Gimkit room is full");
+            }
+          };
+          timer = setTimeout(() => { clearInterval(beat); settle(false, "Gimkit never answered on the room socket"); }, 12000);        } else if (game === "gimkit") {
           ws.binaryType = "arraybuffer";
           ws.onmessage = (ev) => {
             if (typeof ev.data === "string") return;
@@ -15190,7 +15266,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.42.1",
+        version: (state.catalog && state.catalog.version) || "5.43.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
