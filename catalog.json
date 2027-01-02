@@ -1,5 +1,5 @@
 {
-  "version": "5.34.2",
+  "version": "5.36.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -458,6 +458,24 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "Google Docs, Slides and Sheets disguises look like the real home pages; Reload button; no more squished panels (5.36.0)",
+      "items": [
+        "The Google Docs preset now opens a real-looking Google Docs home: the Docs header with Search, the Start a new document template gallery with Blank and template cards like UNITS OF LIFE, SCIENCE FAIR and WORK CITED, then Recent documents. Slides and Sheets get the same real home look with their own logos and templates.",
+        "The Classroom preset opens the real Home - Classroom look with the Classroom logo, Due soon assignments and the colored Classes grid, and its tab title is Home - Classroom.",
+        "A Reload button now sits in the top bar, the sidebar bottom and the account menu, so Nexus can be reloaded on a Chromebook where the browser has no reload button.",
+        "On narrower windows the sidebar moves into the slide-out menu at 1150px instead of squeezing the main panel, the AI model bar wraps, and every disguise logo keeps its real proportions."
+      ]
+    },
+    {
+      "date": "2027-01-03",
+      "title": "Google Classroom disguise looks like the real Home - Classroom page (5.35.0)",
+      "items": [
+        "The Classroom preset now opens a real-looking Google Classroom home page: the Classroom logo header, Due soon cards with class colors and due dates, and the Classes grid with colored class cards.",
+        "Its tab title is now Home - Classroom and its favicon is the real yellow-and-green Classroom icon, matching the tabs in school."
+      ]
+    },
     {
       "date": "2027-01-03",
       "title": "Real logos for every tab disguise and a ClassLink (Princeton ISD) decoy page (5.34.2)",

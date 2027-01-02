@@ -429,9 +429,9 @@
     drive: { label: "Google Drive", title: "My Drive - Google Drive", color: "#34a853", letter: "G", decoy: "https://drive.google.com/drive/my-drive" },
     calculator: { label: "Calculator", title: "Calculator", color: "#374151", letter: "=", decoy: "https://www.google.com/search?q=calculator" },
     wikipedia: { label: "Wikipedia", title: "Wikipedia", color: "#111827", letter: "W", decoy: "https://en.wikipedia.org/wiki/Main_Page" },
-    slides: { label: "Google Slides", title: "Untitled presentation - Google Slides", color: "#f9ab00", letter: "S", decoy: "https://docs.google.com/presentation/u/0/" },
-    sheets: { label: "Google Sheets", title: "Untitled spreadsheet - Google Sheets", color: "#0f9d58", letter: "S", decoy: "https://docs.google.com/spreadsheets/u/0/" },
-    classroom: { label: "Google Classroom", title: "Classroom", color: "#34a853", letter: "C", decoy: "https://classroom.google.com/" },
+    slides: { label: "Google Slides", title: "Google Slides", color: "#f9ab00", letter: "S", decoy: "https://docs.google.com/presentation/u/0/" },
+    sheets: { label: "Google Sheets", title: "Google Sheets", color: "#0f9d58", letter: "S", decoy: "https://docs.google.com/spreadsheets/u/0/" },
+    classroom: { label: "Google Classroom", title: "Home - Classroom", color: "#34a853", letter: "C", decoy: "https://classroom.google.com/h/st" },
     school: { label: "Princeton ISD (ClassLink)", title: "Princeton ISD", color: "#a42830", letter: "P", decoy: "https://myapps.classlink.com/" },
     ixl: { label: "IXL", title: "IXL | Math, Language Arts, Science, Social Studies, and Spanish", color: "#7ac143", letter: "I", decoy: "https://www.ixl.com/" },
     khan: { label: "Khan Academy", title: "Khan Academy", color: "#14bf96", letter: "K", decoy: "https://www.khanacademy.org/" },
@@ -490,9 +490,9 @@
 
   const PANIC_PRESETS = {
     classroom: {
-      title: "Classroom", brand: "Classroom", heading: "Classes", sub: "Upcoming",
-      logo: "classroom",
-      favicon: "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#ffffff" stroke="#dadce0" stroke-width="2"/><rect x="17" y="12" width="30" height="40" rx="3" fill="#34a853"/><rect x="23" y="22" width="18" height="3" rx="1.5" fill="#ffffff"/><rect x="23" y="30" width="18" height="3" rx="1.5" fill="#ffffff"/><rect x="23" y="38" width="11" height="3" rx="1.5" fill="#ffffff"/></svg>`),
+      title: "Home - Classroom", brand: "Classroom", heading: "Classes", sub: "",
+      logo: "classroom", layout: "classroom",
+      favicon: disguiseFavicon("classroom"),
       rows: [
         { name: "Algebra II", meta: "Assignment • Due tomorrow, 11:59 PM" },
         { name: "English 10", meta: "Reading guide • Due Friday" },
@@ -503,6 +503,7 @@
     },
     docs: {
       title: "Google Docs", brand: "Docs", heading: "Recent documents", sub: "Owned by me",
+      layout: "workspace", wsKind: "docs",
       favicon: disguiseFavicon("docs"), logo: "docs", rowLogo: "docs", classLink: "https://classroom.google.com/",
       rows: [
         { name: "Untitled document", meta: "Opened today • Owned by me" },
@@ -566,7 +567,8 @@
       ]
     },
     slides: {
-      title: "Untitled presentation - Google Slides", brand: "Slides", heading: "Recent presentations", sub: "Owned by me",
+      title: "Google Slides", brand: "Slides", heading: "Recent presentations", sub: "Owned by me",
+      layout: "workspace", wsKind: "slides",
       favicon: disguiseFavicon("slides"), logo: "slides", rowLogo: "slides",
       rows: [
         { name: "Untitled presentation", meta: "Opened today • Owned by me" },
@@ -576,7 +578,8 @@
       ]
     },
     sheets: {
-      title: "Untitled spreadsheet - Google Sheets", brand: "Sheets", heading: "Recent spreadsheets", sub: "Owned by me",
+      title: "Google Sheets", brand: "Sheets", heading: "Recent spreadsheets", sub: "Owned by me",
+      layout: "workspace", wsKind: "sheets",
       favicon: disguiseFavicon("sheets"), logo: "sheets", rowLogo: "sheets",
       rows: [
         { name: "Untitled spreadsheet", meta: "Opened today • Owned by me" },
@@ -2860,6 +2863,7 @@
       <button type="button" class="nav-item" data-action="blank-launcher">${icon("external-link")}<span class="nav-text">about:blank Launcher</span><span class="nav-chevron">${icon("chevron-right")}</span></button>
       <button type="button" class="nav-item" data-action="cloak">${icon("shield")}<span class="nav-text">Tab Cloak / Panic Mode</span><span class="nav-chevron">${icon("chevron-right")}</span></button>
       <button type="button" class="nav-item" data-action="shortcuts">${icon("keyboard")}<span class="nav-text">Keyboard Shortcuts</span><span class="nav-chevron">${icon("chevron-right")}</span></button>
+      <button type="button" class="nav-item" data-action="reload">${icon("refresh-cw")}<span class="nav-text">Reload Nexus</span><span class="nav-chevron">${icon("chevron-right")}</span></button>
       <button type="button" class="nav-item is-danger" data-action="signout">${icon("log-out")}<span class="nav-text">Sign Out</span><span class="nav-chevron">${icon("chevron-right")}</span></button>`;
     updateActiveNav();
   }
@@ -15031,7 +15035,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.34.2",
+        version: (state.catalog && state.catalog.version) || "5.36.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -15528,6 +15532,109 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     return PANIC_PRESETS[key] || PANIC_PRESETS.classroom;
   }
 
+  function workspaceHomeHtml(kind) {
+    const cfg = {
+      docs: {
+        name: "Docs", logo: DISGUISE_LOGOS_REAL.docs, newLabel: "Start a new document", recents: "Recent documents",
+        templates: ["UNITS OF LIFE", "SCIENCE FAIR", "WORK CITED", "RESUME", "PROJECT PROPOSAL", "NEWSLETTER", "REPORT", "LESSON PLAN"],
+        rows: [["Untitled document", "Opened today • Owned by me"], ["Essay draft", "Opened yesterday • Owned by me"], ["Class notes", "Opened Monday • Owned by me"], ["Lab write-up", "Opened last week • Owned by me"]]
+      },
+      slides: {
+        name: "Slides", logo: DISGUISE_LOGOS_REAL.slides, newLabel: "Start a new presentation", recents: "Recent presentations",
+        templates: ["PORTFOLIO", "PITCH DECK", "BOOK REPORT", "SCIENCE PROJECT", "TIMELINE", "LESSON PLAN"],
+        rows: [["Untitled presentation", "Opened today • Owned by me"], ["Cell structure", "Opened yesterday • Owned by me"], ["World History notes", "Opened Monday • Owned by me"], ["Book report", "Opened last week • Owned by me"]]
+      },
+      sheets: {
+        name: "Sheets", logo: DISGUISE_LOGOS_REAL.sheets, newLabel: "Start a new spreadsheet", recents: "Recent spreadsheets",
+        templates: ["BUDGET", "GRADE TRACKER", "LAB DATA", "INVENTORY", "SCHEDULE", "ATTENDANCE"],
+        rows: [["Untitled spreadsheet", "Opened today • Owned by me"], ["Lab data", "Opened yesterday • Owned by me"], ["Grade tracker", "Opened Monday • Owned by me"], ["Club budget", "Opened last week • Owned by me"]]
+      }
+    }[kind] || {};
+    if (!cfg.name) return "";
+    const svg = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${p}</svg>`;
+    const menu = svg('<path d="M4 7h16M4 12h16M4 17h16"/>');
+    const search = svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>');
+    const help = svg('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.9 2c-.9.6-1.5 1.1-1.5 2.3M12 16.8h.01"/>');
+    const apps = svg('<circle cx="6" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="6" cy="18" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="18" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="18" r="1.4" fill="currentColor" stroke="none"/>');
+    const blankPlus = kind === "docs" ? "#1a73e8" : (kind === "slides" ? "#f9ab00" : "#0f9d58");
+    const thumb = (label) => `<span class="gw-thumb is-${kind}" aria-hidden="true">${kind === "sheets"
+      ? `<span class="gw-grid"></span>`
+      : `<span class="gw-thumb-title">${esc(label)}</span><span class="gw-thumb-lines"><i></i><i></i><i></i></span>`}</span>`;
+    const templates = ["", ...cfg.templates].map((label, i) => i === 0
+      ? `<button type="button" class="gw-template" data-panic-restore><span class="gw-thumb is-blank"><span class="gw-plus" style="background:${blankPlus}">+</span></span><span class="gw-template-name">Blank</span></button>`
+      : `<button type="button" class="gw-template" data-panic-restore>${thumb(label)}<span class="gw-template-name">${esc(label)}</span></button>`).join("");
+    const rows = cfg.rows.map(([name, meta]) => `<button type="button" class="gw-recent-row" data-panic-restore><img src="${attr(cfg.logo)}" alt=""><span class="gw-recent-info"><strong>${esc(name)}</strong><span>${esc(meta)}</span></span></button>`).join("");
+    return `<div class="gw-page gw-${kind}">
+      <header class="gw-top">
+        <button type="button" class="gw-icon-btn" data-panic-restore aria-label="Main menu">${menu}</button>
+        <span class="gw-brand"><img src="${attr(cfg.logo)}" alt=""><span>${esc(cfg.name)}</span></span>
+        <label class="gw-search">${search}<span>Search</span></label>
+        <span class="gw-top-spacer"></span>
+        <button type="button" class="gw-icon-btn" data-panic-restore aria-label="Support">${help}</button>
+        <button type="button" class="gw-icon-btn" data-panic-restore aria-label="Google apps">${apps}</button>
+        <span class="gw-avatar" aria-hidden="true">S</span>
+      </header>
+      <main class="gw-main">
+        <section aria-label="Template gallery">
+          <h1>${esc(cfg.newLabel)}</h1>
+          <div class="gw-templates">${templates}</div>
+        </section>
+        <section aria-label="${attr(cfg.recents)}">
+          <h2>${esc(cfg.recents)}</h2>
+          <div class="gw-recents">${rows}</div>
+        </section>
+      </main>
+    </div>`;
+  }
+
+  function classroomDecoyHtml() {
+    const logo = DISGUISE_LOGOS_REAL.classroom;
+    const svg = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${p}</svg>`;
+    const icons = {
+      menu: svg('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+      help: svg('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.9 2c-.9.6-1.5 1.1-1.5 2.3M12 16.8h.01"/>'),
+      apps: svg('<circle cx="6" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="6" cy="18" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="18" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="18" r="1.4" fill="currentColor" stroke="none"/>'),
+      folder: svg('<path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h4.5l1.7 2H19a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-11Z"/>')
+    };
+    const due = [
+      { cls: "Algebra II", color: "#1e8e3e", title: "Quadratic equations practice", when: "Due tomorrow, 11:59 PM" },
+      { cls: "English 10", color: "#7b1fa2", title: "Reading guide: chapters 4–6", when: "Due Friday, 11:59 PM" },
+      { cls: "Chemistry", color: "#1967d2", title: "Lab report: reaction rates", when: "Due Thursday, 11:59 PM" }
+    ];
+    const classes = [
+      { title: "Algebra II", teacher: "Ms. Carter", color: "#1e8e3e" },
+      { title: "English 10", teacher: "Mr. Hayes", color: "#7b1fa2" },
+      { title: "Chemistry", teacher: "Mrs. Patel", color: "#1967d2" },
+      { title: "World History", teacher: "Mr. Brooks", color: "#e8710a" },
+      { title: "Computer Science", teacher: "Ms. Rivera", color: "#00796b" },
+      { title: "Art & Design", teacher: "Ms. Lane", color: "#d93025" }
+    ];
+    return `<div class="gc-page">
+      <header class="gc-top">
+        <button type="button" class="gc-icon-btn" data-panic-restore aria-label="Main menu">${icons.menu}</button>
+        <span class="gc-brand"><img src="${attr(logo)}" alt=""><span>Classroom</span></span>
+        <span class="gc-top-spacer"></span>
+        <button type="button" class="gc-icon-btn" data-panic-restore aria-label="Help">${icons.help}</button>
+        <button type="button" class="gc-icon-btn" data-panic-restore aria-label="Google apps">${icons.apps}</button>
+        <span class="gc-avatar" aria-hidden="true">S</span>
+      </header>
+      <main class="gc-main">
+        <section class="gc-section" aria-label="Due soon">
+          <h1>Due soon</h1>
+          <div class="gc-due">
+            ${due.map(d => `<button type="button" class="gc-due-card" data-panic-restore><span class="gc-due-bar" style="background:${d.color}"></span><span class="gc-due-info"><strong>${esc(d.title)}</strong><span>${esc(d.cls)}</span><em>${esc(d.when)}</em></span></button>`).join("")}
+          </div>
+        </section>
+        <section class="gc-section" aria-label="Classes">
+          <h2>Classes</h2>
+          <div class="gc-grid">
+            ${classes.map(c => `<button type="button" class="gc-class" data-panic-restore><span class="gc-class-top" style="background:${c.color}"><strong>${esc(c.title)}</strong><span>${esc(c.teacher)}</span></span><span class="gc-class-bottom">${icons.folder}<span>${esc(c.teacher)}</span></span></button>`).join("")}
+          </div>
+        </section>
+      </main>
+    </div>`;
+  }
+
   function classlinkPortalHtml(preset) {
     const logoUrl = DISGUISE_LOGOS_REAL.princetonLogo;
     const apps = (preset.apps || []).map(app => {
@@ -15601,15 +15708,19 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     overlay.className = "panic-page";
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-label", preset.heading);
-    overlay.innerHTML = preset.layout === "classlink"
-      ? classlinkPortalHtml(preset)
-      : `<header class="panic-head ${logoHtml ? "has-logo" : ""}">${logoHtml}${preset.brand ? `<span class="panic-brand">${esc(preset.brand)}</span>` : ""}${preset.logo ? `<span class="panic-search" aria-hidden="true">${icon("search", "icon icon-sm")} Search</span>` : ""}<span class="spacer"></span>${classHtml}</header>
+    overlay.innerHTML = preset.layout === "workspace"
+      ? workspaceHomeHtml(preset.wsKind || "docs")
+      : preset.layout === "classroom"
+      ? classroomDecoyHtml()
+      : (preset.layout === "classlink"
+        ? classlinkPortalHtml(preset)
+        : `<header class="panic-head ${logoHtml ? "has-logo" : ""}">${logoHtml}${preset.brand ? `<span class="panic-brand">${esc(preset.brand)}</span>` : ""}${preset.logo ? `<span class="panic-search" aria-hidden="true">${icon("search", "icon icon-sm")} Search</span>` : ""}<span class="spacer"></span>${classHtml}</header>
       <main class="panic-main">
         <h1>${esc(preset.heading)}</h1>
         ${preset.sub ? `<p class="panic-sub">${esc(preset.sub)}</p>` : ""}
         <div class="panic-card">${rows}</div>
         <p class="panic-foot">Everything is up to date.</p>
-      </main>`;
+      </main>`);
     (document.fullscreenElement || document.body).appendChild(overlay);
     logClient("info", `Panic page shown (${key})`);
   }
@@ -17084,6 +17195,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
 
   function handleGenericAction(action) {
     if (action === "settings") { closeWorkspaceMenu(); openSettingsModal(); return; }
+    if (action === "reload" || action === "reload-app") { closeWorkspaceMenu(); reloadApp(); return; }
     if (action === "signout") { closeWorkspaceMenu(); signOut(); return; }
     if (action === "blank-launcher") { openPortalInAboutBlank({ redirectOriginal: true }); return; }
     if (action === "cloak") { closeWorkspaceMenu(); openCloakModal(); return; }
@@ -17293,6 +17405,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (workspaceAction) {
       const action = workspaceAction.dataset.workspaceAction;
       if (action === "settings") { closeWorkspaceMenu(); openSettingsModal(); }
+      else if (action === "reload") { closeWorkspaceMenu(); reloadApp(); }
       else if (action === "theme") { closeWorkspaceMenu(); toggleThemeFromMenu(); }
       else if (action === "layout") { closeWorkspaceMenu(); toggleLayoutFromMenu(); }
       else if (action === "copy-email") { closeWorkspaceMenu(); copyText(getUserEmail()); }
@@ -21653,12 +21766,19 @@ registerProcessor("movie-gate", MovieGateProcessor);
     });
   }
 
+  function reloadApp() {
+    try { window.location.reload(); }
+    catch { try { window.location.href = window.location.href; } catch {} }
+  }
+
   function bindStaticEvents() {
     if (dom.loginForm) dom.loginForm.addEventListener("submit", handleLoginSubmit);
     setupSimBridge();
     window.addEventListener("message", handleFrameMessage);
     bindMusicAudio();
     if (dom.gateNoEmailBtn) dom.gateNoEmailBtn.addEventListener("click", startNoEmailSession);
+    const reloadTopBtn = document.getElementById("reloadTop");
+    if (reloadTopBtn) reloadTopBtn.addEventListener("click", reloadApp);
     if (dom.gateSettingsBtn) dom.gateSettingsBtn.addEventListener("click", () => openSettingsModal({ fromGate: true }));
     const gateWelcomeBtn = document.getElementById("gateWelcomeBtn");
     if (gateWelcomeBtn) gateWelcomeBtn.addEventListener("click", openWelcomeModal);
