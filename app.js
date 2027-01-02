@@ -242,7 +242,8 @@
   }
 
   const ACCENT_THEMES = {
-    orange: { label: "Orange (default)", swatch: "#f97316" },
+    forest: { label: "Forest (default)", swatch: "#1f5e46" },
+    orange: { label: "Orange", swatch: "#f97316" },
     pink: { label: "Pink", swatch: "#ec4899" },
     purple: { label: "Purple", swatch: "#8b5cf6" },
     blue: { label: "Blue", swatch: "#3b82f6" },
@@ -259,11 +260,11 @@
   function accentKey() {
     try {
       const saved = localStorage.getItem(LS.accent);
-      return ACCENT_THEMES[saved] ? saved : "orange";
-    } catch { return "orange"; }
+      return ACCENT_THEMES[saved] ? saved : "forest";
+    } catch { return "forest"; }
   }
   function applyAccentTheme(key) {
-    const value = ACCENT_THEMES[key] ? key : "orange";
+    const value = ACCENT_THEMES[key] ? key : "forest";
     try { document.documentElement.dataset.accent = value; } catch {}
     return value;
   }

@@ -4006,3 +4006,31 @@ html body .gate-footer { border-top: 1px solid var(--calm-line) !important; }
 .spread-link .icon { color: var(--accent); flex: none; }
 .spread-link:hover { border-color: var(--calm-line-2, var(--border-strong)); }
 .spread-modal .btn { text-decoration: none; }
+
+
+/* 5.27.0 — Forest default accent, calmer surfaces on phones, cleaner gate */
+:root[data-accent="forest"] {
+  --acc-50: #eef5f0; --acc-100: #d9eadf; --acc-200: #b6d6c4; --acc-300: #8bbca2; --acc-400: #5d9c7e; --acc-500: #35785c; --acc-600: #1f5e46; --acc-700: #174a37; --acc-800: #123b2d; --acc-900: #0f3025; --acc-950: #071b13;
+  --acc-rgb-300: 139, 188, 162; --acc-rgb-400: 93, 156, 126; --acc-rgb-500: 53, 120, 92; --acc-rgb-600: 31, 94, 70; --acc-rgb-700: 23, 74, 55;
+}
+html body .view > section, html body .view > .card { content-visibility: visible !important; contain-intrinsic-size: auto !important; }
+html[data-device] body .card, html[data-device] body .card-quiet, html[data-device] body .settings-section, html[data-device] body .modal, html[data-device] body .tool-card, html[data-device] body .stat-card, html[data-device] body .empty-state, html[data-device] body .home-proxy-box, html[data-device] body .home-tool, html[data-device] body .home-more, html[data-device] body .gate-card { border-radius: 18px !important; }
+html[data-device] body .home-tool { border-radius: 18px !important; }
+@media (max-width: 720px) {
+  html body .gate { padding: 22px 14px !important; align-items: flex-start !important; }
+  html body .gate-card { padding: 20px !important; border-radius: 20px !important; }
+  html body .gate-card h1 { font-size: 23px !important; }
+  html body .gate-footer { flex-wrap: wrap !important; justify-content: flex-start !important; gap: 8px 14px !important; }
+  html body .gate .field-wrap input { border: 0 !important; border-radius: 0 !important; background: transparent !important; padding: 0 !important; box-shadow: none !important; }
+  html body .gate-google { margin-bottom: 12px !important; }
+  html body .gate-why { margin-top: 14px !important; }
+  html body .gate-footnote { margin-top: 12px !important; }
+  html body .topbar { padding: 0 10px 0 12px !important; }
+  html body .page-head { align-items: flex-start !important; }
+  html body .home-proxy-box { border-radius: 22px !important; }
+  html body .home-proxy-box .btn-primary { padding: 0 14px !important; }
+}
+
+html body .gate .field-wrap input { border: 0 !important; border-radius: 0 !important; background: transparent !important; padding: 0 !important; box-shadow: none !important; }
+html body .gate .field-wrap { height: 46px !important; border-radius: 999px !important; padding: 0 16px !important; background: var(--calm-card-2) !important; border: 1px solid var(--calm-line) !important; }
+html body .gate .field-wrap:focus-within { border-color: var(--accent) !important; box-shadow: 0 0 0 3px var(--accent-soft) !important; }
