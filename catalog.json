@@ -1,5 +1,5 @@
 {
-  "version": "5.42.0",
+  "version": "5.42.1",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -458,6 +458,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "Cheats room status is honest now (5.42.1)",
+      "items": [
+        "A bot counts as joined only once its room socket really connects — and on Gimkit only after the room handshake is answered — so the status line no longer calls bots joined when the browser blocked the socket.",
+        "A socket that cannot connect, closes early, is refused by Gimkit or never answers in time now counts as failed and says why in the status line.",
+        "Each bot answers Gimkit's room handshake once, so a repeated message cannot send duplicate replies."
+      ]
+    },
     {
       "date": "2027-01-03",
       "title": "Gimkit bots now join real games (5.42.0)",
