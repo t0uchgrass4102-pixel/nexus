@@ -14903,7 +14903,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.32.0",
+        version: (state.catalog && state.catalog.version) || "5.32.2",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }

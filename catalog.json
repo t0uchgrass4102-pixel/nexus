@@ -1,5 +1,5 @@
 {
-  "version": "5.32.0",
+  "version": "5.32.2",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -458,6 +458,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "Scrolling no longer mixes page text with the header and tabs (5.32.2)",
+      "items": [
+        "The sticky top bar and the tab strip now have a solid background, so words from the page never show through them or overlap the tabs while you scroll on a phone.",
+        "On phones the Home page now uses two wide columns for its tool tiles, and the Ask Nexus AI model picker gets its own full-width row."
+      ]
+    },
     {
       "date": "2027-01-03",
       "title": "Cheats: Kahoot, Blooket and Gimkit bot lobby simulator (5.32.0)",

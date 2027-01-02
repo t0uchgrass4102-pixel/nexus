@@ -3914,6 +3914,12 @@ html[data-theme="dark"] .watchlist-item { background: var(--nx-card-2); border-c
   html body .home-ai-model { max-width: none !important; width: 100% !important; min-height: 40px !important; font-size: 13.5px !important; }
   html body .home-ai-foot { gap: 12px !important; }
 }
+/* Sticky header must be opaque so scrolled page text never shows through the bar and tabs */
+html body .topbar { background: var(--calm-bg) !important; }
+html body .topbar.is-scrolled { border-bottom: 1px solid var(--calm-line) !important; }
+html body .tabstrip { background: var(--calm-bg) !important; border-bottom: 1px solid var(--calm-line) !important; box-shadow: none !important; }
+html[data-theme="dark"] body .topbar,
+html[data-theme="dark"] body .tabstrip { background: var(--calm-bg) !important; }
 
 
 /* 5.25.0 — Why Nexus on the sign-in gate, and the Why Nexus page */
@@ -4225,3 +4231,18 @@ html body .gate .field-wrap { height: 46px !important; border-radius: 999px !imp
 html body .gate .field-wrap:focus-within { border-color: var(--accent) !important; box-shadow: 0 0 0 3px var(--accent-soft) !important; }
 
 html body #loginEmail, html body .gate-form input, html body .gate .field-wrap input { border: 0 !important; box-shadow: none !important; background: transparent !important; border-radius: 0 !important; padding: 0 !important; }
+
+/* 5.32.2 — opaque sticky header/tab strip (no text bleeding through on scroll) and roomy phone Home */
+html body .topbar { background: var(--calm-bg) !important; }
+html body .topbar.is-scrolled { border-bottom: 1px solid var(--calm-line) !important; }
+html body .tabstrip { background: var(--calm-bg) !important; border-bottom: 1px solid var(--calm-line) !important; box-shadow: none !important; }
+html[data-theme="dark"] body .topbar,
+html[data-theme="dark"] body .tabstrip { background: var(--calm-bg) !important; }
+@media (max-width: 520px) {
+  html body .home-tools-grid-quick,
+  html body .home-tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px !important; }
+  html body .home-tool { min-height: 88px !important; padding: 14px !important; font-size: 13px !important; }
+  html body .home-ai-head { flex-direction: column !important; align-items: stretch !important; gap: 10px !important; }
+  html body .home-ai-model { max-width: none !important; width: 100% !important; min-height: 40px !important; font-size: 13.5px !important; }
+  html body .home-ai-foot { gap: 12px !important; }
+}
