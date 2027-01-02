@@ -1,5 +1,5 @@
 {
-  "version": "5.41.0",
+  "version": "5.41.1",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -460,9 +460,10 @@
   "changelog": [
     {
       "date": "2027-01-03",
-      "title": "Blooket join fixed against the live play page (5.41.0)",
+      "title": "Blooket join fixed against the live play page (5.41.1)",
       "items": [
-        "Blooket's real play page names its name box join-code with a 7-character limit; the Worker now reads that field correctly instead of failing with \"did not return a join form\", so the real bot join can run."
+        "Blooket's real play page names its name box join-code with a 7-character limit; the Worker now reads that field correctly instead of failing with \"did not return a join form\", so the real bot join can run.",
+        "Cheats join calls skip the normal write cool-down, so 25 or 50 bots can join back to back without \"Slow down a moment\"."
       ]
     },
     {
