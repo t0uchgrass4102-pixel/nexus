@@ -1,5 +1,5 @@
 {
-  "version": "5.33.1",
+  "version": "5.34.2",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -458,6 +458,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "Real logos for every tab disguise and a ClassLink (Princeton ISD) decoy page (5.34.2)",
+      "items": [
+        "Tab disguises now use the real official logos: Google Docs, Drive, Slides, Sheets, Classroom, IXL, Khan Academy, Wikipedia, Google and the Princeton ISD logo, all sized to fit.",
+        "The Princeton ISD preset now looks like the real school ClassLink portal: the maroon sidebar with the district logo, Open App Library, My Classes and My Files, the Search All Apps bar, and app tiles with their real icons (Minga, NoRedInk, Google Sites, Google Slides, Google Sheets, IXL Learning and more).",
+        "Google Sheets joins the preset list, and every preset now has its own matching decoy page with properly sized logos."
+      ]
+    },
     {
       "date": "2027-01-03",
       "title": "Cheats: choose your bot name, and settings stay saved (5.33.1)",

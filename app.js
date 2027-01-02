@@ -430,8 +430,9 @@
     calculator: { label: "Calculator", title: "Calculator", color: "#374151", letter: "=", decoy: "https://www.google.com/search?q=calculator" },
     wikipedia: { label: "Wikipedia", title: "Wikipedia", color: "#111827", letter: "W", decoy: "https://en.wikipedia.org/wiki/Main_Page" },
     slides: { label: "Google Slides", title: "Untitled presentation - Google Slides", color: "#f9ab00", letter: "S", decoy: "https://docs.google.com/presentation/u/0/" },
+    sheets: { label: "Google Sheets", title: "Untitled spreadsheet - Google Sheets", color: "#0f9d58", letter: "S", decoy: "https://docs.google.com/spreadsheets/u/0/" },
     classroom: { label: "Google Classroom", title: "Classroom", color: "#34a853", letter: "C", decoy: "https://classroom.google.com/" },
-    school: { label: "Princeton ISD", title: "Princeton ISD", color: "#1a73e8", letter: "P", decoy: "https://drive.google.com/drive/home" },
+    school: { label: "Princeton ISD (ClassLink)", title: "Princeton ISD", color: "#a42830", letter: "P", decoy: "https://myapps.classlink.com/" },
     ixl: { label: "IXL", title: "IXL | Math, Language Arts, Science, Social Studies, and Spanish", color: "#7ac143", letter: "I", decoy: "https://www.ixl.com/" },
     khan: { label: "Khan Academy", title: "Khan Academy", color: "#14bf96", letter: "K", decoy: "https://www.khanacademy.org/" },
     newtab: { label: "New Tab", title: "New Tab", color: "#e8eaed", letter: "N", decoy: "https://www.google.com/" }
@@ -465,6 +466,26 @@
     newtab: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#fff"/><path fill="#EA4335" d="M12 0C8.21 0 4.831 1.757 2.632 4.501l3.953 6.848A5.454 5.454 0 0 1 12 6.545h10.691A12 12 0 0 0 12 0z"/><path fill="#34A853" d="M1.931 5.47A11.943 11.943 0 0 0 0 12c0 6.012 4.42 10.991 10.189 11.864l3.953-6.847a5.45 5.45 0 0 1-6.865-2.29z"/><path fill="#FBBC05" d="M15.273 7.636a5.446 5.446 0 0 1 1.45 7.09l.002.001h-.002l-5.344 9.257c.206.01.413.016.621.016 6.627 0 12-5.373 12-12 0-1.54-.29-3.011-.818-4.364z"/><circle cx="12" cy="12" r="4.364" fill="#4285F4"/></svg>`,
     school: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 71.37"><path d="M29.12,42.19h-.02c-3.89,4.43-.02,6.54-.02,6.54.14.07.28.13.44.19-.6-2.34-.68-4.61-.41-6.73" fill="#fff"/><path d="M54.49,47.95c-3.04,2.07-6.61,8.96-6.61,8.96l-1.84-.02c1.2-2.64,1.96-4.81,2.42-6.61-.47.16-.73.23-.73.23-3.67,1.25-7.39,1.9-10.7,1.95,3.48,5.19,9.81,6.11,9.81,6.11,8.91,1.2,15.66-3.67,19.29-7.21-7.49-4.07-11.65-3.41-11.65-3.41" fill="#fff"/><path d="M83.35,28.79s5.86-14.59-7.57-24.59c0,0-21.51-14.15-33.53,9.48,0,0-8.61-8.59-19.22-1.93-9.08,5.7-7.57,13.41-6.75,17.26,0,0-17.13,5.03-16.25,23.26.65,13.58,13.77,17.67,18.88,18.74,1.12.24,2.26.35,3.4.35h56.22c1.1,0,2.21-.11,3.29-.32,5.14-1.04,18.43-5.12,18.18-19.55-.31-17.87-16.65-22.71-16.65-22.71M46.43,61.5c-11.38-.13-15.42-8.67-15.42-8.67-.23-.45-.43-.9-.62-1.35-3.12-1.16-4.97-3.36-4.54-6.63.44-3.31,4.15-6.54,4.15-6.54,2.16-6.7,7.03-11.27,7.03-11.27,0,0,4.09-4.36,8.54-6.59l7.75,1.2c-17.56,7.14-18.46,21.94-18.46,21.94-.11,2.23.16,4.13.69,5.75,1.31-.09,2.26-.24,2.26-.24,4.34-.66,8.07-1.84,11.24-3.22-.11-2.91-1.44-3.64-1.44-3.64,0,0-1.6-1.82-8.14-2.88l.63-.87s3.24.72,6.9.02c3.99-.77,7.64-3.49,11.69-9.07l1.96-.08c-3.98,5.28-4.25,9.26-3.59,11.89,3.96-2.95,5.84-5.54,5.84-5.54,7.14-9.99-2.78-8.47-2.78-8.47l2.99-3.53c15.18,3.29,1.25,17,1.25,17-1.61,1.66-3.4,3.09-5.19,4.3.26.27,2.89,2.99,7.94,5.41,1.33-1.41,2.03-2.43,2.03-2.43l1.99.36c-11.86,14.25-24.7,13.18-24.7,13.18M51.82,33.03c-.07,1.67-1.45,3.02-3.12,3.06-1.85.04-3.34-1.49-3.26-3.34.07-1.67,1.45-3.02,3.12-3.06,1.85-.04,3.34,1.49,3.26,3.34" fill="#35ACCF" fill-rule="evenodd"/></svg>`,
     ixl: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96"><image width="96" height="96" href="data:image/png;base64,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"/></svg>`
+  };
+
+  /* Real official logos for every disguise (tab favicon, decoy page header and app tiles). */
+  const DISGUISE_LOGOS_REAL = {
+    docs: "https://ssl.gstatic.com/images/branding/product/2x/docs_2020q4_48dp.png",
+    drive: "https://ssl.gstatic.com/images/branding/product/2x/drive_2020q4_48dp.png",
+    slides: "https://ssl.gstatic.com/images/branding/product/2x/slides_2020q4_48dp.png",
+    sheets: "https://ssl.gstatic.com/images/branding/product/2x/sheets_2020q4_48dp.png",
+    sites: "https://ssl.gstatic.com/images/branding/product/2x/sites_2020q4_48dp.png",
+    classroom: "https://ssl.gstatic.com/classroom/logo_square_rounded.svg",
+    khan: "https://www.google.com/s2/favicons?domain=khanacademy.org&sz=128",
+    ixl: "https://www.google.com/s2/favicons?domain=ixl.com&sz=128",
+    noredink: "https://www.google.com/s2/favicons?domain=noredink.com&sz=128",
+    minga: "https://www.google.com/s2/favicons?domain=minga.io&sz=128",
+    wikipedia: "https://www.google.com/s2/favicons?domain=wikipedia.org&sz=128",
+    calculator: "https://ssl.gstatic.com/images/branding/product/2x/googleg_96dp.png",
+    newtab: "https://www.google.com/s2/favicons?domain=google.com&sz=128",
+    classlink: "https://www.google.com/s2/favicons?domain=classlink.com&sz=128",
+    princetonLogo: "https://resources.finalsite.net/images/f_auto,q_auto,t_image_size_2/v1740584250/princetonisdnet/zem1paxvwkou7vhukhyg/FinalDistrictwithStarAllWhite.png",
+    school: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAQKADAAQAAAABAAAAQAAAAABGUUKwAAADlElEQVR4Ae2aTWsTQRjHd7NJQ7UmbRqUaDGpjUqCIvRiP4IoiCIoTQNe2pO2tYLgSXpRSG9eFMWT0KBQ8Kie6lfwoAcPVnvoobY2tPjSze6Oz5Rsmd1kNjObtd1kp1B23p/5/+btmWklSfwIAoKAICAICAKCgCAgCAgCgoAgIAgEgwBCSIHfEFYrB0OyVSUWn80M6qqqrllzAhQDCOGhdAYFSHK9VAyhPlWkCAKCQFAImEdhUPTW6TyTzxfrEkVCgAjgYzCQniAe48zAwAVFCb8N0HhbpQ4eT/+GGaBYU0VMEBAEBAFBIFgEGvoBcDxExjPZ6b1AIUsGMnTj28VbU1+v3b/7EWziPsnwo3lhfzw9dA9ePagPH40BrK72jJ3KbXnRgVbagIHA1bUD8diDF9+XSgDF4G2vEE+ogDNCq7fzMEjL3O90EIynQvjP5tajsb6kPhpPGMVE8jOeoV71zdcA7CIBhmwYKAcwVIBR9cKTaysAJBA8MwCENnok9ZxM5w23LQBTqLytThR6+11vmG0PoAZCKfQmqiYUnm+nAADNsCQSyU884nHZDgIAh72B8rAxcmmi/mEAGUbDM1cOhbgMmCNiby8S7QpparVqwJEGTeIDv6FPYtZn/eITAsru6kJARUJ0/4Hb6NVoVOvu7uF+SChX1h1t4ZG7Mzz8+MfS8m1WsbRy8xtrCj4xaflk+i4pMnE/wrUOT4LtyUJf/yY4r4fc9qOYPIz3ghxLfVfTmaXhVsqUN9ZjhoRc7erYLtwtTrPa9yUA3PlXlZ9drCLs5WCtOS43srxvAex0UpZczwLYU5gg+BpA5tzZGXK0OMNM2pgKcRr2rPjDxcWnbhtbKJXOs9T1NQAWAbQy754866flkekdC2Dk8qVfpFBa2NcA5ufmjtI63iz9YCrFdC9g2ilJY//LEyRtmGG43HwBT/akGef5gjcYAeeq6TXZ1zMAxGd5RNvKUh9CyXK+BVC71XHPUFMcjL5uhp2+vgQA4iP4EdSp4455CDHX9R2AG7H4+9qV1lGjU+aVmakTTvlk3r7dBmGUTdv6zdSxD/rf7RFYtK79f1LU9dnZZTLuFDY74VTGkzx4uLRsSjDKnrRrb0Tp7ipLFXsqPe67JUDvKlMOermywvWfXx0FAM7+KOz+lpnWDNueLYFmHWk1f+LNApPjY7fTCQBQbeSben128Tje1gA0XUOvNyv4AZRr2pMg/gEvSvMBCRwPtgAAAABJRU5ErkJggg=="
   };
 
   const PANIC_PRESETS = {
@@ -511,13 +532,17 @@
       ]
     },
     school: {
-      title: "Princeton ISD", brand: "", heading: "Princeton ISD", sub: "Shared drive",
-      favicon: disguiseFavicon("school"), logo: "school", rowFolder: true,
-      rows: [
-        { name: "English 10", meta: "Folder • Updated today" },
-        { name: "Chemistry", meta: "Folder • Updated yesterday" },
-        { name: "World History", meta: "Folder • Updated Monday" },
-        { name: "Counselor", meta: "Folder • Updated last week" }
+      title: "Princeton ISD", brand: "Princeton ISD", heading: "My Apps", sub: "",
+      favicon: disguiseFavicon("school"), logo: "school", layout: "classlink",
+      apps: [
+        { name: "Minga", logo: "minga" },
+        { name: "NoRedInk", logo: "noredink" },
+        { name: "Google Sites", logo: "sites" },
+        { name: "Google Slides (SSO)", logo: "slides" },
+        { name: "Google Sheets (SSO)", logo: "sheets" },
+        { name: "IXL Learning (SSO)", logo: "ixl" },
+        { name: "Google Docs (SSO)", logo: "docs" },
+        { name: "Google Drive (SSO)", logo: "drive" }
       ]
     },
     ixl: {
@@ -528,6 +553,53 @@
         { name: "Language arts", meta: "Skills • Recommendations" },
         { name: "Science", meta: "Skills • Recommendations" },
         { name: "Social studies", meta: "Skills • Recommendations" }
+      ]
+    },
+    drive: {
+      title: "My Drive - Google Drive", brand: "Drive", heading: "My Drive", sub: "Files",
+      favicon: disguiseFavicon("drive"), logo: "drive", rowLogo: "drive",
+      rows: [
+        { name: "English 10", meta: "Folder • Updated today" },
+        { name: "Chemistry", meta: "Folder • Updated yesterday" },
+        { name: "Essay draft", meta: "Document • Opened yesterday" },
+        { name: "Class notes", meta: "Document • Opened Monday" }
+      ]
+    },
+    slides: {
+      title: "Untitled presentation - Google Slides", brand: "Slides", heading: "Recent presentations", sub: "Owned by me",
+      favicon: disguiseFavicon("slides"), logo: "slides", rowLogo: "slides",
+      rows: [
+        { name: "Untitled presentation", meta: "Opened today • Owned by me" },
+        { name: "Cell structure", meta: "Opened yesterday • Owned by me" },
+        { name: "World History notes", meta: "Opened Monday • Owned by me" },
+        { name: "Book report", meta: "Opened last week • Owned by me" }
+      ]
+    },
+    sheets: {
+      title: "Untitled spreadsheet - Google Sheets", brand: "Sheets", heading: "Recent spreadsheets", sub: "Owned by me",
+      favicon: disguiseFavicon("sheets"), logo: "sheets", rowLogo: "sheets",
+      rows: [
+        { name: "Untitled spreadsheet", meta: "Opened today • Owned by me" },
+        { name: "Lab data", meta: "Opened yesterday • Owned by me" },
+        { name: "Grade tracker", meta: "Opened Monday • Owned by me" },
+        { name: "Club budget", meta: "Opened last week • Owned by me" }
+      ]
+    },
+    calculator: {
+      title: "Calculator", brand: "Calculator", heading: "Calculator", sub: "",
+      favicon: disguiseFavicon("calculator"), logo: "calculator",
+      rows: [
+        { name: "Standard", meta: "Basic math" },
+        { name: "Scientific", meta: "Functions and graphs" }
+      ]
+    },
+    wikipedia: {
+      title: "Wikipedia", brand: "Wikipedia", heading: "Main Page", sub: "From today's featured article",
+      favicon: disguiseFavicon("wikipedia"), logo: "wikipedia",
+      rows: [
+        { name: "Featured article", meta: "From today's featured article" },
+        { name: "Did you know…", meta: "Fresh facts from Wikipedia" },
+        { name: "On this day", meta: "Today in history" }
       ]
     }
   };
@@ -2503,7 +2575,7 @@
   /* ---------- Disguise and about:blank wrapper ---------- */
 
   function disguiseFavicon(key) {
-    if (DISGUISE_LOGOS[key]) return `data:image/svg+xml,${encodeURIComponent(DISGUISE_LOGOS[key])}`;
+    if (DISGUISE_LOGOS_REAL[key]) return DISGUISE_LOGOS_REAL[key];
     const d = DISGUISES[key] || DISGUISES.docs;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${d.color}"/><text x="32" y="44" font-family="Arial,Helvetica,sans-serif" font-size="36" font-weight="700" text-anchor="middle" fill="#ffffff">${d.letter}</text></svg>`;
     return `data:image/svg+xml,${encodeURIComponent(svg)}`;
@@ -14959,7 +15031,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.33.1",
+        version: (state.catalog && state.catalog.version) || "5.34.2",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -15229,9 +15301,9 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const s = state.settings;
     const preset = s.cloakPreset || "docs";
     const presetLabels = [
-      ["docs", "Google Docs"], ["drive", "Google Drive"], ["calculator", "Calculator"],
-      ["wikipedia", "Wikipedia"], ["classroom", "Google Classroom"], ["khan", "Khan Academy"], ["newtab", "New Tab"],
-      ["school", "Princeton ISD (Drive)"], ["ixl", "IXL"],
+      ["docs", "Google Docs"], ["drive", "Google Drive"], ["slides", "Google Slides"], ["sheets", "Google Sheets"],
+      ["classroom", "Google Classroom"], ["ixl", "IXL"], ["khan", "Khan Academy"], ["wikipedia", "Wikipedia"],
+      ["calculator", "Calculator"], ["school", "Princeton ISD — ClassLink"], ["newtab", "New Tab"],
       ["custom", "Custom title + favicon"]
     ];
     return `<section class="settings-section" aria-label="Website cloak settings">
@@ -15456,6 +15528,53 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     return PANIC_PRESETS[key] || PANIC_PRESETS.classroom;
   }
 
+  function classlinkPortalHtml(preset) {
+    const logoUrl = DISGUISE_LOGOS_REAL.princetonLogo;
+    const apps = (preset.apps || []).map(app => {
+      const src = DISGUISE_LOGOS_REAL[app.logo] || "";
+      return `<button type="button" class="cl-app" data-panic-restore><span class="cl-app-tile">${src ? `<img src="${attr(src)}" alt="">` : ""}</span><span class="cl-app-name">${esc(app.name)}</span></button>`;
+    }).join("");
+    const svg = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths}</svg>`;
+    const icons = {
+      search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+      tag: svg('<path d="M20 12.5 12.5 20 4 11.5V4h7.5L20 12.5Z"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/>'),
+      chevron: svg('<path d="m6 9 6 6 6-6"/>'),
+      bell: svg('<path d="M18 15V10a6 6 0 0 0-12 0v5l-1.5 2.5h15L18 15Z"/><path d="M10 20a2.3 2.3 0 0 0 4 0"/>'),
+      plus: svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'),
+      user: svg('<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>'),
+      add: svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>'),
+      backpack: svg('<path d="M7 9a5 5 0 0 1 10 0v11H7V9Z"/><path d="M7 13h10M10 6V4h4v2"/>'),
+      folder: svg('<path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h4.5l1.7 2H19a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-11Z"/>'),
+      clipboard: svg('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10h7M8.5 14h7M8.5 18h4"/>'),
+      books: svg('<path d="M5 4h4v16H5zM11 4h3v16h-3zM16 5l3 1-3 14-3-1 3-14Z"/>'),
+      link: svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3L11.5 7"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7L12.5 17"/>'),
+      home: svg('<path d="m3 10 9-7 9 7v10H3V10Z"/><path d="M9 20v-6h6v6"/>')
+    };
+    return `<div class="cl-shell">
+      <aside class="cl-side">
+        <div class="cl-brand"><img class="cl-brand-img" src="${attr(logoUrl)}" alt="Princeton ISD"><span class="cl-brand-name">Princeton ISD</span></div>
+        <nav class="cl-menu" aria-label="Portal menu">
+          <button type="button" class="cl-menu-item" data-panic-restore>${icons.add}<span>Open App Library</span></button>
+          <span class="cl-divider"></span>
+          <button type="button" class="cl-menu-item" data-panic-restore>${icons.backpack}<span>My Classes</span></button>
+          <button type="button" class="cl-menu-item" data-panic-restore>${icons.folder}<span>My Files</span></button>
+        </nav>
+        <span class="cl-art" aria-hidden="true"></span>
+      </aside>
+      <div class="cl-body">
+        <header class="cl-top">
+          <div class="cl-search" role="search">${icons.search}<span class="cl-search-text">Search All Apps</span><span class="cl-search-end">${icons.tag}${icons.chevron}</span></div>
+          <div class="cl-top-actions">${icons.bell}${icons.plus}${icons.user}</div>
+        </header>
+        <main class="cl-main">
+          <div class="cl-apps">${apps}</div>
+          <div class="cl-rail" aria-hidden="true">${icons.clipboard}${icons.books}${icons.link}${icons.folder}</div>
+        </main>
+        <nav class="cl-bottom" aria-hidden="true">${icons.home}${icons.backpack}${icons.clipboard}${icons.folder}${icons.user}</nav>
+      </div>
+    </div>`;
+  }
+
   function showPanicPage(presetKey = "classroom") {
     if (state.panic.active) return;
     const key = PANIC_PRESETS[presetKey] ? presetKey : "classroom";
@@ -15466,11 +15585,13 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     state.panic.previousFavicon = dom.appFavicon ? (dom.appFavicon.getAttribute("href") || state.defaultFavicon) : state.defaultFavicon;
     document.title = preset.title;
     if (dom.appFavicon) dom.appFavicon.href = preset.favicon;
-    const logoHtml = preset.logo && DISGUISE_LOGOS[preset.logo] ? `<span class="panic-logo" aria-hidden="true">${DISGUISE_LOGOS[preset.logo]}</span>` : "";
+    const logoUrl = preset.logo && DISGUISE_LOGOS_REAL[preset.logo] ? DISGUISE_LOGOS_REAL[preset.logo] : "";
+    const logoHtml = logoUrl ? `<span class="panic-logo" aria-hidden="true"><img src="${attr(logoUrl)}" alt=""></span>` : "";
     const classHtml = preset.classLink ? `<a class="panic-class-link" href="${attr(preset.classLink)}" data-panic-open="${attr(preset.classLink)}" target="_blank" rel="noopener">${icon("users", "icon icon-sm")} Class</a>` : "";
     const folderIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#5f6368" d="M3.5 6A1.5 1.5 0 0 1 5 4.5h4.6l1.8 2H19A1.5 1.5 0 0 1 20.5 8v9.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5V6Z"/></svg>`;
-    const rowIcon = preset.rowLogo && DISGUISE_LOGOS[preset.rowLogo] ? DISGUISE_LOGOS[preset.rowLogo] : (preset.rowFolder ? folderIcon : "");
-    const rows = preset.rows.map(row => `<div class="panic-row">
+    const rowLogoUrl = preset.rowLogo && DISGUISE_LOGOS_REAL[preset.rowLogo] ? DISGUISE_LOGOS_REAL[preset.rowLogo] : "";
+    const rowIcon = rowLogoUrl ? `<img src="${attr(rowLogoUrl)}" alt="">` : (preset.rowFolder ? folderIcon : "");
+    const rows = (preset.rows || []).map(row => `<div class="panic-row">
       <span class="panic-dot ${rowIcon ? "is-logo" : ""}" aria-hidden="true">${rowIcon}</span>
       <div class="panic-info"><strong>${esc(row.name)}</strong><span>${esc(row.meta)}</span></div>
       <a href="#" data-panic-restore>Open</a>
@@ -15480,7 +15601,9 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     overlay.className = "panic-page";
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-label", preset.heading);
-    overlay.innerHTML = `<header class="panic-head ${logoHtml ? "has-logo" : ""}">${logoHtml}${preset.brand ? `<span class="panic-brand">${esc(preset.brand)}</span>` : ""}${preset.logo ? `<span class="panic-search" aria-hidden="true">${icon("search", "icon icon-sm")} Search</span>` : ""}<span class="spacer"></span>${classHtml}</header>
+    overlay.innerHTML = preset.layout === "classlink"
+      ? classlinkPortalHtml(preset)
+      : `<header class="panic-head ${logoHtml ? "has-logo" : ""}">${logoHtml}${preset.brand ? `<span class="panic-brand">${esc(preset.brand)}</span>` : ""}${preset.logo ? `<span class="panic-search" aria-hidden="true">${icon("search", "icon icon-sm")} Search</span>` : ""}<span class="spacer"></span>${classHtml}</header>
       <main class="panic-main">
         <h1>${esc(preset.heading)}</h1>
         ${preset.sub ? `<p class="panic-sub">${esc(preset.sub)}</p>` : ""}

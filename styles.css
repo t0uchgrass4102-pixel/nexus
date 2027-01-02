@@ -4246,3 +4246,76 @@ html[data-theme="dark"] body .tabstrip { background: var(--calm-bg) !important; 
   html body .home-ai-model { max-width: none !important; width: 100% !important; min-height: 40px !important; font-size: 13.5px !important; }
   html body .home-ai-foot { gap: 12px !important; }
 }
+
+
+/* 5.34.0 — Real official logos in tab disguises and a faithful ClassLink (Princeton ISD) decoy page */
+.panic-logo { width: 30px; height: 30px; align-items: center; justify-content: center; }
+.panic-logo img, .panic-dot.is-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.panic-dot.is-logo { width: 28px; height: 28px; }
+.cl-shell { display: flex; min-height: 100%; width: 100%; background: #fff; color: #202124; font-family: Roboto, Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.cl-side { position: relative; width: clamp(230px, 34%, 360px); flex: none; background: linear-gradient(180deg, #a52a32, #98232b); color: #fff; display: flex; flex-direction: column; padding: 22px 18px 20px; overflow: hidden; }
+.cl-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 34px; }
+.cl-brand-img { height: 40px; width: auto; max-width: 150px; object-fit: contain; display: block; }
+.cl-brand-name { font-size: 21px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
+.cl-menu { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.cl-menu-item { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px 6px; border: 0; background: transparent; color: #fff; font: inherit; font-size: 16px; font-weight: 600; text-align: left; cursor: pointer; border-radius: 8px; }
+.cl-menu-item:hover { background: rgba(255, 255, 255, .1); }
+.cl-menu-item svg { width: 28px; height: 28px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.cl-divider { display: block; width: 82%; height: 1px; background: rgba(255, 255, 255, .35); margin: 14px 0 12px 6px; }
+.cl-art { position: absolute; left: -60px; bottom: -70px; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .35), rgba(255, 255, 255, .08) 60%, transparent 70%); pointer-events: none; }
+.cl-art::before { content: ""; position: absolute; inset: 52px 40px 60px 48px; border-radius: 16px; background: linear-gradient(135deg, #f4c9cf, #e9a7b1); opacity: .55; transform: rotate(-14deg); }
+.cl-body { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #fff; }
+.cl-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; background: #fff; border-bottom: 1px solid #f1f2f3; }
+.cl-search { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 640px; height: 48px; padding: 0 14px; background: #f5f6f7; border-radius: 10px; color: #5f6368; font-size: 17px; }
+.cl-search svg, .cl-top-actions svg { width: 22px; height: 22px; fill: none; stroke: #5f6368; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.cl-search-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-search-end { display: flex; align-items: center; gap: 10px; }
+.cl-top-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.cl-top-actions svg { width: 30px; height: 30px; stroke: #4b5563; }
+.cl-main { position: relative; flex: 1; display: flex; gap: 10px; padding: 26px 18px 70px; background: #fff; }
+.cl-apps { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 190px)); justify-content: center; gap: 26px 40px; padding: 10px 40px; align-content: start; }
+.cl-app { display: flex; flex-direction: column; align-items: center; gap: 10px; border: 0; background: transparent; font: inherit; cursor: pointer; padding: 0; color: #3c4043; }
+.cl-app-tile { width: 104px; height: 104px; border-radius: 28px; background: #fff; box-shadow: 0 2px 10px rgba(60, 64, 67, .14), 0 0 0 1px rgba(60, 64, 67, .05); display: grid; place-items: center; overflow: hidden; }
+.cl-app-tile img { width: 74px; height: 74px; object-fit: contain; display: block; }
+.cl-app-name { font-size: 15px; font-weight: 500; color: #3c4043; max-width: 160px; text-align: center; line-height: 1.25; }
+.cl-app:hover .cl-app-tile { box-shadow: 0 4px 16px rgba(60, 64, 67, .22), 0 0 0 1px rgba(60, 64, 67, .08); }
+.cl-rail { display: flex; flex-direction: column; gap: 30px; align-items: center; padding: 26px 12px 0 0; flex: none; }
+.cl-rail svg { width: 28px; height: 28px; fill: none; stroke: #a52a32; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.cl-bottom { display: none; align-items: center; justify-content: space-around; gap: 8px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #e8eaed; }
+.cl-bottom svg { width: 26px; height: 26px; fill: none; stroke: #a52a32; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 760px) {
+  .cl-shell { flex-direction: column; }
+  .cl-side { width: auto; flex-direction: row; align-items: center; gap: 10px; padding: 10px 14px; }
+  .cl-brand { margin: 0; gap: 8px; flex: none; }
+  .cl-brand-img { height: 26px; max-width: 90px; }
+  .cl-brand-name { font-size: 15px; }
+  .cl-menu { flex-direction: row; align-items: center; gap: 4px; overflow-x: auto; margin-left: auto; }
+  .cl-menu-item { width: auto; padding: 6px 8px; font-size: 12px; gap: 6px; white-space: nowrap; }
+  .cl-menu-item svg { width: 18px; height: 18px; }
+  .cl-divider, .cl-art { display: none; }
+  .cl-top { padding: 10px 12px; gap: 8px; }
+  .cl-search { height: 40px; font-size: 14px; gap: 8px; padding: 0 10px; border-radius: 9px; }
+  .cl-search svg, .cl-top-actions svg { width: 18px; height: 18px; }
+  .cl-top-actions { display: none; }
+  .cl-main { padding: 16px 10px 20px; }
+  .cl-apps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 10px; padding: 6px 4px; }
+  .cl-app-tile { width: 78px; height: 78px; border-radius: 22px; }
+  .cl-app-tile img { width: 54px; height: 54px; }
+  .cl-app-name { font-size: 12.5px; max-width: 120px; }
+  .cl-rail { display: none; }
+  .cl-bottom { display: flex; }
+}
+
+
+/* 5.34.1: the app-wide reset removes background-image/box-shadow, so restore the ClassLink colors and tile shadows */
+.cl-side { background: #a12830 !important; }
+.cl-art { background: rgba(255, 255, 255, .14) !important; }
+.cl-art::before { background: rgba(255, 255, 255, .22) !important; }
+.cl-app-tile { box-shadow: 0 2px 10px rgba(60, 64, 67, .14), 0 0 0 1px rgba(60, 64, 67, .05) !important; }
+.cl-app:hover .cl-app-tile { box-shadow: 0 4px 16px rgba(60, 64, 67, .22), 0 0 0 1px rgba(60, 64, 67, .08) !important; }
+.panic-page .panic-logo img, .panic-page .panic-dot.is-logo img { box-shadow: none !important; }
+
+
+/* 5.34.2: visible rounded app tiles so the real logos sit inside proper ClassLink-style squares */
+.cl-app-tile { background: #fbfbfc !important; border: 1px solid #eceff1 !important; box-shadow: 0 6px 18px rgba(60, 64, 67, .10) !important; }
+.cl-app:hover .cl-app-tile { box-shadow: 0 8px 22px rgba(60, 64, 67, .16) !important; }
