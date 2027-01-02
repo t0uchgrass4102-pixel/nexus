@@ -16,7 +16,6 @@ const FILES = [
   "manifest.webmanifest",
   "icons/icon.svg"
 ];
-
 const bundle = {};
 for (const name of FILES) {
   bundle[name] = readFileSync(join(root, name), "utf8");

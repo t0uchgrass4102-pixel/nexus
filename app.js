@@ -20,14 +20,13 @@
     usage: "portal.usage.v2",
     generatedCodes: "portal.generatedCodes.v2",
     broadcastSeen: "portal.broadcastSeen.v2",
-    guestPreview: "portal.guestPreview.v2",
     musicQueue: "portal.music.queue.v2",
     musicPlaylists: "portal.music.playlists.v2",
     musicFavorites: "portal.music.favorites.v2",
     musicCache: "portal.music.cache.v2",
     subtitleSize: "nexus.subtitleSize",
     sim: "portal.sim.v1",
-    aiCatalog: "portal.aiCatalog.v5",
+    aiCatalog: "portal.aiCatalog.v6",
     panicKey: "nexusPanicKey",
     perf: "portal.perf.v1",
     catalogCache: "portal.catalog.cache.v1",
@@ -67,12 +66,8 @@
   };
 
   const FALLBACK_TIERS = {
-    admin: { label: "Admin", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: true },
-    guest: { label: "Guest (limited)", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
-    S: { label: "Standard", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
-    B: { label: "B-Tier", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
-    C: { label: "C-Tier", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false },
-    F: { label: "F-Tier Preview", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false }
+    admin: { label: "Owner", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: true },
+    S: { label: "Standard", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false }
   };
 
   const ROUTE_TITLES = {
@@ -607,9 +602,6 @@
     generatedCodes: [],
     broadcast: null,
     seenBroadcast: "",
-    guestCooldownUntil: 0,
-    pendingGateUrl: "",
-    pendingGateQuery: "",
     notesList: [], notesQuery: "", notesColor: "All",
     focus: {
       phase: "focus", running: false, endsAt: 0, remaining: 25 * 60,
@@ -620,7 +612,9 @@
     modal: null,
     modalFromGate: false,
     userAction: null,
-    guestPreview: null,
+    aiUnlock: null,
+    aiUnlockAt: 0,
+    aiUnlockLoading: false,
     call: { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null },
     calls: { history: [], loading: false, error: "", loadedAt: 0, contacts: [], contactsLoading: false, contactsError: "", contactsLoaded: false },
     friends: { data: null, loading: false, error: "", loadedAt: 0, timer: null, busy: false },
@@ -751,24 +745,15 @@
     return `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="#i-${safe}"></use></svg>`;
   }
   function tierClass(tier) {
-    if (tier === "admin") return "tier-admin";
-    if (tier === "guest") return "tier-guest";
-    if (tier === "B") return "tier-b";
-    if (tier === "C") return "tier-c";
-    return "tier-f";
+    return tier === "admin" ? "tier-admin" : "tier-standard";
   }
   function tierBadge(tier, label) {
-    const text = label || (tier === "admin" ? "Admin" : tierDefinition(tier).label || tier || "—");
+    const text = label || (tier === "admin" ? "Owner" : "Standard");
     return `<span class="tier-badge ${tierClass(tier)}">${esc(text)}</span>`;
   }
   function tierDefinition(tier) {
-    const cat = state.catalog && state.catalog.tiers;
-    const table = cat && typeof cat === "object" ? cat : FALLBACK_TIERS;
-    const key = tier === "admin" ? "admin" : (tier === "guest" ? "guest" : String(tier || "").toUpperCase());
-    const found = table[key] || FALLBACK_TIERS[key];
-    if (found) return found;
-    if (tier === "guest") return FALLBACK_TIERS.guest;
-    return { label: key || "Preview", aiDaily: 0, proxyDaily: 0, launchDaily: 0, devtools: false };
+    const key = tier === "admin" ? "admin" : "S";
+    return (FALLBACK_TIERS[key] || { label: "Standard", aiDaily: null, proxyDaily: null, launchDaily: null, devtools: false });
   }
   const DEV_MANAGER_EMAILS = ["sj320624@princetonisd.net", "t0uchgrass.4102@gmail.com"];
   function canonicalEmailClient(value) {
@@ -788,13 +773,8 @@
   }
   function isAdminUser() { return Boolean(state.user && state.user.isAdmin); }
   function canUseAI() { return Boolean(state.user && !state.user.localPreview); }
-  /* Limited Guest pass ("Continue as Guest"): Multi-AI Hub with 3 models, YouTube, and 1 movie.
-     Emails a Dev adds in Guest Mode sign in as full B-Tier instead. */
-  const GUEST_AI_MODEL_IDS = ["fast", "reasoning", "coding"];
-  const GUEST_ALLOWED_ROUTES = ["ai", "youtube", "movies"];
-  function isLimitedGuest() { return Boolean(state.user && state.user.tier === "guest" && !state.user.localPreview); }
-  function guestRouteAllowed(route) { return GUEST_ALLOWED_ROUTES.includes(route); }
-  /* Tiers are gone: every member gets every AI model, screen sharing and every page; owners get the Owner Panel. */
+  /* There are only two roles: Standard and Owner. A Standard account becomes Super Standard
+     once it has unlocked every AI model by signing in daily and using Nexus. Owners have all models. */
   const SELF_AI_MODEL_IDS = ["fast", "vision", "reasoning", "coding"];
   function isSelfTier() { return false; }
   const SELF_LOCKED_ROUTES = [];
@@ -904,18 +884,6 @@
     if (!state.token) {
       try { state.token = sessionStorage.getItem(LS.session) || ""; } catch { state.token = ""; }
     }
-    const savedPreview = lsGet(LS.guestPreview, null);
-    state.guestPreview = savedPreview && typeof savedPreview.adminToken === "string" && savedPreview.adminToken
-      && typeof savedPreview.email === "string" && savedPreview.email
-      && savedPreview.adminUser && typeof savedPreview.adminUser === "object"
-      ? {
-          email: String(savedPreview.email),
-          adminToken: savedPreview.adminToken,
-          adminProxyToken: typeof savedPreview.adminProxyToken === "string" ? savedPreview.adminProxyToken : "",
-          adminUser: savedPreview.adminUser,
-          at: Number(savedPreview.at || 0)
-        }
-      : null;
     loadMusicState();
     loadSimState();
     loadNotesState();
@@ -1875,12 +1843,12 @@
 
   function mergeUser(user) {
     if (!user || !user.email) return null;
-    const tier = ["admin", "B", "C", "F", "S", "guest"].includes(user.tier) ? user.tier : "F";
+    const tier = user.tier === "admin" ? "admin" : "S";
     const def = tierDefinition(tier);
     return {
       ...user,
       tier,
-      tierLabel: user.tierLabel || def.label || tier,
+      tierLabel: tier === "admin" ? (user.tierLabel || "Owner") : "Standard",
       isAdmin: tier === "admin",
       limits: {
         aiDaily: def.aiDaily == null ? null : def.aiDaily,
@@ -1891,10 +1859,22 @@
     };
   }
 
+  function resetAiModelCache() {
+    state.aiCatalog = [];
+    state.aiCatalogAt = 0;
+    state.aiUnlock = null;
+    try { localStorage.removeItem(LS.aiCatalog); } catch {}
+  }
+
   function applySession(data, options = {}) {
+    const prevEmail = state.user && state.user.email ? String(state.user.email).toLowerCase() : "";
     if (data.token) state.token = data.token;
     if (data.proxyToken) state.proxyToken = data.proxyToken;
-    if (data.user) state.user = mergeUser(data.user);
+    if (data.user) {
+      state.user = mergeUser(data.user);
+      const nextEmail = state.user && state.user.email ? String(state.user.email).toLowerCase() : "";
+      if (prevEmail && nextEmail && prevEmail !== nextEmail) resetAiModelCache();
+    }
     if (data.token && options.persist !== false) {
       try { localStorage.setItem(LS.session, state.token); } catch {}
     }
@@ -1905,40 +1885,11 @@
     if (state.devtoolsClock) { clearInterval(state.devtoolsClock); state.devtoolsClock = null; }
   }
 
-  /* ---------- Guest Mode preview (Dev Tools → park Dev, browse as a Guest) ---------- */
-
-  function guestPreviewActive() {
-    return Boolean(state.guestPreview && state.user && !state.user.localPreview && !state.user.isAdmin &&
-      (!state.guestPreview.email || String(state.user.email || "").toLowerCase() === String(state.guestPreview.email || "").toLowerCase()));
-  }
-  function saveGuestPreview() { lsSet(LS.guestPreview, state.guestPreview); }
-  function clearGuestPreview() {
-    state.guestPreview = null;
-    lsRemove(LS.guestPreview);
-    renderGuestPreviewBar();
-  }
-  function renderGuestPreviewBar() {
-    const host = dom.guestPreviewSlot;
-    if (!host) return;
-    if (!guestPreviewActive()) { host.innerHTML = ""; return; }
-    host.innerHTML = `<div class="guest-preview-bar" role="status">
-        ${icon("eye")}
-        <div class="guest-preview-text"><strong>Guest Mode</strong><span>Previewing as ${esc(state.guestPreview.email)} — they can now sign in with just this email, no code, as full B-Tier. Your Dev session is parked.</span></div>
-        <button type="button" class="btn btn-sm" data-guest-preview-action="exit">${icon("rotate-ccw")} Return to Dev</button>
-      </div>`;
-  }
-
   function handleSessionLost(message) {
     if (!state.token && !state.user) return;
     if (musicAudio) { try { musicAudio.pause(); } catch {} }
     state.player.playing = false;
     state.player.loading = false;
-    if (guestPreviewActive()) {
-      exitDevGuestMode({ message: message || "The Guest session ended." });
-      return;
-    }
-    state.guestPreview = null;
-    lsRemove(LS.guestPreview);
     stopHeartbeat();
     stopDevToolsPolling();
     stopAllSounds(true);
@@ -1949,6 +1900,7 @@
     closePalette();
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
     clearStoredSession();
+    resetAiModelCache();
     state.token = "";
     state.proxyToken = "";
     state.user = null;
@@ -1963,7 +1915,6 @@
     state.broadcast = null;
     state.screen.stop?.();
     stopScreenShare(false);
-    try { sessionStorage.removeItem("nexus.guestUnlockSeen"); } catch {}
     state.browser.currentUrl = "";
     state.browser.proxyUrl = "";
     state.browser.stack = [];
@@ -1974,7 +1925,6 @@
 
   function updateGateConnection() {
     if (!dom.gateHint || !dom.gatePreviewBtn) return;
-    if (state.guestCooldownUntil && state.guestCooldownUntil > Date.now()) return;
     const health = state.workerHealth;
     if (health.ok) {
       dom.gatePreviewBtn.hidden = true;
@@ -2022,8 +1972,6 @@
 
   function showGate(message = "") {
     if (dom.app) dom.app.hidden = true;
-    const guestBar = document.getElementById("guestBarSlot");
-    if (guestBar) { guestBar.hidden = true; guestBar.innerHTML = ""; }
     if (dom.gate) dom.gate.hidden = false;
     document.body.classList.remove("no-scroll");
     if (dom.loginError) {
@@ -2168,7 +2116,7 @@
       if (seq !== state.gateCheckSeq) return;
       state.gateCheckPending = false;
       state.gateCheck = res.ok && res.data && res.data.ok
-        ? { email: email.toLowerCase(), dev: Boolean(res.data.dev), guest: Boolean(res.data.guest), school: Boolean(res.data.school), override: res.data.override || "", blocked: res.data.blocked || "" }
+        ? { email: email.toLowerCase(), dev: Boolean(res.data.dev), school: Boolean(res.data.school), override: res.data.override || "", blocked: res.data.blocked || "" }
         : null;
       syncGateDevHint();
     }, 350);
@@ -2452,9 +2400,10 @@
 
   function applyRemoteTier(tier, tierLabel) {
     if (!state.user || state.user.localPreview) return;
-    if (!["admin", "B", "C", "F", "S", "guest"].includes(tier) || state.user.tier === tier) return;
+    const nextTier = tier === "admin" ? "admin" : "S";
+    if (state.user.tier === nextTier) return;
     const wasAdmin = isAdminUser();
-    state.user = mergeUser({ ...state.user, tier, tierLabel: tierLabel || tierDefinition(tier).label });
+    state.user = mergeUser({ ...state.user, tier: nextTier, tierLabel: tierLabel || (nextTier === "admin" ? "Owner" : "Standard") });
     rebuildActionIndex();
     renderSidebar();
     renderWorkspace();
@@ -2514,8 +2463,7 @@
     closePalette();
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
     clearStoredSession();
-    state.guestPreview = null;
-    lsRemove(LS.guestPreview);
+    resetAiModelCache();
     state.token = "";
     state.proxyToken = "";
     state.user = null;
@@ -2530,7 +2478,6 @@
     state.broadcast = null;
     state.screen.stop?.();
     stopScreenShare(false);
-    try { sessionStorage.removeItem("nexus.guestUnlockSeen"); } catch {}
     state.browser.currentUrl = "";
     state.browser.proxyUrl = "";
     state.browser.stack = [];
@@ -2658,35 +2605,25 @@
     }
     renderWorkspace();
     renderSidebar();
-    renderGuestBar();
     updateTopbarStatus();
     if (!state.ai.modelTouched && state.settings.defaultAiModel && aiModels().some(m => m.id === state.settings.defaultAiModel)) {
       state.ai.model = state.settings.defaultAiModel;
     }
     if (!window.location.hash || window.location.hash === "#" || window.location.hash === "#/") {
-      const firstRoute = isLimitedGuest() ? "#/ai" : "#/home";
-      try { history.replaceState(null, "", firstRoute); } catch { window.location.hash = firstRoute; }
+      try { history.replaceState(null, "", "#/home"); } catch { window.location.hash = "#/home"; }
     }
     initArcade();
     initPageTabs();
     handleRouteChange();
-    if (state.pendingGateUrl) {
-      const gateTarget = state.pendingGateUrl;
-      const gateQuery = state.pendingGateQuery || "";
-      state.pendingGateUrl = "";
-      state.pendingGateQuery = "";
-      setTimeout(() => { openGateQuickTarget(gateTarget, gateQuery); }, 150);
-    }
     // Non-critical setup runs after the first paint, never in front of it.
     afterPaint(() => {
       startHeartbeat();
       startCallWatch();
       aiDcConnect();
-      loadAiCatalog();
+      loadAiCatalog(true);
       maybeDailyHealthCheck();
       syncMusicRestore();
       playDevUnlockAnimation();
-      playGuestUnlockAnimation();
       maybeShowSpreadModal();
       handleAutoCloakOnBoot();
       consumeProxyContinue();
@@ -2748,32 +2685,6 @@
     setTimeout(remove, 2900);
   }
 
-  function playGuestUnlockAnimation() {
-    if (!state.user || state.user.tier !== "guest" || state.user.localPreview) return;
-    try {
-      if (sessionStorage.getItem("nexus.guestUnlockSeen") === "1") return;
-      sessionStorage.setItem("nexus.guestUnlockSeen", "1");
-    } catch {}
-    const overlay = document.createElement("div");
-    overlay.className = "guest-unlock";
-    overlay.setAttribute("role", "status");
-    overlay.setAttribute("aria-label", "Guest access granted");
-    overlay.innerHTML = `<div class="guest-unlock-bg" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-      <div class="guest-unlock-card">
-        <div class="guest-unlock-mark">${icon("sparkles")}</div>
-        <div class="guest-unlock-kicker">Nexus • Guest Access</div>
-        <div class="guest-unlock-title">Welcome in.</div>
-        <div class="guest-unlock-email">${esc(state.user.email)}</div>
-        <div class="guest-unlock-tag">Guest pass • 3 AI models, YouTube, 1 movie • tap to continue</div>
-        <div class="guest-unlock-bar"><span></span></div>
-      </div>`;
-    document.body.appendChild(overlay);
-    const remove = () => { if (overlay.isConnected) overlay.remove(); };
-    overlay.addEventListener("click", remove);
-    overlay.addEventListener("animationend", event => { if (event.animationName === "guestUnlockOut") remove(); });
-    setTimeout(remove, 3200);
-  }
-
   /* ---------- Sidebar and navigation ---------- */
 
   function navGroups() {
@@ -2822,17 +2733,16 @@
       </button>`;
     }
     const active = state.currentRoute === item.route || (item.route === "social" && ["youtube", "tiktok"].includes(state.currentRoute));
-    const guestLocked = isLimitedGuest() && !guestRouteAllowed(item.route);
     const selfLocked = isSelfTier() && SELF_LOCKED_ROUTES.includes(item.route);
     const featureLocked = featureRouteBlocked(item.route);
-    const locked = guestLocked || selfLocked || featureLocked || (item.lockedWhenPreview && !canUseAI());
-    const lockTitle = guestLocked ? "Locked" : (featureLocked ? "Not in your access code" : "Locked");
+    const locked = selfLocked || featureLocked || (item.lockedWhenPreview && !canUseAI());
+    const lockTitle = featureLocked ? "Not in your access code" : "Locked";
     const missedCalls = item.route === "calls" ? missedCallCount() : 0;
     const end = item.badge
       ? `<span class="nav-badge ${item.badgeClass || ""}">${esc(item.badge)}</span>`
       : (missedCalls ? `<span class="nav-badge nav-badge-calls" title="Missed calls">${missedCalls}</span>`
       : (locked ? `<span class="nav-lock" title="${attr(lockTitle)}">${icon("lock")}</span>` : `<span class="nav-chevron">${icon("chevron-right")}</span>`));
-    return `<button type="button" class="nav-item ${active ? "is-active" : ""} ${guestLocked || selfLocked ? "is-locked" : ""}" data-route="${attr(item.route)}" ${active ? 'aria-current="page"' : ""}>
+    return `<button type="button" class="nav-item ${active ? "is-active" : ""} ${selfLocked ? "is-locked" : ""}" data-route="${attr(item.route)}" ${active ? 'aria-current="page"' : ""}>
       ${icon(item.icon)}<span class="nav-text">${esc(item.label)}</span>${end}
     </button>`;
   }
@@ -2843,8 +2753,7 @@
       const itemsHtml = group.items.map(item => `
           ${navItemHtml(item)}
           ${Array.isArray(item.subs) ? `<div class="nav-sublinks">${item.subs.map(sub => {
-            const subLocked = isLimitedGuest() && !guestRouteAllowed(sub.route);
-            return `<button type="button" class="nav-sublink ${state.currentRoute === sub.route ? "is-active" : ""} ${subLocked ? "is-locked" : ""}" data-route="${attr(sub.route)}" ${state.currentRoute === sub.route ? 'aria-current="page"' : ""}>${icon(sub.icon)}${esc(sub.label)}${subLocked ? `<span class="nav-lock" title="Locked for Guest">${icon("lock")}</span>` : ""}</button>`;
+            return `<button type="button" class="nav-sublink ${state.currentRoute === sub.route ? "is-active" : ""}" data-route="${attr(sub.route)}" ${state.currentRoute === sub.route ? 'aria-current="page"' : ""}>${icon(sub.icon)}${esc(sub.label)}</button>`;
           }).join("")}</div>` : ""}
         `).join("");
       if (group.collapsible) {
@@ -2882,15 +2791,30 @@
     });
   }
 
+  function aiRoleLabel() {
+    if (state.user && state.user.isAdmin) return "Owner";
+    if (state.aiUnlock && state.aiUnlock.role === "super") return "Super Standard";
+    return "Standard";
+  }
+  function aiUnlockProgressText() {
+    const u = state.aiUnlock;
+    if (!u) return "";
+    if (u.role === "owner") return "Owner — every AI model is unlocked.";
+    if (u.role === "super") return "Super Standard — every AI model is unlocked.";
+    return `${Number(u.unlocked) || 0} of ${Number(u.total) || 0} AI models unlocked. Signing in each day unlocks ${Number(u.perDay) || 2}; every ${Number(u.perMessages) || 10} AI messages unlocks 1 more (${Number(u.nextUnlockIn) || 1} to go).`;
+  }
   function renderWorkspace() {
     const u = state.user;
     if (!u) return;
     const statusLine = u.localPreview ? "Local preview • no Worker" : (u.isAdmin ? "Owner • Owner Panel enabled" : "");
+    const roleLabel = aiRoleLabel();
     dom.workspaceEmail.textContent = u.email;
     dom.workspaceEmail.title = u.email;
-    dom.workspaceTier.innerHTML = u.localPreview ? `<span class="truncate">${esc(statusLine)}</span>` : (u.isAdmin ? `${tierBadge("admin", u.tierLabel || "Owner")}<span class="truncate">${esc(statusLine)}</span>` : `<span class="truncate">${esc(u.google ? "Signed in with Google" : "")}</span>`);
+    dom.workspaceTier.innerHTML = u.localPreview
+      ? `<span class="truncate">${esc(statusLine)}</span>`
+      : (u.isAdmin ? `${tierBadge("admin", u.tierLabel || "Owner")}<span class="truncate">${esc(statusLine)}</span>` : `<span class="truncate">${esc(roleLabel)}</span>`);
     dom.workspaceMenuEmail.textContent = u.email;
-    dom.workspaceMenuTier.innerHTML = [u.localPreview ? "Local preview" : "", u.google ? "Google" : ""].filter(Boolean).join(" • ") || "Signed in";
+    dom.workspaceMenuTier.innerHTML = [u.localPreview ? "Local preview" : roleLabel, u.google ? "Google" : ""].filter(Boolean).join(" • ") || "Signed in";
     const nameEl = document.getElementById("workspaceMenuName");
     if (nameEl) { nameEl.hidden = !u.displayName; nameEl.textContent = u.displayName || ""; }
     if (dom.workspaceAvatar) {
@@ -2898,7 +2822,6 @@
       if (pic) dom.workspaceAvatar.innerHTML = `<img src="${attr(pic)}" alt="" referrerpolicy="no-referrer">`;
       else dom.workspaceAvatar.textContent = String(u.displayName || u.email || "P").slice(0, 1).toUpperCase();
     }
-    renderGuestPreviewBar();
   }
 
   function settingsAccountHtml() {
@@ -2908,6 +2831,9 @@
     const avatar = pic
       ? `<span class="avatar avatar-lg"><img src="${attr(pic)}" alt="" referrerpolicy="no-referrer"></span>`
       : `<span class="avatar avatar-lg">${esc(initial)}</span>`;
+    const roleBadge = u.isAdmin
+      ? tierBadge("admin", u.tierLabel || "Owner")
+      : `<span class="badge ${state.aiUnlock && state.aiUnlock.role === "super" ? "badge-green" : "badge-blue"}">${esc(aiRoleLabel())}</span>`;
     return `<section class="settings-section">
       <h3>${icon("user")} Account</h3>
       <div class="account-card">
@@ -2915,10 +2841,10 @@
         <div class="account-meta">
           ${u.displayName ? `<strong>${esc(u.displayName)}</strong>` : ""}
           <span class="account-email">${esc(u.email || "")}</span>
-          <span class="cluster">${u.isAdmin ? tierBadge("admin", u.tierLabel || "Owner") : ""}${u.google ? `<span class="badge badge-green">${icon("check-circle", "icon icon-sm")} Google verified</span>` : ""}</span>
+          <span class="cluster">${roleBadge}${u.google ? `<span class="badge badge-green">${icon("check-circle", "icon icon-sm")} Google verified</span>` : ""}</span>
         </div>
       </div>
-      <p class="field-help">${u.google ? "Signed in with Google. Your name and profile picture come from your Google account." : "Signed in with your email."} Your email and profile show in the account menu at the top of the sidebar.</p>
+      <p class="field-help">${u.google ? "Signed in with Google. Your name and profile picture come from your Google account." : "Signed in with your email."} ${u.isAdmin ? "Owner accounts have every AI model." : aiUnlockProgressText()} Your email and profile show in the account menu at the top of the sidebar.</p>
     </section>`;
   }
 
@@ -3135,14 +3061,6 @@
       return;
     }
 
-    if (isLimitedGuest() && !guestRouteAllowed(route)) {
-      dom.view.innerHTML = guestLockedViewHtml(route);
-      decorateFullscreenTargets(dom.view);
-      renderMiniPlayer();
-      renderFocusMini();
-      if (previousScroll != null) window.scrollTo(0, previousScroll);
-      return;
-    }
     if (isSelfTier() && SELF_LOCKED_ROUTES.includes(route)) {
       dom.view.innerHTML = selfLockedViewHtml(route);
       decorateFullscreenTargets(dom.view);
@@ -3257,7 +3175,7 @@
     if (previousScroll != null) window.scrollTo(0, previousScroll);
   }
 
-  /* ---------- Limited Guest pass lock screen ---------- */
+  /* ---------- Self-code lock screen ---------- */
 
   function selfLockedViewHtml(route) {
     const title = ROUTE_TITLES[route] || "This page";
@@ -3273,27 +3191,6 @@
             <button type="button" class="btn btn-primary" data-route="home">${icon("home")} Back to Home</button>
             <button type="button" class="btn" data-route="ai">${icon("bot")} Multi-AI Hub</button>
             <button type="button" class="btn" data-action="signout">${icon("log-out")} Sign in with a code</button>
-          </div>
-        </div>
-      </section>
-    </div>`;
-  }
-
-  function guestLockedViewHtml(route) {
-    const title = ROUTE_TITLES[route] || "This page";
-    return `<div class="guest-locked-view">
-      ${pageHeadHtml(title, "Locked for the limited Guest pass.", "", "lock")}
-      <section class="card guest-locked-card">
-        <div class="empty-state">
-          ${icon("lock")}
-          <h3>${esc(title)} is locked for Guest</h3>
-          <p>The no-email Guest pass only includes the <strong>Multi-AI Hub</strong> with 3 AI models, <strong>YouTube</strong>, and <strong>1 movie</strong>. Everything else is locked.</p>
-          <p>Ask an owner to add your email in <strong>Guest Mode</strong> to sign in as full B-Tier with no code — every page and every AI model unlocked.</p>
-          <div class="cluster">
-            <button type="button" class="btn btn-primary" data-route="ai">${icon("bot")} Open Multi-AI Hub</button>
-            <button type="button" class="btn" data-route="youtube">${icon("play")} YouTube</button>
-            <button type="button" class="btn" data-route="movies">${icon("film")} Movies (1 free)</button>
-            <button type="button" class="btn" data-action="signout">${icon("log-out")} Sign in</button>
           </div>
         </div>
       </section>
@@ -3674,7 +3571,7 @@
         <section class="card card-quiet" aria-label="Honest limits">
           <div class="card-title">${icon("info")} Honest limits</div>
           <p class="trust-note">For public pages only. Do not enter passwords or payment details. This is not a VPN.</p>
-          <p class="field-help mt-2">Free proxy pages and free AI are best-effort and rate-limited. Some sites block proxies or need accounts. The no-email Guest pass is limited to the Multi-AI Hub (3 models), YouTube and 1 movie; every other tier is unlimited. Daily health checks run from the Worker cron.</p>
+          <p class="field-help mt-2">Free proxy pages and free AI are best-effort and rate-limited. Some sites block proxies or need accounts. Standard accounts start with half the AI models and unlock more every day they sign in; Owners have every model. Daily health checks run from the Worker cron.</p>
         </section>
       </div>`;
   }
@@ -4544,7 +4441,6 @@ button { padding: 9px 16px; border: 0; border-radius: 10px; background: #f97316;
     const continueList = movieProgressList(6);
     return `
       ${pageHeadHtml("Movies", "Full films play right here inside Nexus. No redirects, no new tabs: press a poster and the whole film starts in this page.", `<button type="button" class="btn btn-primary" data-movie-action="browse">${icon("film")} Browse all films</button>`, "film")}
-      ${isLimitedGuest() ? `<div class="notice is-info mt-2">${icon("lock")}<div><strong>Guest pass includes 1 movie.</strong> Watch any title below — the same film can be reopened and resumed. Ask an owner to add your email in Guest Mode for unlimited movies and every page unlocked.</div></div>` : ""}
       ${continueList.length ? `<section class="card mt-2" id="moviesContinueCard" aria-label="Continue watching">${movieProgressRowHtml()}</section>` : ""}
       <section class="card mt-2" id="moviesWatchlistCard" aria-label="Watchlist">${moviesWatchlistSectionHtml()}</section>
       <section class="card mt-2 achroma-movies-card" id="achromaMoviesSection" aria-label="Nexus Movies">
@@ -9774,11 +9670,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     return seen ? `Last seen ${friendLastSeenText(seen)}` : "Offline";
   }
   function friendsViewHtml() {
-    const head = pageHeadHtml("Friends", "Add friends by their exact email, accept or decline requests, and see when accepted friends are online.", isGuestSessionUser() ? "" : `<button type="button" class="btn" data-friends-action="refresh" ${state.friends.loading ? "disabled" : ""}>${icon("refresh-cw")} Refresh</button>`, "users");
-    if (isGuestSessionUser()) {
-      return `${head}
-        <div class="empty-state">${icon("users")}<h3>Sign in to add friends.</h3><p>You are using Guest mode on this device. Sign in with your email to add friends, send requests, and see who is online.</p><button type="button" class="btn btn-primary" data-friends-action="signin">${icon("user-check")} Sign in</button></div>`;
-    }
+    const head = pageHeadHtml("Friends", "Add friends by their exact email, accept or decline requests, and see when accepted friends are online.", `<button type="button" class="btn" data-friends-action="refresh" ${state.friends.loading ? "disabled" : ""}>${icon("refresh-cw")} Refresh</button>`, "users");
     const data = friendsData();
     const friends = Array.isArray(data.friends) ? data.friends : [];
     const incoming = Array.isArray(data.incoming) ? data.incoming : [];
@@ -9848,7 +9740,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   }
   function startFriendsPolling() {
     stopFriendsPolling();
-    if (currentRoute() !== "friends" || isGuestSessionUser()) return;
+    if (currentRoute() !== "friends") return;
     state.friends.timer = setInterval(() => {
       if (currentRoute() === "friends" && !document.hidden) loadFriends({ silent: true });
     }, 60000);
@@ -9863,13 +9755,6 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   }
   async function loadFriends(options = {}) {
     if (!state.user || !state.token) return;
-    if (isGuestSessionUser()) {
-      state.friends.data = null;
-      state.friends.loading = false;
-      state.friends.error = "";
-      renderFriendsViewIfOpen(true);
-      return;
-    }
     if (state.friends.loading) return;
     state.friends.loading = true;
     if (!options.silent) renderFriendsViewIfOpen(true);
@@ -9910,7 +9795,6 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     }
   }
   async function handleFriendsAction(action, el) {
-    if (action === "signin") { signOut("Signed out of Guest mode."); return; }
     if (action === "refresh") { loadFriends(); return; }
     const email = String(el.dataset.email || "").trim().toLowerCase();
     if (action === "call") { nexusCallStart(email); return; }
@@ -11147,9 +11031,6 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     } else if (t.answer) {
       tutorHtml = `<div class="msg is-assistant reader-tutor-answer"><div class="msg-bubble">${renderMarkdown(t.answer)}</div><div class="msg-meta">${icon("sparkles", "icon icon-sm")} Page Tutor${t.model ? ` • ${esc(t.model)}` : ""}${t.provider ? ` • ${esc(t.provider)}` : ""}</div></div>`;
     }
-    const guestNote = state.user && !state.user.localPreview && (state.user.tier === "guest")
-      ? `<p class="field-help reader-guest-note">Guest session — Page Tutor uses the free guest AI allowance. Save progress with an account by signing in with an email.</p>`
-      : "";
     const speech = readerSpeechSupported();
     return `<div class="reader-head">
         <div class="reader-title"><strong>${esc(r.title || hostLabel(r.url))}</strong><span>${esc(r.site || hostLabel(r.url))} • ${esc(r.minutes || 1)} min read</span></div>
@@ -11170,7 +11051,6 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       <div class="reader-tutor">
         <div class="reader-tutor-head">${icon("sparkles")} <strong>Page Tutor</strong> <span class="small muted">Asks the free AI only when you press a button. Sends up to 6,000 characters of the page text.</span></div>
         <div class="cluster">${tutorButtons}</div>
-        ${guestNote}
         <div class="reader-tutor-out" aria-live="polite">${tutorHtml}</div>
       </div>
       <div class="reader-body" style="font-size:${(15 * (r.fontSize || 1)).toFixed(1)}px">${paragraphs || `<p>${esc(r.text || "")}</p>`}</div>
@@ -11802,6 +11682,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         kind: m.kind === "image" || m.kind === "vision" ? m.kind : "text",
         icon: "bot", description: m.description || "", provider: m.provider || "",
         needsKey: m.needsKey || "", free: m.free !== false,
+        locked: m.locked === true && !(state.aiUnlock && state.aiUnlock.role === "owner"),
         level: typeof m.level === "number" ? m.level : undefined,
         coding: typeof m.coding === "number" ? m.coding : undefined,
         reasoning: typeof m.reasoning === "number" ? m.reasoning : undefined,
@@ -11815,13 +11696,63 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       out.push({ id: m.id, name: m.name, kind: "text", icon: "cpu", description: m.note, provider: "On this device", needsKey: "", free: true, local: true, size: m.size, repo: m.repo });
     });
     if (aiByokReady() && !seen.has("byok")) out.push(aiByokEntry());
-    if (isLimitedGuest()) {
-      return GUEST_AI_MODEL_IDS.map(id => out.find(m => m.id === id)).filter(Boolean);
-    }
     if (isSelfTier()) {
       return SELF_AI_MODEL_IDS.map(id => out.find(m => m.id === id)).filter(Boolean);
     }
     return out;
+  }
+  function aiModelLocked(model) { return Boolean(model && model.locked && !(state.aiUnlock && state.aiUnlock.role === "owner")); }
+  function showModelUnlockReveal(models = [], justSuper = false) {
+    const list = Array.isArray(models) ? models.filter(m => m && m.name) : [];
+    const isSuper = Boolean(justSuper);
+    if (!list.length && !isSuper) return;
+    const existing = document.getElementById("modelUnlockOverlay");
+    if (existing) existing.remove();
+    const overlay = document.createElement("div");
+    overlay.id = "modelUnlockOverlay";
+    overlay.className = `model-unlock ${isSuper ? "is-super" : ""}`;
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-label", isSuper ? "Every AI model unlocked — Super Standard" : "New AI models unlocked");
+    overlay.innerHTML = `
+      <div class="model-unlock-rays" aria-hidden="true">${Array.from({ length: 12 }).map((_, i) => `<i style="--i:${i}"></i>`).join("")}</div>
+      <div class="model-unlock-card">
+        <div class="model-unlock-mark">${icon(isSuper ? "sparkles" : "unlock")}</div>
+        <div class="model-unlock-kicker">${isSuper ? "Super Standard" : "Daily unlock"}</div>
+        <div class="model-unlock-title">${isSuper ? "Every model unlocked." : `New model${list.length === 1 ? "" : "s"} unlocked`}</div>
+        ${isSuper ? `<p class="model-unlock-sub">You have unlocked every AI model Nexus offers. Welcome to Super Standard.</p>` : ""}
+        ${list.length ? `<div class="model-unlock-list">${list.slice(0, 8).map((m, i) => `<span class="model-unlock-chip" style="--d:${i}">${esc(m.name)}${m.provider ? `<small>${esc(m.provider)}</small>` : ""}</span>`).join("")}</div>` : ""}
+        ${list.length > 8 ? `<p class="model-unlock-more">+${list.length - 8} more</p>` : ""}
+        <button type="button" class="btn btn-primary model-unlock-btn">${isSuper ? "Let's go" : "Nice"}</button>
+      </div>`;
+    document.body.appendChild(overlay);
+    const close = () => { if (overlay.isConnected) overlay.remove(); };
+    overlay.addEventListener("click", event => { if (event.target === overlay || event.target.closest(".model-unlock-btn")) close(); });
+    setTimeout(close, isSuper ? 7000 : 5200);
+  }
+  async function refreshAiUnlock(force = false) {
+    if (!state.token || !state.user || state.user.localPreview || isAdminUser() || state.aiUnlockLoading) return;
+    if (!force && state.aiUnlock && Date.now() - (state.aiUnlockAt || 0) < 4000) return;
+    state.aiUnlockLoading = true;
+    try {
+      const res = await apiFetch("/api/ai/unlock", { timeoutMs: 16000, quiet: true, skipAuthHandling: true });
+      if (res.ok && res.data && res.data.ok && res.data.unlock) {
+        const prevRole = state.aiUnlock && state.aiUnlock.role;
+        state.aiUnlock = res.data.unlock;
+        state.aiUnlockAt = Date.now();
+        const newly = Array.isArray(res.data.newlyUnlocked) ? res.data.newlyUnlocked : [];
+        if (newly.length) {
+          const ids = new Set(newly.map(m => m.id));
+          state.aiCatalog = (state.aiCatalog || []).map(m => ids.has(m.id) ? { ...m, locked: false } : m);
+          renderAIPanels({ scroll: false });
+          renderWorkspace();
+          showModelUnlockReveal(newly, Boolean(res.data.justSuper) || state.aiUnlock.role === "super");
+        } else if (res.data.justSuper || prevRole !== state.aiUnlock.role) {
+          renderWorkspace();
+          if (res.data.justSuper && state.aiUnlock.role === "super") showModelUnlockReveal([], true);
+        }
+      }
+    } catch {}
+    finally { state.aiUnlockLoading = false; }
   }
   async function loadAiCatalog(force = false) {
     if (!state.token || state.aiCatalogLoading) return;
@@ -11830,12 +11761,17 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     try {
       const res = await apiFetch("/api/ai/models", { timeoutMs: 16000, quiet: true, skipAuthHandling: true });
       if (res.ok && res.data && res.data.ok && Array.isArray(res.data.models)) {
-        state.aiCatalog = res.data.models.filter(m => m && typeof m.id === "string" && typeof m.name === "string").slice(0, 400);
+        state.aiCatalog = res.data.models.filter(m => m && typeof m.id === "string" && typeof m.name === "string").map(m => ({ ...m, locked: m.locked === true })).slice(0, 400);
         state.aiCatalogAt = Date.now();
         lsSet(LS.aiCatalog, { at: state.aiCatalogAt, models: state.aiCatalog });
-        if (!aiModels().some(m => m.id === state.ai.model)) state.ai.model = "fast";
+        if (res.data.unlock) { state.aiUnlock = res.data.unlock; state.aiUnlockAt = Date.now(); }
+        const available = aiModels().filter(m => !aiModelLocked(m));
+        if (!available.some(m => m.id === state.ai.model)) state.ai.model = available.some(m => m.id === "fast") ? "fast" : (available[0] ? available[0].id : "fast");
         renderAIPanels({ scroll: false });
-        logClient("info", `Loaded ${state.aiCatalog.length} free AI models`);
+        renderWorkspace();
+        const newly = Array.isArray(res.data.newlyUnlocked) ? res.data.newlyUnlocked : [];
+        if (newly.length || res.data.justSuper) showModelUnlockReveal(newly, Boolean(res.data.justSuper));
+        logClient("info", `Loaded ${state.aiCatalog.length} AI models (${state.aiCatalog.filter(m => !m.locked).length} unlocked)`);
       }
     } catch {}
     finally { state.aiCatalogLoading = false; }
@@ -11844,9 +11780,8 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     return aiModels().find(m => m.id === state.ai.model) || aiModels()[0] || { id: "fast", name: "Fast General AI", kind: "text", description: "" };
   }
   function aiQuotaText() {
-    if (isLimitedGuest()) return "Guest pass • 3 AI models • Fast General, Homework & Study, Coding";
     const def = tierDefinition(getUserTier());
-    if (def.aiDaily == null) return `Unlimited AI • ${aiModels().length} free AIs • 0 credits needed`;
+    if (def.aiDaily == null) return `Unlimited AI • ${aiModels().filter(m => !aiModelLocked(m)).length} of ${aiModels().length} AIs unlocked • 0 credits needed`;
     const usage = state.user?.usage?.ai || {};
     const limit = Number(def.aiDaily);
     if (Number.isFinite(Number(usage.remaining))) return `${Math.max(0, Number(usage.remaining))} of ${limit} AI messages left today • resets 00:00 UTC`;
@@ -11856,10 +11791,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   function aiModelMetaText() {
     const model = currentAIModel();
     const bits = [model.description || model.short || ""];
-    if (model.local) {
-      const limitNote = getUserTier() === "C" && tierDefinition("C").aiDaily != null ? " Replies from on-device models don't count toward your daily AI limit." : "";
-      bits.push(`Runs privately on this device — first use downloads about ${model.size} once into this browser, then it works without the server.${limitNote}`);
-    }
+    if (model.local) bits.push(`Runs privately on this device — first use downloads about ${model.size} once into this browser, then it works without the server.`);
     if (model.id === "byok") bits.push("Your own OpenAI-compatible API, called straight from this device. Change the address, model or key with AI keys.");
     if (model.kind === "vision") {
       const hasServerAI = Boolean(state.workerHealth.data && state.workerHealth.data.aiBinding);
@@ -11870,11 +11802,9 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (model.needsKey === "pollinations") bits.push("Add a free Pollinations key in Settings (no credits needed for free models) — otherwise the built-in free AIs answer instead.");
     if (model.needsKey === "freebuff") bits.push(state.keys.freebuff ? "Freebuff has a per-token request limit — if it is busy, the other free AIs answer instead." : "Add a token from a free freebuff.com account in Settings — without it the built-in free AIs answer instead.");
     if (model.provider) bits.push(`${model.provider} • no credits needed`);
-    if (getUserTier() === "C" && tierDefinition("C").aiDaily != null) bits.push(`C-Tier limit: ${tierDefinition("C").aiDaily} messages/day.`);
-    if (isLimitedGuest()) bits.push("Guest includes 3 AI models — ask an owner to add your email in Guest Mode to unlock every AI model and every page.");
-    if (isSelfTier()) bits.push("Normal emails include the mid AI models (Fast General, Vision, Homework & Study, Coding Assistant) and screen sharing — an owner email unlocks every AI model.");
     if (model.id === "nova") bits.push("Nova is Nexus's coding-agent persona on the free cloud models: ask it to build or fix code, use file: blocks to open the files in Workspace, and press Image to make a picture. Owner emails get Unlimited run.");
     if (model.provider === "Nexus Cloud") bits.push("Nexus Cloud model — free, no key, with automatic fallback across providers.");
+    if (state.aiUnlock && !isAdminUser()) bits.push(aiUnlockProgressText());
     return bits.filter(Boolean).join(" ");
   }
   function aiModelOptionsHtml() {
@@ -11894,7 +11824,8 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       const opts = groups.get(key).map(model => {
         const tag = model.kind === "vision" ? " • Vision" : (model.kind === "image" ? " • Image" : "");
         const keyHint = model.local ? ` • ${model.size}` : (model.needsKey ? (model.id === "byok" ? "" : " • free key") : "");
-        return `<option value="${attr(model.id)}" ${state.ai.model === model.id ? "selected" : ""}>${esc(model.name)}${tag}${keyHint}</option>`;
+        const locked = aiModelLocked(model);
+        return `<option value="${attr(model.id)}" ${state.ai.model === model.id ? "selected" : ""}${locked ? ' disabled="disabled"' : ""}>${esc(model.name)}${tag}${keyHint}${locked ? " • Locked" : ""}</option>`;
       }).join("");
       const groupLabel = key === "On this device" ? "On this device — private, no server" : (key === "Bring your own AI" ? "Your own API key (BYOK)" : `${key} — free`);
       return `<optgroup label="${attr(groupLabel)}">${opts}</optgroup>`;
@@ -11905,15 +11836,17 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const kindTag = model.kind === "vision" ? "Reads images" : (model.kind === "image" ? "Makes images" : "");
     const source = model.local ? `On-device · ${model.size || ""}` : (model.provider || "Nexus");
     const isCurrent = state.ai.model === model.id;
-    const tags = [kindTag, model.local ? "Private" : "Free", model.needsKey ? `${model.needsKey} key` : "", model.context ? `${model.context} context` : ""].filter(Boolean);
+    const locked = aiModelLocked(model);
+    const tags = [locked ? "Locked" : "", kindTag, model.local ? "Private" : "Free", model.needsKey ? `${model.needsKey} key` : "", model.context ? `${model.context} context` : ""].filter(Boolean);
     const scores = [["Level", model.level], ["Coding", model.coding], ["Reasoning", model.reasoning], ["Speed", model.speed]].filter(([, v]) => typeof v === "number");
     const scoreHtml = scores.length
       ? `<div class="ai-catalog-scores">${scores.map(([label, value]) => `<span class="ai-score"><span class="ai-score-bar" aria-hidden="true">${[1,2,3,4,5].map(n => `<i class="${n <= value ? "is-on" : ""}"></i>`).join("")}</span>${esc(label)} ${value}/5</span>`).join("")}</div>`
       : "";
-    return `<div class="ai-catalog-card ${isCurrent ? "is-current" : ""}">
-      <div class="ai-catalog-head"><span class="ai-catalog-avatar">${esc(String(model.name || "A").trim().slice(0, 1).toUpperCase())}</span><div class="ai-catalog-title"><strong>${esc(model.name)}</strong><span>${esc(source)}${model.context ? ` · ${esc(model.context)} context` : ""}</span></div><span class="spacer"></span>${isCurrent ? `<span class="badge badge-blue">Current</span>` : `<button type="button" class="btn btn-sm btn-primary" data-ai-action="pick-model" data-model-id="${attr(model.id)}">Chat with</button>`}</div>
+    return `<div class="ai-catalog-card ${isCurrent ? "is-current" : ""} ${locked ? "is-locked" : ""}">
+      <div class="ai-catalog-head"><span class="ai-catalog-avatar">${esc(String(model.name || "A").trim().slice(0, 1).toUpperCase())}</span><div class="ai-catalog-title"><strong>${esc(model.name)}</strong><span>${esc(source)}${model.context ? ` · ${esc(model.context)} context` : ""}</span></div><span class="spacer"></span>${locked ? `<span class="badge badge-locked">${icon("lock", "icon icon-sm")} Locked</span>` : (isCurrent ? `<span class="badge badge-blue">Current</span>` : `<button type="button" class="btn btn-sm btn-primary" data-ai-action="pick-model" data-model-id="${attr(model.id)}">Chat with</button>`)}</div>
       ${scoreHtml}
       ${model.description ? `<p class="field-help">${esc(model.description)}</p>` : ""}
+      ${locked ? `<p class="field-help">Use Nexus to unlock this model — every day you sign in unlocks more, and every ${Number(state.aiUnlock && state.aiUnlock.perMessages) || 10} AI messages unlocks one more.</p>` : ""}
       ${tags.length ? `<div class="chip-row">${tags.map(t => `<span class="chip">${esc(t)}</span>`).join("")}</div>` : ""}
     </div>`;
   }
@@ -11937,9 +11870,28 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (count) count.textContent = `${models.length} of ${aiModels().length} models`;
     host.innerHTML = models.length ? models.map(aiModelCatalogCardHtml).join("") : `<div class="empty-state">${icon("search")}<h3>No models match</h3><p>Try another word or clear the filter.</p></div>`;
   }
+  function aiUnlockBannerHtml() {
+    const u = state.aiUnlock;
+    if (!u) return "";
+    if (u.role === "owner" || u.role === "super") {
+      return `<div class="ai-unlock-banner is-done">${icon(u.role === "super" ? "sparkles" : "shield", "icon icon-sm")}<div><strong>${u.role === "super" ? "Super Standard" : "Owner"}</strong><span>Every AI model is unlocked.</span></div></div>`;
+    }
+    const total = Number(u.total) || 0;
+    const unlocked = Math.min(total, Number(u.unlocked) || 0);
+    const pct = total ? Math.round((unlocked / total) * 100) : 0;
+    return `<div class="ai-unlock-banner">
+      ${icon("unlock", "icon icon-sm")}
+      <div class="ai-unlock-text">
+        <strong>${unlocked} of ${total} models unlocked</strong>
+        <span>Every day you sign in unlocks ${Number(u.perDay) || 2} models. Every ${Number(u.perMessages) || 10} AI messages unlocks 1 more — ${Number(u.nextUnlockIn) || 1} to go. Unlock every model to become Super Standard.</span>
+        <span class="ai-unlock-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
+      </div>
+    </div>`;
+  }
   function openAIModelCatalog() {
     const filters = [["all", "All"], ["free", "Free cloud"], ["local", "On-device"], ["vision", "Reads images"], ["byok", "Needs a key"]];
     const body = `<div class="ai-catalog">
+      ${aiUnlockBannerHtml()}
       <p class="field-help" style="margin-bottom:8px">Every model Nexus can chat with right now — free cloud providers, on-device models that run privately in this browser, and your own API key. Pick one to start chatting.</p>
       <div class="input-group"><input class="field" id="aiModelSearch" type="search" maxlength="60" placeholder="Search all models…" value="${attr(state.ai.catalogQuery || "")}" aria-label="Search models" autocomplete="off"></div>
       <div class="chip-row" style="margin-top:8px">${filters.map(([id, label]) => `<button type="button" class="chip ${(state.ai.catalogFilter || "all") === id ? "is-active" : ""}" data-ai-action="catalog-filter" data-filter="${attr(id)}">${esc(label)}</button>`).join("")}<span class="spacer"></span><span class="muted small" id="aiModelCount"></span></div>
@@ -12121,7 +12073,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       if (state.ai.screenEngine === "ocr") { sendScreenOcr(data, ""); return; }
       state.ai.pendingImage = data;
       state.ai.pendingName = "Screen auto-read";
-      if (!isLimitedGuest()) state.ai.model = "vision";
+      state.ai.model = "vision";
       sendAIMessage(screenAIPrompt(""));
     }, 1000);
   }
@@ -12396,7 +12348,9 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   }
 
   function setAIModel(id) {
-    if (!aiModels().some(m => m.id === id)) return;
+    const picked = aiModels().find(m => m.id === id);
+    if (!picked) return;
+    if (aiModelLocked(picked)) { toast("That model is locked — keep using Nexus or sign in tomorrow to unlock it.", "info", 2800); return; }
     state.ai.model = id;
     state.ai.modelTouched = true;
     renderAIPanels({ scroll: false, focusInput: true });
@@ -12423,9 +12377,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (!prompt) { toast("Write a message first.", "warn"); return; }
     let image = state.ai.pendingImage || "";
     let model = state.ai.model;
-    if (isLimitedGuest()) {
-      if (!GUEST_AI_MODEL_IDS.includes(model)) model = "fast";
-    } else if (isSelfTier()) {
+    if (isSelfTier()) {
       if (!SELF_AI_MODEL_IDS.includes(model)) model = "fast";
       if (image && model !== "vision") { model = "vision"; state.ai.model = "vision"; }
     } else {
@@ -12501,6 +12453,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         state.ai.lastRequest = null;
         saveAICurrentChat();
         if (payload.model === "nova") novaScheduleContinue(text);
+        refreshAiUnlock();
       } catch (err) {
         const message = (err && err.message) ? String(err.message) : "The request failed. Try again.";
         state.ai.messages.push({ role: "assistant", content: message, error: true, at: Date.now() });
@@ -12566,6 +12519,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       logClient("ok", `AI reply via ${res.data.provider || "provider"}`);
       saveAICurrentChat();
       if (payload.model === "nova") novaScheduleContinue(res.data.text || "");
+      refreshAiUnlock();
     } else {
       const data = res.data || {};
       let message = data.error || (res.networkError ? "Could not reach the Worker. Check your connection and try again." : "The AI request failed. Try again.");
@@ -12679,7 +12633,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       toast((err && err.message) || "Screen OCR failed — using the vision model instead.", "warn", 3200);
       state.ai.pendingImage = dataUrl;
       state.ai.pendingName = "Screen capture";
-      if (!isLimitedGuest()) state.ai.model = "vision";
+      state.ai.model = "vision";
       sendAIMessage(screenAIPrompt(typed));
       return;
     }
@@ -12688,13 +12642,13 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       toast("No readable text found — asking the vision model instead.", "info", 2600);
       state.ai.pendingImage = dataUrl;
       state.ai.pendingName = "Screen capture";
-      if (!isLimitedGuest()) state.ai.model = "vision";
+      state.ai.model = "vision";
       sendAIMessage(screenAIPrompt(typed));
       return;
     }
     const current = state.ai.model;
     if (current === "vision" || current === "image") {
-      state.ai.model = isLimitedGuest() ? "fast" : "fast";
+      state.ai.model = "fast";
     }
     state.ai.draft = "";
     sendAIMessage(`${screenAIPrompt(typed)}\n\nText read from the screen:\n${text.slice(0, 6000)}`);
@@ -12740,7 +12694,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       const dataUrl = await prepareImageFile(file);
       state.ai.pendingImage = dataUrl;
       state.ai.pendingName = clamp(file.name || "Image attached", 60);
-      if (state.ai.model !== "vision" && !isLimitedGuest()) state.ai.model = "vision";
+      if (state.ai.model !== "vision") state.ai.model = "vision";
       if (state.ai.drawerOpen || currentRoute() === "ai") renderAIPanels({ scroll: false, focusInput: true });
       else openAIDrawer({ focus: true });
       toast("Image attached. Ask a question about it.", "success", 2200);
@@ -12853,7 +12807,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     }
     state.ai.pendingImage = data;
     state.ai.pendingName = "Screen capture";
-    if (!isLimitedGuest()) state.ai.model = "vision";
+    state.ai.model = "vision";
     sendAIMessage(screenAIPrompt(typed));
   }
 
@@ -12883,7 +12837,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       }
       state.ai.pendingImage = data;
       state.ai.pendingName = "Active tab capture";
-      if (!isLimitedGuest()) state.ai.model = "vision";
+      state.ai.model = "vision";
       state.ai.draft = "";
       sendAIMessage(screenAIPrompt(""));
       toast("Screenshot sent to Multi-AI", "success", 2400);
@@ -13530,7 +13484,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         <div class="stack">
           <section class="card" aria-label="Whitelist" id="devWhitelistCard">
             <div class="card-title">${icon("user-check")} Whitelist <span class="spacer"></span><span class="badge">Owner Tools</span><span class="badge" id="devWhitelistCount">—</span></div>
-            <p class="field-help" style="margin-bottom:10px">Type an email to whitelist it. Whitelisted emails are normal accounts: they sign in with just their email like everyone else, and they are always let in when whitelist-only mode is on. Everyone who was in Guest Mode before is already here.</p>
+            <p class="field-help" style="margin-bottom:10px">Type an email to whitelist it. Whitelisted emails are normal Standard accounts: they sign in with just their email like everyone else, and they are always let in when whitelist-only mode is on.</p>
             <form class="input-group" id="devWhitelistForm" style="margin-bottom:8px" autocomplete="off">
               <input class="field" id="devWhitelistEmail" type="email" placeholder="name@example.com — email to whitelist" aria-label="Email to whitelist" required>
               <button type="submit" class="btn btn-primary" ${isDevManagerUser() ? "" : "disabled"} title="${isDevManagerUser() ? "Add this email to the whitelist" : "Owner Tools — owners only"}">${icon("plus")} Add to whitelist</button>
@@ -13750,16 +13704,6 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         const email = emailOf(text);
         if (!email) { ok = false; out = "Include an email, e.g. whitelist name@example.com"; }
         else { const r = await devAdminAction({ action: head, email }); ok = r.ok; out = r.ok ? `${head}: ${email}` : r.error; }
-      }
-      else if (head === "guest") {
-        const email = emailOf(text);
-        const sub = (words[1] || "").toLowerCase();
-        if (!email) { ok = false; out = "Include an email, e.g. whitelist name@example.com"; }
-        else {
-          const action = /remove|off|delete/.test(sub) ? "unwhitelist" : "whitelist";
-          const r = await devAdminAction({ action, email });
-          ok = r.ok; out = r.ok ? `${action === "whitelist" ? "Whitelisted" : "Removed from whitelist"}: ${email}` : r.error;
-        }
       }
       else if (head === "tier") {
         const email = emailOf(text);
@@ -15834,7 +15778,9 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     }
     if (action === "pick-model") {
       const id = el.dataset.modelId || "";
-      if (!aiModels().some(m => m.id === id)) return;
+      const picked = aiModels().find(m => m.id === id);
+      if (!picked) return;
+      if (aiModelLocked(picked)) { toast("That model is locked — keep using Nexus or sign in tomorrow to unlock it.", "info", 2800); return; }
       state.ai.model = id;
       state.ai.modelTouched = true;
       closeModal();
@@ -16304,99 +16250,6 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     }
   }
 
-  async function enterDevGuestMode(rawEmail) {
-    if (!isAdminUser() || state.devtools.busy || state.user.localPreview) return;
-    const email = String(rawEmail || "").trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("Enter a valid email address to preview in Guest mode.", "error", 3400); return; }
-    state.devtools.busy = true;
-    const res = await apiFetch("/api/admin/guest-mode", { method: "POST", body: { email }, timeoutMs: 18000 });
-    state.devtools.busy = false;
-    if (!res.ok || !res.data || !res.data.ok || !res.data.token || !res.data.user) {
-      toast(res.data && res.data.error ? res.data.error : "Could not enter Guest mode.", "error", 3800);
-      return;
-    }
-    state.guestPreview = {
-      email: res.data.user.email || email,
-      adminToken: state.token,
-      adminProxyToken: state.proxyToken || "",
-      adminUser: { email: state.user.email, tier: state.user.tier, tierLabel: state.user.tierLabel, isAdmin: state.user.isAdmin },
-      at: Date.now()
-    };
-    saveGuestPreview();
-    try { localStorage.setItem(LS.session, res.data.token); } catch {}
-    state.token = res.data.token;
-    state.proxyToken = res.data.proxyToken || "";
-    state.user = mergeUser(res.data.user);
-    state.ai.messages = [];
-    state.ai.draft = "";
-    state.ai.pendingImage = "";
-    state.ai.pendingName = "";
-    state.ai.lastRequest = null;
-    state.devtools.data = null;
-    state.devtools.lastCodes = [];
-    stopDevToolsPolling();
-    stopHeartbeat();
-    if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
-    closeSidebar();
-    try { sessionStorage.removeItem("nexus.guestUnlockSeen"); } catch {}
-    logClient("info", `Guest Mode on — previewing as ${state.user.email}`);
-    rebuildActionIndex();
-    renderSidebar();
-    renderWorkspace();
-    updateTopbarStatus();
-    navigate("home");
-    handleRouteChange();
-    startHeartbeat();
-    maybeDailyHealthCheck();
-    playGuestUnlockAnimation();
-    toast(`Guest Mode — previewing as ${state.user.email}`, "info", 3600);
-  }
-
-  async function exitDevGuestMode(options = {}) {
-    const parked = state.guestPreview;
-    if (!parked || !parked.adminToken) return;
-    stopHeartbeat();
-    stopDevToolsPolling();
-    state.token = parked.adminToken;
-    state.proxyToken = parked.adminProxyToken || "";
-    state.user = mergeUser(parked.adminUser);
-    state.guestPreview = null;
-    lsRemove(LS.guestPreview);
-    try { localStorage.setItem(LS.session, state.token); } catch {}
-    try { sessionStorage.removeItem("nexus.guestUnlockSeen"); } catch {}
-    state.ai.messages = [];
-    state.ai.draft = "";
-    state.ai.pendingImage = "";
-    state.ai.pendingName = "";
-    state.ai.lastRequest = null;
-    state.devtools.data = null;
-    state.devtools.lastCodes = [];
-    const res = await apiFetch("/api/auth/me", { timeoutMs: 12000, quiet: true, skipAuthHandling: true });
-    if (res.ok && res.data && res.data.ok && res.data.user) {
-      applySession(res.data);
-    } else {
-      clearStoredSession();
-      state.token = "";
-      state.proxyToken = "";
-      state.user = null;
-      renderGuestPreviewBar();
-      logClient("warn", "Owner session could not be restored; sign in again with an owner email.");
-      showGate("Your owner session ended. Sign in again with your owner email.");
-      return;
-    }
-    rebuildActionIndex();
-    renderSidebar();
-    renderWorkspace();
-    updateTopbarStatus();
-    startHeartbeat();
-    if (currentRoute() === "devtools") {
-      startDevToolsPolling();
-      renderRoute({ preserveScroll: true });
-    }
-    logClient("ok", `Returned to Dev as ${state.user.email}`);
-    toast(options.message ? `Guest Mode ended — ${options.message} Back to Dev.` : "Back to Dev.", options.message ? "warn" : "success", options.message ? 4400 : 2400);
-  }
-
   function handleDevAction(action, el) {
     const email = el.dataset.email || "";
     if (action === "whitelist-remove") {
@@ -16449,12 +16302,10 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       openUserActionModal(input ? input.value : "");
       return;
     }
-    if (["blacklist", "unblacklist", "whitelist", "unwhitelist", "add-guest", "remove-guest"].includes(action)) {
+    if (["blacklist", "unblacklist", "whitelist", "unwhitelist"].includes(action)) {
       const messages = {
         blacklist: "User blacklisted and kicked", unblacklist: "User removed from blacklist",
-        whitelist: "User whitelisted", unwhitelist: "User removed from whitelist",
-        "add-guest": "Added to Guest Mode — they can now sign in with no code",
-        "remove-guest": "Guest Mode access removed"
+        whitelist: "User whitelisted", unwhitelist: "User removed from whitelist"
       };
       performAdminAction({ action, email }, { closeModal: true, successMessage: messages[action] });
       return;
@@ -16705,11 +16556,6 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     if (copyEl) { copyText(copyEl.dataset.copy || "", copyEl.dataset.copyLabel || "Copied to clipboard"); return; }
 
     if (target.closest("[data-broadcast-dismiss]")) { dismissBroadcast(); return; }
-    const guestPreviewAction = target.closest("[data-guest-preview-action]");
-    if (guestPreviewAction) {
-      if (guestPreviewAction.dataset.guestPreviewAction === "exit") exitDevGuestMode();
-      return;
-    }
 
     const favEl = target.closest("[data-fav-id]");
     if (favEl) { toggleFavorite(favEl.dataset.favId || ""); return; }
@@ -17201,11 +17047,6 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   function handleGlobalSubmit(event) {
     const target = event.target;
     if (!(target instanceof HTMLFormElement)) return;
-    if (target.id === "gateQuickProxyForm") {
-      event.preventDefault();
-      submitGateQuickProxy();
-      return;
-    }
     if (target.id === "noteForm") {
       event.preventDefault();
       saveNoteFromForm();
@@ -17576,125 +17417,6 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     event.preventDefault();
     if (state.ai.busy) return;
     if (event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files.length) handleAIFiles(event.dataTransfer.files);
-  }
-
-  /* ---------- Guest sessions (same as B-Tier, no email needed) ---------- */
-
-  function isGuestSessionUser() {
-    return Boolean(state.user && state.user.tier === "guest" && /@guest\.local$/i.test(String(state.user.email || "")));
-  }
-  function guestBarDismissed() {
-    try { return sessionStorage.getItem("nexus.guestBarOff") === "1"; } catch { return false; }
-  }
-  function renderGuestBar() {
-    const slot = document.getElementById("guestBarSlot");
-    if (!slot) return;
-    if (!isGuestSessionUser() || guestBarDismissed()) { slot.hidden = true; slot.innerHTML = ""; return; }
-    slot.hidden = false;
-    slot.innerHTML = `<div class="guest-bar" role="status">
-      <span class="guest-bar-text">${icon("sparkles", "icon icon-sm")} <strong>Limited Guest</strong> · AI Hub (3 models), YouTube and 1 movie · ask an owner for Guest Mode to unlock everything</span>
-      <button type="button" class="btn btn-sm btn-primary" id="guestBarSignIn">Sign in</button>
-      <button type="button" class="icon-btn" id="guestBarClose" aria-label="Dismiss guest bar" title="Dismiss">${icon("x", "icon icon-sm")}</button>
-    </div>`;
-    const signIn = document.getElementById("guestBarSignIn");
-    if (signIn) signIn.addEventListener("click", () => signOut("Signed out of Guest mode."));
-    const close = document.getElementById("guestBarClose");
-    if (close) close.addEventListener("click", () => {
-      try { sessionStorage.setItem("nexus.guestBarOff", "1"); } catch {}
-      renderGuestBar();
-    });
-  }
-
-  function showGuestCooldown(message, seconds) {
-    state.guestCooldownUntil = Date.now() + seconds * 1000;
-    const btn = document.getElementById("guestSessionBtn");
-    if (dom.gateHint) {
-      dom.gateHint.hidden = false;
-      dom.gateHint.textContent = message;
-      dom.gateHint.dataset.guestCooldown = "1";
-    }
-    if (btn) { btn.classList.remove("is-loading"); btn.disabled = true; }
-    runCooldownCountdown("guest-start", seconds, (remaining) => {
-      if (remaining > 0) {
-        state.guestCooldownUntil = Date.now() + remaining * 1000;
-        if (btn) btn.disabled = true;
-        return;
-      }
-      state.guestCooldownUntil = 0;
-      if (btn) btn.disabled = false;
-      if (dom.gateHint && dom.gateHint.dataset.guestCooldown === "1") {
-        dom.gateHint.hidden = true;
-        dom.gateHint.textContent = "";
-        delete dom.gateHint.dataset.guestCooldown;
-        updateGateConnection();
-      }
-    });
-  }
-
-  function submitGateQuickProxy() {
-    const input = $("#gateQuickUrl");
-    const raw = String(input ? input.value : "").trim();
-    if (!raw) { showLoginError("Paste a link or type what to search for."); return; }
-    const target = looksLikeUrl(raw) ? normalizeUrl(raw) : (/^https?:\/\//i.test(raw) ? raw : searchEngineUrl(raw));
-    if (!/^https?:\/\//i.test(target)) { showLoginError("That does not look like a link."); return; }
-    if (state.guestCooldownUntil && state.guestCooldownUntil > Date.now()) {
-      const wait = Math.max(1, Math.ceil((state.guestCooldownUntil - Date.now()) / 1000));
-      showLoginError(`Slow down a moment. Try again in ${wait}s.`);
-      return;
-    }
-    if (dom.loginError) { dom.loginError.hidden = true; dom.loginError.textContent = ""; }
-    state.pendingGateUrl = target;
-    state.pendingGateQuery = raw;
-    startGuestSession();
-  }
-
-  function openGateQuickTarget(target, query) {
-    const id = extractYouTubeId(target) || extractYouTubeId(query || "");
-    if (id) { openYouTubeVideo(id, { title: "YouTube video", author: "YouTube", consume: false }); return; }
-    const q = clamp(String(query || target || "").trim(), 120);
-    if (q) navigate("youtube", { q });
-  }
-
-  async function startGuestSession() {
-    const btn = document.getElementById("guestSessionBtn");
-    if (state.guestCooldownUntil && state.guestCooldownUntil > Date.now()) return;
-    if (btn && btn.classList.contains("is-loading")) return;
-    if (btn) { btn.classList.add("is-loading"); btn.disabled = true; }
-    if (dom.loginError) dom.loginError.hidden = true;
-    let res;
-    try {
-      res = await apiFetch("/api/auth/guest-session", {
-        method: "POST", body: {}, skipAuthHandling: true, noAuth: true, noKeys: true, timeoutMs: 18000, quiet: true
-      });
-    } finally {
-      if (btn) btn.classList.remove("is-loading");
-    }
-    const gateCooldown = coolDownSec(res);
-    if (gateCooldown) {
-      const message = (res && res.data && res.data.error) || `Slow down a moment. Try again in ${gateCooldown}s.`;
-      state.pendingGateUrl = "";
-      state.pendingGateQuery = "";
-      logClient("warn", `Guest sign-in waiting: ${message}`);
-      showGuestCooldown(message, gateCooldown);
-      return;
-    }
-    if (btn) btn.disabled = false;
-    if (!res || !res.ok || !res.data || !res.data.ok) {
-      const message = res && res.data && res.data.error ? res.data.error : (res && res.networkError ? "Could not reach the Worker. Check Connection settings or use local preview." : "Guest sign-in failed.");
-      state.pendingGateUrl = "";
-      state.pendingGateQuery = "";
-      showLoginError(message);
-      return;
-    }
-    try { localStorage.setItem(LS.session, res.data.token); } catch {}
-    try { sessionStorage.removeItem("nexus.guestBarOff"); } catch {}
-    applySession(res.data);
-    if (isLimitedGuest()) {
-      try { history.replaceState(null, "", "#/ai"); } catch { window.location.hash = "#/ai"; }
-    }
-    logClient("ok", "Started a limited Guest session (3 AI models, YouTube, 1 movie)");
-    const loaded = await loadCatalog();
-    await enterApp({ catalogLoaded: loaded });
   }
 
   /* ---------- Instant Play arcade, offline mode, and the Check-up ---------- */
@@ -20916,13 +20638,6 @@ registerProcessor("movie-gate", MovieGateProcessor);
     apiFetch(`/api/movies/play?${libraryQuery}`, { timeoutMs: 22000, quiet: true, skipAuthHandling: true }).then(res => {
       if (seq !== movieStreamSeq || !state.moviePlay.open) return;
       const payload = res && res.data ? res.data : null;
-      if (payload && payload.code === "GUEST_MOVIE_LIMIT") {
-        updateMoviePlayNote(`<strong>${esc(mp.title || "your movie")}</strong> is locked for this Guest pass.`);
-        showMoviePlayEmpty(`<h3>Guest pass movie used</h3>
-          <p>${esc(payload.error || "Guest includes 1 movie. Ask an owner to add your email in Guest Mode for unlimited movies and every page.")}</p>
-          ${moviePlayServiceButtonsHtml(mp.title || "")}`);
-        return;
-      }
       const data = res && res.ok ? payload : null;
       const movie = data && data.ok && data.movie && typeof data.movie.file === "string" ? data.movie : null;
       const cur = state.moviePlay;
@@ -21225,7 +20940,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
       "gateHint", "gatePreviewBtn", "gateSettingsBtn", "workspaceBtn", "workspaceMenu", "workspaceEmail", "workspaceTier",
       "workspaceAvatar", "workspaceMenuEmail", "workspaceMenuTier", "quickSearchBtn", "sidebarNav", "sidebarBottom",
       "sidebar", "sidebarScrim", "menuBtn", "topbar", "topbarTitle", "statusBadge", "statusText", "stopSoundsTop",
-      "openBlankTop", "openAiBtn", "fullscreenTop", "broadcastSlot", "guestPreviewSlot", "miniPlayerSlot", "main", "view", "aiDrawer", "aiBackdrop", "paletteRoot", "modalRoot",
+      "openBlankTop", "openAiBtn", "fullscreenTop", "broadcastSlot", "miniPlayerSlot", "main", "view", "aiDrawer", "aiBackdrop", "paletteRoot", "modalRoot",
       "toastRegion", "appFavicon"
     ];
     ids.forEach(id => { dom[id] = document.getElementById(id); });
@@ -21325,8 +21040,6 @@ registerProcessor("movie-gate", MovieGateProcessor);
     window.addEventListener("message", handleFrameMessage);
     bindMusicAudio();
     if (dom.gateNoEmailBtn) dom.gateNoEmailBtn.addEventListener("click", startNoEmailSession);
-    const guestBtn = document.getElementById("guestSessionBtn");
-    if (guestBtn) guestBtn.addEventListener("click", startGuestSession);
     if (dom.gateSettingsBtn) dom.gateSettingsBtn.addEventListener("click", () => openSettingsModal({ fromGate: true }));
     const gateWelcomeBtn = document.getElementById("gateWelcomeBtn");
     if (gateWelcomeBtn) gateWelcomeBtn.addEventListener("click", openWelcomeModal);

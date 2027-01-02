@@ -38,7 +38,7 @@ Everything runs on Cloudflare's free tiers: Pages (static hosting), Workers (100
    ADMIN_EMAILS = "mymythosss@gmail.com, rb386401@princetonisd.net, sj320624@princetonisd.net, t0uchgrass.4102@gmail.com"
    ADMIN_DEV_CODE = "optional-hmac-fallback"
    ```
-   The emails listed in `ADMIN_EMAILS` are the Dev emails. They skip the access code at sign-in and open Dev Tools. t0uchgrass.4102@gmail.com and sj320624@princetonisd.net are the Owners (every Dev Tool: codes, whitelist/blacklist, Guest Mode, developer emails, broadcasts); the other Dev emails are Admins with limited, read-only Dev Tools.
+   The emails listed in `ADMIN_EMAILS` are the Dev emails. They skip the access code at sign-in and open Dev Tools. t0uchgrass.4102@gmail.com and sj320624@princetonisd.net are the Owners (every Dev Tool: codes, whitelist/blacklist, developer emails, broadcasts); the other Dev emails are Admins with limited, read-only Dev Tools. There are only Standard and Owner accounts: Standard unlocks AI models over time (half at the start, 2 more each day they sign in and 1 more for every 10 AI messages) and becomes Super Standard when every model is unlocked; Owners have every model.
 3. Set a signing secret (recommended):
    ```bash
    npx wrangler secret put TOKEN_SECRET

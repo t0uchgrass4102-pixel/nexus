@@ -3730,6 +3730,69 @@ html[data-theme="dark"] .watchlist-item { background: var(--nx-card-2); border-c
 .gate-noemail { margin: 12px 0 2px; display: grid; gap: 6px; justify-items: start; }
 .gate-noemail .btn { min-height: 36px; }
 
+/* ---------- AI model unlocks: progress banner, locked cards and the reveal overlay ---------- */
+.tier-standard { background: var(--accent-soft); color: var(--accent); }
+.badge-locked { background: #f3f4f6; color: #4b5563; display: inline-flex; align-items: center; gap: 4px; }
+.ai-catalog-card.is-locked { opacity: .78; }
+.ai-catalog-card.is-locked .ai-catalog-avatar { background: #e5e7eb; color: #6b7280; }
+.ai-unlock-banner {
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; margin-bottom: 10px;
+  border: 1px solid var(--accent-soft); border-radius: 14px; background: var(--accent-soft); color: var(--accent);
+}
+.ai-unlock-banner.is-done { border-color: #bbf7d0; background: #ecfdf5; color: #047857; }
+.ai-unlock-text { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.ai-unlock-text strong { font-size: 13.5px; }
+.ai-unlock-text span { font-size: 12.5px; line-height: 1.45; color: var(--text-2); }
+.ai-unlock-bar { display: block; height: 7px; border-radius: 999px; background: rgba(17, 24, 39, .09); overflow: hidden; margin-top: 4px; }
+.ai-unlock-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .6s ease; }
+.model-unlock {
+  position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px;
+  background: rgba(17, 24, 39, .55); backdrop-filter: blur(6px); animation: modelUnlockFade .2s ease both;
+}
+.model-unlock-card {
+  position: relative; width: min(360px, 100%); padding: 24px 20px 18px; text-align: center;
+  border-radius: 22px; background: var(--panel, #fff); border: 1px solid var(--border);
+  box-shadow: 0 28px 60px rgba(17, 24, 39, .28); animation: modelUnlockPop .42s cubic-bezier(.2, 1.2, .3, 1) both;
+}
+.model-unlock.is-super .model-unlock-card {
+  border-color: transparent; background: linear-gradient(160deg, var(--accent-soft), var(--panel, #fff) 62%);
+  box-shadow: 0 0 0 2px var(--accent), 0 30px 70px rgba(5, 150, 105, .28);
+}
+.model-unlock-mark {
+  width: 54px; height: 54px; margin: 0 auto 12px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: #fff; animation: modelUnlockMark .55s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.model-unlock-mark .icon { width: 26px; height: 26px; stroke-width: 2; }
+.model-unlock.is-super .model-unlock-mark { animation: modelUnlockMark .55s cubic-bezier(.2, 1.4, .4, 1) both, modelUnlockGlow 1.8s ease-in-out .55s infinite alternate; }
+.model-unlock-kicker { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.model-unlock-title { margin-top: 4px; font-size: 20px; font-weight: 700; color: var(--text); }
+.model-unlock-sub { margin-top: 6px; font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.model-unlock-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 14px 0 4px; }
+.model-unlock-chip {
+  display: inline-flex; flex-direction: column; align-items: center; padding: 7px 11px; border-radius: 12px;
+  background: var(--accent-soft); color: var(--accent); font-size: 12.5px; font-weight: 600;
+  animation: modelUnlockChip .4s ease both; animation-delay: calc(.12s + var(--d, 0) * .07s);
+}
+.model-unlock-chip small { font-size: 10px; font-weight: 500; opacity: .72; }
+.model-unlock-more { margin-top: 4px; font-size: 12px; color: var(--muted); }
+.model-unlock-btn { margin-top: 14px; min-width: 120px; }
+.model-unlock-rays { position: absolute; inset: 0; pointer-events: none; display: grid; place-items: center; overflow: hidden; }
+.model-unlock-rays i {
+  position: absolute; width: 2px; height: 46vmax; border-radius: 2px; opacity: 0;
+  background: linear-gradient(to top, transparent 42%, rgba(255, 255, 255, .65) 50%, transparent 58%);
+  transform: rotate(calc(var(--i) * 30deg)); animation: modelUnlockRay 1.6s ease-out .1s both;
+}
+.model-unlock:not(.is-super) .model-unlock-rays { display: none; }
+@keyframes modelUnlockFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modelUnlockPop { from { opacity: 0; transform: translateY(16px) scale(.88); } to { opacity: 1; transform: none; } }
+@keyframes modelUnlockMark { from { opacity: 0; transform: scale(.4) rotate(-18deg); } to { opacity: 1; transform: none; } }
+@keyframes modelUnlockGlow { from { box-shadow: 0 0 0 0 rgba(5, 150, 105, .45); } to { box-shadow: 0 0 0 14px rgba(5, 150, 105, 0); } }
+@keyframes modelUnlockChip { from { opacity: 0; transform: translateY(10px) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes modelUnlockRay { 0% { opacity: 0; transform: rotate(calc(var(--i) * 30deg)) scaleY(.2); } 35% { opacity: .7; } 100% { opacity: 0; transform: rotate(calc(var(--i) * 30deg + 14deg)) scaleY(1.1); } }
+@media (prefers-reduced-motion: reduce) {
+  .model-unlock, .model-unlock-card, .model-unlock-mark, .model-unlock-chip, .model-unlock-rays i { animation: none; }
+}
+
 
 /* 5.25.0 — Why Nexus on the sign-in gate, and the Why Nexus page */
 .gate-why { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); display: grid; gap: 6px; }

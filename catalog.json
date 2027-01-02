@@ -1,5 +1,5 @@
 {
-  "version": "5.30.1",
+  "version": "5.31.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -9,12 +9,8 @@
     "aiDataCenter": { "url": "https://ai-data-center-kj34--preview.freemilk.app", "key": "" }
   },
   "tiers": {
-    "admin": { "label": "Admin", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": true },
-    "guest": { "label": "Guest (limited)", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
-    "S": { "label": "Standard", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
-    "B": { "label": "B-Tier", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
-    "C": { "label": "C-Tier", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false },
-    "F": { "label": "F-Tier Preview", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false }
+    "admin": { "label": "Owner", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": true },
+    "S": { "label": "Standard", "aiDaily": null, "proxyDaily": null, "launchDaily": null, "devtools": false }
   },
   "proxies": [
     {
@@ -462,6 +458,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "Guest mode is gone, and Standard unlocks every AI model over time (5.31.0)",
+      "items": [
+        "Guest mode and the limited Guest pass are deleted: there are only Standard and Owner accounts now. Anyone still signed in as a guest is a full Standard account, and “Continue without email” signs straight in as Standard.",
+        "Standard accounts start with half the AI models unlocked. Every day you sign in unlocks 2 more, and every 10 AI messages unlocks 1 more.",
+        "Opening Nexus on a new day shows a reveal of the models you unlocked, and unlocking the last one plays a celebration and makes you Super Standard.",
+        "Owner accounts already have every AI model. Locked models show a Locked badge and unlock progress sits at the top of All models."
+      ]
+    },
     {
       "date": "2027-01-01",
       "title": "English subtitles in the movie player (5.30.1)",
