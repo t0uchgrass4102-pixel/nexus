@@ -3836,8 +3836,8 @@ html[data-theme="dark"] .watchlist-item { background: var(--nx-card-2); border-c
 .cheat-range-row label { display: flex; justify-content: space-between; gap: 8px; }
 .cheat-range-row output { font-weight: 700; color: var(--accent); }
 .cheat-range-row input[type="range"] { width: 100%; accent-color: var(--accent); }
-.cheat-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.cheat-ctrl { min-height: 44px; padding: 8px 6px; border-radius: 14px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.cheat-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cheat-ctrl { min-height: 48px; padding: 10px 8px; border-radius: 14px; font-size: 13px; font-weight: 750; letter-spacing: .05em; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .cheat-start { background: #059669; border-color: #059669; color: #fff; }
 .cheat-start:hover:not(:disabled) { background: #047857; border-color: #047857; }
 .cheat-pause { background: #f59e0b; border-color: #f59e0b; color: #1f2937; }

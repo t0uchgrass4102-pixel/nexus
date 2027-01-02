@@ -13656,9 +13656,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       const btn = document.querySelector(`[data-cheats-action="${action}"]`);
       if (btn) btn.disabled = Boolean(disabled);
     };
-    setDisabled("start", c.running || c.paused);
-    setDisabled("pause", !c.running || c.paused);
-    setDisabled("resume", !c.paused);
+    setDisabled("start", active);
     setDisabled("stop", !active);
     document.querySelectorAll("[data-cheats-lock]").forEach(el => { el.disabled = active; });
   }
@@ -13816,11 +13814,9 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
             </div>
           </section>
           <section class="card cheat-controls-card" data-fs-skip="1">
-            <div class="cheat-controls" role="group" aria-label="Simulation controls">
-              <button type="button" class="btn cheat-ctrl cheat-start" data-cheats-action="start"${c.running || c.paused ? " disabled" : ""}>${icon("play", "icon icon-sm")} START</button>
-              <button type="button" class="btn cheat-ctrl cheat-pause" data-cheats-action="pause"${!c.running || c.paused ? " disabled" : ""}>${icon("pause", "icon icon-sm")} PAUSE</button>
-              <button type="button" class="btn cheat-ctrl cheat-resume" data-cheats-action="resume"${!c.paused ? " disabled" : ""}>${icon("play", "icon icon-sm")} RESUME</button>
-              <button type="button" class="btn cheat-ctrl cheat-stop" data-cheats-action="stop"${!(c.running || c.paused) ? " disabled" : ""}>${icon("x", "icon icon-sm")} STOP</button>
+            <div class="cheat-controls cheat-controls-2" role="group" aria-label="Bot controls">
+              <button type="button" class="btn cheat-ctrl cheat-start" data-cheats-action="start"${c.running ? " disabled" : ""}>${icon("play", "icon icon-sm")} START</button>
+              <button type="button" class="btn cheat-ctrl cheat-stop" data-cheats-action="stop"${!c.running ? " disabled" : ""}>${icon("x", "icon icon-sm")} STOP</button>
             </div>
           </section>
           <section class="cheat-dashboard" id="cheatDashboard" aria-live="polite">${cheatRealDashboardHtml()}</section>
@@ -13855,8 +13851,6 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       return;
     }
     if (action === "start") { cheatStart(); return; }
-    if (action === "pause") { cheatPause(); return; }
-    if (action === "resume") { cheatResume(); return; }
     if (action === "stop") { cheatStop(); return; }
   }
   function handleCheatsInput(target, isChange) {
@@ -15128,7 +15122,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.38.0",
+        version: (state.catalog && state.catalog.version) || "5.39.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }

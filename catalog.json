@@ -1,5 +1,5 @@
 {
-  "version": "5.38.0",
+  "version": "5.39.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -458,6 +458,14 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "Cheats: only START and STOP, stronger real lobby joins (5.39.0)",
+      "items": [
+        "Cheats now has just START and STOP. PAUSE, RESUME and every leftover piece of the old quiz simulation are gone.",
+        "Real joins are sturdier: Blooket retries the lobby page on the main site if play.blooket.com does not hand back the join form and reports a Cloudflare check clearly, and Gimkit reads the live client id from the join page with fallback client types."
+      ]
+    },
     {
       "date": "2027-01-03",
       "title": "Cheats now joins real Blooket and Gimkit games — Kahoot removed (5.38.0)",
