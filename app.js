@@ -289,14 +289,23 @@
     toast(`Color pattern set to ${ACCENT_THEMES[value].label}`, "success", 2000);
   }
   function themeKey() {
-    try { const saved = localStorage.getItem(LS.theme); return saved === "dark" ? "dark" : "light"; } catch { return "light"; }
+    try { const saved = localStorage.getItem(LS.theme); return (saved === "dark" || saved === "midnight") ? "midnight" : "light"; } catch { return "light"; }
+  }
+  function syncThemeChip() {
+    const chip = document.getElementById("themeChip");
+    if (!chip) return;
+    const dark = document.documentElement.dataset.theme === "midnight";
+    chip.setAttribute("aria-pressed", dark ? "true" : "false");
+    chip.classList.toggle("is-dark", dark);
+    chip.innerHTML = `${icon(dark ? "moon" : "sun", "icon icon-sm")}<span class="theme-chip-label">${dark ? "Midnight" : "Light"}</span>`;
   }
   function applyThemeMode(key) {
-    const value = key === "dark" ? "dark" : "light";
+    const value = (key === "dark" || key === "midnight") ? "midnight" : "light";
     try { document.documentElement.dataset.theme = value; } catch {}
     try { localStorage.setItem(LS.theme, value); } catch {}
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", value === "dark" ? "#0b0f17" : "#ffffff");
+    if (meta) meta.setAttribute("content", value === "midnight" ? "#060a13" : "#ffffff");
+    try { syncThemeChip(); } catch {}
     return value;
   }
   function layoutKey() {
@@ -692,13 +701,14 @@
     aiUnlockAt: 0,
     aiUnlockLoading: false,
     cheats: {
-      game: "kahoot", code: "", botName: "", bots: 25, speed: "normal", mode: "perfect",
+      game: "blooket", code: "", botName: "", bots: 25, speed: "normal", mode: "perfect",
       customAccuracy: 75, customMinDelay: 1.2, customMaxDelay: 4.5,
       running: false, paused: false, finished: false, stopped: false,
       botsList: [], totalQuestions: 0, questionIndex: 0, questionElapsedMs: 0,
       questionDurationMs: 5000, elapsedMs: 0, correct: 0, wrong: 0,
       distribution: [0, 0, 0, 0], current: null, activity: [], progressPct: 0,
-      timer: null, lastTick: 0
+      timer: null, lastTick: 0,
+      joined: 0, failed: 0, attempts: 0, total: 0, sockets: []
     },
     call: { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null },
     calls: { history: [], loading: false, error: "", loadedAt: 0, contacts: [], contactsLoading: false, contactsError: "", contactsLoaded: false },
@@ -925,7 +935,7 @@
       moviePictureBoost: savedSettings.moviePictureBoost !== false,
       cloakAlways: savedSettings.cloakAlways !== false,
       searchEngine: SEARCH_ENGINES[savedSettings.searchEngine] ? savedSettings.searchEngine : "duckduckgo",
-      theme: savedSettings.theme === "dark" ? "dark" : "light",
+      theme: (savedSettings.theme === "dark" || savedSettings.theme === "midnight") ? "midnight" : "light",
       layout: savedSettings.layout === "compact" ? "compact" : "classic",
       homeStyle: savedSettings.homeStyle === "classroom" ? "classroom" : "nexus",
       defaultAiModel: typeof savedSettings.defaultAiModel === "string" ? clamp(savedSettings.defaultAiModel, 80) : "",
@@ -13359,9 +13369,8 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   /* ---------- Cheats: Kahoot / Blooket / Gimkit bot lobby simulator ---------- */
 
   const CHEAT_GAMES = [
-    { id: "kahoot", name: "Kahoot", icon: "zap", tag: "Game PIN", blurb: "Quiz lobby" },
-    { id: "blooket", name: "Blooket", icon: "box", tag: "Game ID", blurb: "Game set" },
-    { id: "gimkit", name: "Gimkit", icon: "sparkles", tag: "Game code", blurb: "Live mode" }
+    { id: "blooket", name: "Blooket", icon: "box", tag: "Game ID", blurb: "Join the live lobby" },
+    { id: "gimkit", name: "Gimkit", icon: "sparkles", tag: "Game code", blurb: "Join the live game" }
   ];
   const CHEAT_MODES = [
     { id: "perfect", name: "Perfect Mode", icon: "sparkles", desc: "Bots answer every question correctly in a simulated environment." },
@@ -13404,7 +13413,8 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const saved = lsGet(LS.cheats, null);
     if (!saved || typeof saved !== "object") return;
     const c = state.cheats;
-    if (CHEAT_GAMES.some(g => g.id === saved.game)) c.game = saved.game;
+    if (saved.game === "kahoot") c.game = "blooket";
+    else if (CHEAT_GAMES.some(g => g.id === saved.game)) c.game = saved.game;
     if (typeof saved.botName === "string") c.botName = cheatCleanBotName(saved.botName);
     const n = Math.floor(Number(saved.bots));
     if (Number.isFinite(n)) c.bots = Math.max(1, Math.min(1000, n));
@@ -13523,30 +13533,23 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const c = state.cheats;
     if (c.running || c.paused) return;
     const code = String(c.code || "").trim();
-    if (!code) { toast("Enter the Game PIN / Code first.", "warn"); const field = document.getElementById("cheatGameCode"); if (field) field.focus(); return; }
+    if (!code) { toast("Enter the game code first.", "warn"); const field = document.getElementById("cheatGameCode"); if (field) field.focus(); return; }
     if (!/^[A-Za-z0-9-]{2,24}$/.test(code)) { toast("Use letters and numbers only for the game code.", "warn"); return; }
+    cheatCloseSockets();
     c.running = true; c.paused = false; c.finished = false; c.stopped = false;
-    c.totalQuestions = CHEAT_QUESTIONS.length;
-    c.questionIndex = 0; c.questionElapsedMs = 0; c.elapsedMs = 0; c.correct = 0; c.wrong = 0; c.activity = [];
-    c.questionDurationMs = 5000; c.progressPct = 0; c.current = null;
-    c.bots = Math.max(1, Math.min(1000, Math.floor(Number(c.bots) || 25)));
-    cheatPrepareBots();
-    cheatPrepareQuestion();
-    const game = cheatGame(c.game);
-    cheatLog("info", `Lobby opened — ${cheatsFormatNumber(c.bots)} bots joined ${game.name} • ${game.tag} ${code}`);
-    cheatLog("info", `Question 1 of ${c.totalQuestions} started`);
-    cheatStopTimer();
-    c.lastTick = Date.now();
-    c.timer = setInterval(cheatTick, 200);
-    logClient("ok", `Cheats simulation started (${game.name}, ${c.bots} bots)`);
+    c.total = Math.max(1, Math.min(1000, Math.floor(Number(c.bots) || 25)));
+    c.joined = 0; c.failed = 0; c.attempts = 0; c.activity = []; c.progressPct = 0; c.elapsedMs = 0;
+    cheatLog("info", `Starting ${cheatsFormatNumber(c.total)} bot${c.total === 1 ? "" : "s"} for ${cheatGame(c.game).name} • ${code}`);
+    logClient("ok", `Cheats joining ${cheatGame(c.game).name} ${code} with ${c.total} bots`);
     syncCheatControls();
     updateCheatDashboard();
+    cheatRunJoin();
   }
   function cheatPause() {
     const c = state.cheats;
     if (!c.running || c.paused) return;
     c.paused = true;
-    cheatLog("info", "Simulation paused");
+    cheatLog("info", "Joining paused");
     syncCheatControls();
     updateCheatDashboard();
   }
@@ -13554,18 +13557,15 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const c = state.cheats;
     if (!c.running || !c.paused) return;
     c.paused = false;
-    c.lastTick = Date.now();
-    cheatLog("info", "Simulation resumed");
+    cheatLog("info", "Joining resumed");
     syncCheatControls();
     updateCheatDashboard();
   }
   function cheatStop() {
     const c = state.cheats;
     if (!c.running && !c.paused) return;
-    cheatStopTimer();
-    c.progressPct = cheatProgressPct();
-    c.running = false; c.paused = false; c.finished = false; c.stopped = true;
-    cheatLog("info", "Simulation stopped");
+    c.stopped = true; c.running = false; c.paused = false;
+    cheatLog("info", `Stopped — ${c.joined} bot${c.joined === 1 ? "" : "s"} joined and stay in the lobby.`);
     syncCheatControls();
     updateCheatDashboard();
   }
@@ -13662,10 +13662,119 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     setDisabled("stop", !active);
     document.querySelectorAll("[data-cheats-lock]").forEach(el => { el.disabled = active; });
   }
+  function cheatCloseSockets() {
+    const c = state.cheats;
+    for (const ws of (c.sockets || [])) { try { ws.onclose = null; ws.close(); } catch {} }
+    c.sockets = [];
+  }
+  function cheatAddSocket(ws) {
+    if (!ws) return;
+    const c = state.cheats;
+    if (!Array.isArray(c.sockets)) c.sockets = [];
+    c.sockets.push(ws);
+    ws.onclose = () => { const i = c.sockets.indexOf(ws); if (i >= 0) c.sockets.splice(i, 1); };
+  }
+  function cheatWsUrlFor(ws) {
+    if (!ws) return "";
+    if (ws.url) return ws.url;
+    return `wss://${ws.publicAddress}/${ws.processId}/${ws.roomId}?sessionId=${ws.sessionId}`;
+  }
+  async function cheatPrepareLobby(game, code) {
+    if (game !== "blooket") return { ok: true, lobby: null };
+    const res = await apiFetch("/api/cheats/blooket/lobby", { method: "POST", body: { pin: code }, timeoutMs: 20000, quiet: true, skipAuthHandling: true });
+    if (res.ok && res.data && res.data.ok && res.data.lobby) return { ok: true, lobby: res.data.lobby };
+    return { ok: false, error: (res.data && res.data.error) || "Could not open the Blooket lobby. Check the game ID." };
+  }
+  async function cheatRunJoin() {
+    const c = state.cheats;
+    const game = c.game;
+    const code = String(c.code || "").trim();
+    const total = Math.max(1, Math.min(1000, Math.floor(Number(c.total) || 1)));
+    c.total = total;
+    cheatLog("info", `Connecting to ${cheatGame(game).name} • ${code}…`);
+    updateCheatDashboard();
+    const prep = await cheatPrepareLobby(game, code);
+    if (!c.running || c.stopped) return;
+    if (!prep.ok) {
+      c.running = false; c.failed = total; c.attempts = total;
+      cheatLog("bad", prep.error);
+      c.finished = true;
+      syncCheatControls(); updateCheatDashboard();
+      return;
+    }
+    if (game === "blooket" && prep.lobby) cheatLog("info", "Blooket lobby opened — joining real bots now.");
+    const base = cheatCleanBotName(c.botName).trim();
+    const prefixes = ["Nova", "Echo", "Pixel", "Ace", "Luna", "Milo", "Zed", "Kairo", "Rex", "Nyx", "Volt", "Juno", "Orbit", "Tango", "Bolt", "Sora"];
+    for (let i = 0; i < total; i++) {
+      while (c.paused && c.running) await new Promise(r => setTimeout(r, 250));
+      if (!c.running || c.stopped) break;
+      const name = base ? (total === 1 ? base : `${base}${String(i + 1).padStart(2, "0")}`) : `${prefixes[i % prefixes.length]}${String(i + 1).padStart(2, "0")}`;
+      c.attempts += 1;
+      updateCheatDashboard();
+      let res;
+      try {
+        res = game === "blooket"
+          ? await apiFetch("/api/cheats/blooket/join", { method: "POST", body: { pin: code, name, lobby: prep.lobby }, timeoutMs: 20000, quiet: true, skipAuthHandling: true })
+          : await apiFetch("/api/cheats/gimkit/join", { method: "POST", body: { code, name }, timeoutMs: 20000, quiet: true, skipAuthHandling: true });
+      } catch { res = null; }
+      if (!c.running || c.stopped) break;
+      const data = res && res.ok ? res.data : (res && res.data);
+      if (data && data.ok && data.ws) {
+        const wsUrl = cheatWsUrlFor(data.ws);
+        try {
+          const ws = new WebSocket(wsUrl);
+          cheatAddSocket(ws);
+          if (data.ws.original) ws.onopen = () => { try { ws.send("2"); } catch {} };
+        } catch {}
+        c.joined += 1;
+        cheatLog("good", `${name} joined the lobby`);
+      } else {
+        c.failed += 1;
+        const msg = (data && data.error) || (res && res.networkError ? "Network blocked" : "Join rejected");
+        cheatLog("bad", `${name} failed — ${msg}`);
+      }
+      updateCheatDashboard();
+      await new Promise(r => setTimeout(r, 220));
+    }
+    if (c.running && !c.stopped) {
+      c.running = false; c.paused = false; c.finished = true;
+      cheatLog("info", `Done — ${c.joined} of ${c.total} bots joined the lobby, ${c.failed} failed.`);
+    }
+    syncCheatControls(); updateCheatDashboard();
+  }
+  function cheatProgressReal() {
+    const c = state.cheats;
+    if (!c.total) return 0;
+    return Math.max(0, Math.min(100, Math.round(((c.joined + c.failed) / c.total) * 100)));
+  }
+  function cheatRealDashboardHtml() {
+    const c = state.cheats;
+    const game = cheatGame(c.game);
+    const status = cheatStatusText();
+    const progress = cheatProgressReal();
+    const activity = (c.activity || []).slice(0, 24);
+    const live = (c.sockets || []).length;
+    return `
+      <div class="cheat-dash-head">
+        <div class="cheat-dash-status"><span class="cheat-dash-dot ${c.running && !c.paused ? "is-live" : (c.paused ? "is-paused" : "")}"></span><strong>${esc(status)}</strong><span class="cheat-dash-meta">${esc(game.name)} • ${esc(c.code || "no code")}${c.botName ? ` • ${esc(c.botName)}` : ""}</span></div>
+        <span class="cheat-dash-clock">${live} live</span>
+      </div>
+      <div class="cheat-stats">
+        <div class="cheat-stat is-good"><span class="cheat-stat-label">Bots In Lobby</span><span class="cheat-stat-value">${cheatsFormatNumber(c.joined)}</span></div>
+        <div class="cheat-stat"><span class="cheat-stat-label">Join Attempts</span><span class="cheat-stat-value">${cheatsFormatNumber(c.attempts)}</span></div>
+        <div class="cheat-stat is-bad"><span class="cheat-stat-label">Failed</span><span class="cheat-stat-value">${cheatsFormatNumber(c.failed)}</span></div>
+        <div class="cheat-stat"><span class="cheat-stat-label">Left To Join</span><span class="cheat-stat-value">${cheatsFormatNumber(Math.max(0, (c.total || 0) - (c.attempts || 0)))}</span></div>
+      </div>
+      <div class="cheat-progress-row"><span class="cheat-stat-label">Join Progress</span><span class="cheat-stat-label">${progress}%</span></div>
+      <div class="cheat-progress"><i style="width:${progress}%"></i></div>
+      <div class="cheat-question is-idle">${c.running || c.paused ? `Joining ${esc(game.name)} game ${esc(c.code)} — real bots appear in the host's player list as they connect.` : (c.finished ? "Run finished. Press START to join bots again." : (c.stopped ? "Stopped." : "Enter a game code and press START to send real bots into the live lobby."))}</div>
+      <div class="cheat-subhead">${icon("activity", "icon icon-sm")} Bot Activity</div>
+      <div class="cheat-activity" id="cheatActivity">${activity.length ? activity.map(a => `<div class="cheat-act is-${attr(a.kind)}"><time>${new Date(a.at).toLocaleTimeString([], { hour12: false })}</time><span>${esc(a.text)}</span></div>`).join("") : `<div class="cheat-act is-muted">Waiting to connect…</div>`}</div>`;
+  }
   function updateCheatDashboard() {
     if (currentRoute() !== "cheats") return;
     const host = document.getElementById("cheatDashboard");
-    if (host) host.innerHTML = cheatDashboardHtml();
+    if (host) host.innerHTML = cheatRealDashboardHtml();
     syncCheatControls();
   }
   function cheatsViewHtml() {
@@ -13675,24 +13784,24 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const lockAttr = active ? " disabled" : "";
     return `
       <div class="cheats-page">
-        ${pageHeadHtml("Cheats", "Kahoot, Blooket and Gimkit bot lobby simulator. Pick a game, enter its code and run virtual bots in a live simulated dashboard.", "", "bot")}
+        ${pageHeadHtml("Cheats", "Send real bots into a live Blooket or Gimkit game. Pick the game, enter its code, then press START — every bot joins the host's real player list.", "", "bot")}
         <div class="cheats-layout">
           <section class="card cheat-card" data-fs-skip="1">
-            <div class="cheat-step"><span class="cheat-step-num">1</span><div><h3>Game Selection</h3><p class="field-help">Choose the game your lobby is for.</p></div></div>
-            <div class="cheat-games" role="group" aria-label="Game selection">
+            <div class="cheat-step"><span class="cheat-step-num">1</span><div><h3>Game Selection</h3><p class="field-help">Choose the game you are in.</p></div></div>
+            <div class="cheat-games cheat-games-2" role="group" aria-label="Game selection">
               ${CHEAT_GAMES.map(g => `<button type="button" class="cheat-game ${c.game === g.id ? "is-active" : ""}" data-cheats-action="game" data-game="${attr(g.id)}" data-cheats-lock aria-pressed="${c.game === g.id ? "true" : "false"}"${lockAttr}>${icon(g.icon)}<span class="cheat-game-name">${esc(g.name)}</span><span class="cheat-game-tag">${esc(g.tag)} · ${esc(g.blurb)}</span></button>`).join("")}
             </div>
           </section>
           <section class="card cheat-card" data-fs-skip="1">
-            <div class="cheat-step"><span class="cheat-step-num">2</span><div><h3>Game Code</h3><p class="field-help">Enter the PIN or code shown by the host.</p></div></div>
+            <div class="cheat-step"><span class="cheat-step-num">2</span><div><h3>Game Code</h3><p class="field-help">${c.game === "blooket" ? "Enter the Blooket game ID from your host lobby." : "Enter the Gimkit game code from your host screen."}</p></div></div>
             <label class="field-label" for="cheatGameCode">Enter Game PIN / Code</label>
-            <input class="field cheat-code-input" id="cheatGameCode" type="text" inputmode="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${attr(game.id === "kahoot" ? "e.g. 4829137" : (game.id === "blooket" ? "e.g. 7F3A9C" : "e.g. 1A2B3C"))}" value="${attr(c.code || "")}" data-cheats-input="code" data-cheats-lock${lockAttr}>
+            <input class="field cheat-code-input" id="cheatGameCode" type="text" inputmode="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${attr(c.game === "blooket" ? "e.g. 559560" : "e.g. 1A2B3C")}" value="${attr(c.code || "")}" data-cheats-input="code" data-cheats-lock${lockAttr}>
           </section>
           <section class="card cheat-card" data-fs-skip="1">
-            <div class="cheat-step"><span class="cheat-step-num">3</span><div><h3>Bot Settings</h3><p class="field-help">How many bots join and how fast they answer.</p></div></div>
+            <div class="cheat-step"><span class="cheat-step-num">3</span><div><h3>Bot Settings</h3><p class="field-help">Name the bots and choose how many join the real game.</p></div></div>
             <div class="cheat-setting-row">
               <label class="field-label" for="cheatBotName">Bot name <span class="small muted">(optional — leave blank for automatic names)</span></label>
-              <input class="field" id="cheatBotName" type="text" maxlength="16" autocomplete="off" spellcheck="false" placeholder="e.g. Alex" value="${attr(c.botName || "")}" data-cheats-input="botName" data-cheats-lock${lockAttr}>
+              <input class="field" id="cheatBotName" type="text" maxlength="15" autocomplete="off" spellcheck="false" placeholder="e.g. Alex" value="${attr(c.botName || "")}" data-cheats-input="botName" data-cheats-lock${lockAttr}>
               <p class="field-help" id="cheatBotNamePreview">${esc(cheatBotNamePreview())}</p>
             </div>
             <div class="cheat-setting-row">
@@ -13700,27 +13809,11 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
               <div class="cheat-bot-row">
                 <input class="field cheat-bot-input" id="cheatBotCount" type="number" inputmode="numeric" min="1" max="1000" step="1" value="${attr(c.bots)}" data-cheats-input="bots" data-cheats-lock${lockAttr}>
                 <div class="chip-row">
-                  ${[10, 25, 50, 100].map(n => `<button type="button" class="chip ${Number(c.bots) === n ? "is-active" : ""}" data-cheats-action="bot-preset" data-count="${n}" data-cheats-lock${lockAttr}>${n}</button>`).join("")}
+                  ${[5, 10, 25, 50].map(n => `<button type="button" class="chip ${Number(c.bots) === n ? "is-active" : ""}" data-cheats-action="bot-preset" data-count="${n}" data-cheats-lock${lockAttr}>${n}</button>`).join("")}
                 </div>
               </div>
+              <p class="field-help">Bots join the real live game. Keep this page open while they connect so they stay in the lobby.</p>
             </div>
-            <div class="cheat-setting-row">
-              <label class="field-label" for="cheatSpeedSelect">Bot difficulty / answering speed</label>
-              <select class="select" id="cheatSpeedSelect" data-cheats-input="speed" data-cheats-lock${lockAttr}>
-                ${CHEAT_SPEEDS.map(s => `<option value="${s.id}" ${c.speed === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
-              </select>
-            </div>
-          </section>
-          <section class="card cheat-card" data-fs-skip="1">
-            <div class="cheat-step"><span class="cheat-step-num">4</span><div><h3>Answering Modes</h3><p class="field-help">Choose how the bots pick their answers.</p></div></div>
-            <div class="cheat-modes" role="group" aria-label="Answering modes">
-              ${CHEAT_MODES.map(m => `<button type="button" class="cheat-mode ${c.mode === m.id ? "is-active" : ""}" data-cheats-action="mode" data-mode="${attr(m.id)}" data-cheats-lock aria-pressed="${c.mode === m.id ? "true" : "false"}"${lockAttr}>${icon(m.icon)}<span><strong>${esc(m.name)}</strong><small>${esc(m.desc)}</small></span></button>`).join("")}
-            </div>
-            ${c.mode === "custom" ? `<div class="cheat-custom">
-              <div class="cheat-range-row"><label class="field-label" for="cheatAccuracy">Accuracy <output id="cheatAccuracyOut">${Number(c.customAccuracy) || 0}%</output></label><input type="range" id="cheatAccuracy" min="0" max="100" step="5" value="${Number(c.customAccuracy) || 0}" data-cheats-input="accuracy" data-cheats-lock${lockAttr}></div>
-              <div class="cheat-range-row"><label class="field-label" for="cheatMinDelay">Shortest answer delay <output id="cheatMinDelayOut">${(Number(c.customMinDelay) || 1.2).toFixed(1)}s</output></label><input type="range" id="cheatMinDelay" min="0.2" max="6" step="0.1" value="${Number(c.customMinDelay) || 1.2}" data-cheats-input="minDelay" data-cheats-lock${lockAttr}></div>
-              <div class="cheat-range-row"><label class="field-label" for="cheatMaxDelay">Longest answer delay <output id="cheatMaxDelayOut">${(Number(c.customMaxDelay) || 4.5).toFixed(1)}s</output></label><input type="range" id="cheatMaxDelay" min="0.5" max="8" step="0.1" value="${Number(c.customMaxDelay) || 4.5}" data-cheats-input="maxDelay" data-cheats-lock${lockAttr}></div>
-            </div>` : ""}
           </section>
           <section class="card cheat-controls-card" data-fs-skip="1">
             <div class="cheat-controls" role="group" aria-label="Simulation controls">
@@ -13730,7 +13823,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
               <button type="button" class="btn cheat-ctrl cheat-stop" data-cheats-action="stop"${!(c.running || c.paused) ? " disabled" : ""}>${icon("x", "icon icon-sm")} STOP</button>
             </div>
           </section>
-          <section class="cheat-dashboard" id="cheatDashboard" aria-live="polite">${cheatDashboardHtml()}</section>
+          <section class="cheat-dashboard" id="cheatDashboard" aria-live="polite">${cheatRealDashboardHtml()}</section>
         </div>
       </div>`;
   }
@@ -15035,7 +15128,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.36.0",
+        version: (state.catalog && state.catalog.version) || "5.38.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -15944,7 +16037,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingMusicMini" ${s.musicMini ? "checked" : ""}><span class="switch-track"></span><span>Show the mini music player on other pages</span></label></div>
           <div class="field-row"><label class="switch"><input type="checkbox" id="settingCloakAlways" ${s.cloakAlways ? "checked" : ""}><span class="switch-track"></span><span>Always use Internet Cloak — open every web link in the full-window cloak</span></label></div>
                     <div class="field-row"><label class="field-label" for="settingAccent">Color pattern</label><select class="select" id="settingAccent">${Object.keys(ACCENT_THEMES).map(key => `<option value="${key}" ${accentKey() === key ? "selected" : ""}>${esc(ACCENT_THEMES[key].label)}</option>`).join("")}</select><div class="accent-swatches" id="accentSwatches" role="group" aria-label="Color pattern swatches">${Object.keys(ACCENT_THEMES).map(key => { const on = accentKey() === key; return `<button type="button" class="accent-swatch ${on ? "is-active" : ""}" data-accent-pick="${key}" style="--sw:${ACCENT_THEMES[key].swatch}" title="${attr(ACCENT_THEMES[key].label)}" aria-label="${attr(ACCENT_THEMES[key].label)}" aria-pressed="${on ? "true" : "false"}">${on ? "✓" : ""}</button>`; }).join("")}</div><p class="field-help">Each dot shows that pattern's real color. Recolors everything orange across Nexus — buttons, links, icons, cards, gradients, the active sidebar row, focus rings, charts and games — to the chosen color. White surfaces and cards stay white. Saved in this browser and reset by Clear local data.</p></div>
-          <div class="field-row"><label class="field-label" for="settingTheme">Theme</label><select class="select" id="settingTheme"><option value="light" ${s.theme !== "dark" ? "selected" : ""}>Light</option><option value="dark" ${s.theme === "dark" ? "selected" : ""}>Dark</option></select><p class="field-help">Dark theme switches every surface, card and text colour. You can also flip it from the account menu at the top of the sidebar.</p></div>
+          <div class="field-row"><label class="field-label" for="settingTheme">Theme</label><select class="select" id="settingTheme"><option value="light" ${s.theme !== "midnight" && s.theme !== "dark" ? "selected" : ""}>Light</option><option value="midnight" ${s.theme === "midnight" || s.theme === "dark" ? "selected" : ""}>Dark — Midnight Tech</option></select><p class="field-help">Midnight is a deep navy high-tech theme with glowing accent edges that works on every page. You can also flip it from the Light/Dark chip in the top bar, the account menu or the sidebar.</p></div>
           <div class="field-row"><label class="field-label" for="settingLayout">Layout</label><select class="select" id="settingLayout"><option value="classic" ${s.layout !== "compact" ? "selected" : ""}>Classic — comfortable spacing</option><option value="compact" ${s.layout === "compact" ? "selected" : ""}>Compact — more on screen</option></select><p class="field-help">Compact shrinks the sidebar, top bar, cards and page padding so more fits on a small screen.</p></div>
           <div class="field-row"><label class="field-label" for="settingHomeStyle">Home page</label><select class="select" id="settingHomeStyle"><option value="nexus" ${s.homeStyle !== "classroom" ? "selected" : ""}>Nexus home</option><option value="classroom" ${s.homeStyle === "classroom" ? "selected" : ""}>Classroom home page</option></select><p class="field-help">Classroom home shows a school-style welcome page with announcements, upcoming assignments, this week's calendar and subject resources. The gear on that page opens settings.</p></div>
           <div class="field-row"><label class="field-label" for="settingPerfMode">Performance</label><select class="select" id="settingPerfMode"><option value="lite" ${perfMode() === "lite" ? "selected" : ""}>Lite — fewer effects for school Chromebooks</option><option value="full" ${perfMode() === "full" ? "selected" : ""}>Full — blur, shadows and animations</option></select><p class="field-help">Lite turns on by itself on Chromebooks, 4 GB-or-less memory or 4-or-fewer cores. Add <span class="inline-code">?perf=lite</span> or <span class="inline-code">?perf=full</span> to the address to force one.</p></div>
@@ -16037,7 +16130,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const engineEl = $("#settingSearchEngine");
     state.settings.searchEngine = engineEl && SEARCH_ENGINES[engineEl.value] ? engineEl.value : state.settings.searchEngine;
     const themeEl = $("#settingTheme");
-    state.settings.theme = applyThemeMode(themeEl && themeEl.value === "dark" ? "dark" : "light");
+    state.settings.theme = applyThemeMode(themeEl && (themeEl.value === "dark" || themeEl.value === "midnight") ? "midnight" : "light");
     const layoutEl = $("#settingLayout");
     state.settings.layout = applyLayoutMode(layoutEl && layoutEl.value === "compact" ? "compact" : "classic");
     const homeStyleEl = $("#settingHomeStyle");
@@ -19432,10 +19525,10 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     openPinnedShortcutsModal();
   }
   function toggleThemeFromMenu() {
-    const next = applyThemeMode(themeKey() === "dark" ? "light" : "dark");
+    const next = applyThemeMode(themeKey() === "midnight" ? "light" : "midnight");
     state.settings.theme = next;
     saveSettings();
-    toast(next === "dark" ? "Dark theme on" : "Light theme on", "success", 1800);
+    toast(next === "midnight" ? "Midnight dark theme on" : "Light theme on", "success", 1800);
   }
   function toggleLayoutFromMenu() {
     const next = applyLayoutMode(layoutKey() === "compact" ? "classic" : "compact");
@@ -21779,6 +21872,8 @@ registerProcessor("movie-gate", MovieGateProcessor);
     if (dom.gateNoEmailBtn) dom.gateNoEmailBtn.addEventListener("click", startNoEmailSession);
     const reloadTopBtn = document.getElementById("reloadTop");
     if (reloadTopBtn) reloadTopBtn.addEventListener("click", reloadApp);
+    const themeChipBtn = document.getElementById("themeChip");
+    if (themeChipBtn) themeChipBtn.addEventListener("click", toggleThemeFromMenu);
     if (dom.gateSettingsBtn) dom.gateSettingsBtn.addEventListener("click", () => openSettingsModal({ fromGate: true }));
     const gateWelcomeBtn = document.getElementById("gateWelcomeBtn");
     if (gateWelcomeBtn) gateWelcomeBtn.addEventListener("click", openWelcomeModal);

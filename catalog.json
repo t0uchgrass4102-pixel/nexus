@@ -1,5 +1,5 @@
 {
-  "version": "5.36.0",
+  "version": "5.38.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -458,6 +458,24 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "Cheats now joins real Blooket and Gimkit games — Kahoot removed (5.38.0)",
+      "items": [
+        "Cheats has only Blooket and Gimkit now, and the fake quiz simulation is gone: pressing START opens the real live game and sends each bot into the host's player list through new Worker endpoints that speak to Blooket and Gimkit directly.",
+        "The dashboard now shows Bots In Lobby, Join Attempts, Failed, bots left to join, join progress and a live activity feed for each real join, with START, PAUSE, RESUME and STOP.",
+        "Bot names show up as typed (Bot01, Bot02…) or automatic names, and joined bots stay connected while the page is open."
+      ]
+    },
+    {
+      "date": "2027-01-03",
+      "title": "Midnight: the new high-tech dark theme with a Light/Dark chip (5.37.0)",
+      "items": [
+        "The old dark theme is gone. Midnight is a deep navy high-tech theme with a faint engineering grid, glassy panels, cyan/teal glowing edges and accent-lit buttons that stays readable on every page.",
+        "A small Light/Midnight chip sits in the top bar (account menu and Settings still toggle it too), so switching themes takes one tap and is remembered on this device.",
+        "Phone spacing is tightened: cards, Cheats controls, Settings grids and AI panels stay inside the screen with no squished or overlapping panels."
+      ]
+    },
     {
       "date": "2027-01-03",
       "title": "Google Docs, Slides and Sheets disguises look like the real home pages; Reload button; no more squished panels (5.36.0)",
