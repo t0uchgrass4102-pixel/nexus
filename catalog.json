@@ -1,5 +1,5 @@
 {
-  "version": "5.44.0",
+  "version": "5.45.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -458,6 +458,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "TV shows: episode list and next-episode autoplay (5.45.0)",
+      "items": [
+        "A TV show's detail page now lists the episodes found in the Internet Archive, grouped by season, with watched episodes marked; tap any episode to play it inside Nexus.",
+        "When an episode ends a 10-second Next episode countdown appears and the following episode plays automatically, with Play now and Cancel buttons.",
+        "Per-episode progress stays in Continue watching (and resumes the same archive copy), and the Season and Episode boxes still work for shows without an episode list."
+      ]
+    },
     {
       "date": "2027-01-03",
       "title": "Blooket bots really join now (5.44.0)",

@@ -46,6 +46,7 @@
     theme: "portal.theme.v1",
     layout: "portal.layout.v1",
     movieProgress: "portal.movies.progress.v1",
+    movieWatched: "portal.movies.watched.v1",
     movieWatchlist: "portal.movies.watchlist.v1",
     aiStyle: "portal.ai.style.v1",
     aiEffort: "portal.ai.effort.v1",
@@ -747,8 +748,10 @@
     gameData: { favorites: [], saves: {}, syncState: "device", syncAt: 0, syncing: false, pushTimer: null },
     achromaGames: { loaded: false, loading: false, error: "", items: [], visible: 60, tab: "cloud", query: "", source: "all", favOnly: false },
     cloudGame: { open: false, id: "", name: "", url: "", proxy: false, manualProxy: false, autoProxy: false, probe: null },
-    moviePlay: { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, audioFxCapable: false, audioFxOff: false, archiveId: "", subOn: false, subForId: "", subAvailable: false, subVtt: "", subBlobUrl: "", subNote: "" },
+    moviePlay: { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, audioFxCapable: false, audioFxOff: false, archiveId: "", tvArchiveId: "", subOn: false, subForId: "", subAvailable: false, subVtt: "", subBlobUrl: "", subNote: "" },
     movieProgress: { entries: {} },
+    movieWatched: {},
+    tvEpisodes: { forId: "", loading: false, error: "", list: [] },
     movieWatchlist: [],
     achromaMovies: {
       type: "movie", mode: "home", loaded: false, loading: false, error: "",
@@ -984,6 +987,7 @@
     loadNotesState();
     loadFocusState();
     loadMovieProgress();
+    loadMovieWatched();
     loadMovieWatchlist();
     try { const st = localStorage.getItem(LS.aiStyle); state.ai.style = ["concise", "balanced", "detailed"].includes(st) ? st : "balanced"; } catch {}
     try { const ef = localStorage.getItem(LS.aiEffort); state.ai.effort = ["quick", "balanced", "deep"].includes(ef) ? ef : "balanced"; } catch {}
@@ -15278,7 +15282,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.44.0",
+        version: (state.catalog && state.catalog.version) || "5.45.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -17614,6 +17618,20 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       if (!watchItem) { toast("That title is no longer available.", "warn"); return; }
       state.achromaMovies.current = watchItem;
       openAchromaMoviePlayer(watchItem, watchNowEl.dataset.achromaStartOver ? { startOver: true } : null);
+      return;
+    }
+    const tvEpisodeEl = target.closest("[data-tv-episode]");
+    if (tvEpisodeEl) {
+      const showId = tvEpisodeEl.dataset.tvEpisodeShow || "";
+      const showItem = (state.achromaMovies.current && String(state.achromaMovies.current.id) === String(showId))
+        ? state.achromaMovies.current
+        : achromaMovieById(showId);
+      if (!showItem) { toast("That title is no longer available.", "warn"); return; }
+      playTvEpisode(showItem, {
+        season: tvEpisodeEl.dataset.tvSeason || "1",
+        episode: tvEpisodeEl.dataset.tvEpisode || "1",
+        archiveId: tvEpisodeEl.dataset.tvEpisodeId || ""
+      });
       return;
     }
     const watchlistToggleEl = target.closest("[data-watchlist-toggle]");
@@ -20742,6 +20760,86 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     am.genre = achromaMovieRows().some(row => row.key === next) ? next : "";
     renderAchromaMoviesIntoDom();
   }
+  function tvEpisodesHtml(item) {
+    const head = `<div class="achroma-episodes-head">${icon("list", "icon icon-sm")} Episodes <span class="achroma-row-note">found in the Internet Archive</span></div>`;
+    const tv = state.tvEpisodes || {};
+    if (!item || tv.forId !== String(item.id)) {
+      return `${head}<div class="achroma-episodes-note">${icon("loader", "icon spinner")} Looking for episodes in the Internet Archive…</div>`;
+    }
+    if (tv.loading) {
+      return `${head}<div class="achroma-episodes-note">${icon("loader", "icon spinner")} Looking for episodes in the Internet Archive…</div>`;
+    }
+    if (tv.error) {
+      return `${head}<div class="achroma-episodes-note">Could not load the episode list (${esc(tv.error)}). Use the Season and Episode boxes above.</div>`;
+    }
+    const list = Array.isArray(tv.list) ? tv.list : [];
+    if (!list.length) {
+      return `${head}<div class="achroma-episodes-note">No episode list was found in the Internet Archive for this show. Use the Season and Episode boxes above.</div>`;
+    }
+    const bySeason = new Map();
+    for (const ep of list) {
+      const s = Math.max(1, Number(ep.season) || 1);
+      if (!bySeason.has(s)) bySeason.set(s, []);
+      bySeason.get(s).push(ep);
+    }
+    const seasons = [...bySeason.keys()].sort((a, b) => a - b);
+    return `${head}<p class="field-help">Tap an episode to play it inside Nexus. Watched episodes are marked on this device.</p>` + seasons.map(s => {
+      const eps = bySeason.get(s).slice().sort((a, b) => (Number(a.episode) || 1) - (Number(b.episode) || 1));
+      return `<div class="achroma-episode-season">
+        <div class="achroma-episode-season-title">Season ${s}</div>
+        <div class="achroma-episode-rows" role="list">
+          ${eps.map(ep => {
+            const num = Math.max(1, Number(ep.episode) || 1);
+            const watched = movieWatchedHas(item.id, s, num);
+            return `<button type="button" class="achroma-episode ${watched ? "is-watched" : ""}" role="listitem" data-tv-episode="${attr(num)}" data-tv-season="${attr(s)}" data-tv-episode-id="${attr(ep.id || "")}" data-tv-episode-show="${attr(item.id)}">
+              <span class="achroma-episode-num">E${attr(num)}</span>
+              <span class="achroma-episode-name">${esc(ep.name || `Episode ${num}`)}</span>
+              <span class="achroma-episode-tag">${watched ? `${icon("check", "icon icon-sm")} Watched` : `${icon("play", "icon icon-sm")} Play`}</span>
+            </button>`;
+          }).join("")}
+        </div>
+      </div>`;
+    }).join("");
+  }
+  function renderTvEpisodesIntoDom(item) {
+    const host = document.getElementById("achromaEpisodeList");
+    if (!host || !item) return;
+    if (state.tvEpisodes && state.tvEpisodes.forId && String(state.tvEpisodes.forId) !== String(item.id)) return;
+    host.innerHTML = tvEpisodesHtml(item);
+  }
+  async function loadTvEpisodes(item) {
+    if (!item || item.media !== "tv" || !item.id) return;
+    const id = String(item.id);
+    const cur = state.tvEpisodes || {};
+    if (cur.forId === id && (cur.loading || (Array.isArray(cur.list) && cur.list.length))) {
+      renderTvEpisodesIntoDom(item);
+      return;
+    }
+    state.tvEpisodes = { forId: id, loading: true, error: "", list: [] };
+    renderTvEpisodesIntoDom(item);
+    let res = null;
+    try {
+      res = await apiFetch(`/api/movies/episodes?title=${encodeURIComponent(item.title || "")}&year=${encodeURIComponent(item.year || "")}`, { timeoutMs: 18000, quiet: true, skipAuthHandling: true });
+    } catch { res = null; }
+    const data = res && res.ok && res.data && res.data.ok ? res.data : null;
+    const list = data && Array.isArray(data.episodes) ? data.episodes : [];
+    state.tvEpisodes = {
+      forId: id,
+      loading: false,
+      error: data ? "" : ((res && res.data && res.data.error) || "the episode list did not answer"),
+      list
+    };
+    if (state.achromaMovies && state.achromaMovies.current && String(state.achromaMovies.current.id) === id) renderTvEpisodesIntoDom(state.achromaMovies.current);
+  }
+  function playTvEpisode(item, ep) {
+    if (!item || !ep) return;
+    state.achromaMovies.current = item;
+    openAchromaMoviePlayer(item, {
+      season: Math.max(1, Math.min(99, Math.floor(Number(ep.season) || 1))),
+      episode: Math.max(1, Math.min(999, Math.floor(Number(ep.episode) || 1))),
+      archiveId: String(ep.archiveId || "")
+    });
+  }
   function openAchromaMovieModal(id) {
     const item = achromaMovieById(id);
     if (!item) { toast("That title is no longer available.", "warn"); return; }
@@ -20762,10 +20860,12 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         ${item.overview ? `<p class="field-help achroma-detail-overview">${esc(item.overview)}</p>` : ""}
         ${seasonFields}
         ${watchButtons}
+        ${isTv ? `<div class="achroma-episodes" id="achromaEpisodeList">${tvEpisodesHtml(item)}</div>` : ""}
         <p class="field-help">Plays the whole film in Nexus's own video player from its video file stream — a plain video file only, so no third-party pages, scripts, ads or pop-ups load while you watch. Press Watch now and it opens; Reload fetches a fresh file if it ever stalls.${resumeEntry ? ` Nexus saved your spot at ${esc(formatMovieClock(resumeEntry.time))} on this device.` : ""}</p>
       </div>
     </div>`;
     openModal(modalShell({ title: item.title, subtitle: isTv ? "TV Show" : "Movie", iconName: isTv ? "tv" : "film", size: "wide", label: item.title, body, footer: `<button type="button" class="btn" data-modal-close>Close</button>` }), { type: "achromaMovie" });
+    if (isTv) loadTvEpisodes(item);
   }
   function playAchromaProvider() {
     const item = state.achromaMovies.current;
@@ -20785,6 +20885,34 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   }
   function saveMovieProgress() {
     try { lsSet(LS.movieProgress, { v: 1, entries: state.movieProgress.entries }); } catch {}
+  }
+  function loadMovieWatched() {
+    const saved = lsGet(LS.movieWatched, null);
+    const entries = saved && typeof saved === "object" && saved.entries && typeof saved.entries === "object" && !Array.isArray(saved.entries) ? saved.entries : {};
+    state.movieWatched = entries;
+  }
+  function saveMovieWatched() {
+    try { lsSet(LS.movieWatched, { v: 1, entries: state.movieWatched || {} }); } catch {}
+  }
+  function movieWatchedKey(id, season, episode) {
+    return movieProgressKey("tv", id, season, episode);
+  }
+  function movieWatchedHas(id, season, episode) {
+    const key = movieWatchedKey(id, season, episode);
+    return Boolean(state.movieWatched && state.movieWatched[key]);
+  }
+  function movieWatchedMark(id, season, episode) {
+    if (!id) return;
+    if (!state.movieWatched || typeof state.movieWatched !== "object") state.movieWatched = {};
+    const key = movieWatchedKey(id, season, episode);
+    if (state.movieWatched[key]) return;
+    state.movieWatched[key] = Date.now();
+    const keys = Object.keys(state.movieWatched);
+    if (keys.length > 400) {
+      keys.sort((a, b) => Number(state.movieWatched[a] || 0) - Number(state.movieWatched[b] || 0));
+      for (const stale of keys.slice(0, keys.length - 400)) delete state.movieWatched[stale];
+    }
+    saveMovieWatched();
   }
   function movieProgressValid(entry) {
     if (!entry || typeof entry !== "object") return false;
@@ -20813,7 +20941,11 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     const time = Number(video.currentTime);
     if (!Number.isFinite(duration) || duration <= 60 || !Number.isFinite(time)) return;
     if (time < 10) return;
-    if (time > duration - 15) { movieProgressRemove(key); return; }
+    if (time > duration - 15) {
+      movieProgressRemove(key);
+      if (String(key).startsWith("tv:")) movieWatchedMark(mp.itemId || (mp.item && mp.item.id), mp.season, mp.episode);
+      return;
+    }
     const item = mp.item || {};
     const media = mp.progressKey && mp.progressKey.startsWith("tv:") ? "tv" : "movie";
     state.movieProgress.entries[key] = {
@@ -20826,6 +20958,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       rating: item.rating != null ? item.rating : "",
       genres: Array.isArray(item.genres) ? item.genres.slice(0, 4).map(g => String(g)) : [],
       overview: item.overview ? clamp(String(item.overview), 300) : "",
+      archiveId: media === "tv" ? String(mp.tvArchiveId || "") : "",
       time: Math.round(time), duration: Math.round(duration), updatedAt: Date.now()
     };
     const keys = Object.keys(state.movieProgress.entries);
@@ -20920,7 +21053,8 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     openAchromaMoviePlayer(item, {
       season: entry.season || 1,
       episode: entry.episode || 1,
-      resumeAt: Number(entry.time) || 0
+      resumeAt: Number(entry.time) || 0,
+      archiveId: entry.archiveId || ""
     });
   }
   let movieStreamSeq = 0;
@@ -20928,6 +21062,54 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   let movieStreamWatch = null;
   let movieHls = null;
   let hlsLibPromise = null;
+  let movieNextTimer = 0;
+  let movieNextEpisode = null;
+  function clearMovieNextCountdown() {
+    if (movieNextTimer) { clearInterval(movieNextTimer); movieNextTimer = 0; }
+    movieNextEpisode = null;
+    const box = document.getElementById("moviePlayNext");
+    if (box) { box.hidden = true; box.innerHTML = ""; }
+  }
+  function tvEpisodeAfter(list, season, episode) {
+    const eps = (Array.isArray(list) ? list : []).slice().sort((a, b) => (Number(a.season) || 1) - (Number(b.season) || 1) || (Number(a.episode) || 1) - (Number(b.episode) || 1));
+    const i = eps.findIndex(e => (Number(e.season) || 1) === (Number(season) || 1) && (Number(e.episode) || 1) === (Number(episode) || 1));
+    return i >= 0 ? (eps[i + 1] || null) : null;
+  }
+  function startMovieNextCountdown() {
+    const mp = state.moviePlay;
+    if (!mp.open || !mp.item || mp.item.media !== "tv") return;
+    const tv = state.tvEpisodes;
+    if (!tv || String(tv.forId) !== String(mp.itemId)) return;
+    const next = tvEpisodeAfter(tv.list, mp.season, mp.episode);
+    if (!next) return;
+    clearMovieNextCountdown();
+    const box = document.getElementById("moviePlayNext");
+    if (!box) return;
+    movieNextEpisode = next;
+    let left = 10;
+    const paint = () => {
+      box.hidden = false;
+      box.innerHTML = `<div class="movie-play-next-text">Next episode in <strong>${left}</strong>s — ${esc(`S${Math.max(1, Number(next.season) || 1)} E${Math.max(1, Number(next.episode) || 1)} · ${next.name || "Episode"}`)}</div>
+        <div class="cluster"><button type="button" class="btn btn-sm btn-primary" data-movie-play-action="next-now">${icon("play", "icon icon-sm")} Play now</button><button type="button" class="btn btn-sm" data-movie-play-action="next-cancel">Cancel</button></div>`;
+    };
+    paint();
+    movieNextTimer = setInterval(() => {
+      left -= 1;
+      if (left <= 0) { playMovieNextEpisode(); return; }
+      paint();
+    }, 1000);
+  }
+  function playMovieNextEpisode() {
+    const mp = state.moviePlay;
+    const next = movieNextEpisode;
+    if (!mp.open || !mp.item || !next) { clearMovieNextCountdown(); return; }
+    clearMovieNextCountdown();
+    openAchromaMoviePlayer(mp.item, {
+      season: Math.max(1, Number(next.season) || 1),
+      episode: Math.max(1, Number(next.episode) || 1),
+      archiveId: next.id || ""
+    });
+  }
   function destroyMovieHls() {
     if (movieHls) { try { movieHls.destroy(); } catch {} movieHls = null; }
   }
@@ -21299,9 +21481,14 @@ registerProcessor("movie-gate", MovieGateProcessor);
     video.addEventListener("pause", saveSpot);
     video.addEventListener("ended", () => {
       const mp = state.moviePlay;
-      if (mp.open && mp.progressKey) movieProgressRemove(mp.progressKey);
+      if (!mp.open) return;
+      if (mp.progressKey) movieProgressRemove(mp.progressKey);
+      if (mp.item && mp.item.media === "tv") {
+        movieWatchedMark(mp.itemId || mp.item.id, mp.season, mp.episode);
+        startMovieNextCountdown();
+      }
     });
-    video.addEventListener("play", movieAudioFxResume);
+    video.addEventListener("play", () => { clearMovieNextCountdown(); movieAudioFxResume(); });
     video.addEventListener("playing", movieAudioFxResume);
     // Film copies often ship subtitle tracks; turn them off so nothing is drawn over the movie.
     const dropTextTracks = () => disableMovieTextTracks(video);
@@ -21609,7 +21796,10 @@ registerProcessor("movie-gate", MovieGateProcessor);
     }
     updateMoviePlayNote(`Finding <strong>${esc(mp.title || "your movie")}</strong> in the free Internet Archive library…`);
     const isTv = mp.item.media === "tv";
-    const libraryQuery = `any=1&title=${encodeURIComponent(mp.item.title || mp.title || "")}&year=${encodeURIComponent(isTv ? "" : (mp.item.year || ""))}${isTv ? `&type=tv&s=${mp.season}&e=${mp.episode}` : ""}`;
+    const tvArchive = isTv && mp.tvArchiveId ? String(mp.tvArchiveId) : "";
+    const libraryQuery = tvArchive
+      ? `id=${encodeURIComponent(tvArchive)}&type=tv`
+      : `any=1&title=${encodeURIComponent(mp.item.title || mp.title || "")}&year=${encodeURIComponent(isTv ? "" : (mp.item.year || ""))}${isTv ? `&type=tv&s=${mp.season}&e=${mp.episode}` : ""}`;
     apiFetch(`/api/movies/play?${libraryQuery}`, { timeoutMs: 22000, quiet: true, skipAuthHandling: true }).then(res => {
       if (seq !== movieStreamSeq || !state.moviePlay.open) return;
       const payload = res && res.data ? res.data : null;
@@ -21729,6 +21919,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
     const episode = Math.max(1, Math.min(999, Math.floor(Number(opts.episode != null ? opts.episode : (episodeEl ? episodeEl.value : state.moviePlay.episode)) || 1)));
     const mediaType = item.media === "tv" ? "tv" : "movie";
     const progressKey = movieProgressKey(mediaType, item.id, season, episode);
+    const tvArchiveId = mediaType === "tv" ? clamp(String(opts.archiveId || ""), 120) : "";
     let resumeAt = 0;
     if (!opts.startOver) {
       if (Number.isFinite(Number(opts.resumeAt))) resumeAt = Math.max(0, Number(opts.resumeAt));
@@ -21736,8 +21927,10 @@ registerProcessor("movie-gate", MovieGateProcessor);
     }
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
     closeMoviePlayOverlay(true);
+    clearMovieNextCountdown();
     seedMovieAudioContext();
-    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: "", season, episode, item, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey, resumeAt, resumeApplied: false, forceHls: false, audioFxCapable: false, audioFxOff: false, archiveId: "", subOn: false, subForId: "", subAvailable: false, subVtt: "", subBlobUrl: "", subNote: "" };
+    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: "", season, episode, item, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey, resumeAt, resumeApplied: false, forceHls: false, audioFxCapable: false, audioFxOff: false, archiveId: "", tvArchiveId, subOn: false, subForId: "", subAvailable: false, subVtt: "", subBlobUrl: "", subNote: "" };
+    if (mediaType === "tv") { try { loadTvEpisodes(item); } catch {} }
     const overlay = document.createElement("div");
     overlay.id = "moviePlayOverlay";
     overlay.className = "cloud-game-overlay movie-play-overlay";
@@ -21760,6 +21953,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
       <div class="cloud-game-frame-wrap">
         <video id="moviePlayVideo" class="cloud-game-frame movie-play-video" controls playsinline preload="metadata" title="Movie player"></video>
         <div class="movie-play-empty" id="moviePlayEmpty" hidden></div>
+        <div class="movie-play-next" id="moviePlayNext" hidden></div>
       </div>
       <div class="cloud-game-note" id="moviePlayNote"></div>
     </div>`;
@@ -21778,7 +21972,9 @@ registerProcessor("movie-gate", MovieGateProcessor);
     updateMoviePlayOverlay();
   }
   function handleMoviePlayAction(action) {
-    if (action === "close") { closeMoviePlayOverlay(); return; }
+    if (action === "close") { clearMovieNextCountdown(); closeMoviePlayOverlay(); return; }
+    if (action === "next-now") { playMovieNextEpisode(); return; }
+    if (action === "next-cancel") { clearMovieNextCountdown(); return; }
     if (action === "subtitles") { movieSubtitleToggle(); return; }
     if (action === "clean-audio") {
       const on = !movieCleanAudioOn();
@@ -21838,6 +22034,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
       return;
     }
     if (action === "restart") {
+      clearMovieNextCountdown();
       const v = document.getElementById("moviePlayVideo");
       const mp = state.moviePlay;
       if (mp.open) { mp.resumeAt = 0; mp.resumeApplied = true; }
@@ -21862,12 +22059,14 @@ registerProcessor("movie-gate", MovieGateProcessor);
       return;
     }
     if (action === "reload") {
+      clearMovieNextCountdown();
       const mp = state.moviePlay;
       if (mp.open) { mp.tried = []; mp.reuseCount = 0; mp.lookupRetries = 0; mp.backupTried = false; }
       loadMoviePlayStream();
       return;
     }
     if (action === "load-episode") {
+      clearMovieNextCountdown();
       const seasonEl = document.getElementById("moviePlaySeason");
       const episodeEl = document.getElementById("moviePlayEpisode");
       const mp = state.moviePlay;
@@ -21886,6 +22085,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
   }
   function closeMoviePlayOverlay(silent) {
     const mp = state.moviePlay;
+    clearMovieNextCountdown();
     const closingVideo = document.getElementById("moviePlayVideo");
     if (mp.open && mp.progressKey && closingVideo && !closingVideo.ended) {
       movieProgressSave(mp.progressKey, mp, closingVideo);
@@ -21902,7 +22102,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
     if (existing) existing.remove();
     const wasOpen = mp.open;
     if (mp.subBlobUrl) { try { URL.revokeObjectURL(mp.subBlobUrl); } catch {} }
-    state.moviePlay = { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey: "", resumeAt: 0, resumeApplied: false, audioFxCapable: false, audioFxOff: false, archiveId: "", subOn: false, subForId: "", subAvailable: false, subVtt: "", subBlobUrl: "", subNote: "" };
+    state.moviePlay = { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey: "", resumeAt: 0, resumeApplied: false, audioFxCapable: false, audioFxOff: false, archiveId: "", tvArchiveId: "", subOn: false, subForId: "", subAvailable: false, subVtt: "", subBlobUrl: "", subNote: "" };
     if (!silent && wasOpen && (!dom.modalRoot || dom.modalRoot.hidden)) document.body.classList.remove("no-scroll");
     if (!silent && currentRoute() === "movies") { try { renderRoute({ preserveScroll: true }); } catch {} }
   }
