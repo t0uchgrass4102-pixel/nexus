@@ -1,5 +1,5 @@
 {
-  "version": "5.43.0",
+  "version": "5.44.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -458,6 +458,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "Blooket bots really join now (5.44.0)",
+      "items": [
+        "Blooket's join form is a Next.js server action whose fields are prefixed _1_ and whose name box is gamer with a hidden joinCode — the Worker was posting the wrong field names, so every live join came back with an error. It now sends the exact form the page sends and reads the player link (gold.blooket.com/<game>/play/<player>) from the reply.",
+        "With that player link the Worker asks the game server for a seat (matchmake/joinById with the player as Bearer token), and each bot opens the game socket and answers the Colyseus room handshake, so it appears in the host's player list.",
+        "The lobby step now reads the action key, both action fields and the live nickname field straight from the open game page."
+      ]
+    },
     {
       "date": "2027-01-03",
       "title": "Gimkit bots really join now — Blueboat handshake fixed (5.43.0)",

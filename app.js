@@ -13847,8 +13847,20 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
           };
           timer = setTimeout(() => settle(false, "Gimkit never answered on the room socket"), 12000);
         } else {
-          ws.onopen = () => settle(true);
-          timer = setTimeout(() => settle(false, "the room socket never opened"), 10000);
+          ws.binaryType = "arraybuffer";
+          ws.onmessage = (ev) => {
+            if (typeof ev.data === "string") return;
+            let bytes;
+            try { bytes = new Uint8Array(ev.data); } catch { return; }
+            if (bytes[0] === 10 && !acked) {
+              acked = true;
+              try { ws.send(new Uint8Array([10])); } catch {}
+              settle(true);
+            } else if (bytes[0] === 11) {
+              settle(false, "Blooket refused the seat");
+            }
+          };
+          timer = setTimeout(() => settle(false, "Blooket never answered on the room socket"), 12000);
         }
       } else {
         c.failed += 1;
@@ -15266,7 +15278,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.43.0",
+        version: (state.catalog && state.catalog.version) || "5.44.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
