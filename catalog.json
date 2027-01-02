@@ -1,5 +1,5 @@
 {
-  "version": "5.29.0",
+  "version": "5.30.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -462,6 +462,15 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-01",
+      "title": "English subtitles in the movie player (5.30.0)",
+      "items": [
+        "The movie player has a Subtitles button, off by default. When the film is an Internet Archive item with an English .srt or .vtt subtitle file, Nexus loads it as a caption track — the Worker converts SubRip to WebVTT first.",
+        "Next to the button is a text-size setting (Small, Medium, Large, Extra large) that applies straight to the captions and is remembered on this device.",
+        "Non-English subtitle files are skipped, and a title with no subtitle file shows a short \"This title has no subtitles.\" note. Every other player control is unchanged."
+      ]
+    },
     {
       "date": "2027-01-01",
       "title": "The tiers are gone — one Nexus for everyone (5.29.0)",

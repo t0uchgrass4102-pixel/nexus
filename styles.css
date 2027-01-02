@@ -2609,6 +2609,10 @@ body.has-focus-mini:not(.has-mini-player) .call-dock { bottom: calc(max(14px, en
 .movie-play-empty h3 { margin: 0; font-size: 16px; }
 .movie-play-empty p { margin: 0; font-size: 12.5px; line-height: 1.5; color: #cbd5e1; max-width: 420px; }
 .movie-play-enhance { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.movie-play-subs { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.movie-sub-size { width: auto !important; min-height: 28px !important; height: 28px !important; padding: 0 22px 0 8px !important; font-size: 11px !important; border-radius: 999px !important; }
+.movie-sub-note { flex: 1 1 100%; font-size: 11.5px; color: var(--n-muted); line-height: 1.4; }
+.movie-sub-note:empty { display: none; }
 .movie-play-tools .btn[aria-pressed="true"] { background: var(--accent-soft) !important; border-color: var(--accent) !important; color: var(--accent) !important; }
 .movie-play-overlay:fullscreen, .movie-play-overlay:-webkit-full-screen { background: #000; }
 .movie-play-overlay:fullscreen .movie-play-bar, .movie-play-overlay:-webkit-full-screen .movie-play-bar,

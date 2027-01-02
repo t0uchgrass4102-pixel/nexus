@@ -25,6 +25,7 @@
     musicPlaylists: "portal.music.playlists.v2",
     musicFavorites: "portal.music.favorites.v2",
     musicCache: "portal.music.cache.v2",
+    subtitleSize: "nexus.subtitleSize",
     sim: "portal.sim.v1",
     aiCatalog: "portal.aiCatalog.v5",
     panicKey: "nexusPanicKey",
@@ -657,7 +658,7 @@
     gameData: { favorites: [], saves: {}, syncState: "device", syncAt: 0, syncing: false, pushTimer: null },
     achromaGames: { loaded: false, loading: false, error: "", items: [], visible: 60, tab: "cloud", query: "", source: "all", favOnly: false },
     cloudGame: { open: false, id: "", name: "", url: "", proxy: false, manualProxy: false, autoProxy: false, probe: null },
-    moviePlay: { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, audioFxCapable: false, audioFxOff: false },
+    moviePlay: { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, audioFxCapable: false, audioFxOff: false, archiveId: "", subOn: false, subForId: "", subAvailable: false, subVtt: "", subBlobUrl: "", subNote: "" },
     movieProgress: { entries: {} },
     movieWatchlist: [],
     achromaMovies: {
@@ -14428,7 +14429,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.29.0",
+        version: (state.catalog && state.catalog.version) || "5.30.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -16956,6 +16957,14 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       const file = target.files && target.files[0];
       importNotesFromFile(file);
       target.value = "";
+      return;
+    }
+    if (target.id === "moviePlaySubtitleSize") {
+      const value = String(target.value || "");
+      if (MOVIE_SUB_SIZES.some(s => s[0] === value)) {
+        try { localStorage.setItem(LS.subtitleSize, value); } catch {}
+        applyMovieCueStyle();
+      }
       return;
     }
     if (target.matches("[data-focus-setting]")) { handleFocusSetting(target); return; }
@@ -20521,12 +20530,132 @@ registerProcessor("movie-gate", MovieGateProcessor);
     if (clean) clean.setAttribute("aria-pressed", movieCleanAudioOn() ? "true" : "false");
     const boost = document.getElementById("moviePlayBoost");
     if (boost) boost.setAttribute("aria-pressed", moviePictureBoostOn() ? "true" : "false");
+    const subs = document.getElementById("moviePlaySubtitles");
+    if (subs) subs.setAttribute("aria-pressed", state.moviePlay && state.moviePlay.subOn ? "true" : "false");
+  }
+  const MOVIE_SUB_SIZES = [
+    ["small", "Small", 18],
+    ["medium", "Medium", 24],
+    ["large", "Large", 32],
+    ["xlarge", "Extra large", 40]
+  ];
+  function movieSubtitleSizeKey() {
+    try {
+      const saved = localStorage.getItem(LS.subtitleSize) || "";
+      return MOVIE_SUB_SIZES.some(s => s[0] === saved) ? saved : "medium";
+    } catch { return "medium"; }
+  }
+  function movieSubtitleSizePx() {
+    const found = MOVIE_SUB_SIZES.find(s => s[0] === movieSubtitleSizeKey());
+    return found ? found[2] : 24;
+  }
+  function applyMovieCueStyle() {
+    let style = document.getElementById("movieCueStyle");
+    if (!style) {
+      style = document.createElement("style");
+      style.id = "movieCueStyle";
+      document.head.appendChild(style);
+    }
+    style.textContent = `#moviePlayVideo::cue { font-size: ${movieSubtitleSizePx()}px; color: #fff; background-color: rgba(0, 0, 0, 0.72); font-weight: 600; }`;
+  }
+  function movieSubtitleSetNote(text) {
+    const mp = state.moviePlay;
+    mp.subNote = text || "";
+    const el = document.getElementById("moviePlaySubtitleNote");
+    if (el) el.textContent = mp.subNote;
+  }
+  function movieSubtitleAttach() {
+    const mp = state.moviePlay;
+    const video = document.getElementById("moviePlayVideo");
+    if (!video || !mp.subOn || !mp.subBlobUrl) return;
+    let track = video.querySelector("track[data-nexus-sub]");
+    if (!track || track.src !== mp.subBlobUrl) {
+      if (track) track.remove();
+      track = document.createElement("track");
+      track.kind = "subtitles";
+      track.label = "English";
+      track.srclang = "en";
+      track.src = mp.subBlobUrl;
+      track.setAttribute("data-nexus-sub", "1");
+      video.appendChild(track);
+    }
+    try {
+      const tracks = video.textTracks;
+      for (let i = 0; i < tracks.length; i++) tracks[i].mode = tracks[i].label === "English" ? "showing" : "disabled";
+    } catch {}
+    applyMovieCueStyle();
+  }
+  function movieSubtitleDetach() {
+    const video = document.getElementById("moviePlayVideo");
+    if (!video) return;
+    video.querySelectorAll("track[data-nexus-sub]").forEach(track => track.remove());
+    try { for (let i = 0; i < video.textTracks.length; i++) video.textTracks[i].mode = "disabled"; } catch {}
+  }
+  async function movieSubtitleEnable() {
+    const mp = state.moviePlay;
+    if (!mp.open) return;
+    const archiveId = String(mp.archiveId || "").trim();
+    if (!archiveId) {
+      mp.subOn = false;
+      movieSubtitleSetNote("This title has no subtitles.");
+      syncMovieEnhanceButtons();
+      return;
+    }
+    mp.subOn = true;
+    syncMovieEnhanceButtons();
+    if (mp.subForId === archiveId && mp.subAvailable && mp.subBlobUrl) {
+      movieSubtitleAttach();
+      movieSubtitleSetNote("English subtitles on.");
+      return;
+    }
+    movieSubtitleSetNote("Looking for English subtitles…");
+    let res = null;
+    try {
+      res = await apiFetch(`/api/movies/subtitles?id=${encodeURIComponent(archiveId)}`, { timeoutMs: 16000, quiet: true, skipAuthHandling: true });
+    } catch { res = null; }
+    if (!mp.open || String(mp.archiveId || "") !== archiveId) return;
+    const data = res && res.ok ? res.data : null;
+    if (mp.subBlobUrl) { try { URL.revokeObjectURL(mp.subBlobUrl); } catch {} mp.subBlobUrl = ""; }
+    mp.subForId = archiveId;
+    if (!data || !data.ok || !data.available || !data.vtt) {
+      mp.subOn = false;
+      mp.subAvailable = false;
+      mp.subVtt = "";
+      movieSubtitleSetNote("This title has no subtitles.");
+      syncMovieEnhanceButtons();
+      return;
+    }
+    mp.subAvailable = true;
+    mp.subVtt = String(data.vtt || "");
+    try { mp.subBlobUrl = URL.createObjectURL(new Blob([mp.subVtt], { type: "text/vtt" })); } catch { mp.subBlobUrl = ""; }
+    movieSubtitleAttach();
+    movieSubtitleSetNote("English subtitles on.");
+    syncMovieEnhanceButtons();
+  }
+  async function movieSubtitleToggle() {
+    const mp = state.moviePlay;
+    if (!mp.open) return;
+    if (mp.subOn) {
+      mp.subOn = false;
+      movieSubtitleDetach();
+      movieSubtitleSetNote("Subtitles off.");
+      syncMovieEnhanceButtons();
+      return;
+    }
+    await movieSubtitleEnable();
   }
   function movieEnhanceToolsHtml() {
+    const mp = state.moviePlay || {};
+    const sizeKey = movieSubtitleSizeKey();
     return `<span class="movie-play-enhance">
         <button type="button" class="btn btn-sm" id="moviePlayCleanAudio" data-movie-play-action="clean-audio" aria-pressed="${movieCleanAudioOn() ? "true" : "false"}" title="Keep the dialogue, turn the background noise down">${icon("volume-2", "icon icon-sm")} Clean audio</button>
         <button type="button" class="btn btn-sm" id="moviePlayBoost" data-movie-play-action="picture-boost" aria-pressed="${moviePictureBoostOn() ? "true" : "false"}" title="Sharper, richer picture">${icon("sparkles", "icon icon-sm")} Enhance picture</button>
+        <span class="movie-play-subs">
+          <button type="button" class="btn btn-sm" id="moviePlaySubtitles" data-movie-play-action="subtitles" aria-pressed="${mp.subOn ? "true" : "false"}" title="English subtitles from the Internet Archive">${icon("message-square", "icon icon-sm")} Subtitles</button>
+          <select class="select movie-sub-size" id="moviePlaySubtitleSize" aria-label="Subtitle text size" title="Subtitle text size">${MOVIE_SUB_SIZES.map(([key, label]) => `<option value="${key}" ${sizeKey === key ? "selected" : ""}>${esc(label)}</option>`).join("")}</select>
+        </span>
         <button type="button" class="btn btn-sm" id="moviePlayFullscreen" data-movie-play-action="fullscreen">${icon("maximize", "icon icon-sm")} Full screen</button>
+        <span class="movie-sub-note" id="moviePlaySubtitleNote" role="status" aria-live="polite">${esc(mp.subNote || "")}</span>
       </span>`;
   }
   function playMovieStreamUrl(seq, url, source) {
@@ -20575,6 +20704,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
       }
     };
     updateMoviePlayNote(moviePlayPlayingNote());
+    if (state.moviePlay && state.moviePlay.subOn) movieSubtitleAttach();
     startMovieStreamMonitor(seq);
     if (movieStreamIsHls(url)) {
       const nativeHls = typeof v.canPlayType === "function" && Boolean(v.canPlayType("application/vnd.apple.mpegurl"));
@@ -20716,10 +20846,23 @@ registerProcessor("movie-gate", MovieGateProcessor);
       }
       cur.lookupRetries = 0;
       cur.reuseCount = 0;
+      const nextArchiveId = String(movie.id || "");
+      if (nextArchiveId !== cur.archiveId) {
+        if (cur.subBlobUrl) { try { URL.revokeObjectURL(cur.subBlobUrl); } catch {} }
+        cur.archiveId = nextArchiveId;
+        cur.subForId = "";
+        cur.subAvailable = false;
+        cur.subVtt = "";
+        cur.subBlobUrl = "";
+        if (cur.subOn) cur.subNote = "Looking for English subtitles…";
+        const subNoteEl = document.getElementById("moviePlaySubtitleNote");
+        if (subNoteEl) subNoteEl.textContent = cur.subNote || "";
+      }
       const url = movieStreamUrl(movie);
       cur.lastUrl = url;
       cur.lastSource = "archive";
       playMovieStreamUrl(seq, url, "archive");
+      if (cur.subOn) movieSubtitleEnable().catch(() => {});
     }).catch(() => {
       if (seq === movieStreamSeq && state.moviePlay.open) loadMoviePlayBackupStream(seq);
     });
@@ -20804,7 +20947,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
     if (dom.modalRoot && !dom.modalRoot.hidden) closeModal();
     closeMoviePlayOverlay(true);
     seedMovieAudioContext();
-    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: "", season, episode, item, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey, resumeAt, resumeApplied: false, forceHls: false, audioFxCapable: false, audioFxOff: false };
+    state.moviePlay = { open: true, itemId: String(item.id), title: clamp(String(item.title || "Movie"), 90), providerId: "", season, episode, item, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey, resumeAt, resumeApplied: false, forceHls: false, audioFxCapable: false, audioFxOff: false, archiveId: "", subOn: false, subForId: "", subAvailable: false, subVtt: "", subBlobUrl: "", subNote: "" };
     const overlay = document.createElement("div");
     overlay.id = "moviePlayOverlay";
     overlay.className = "cloud-game-overlay movie-play-overlay";
@@ -20846,6 +20989,7 @@ registerProcessor("movie-gate", MovieGateProcessor);
   }
   function handleMoviePlayAction(action) {
     if (action === "close") { closeMoviePlayOverlay(); return; }
+    if (action === "subtitles") { movieSubtitleToggle(); return; }
     if (action === "clean-audio") {
       const on = !movieCleanAudioOn();
       state.settings.movieCleanAudio = on;
@@ -20967,7 +21111,8 @@ registerProcessor("movie-gate", MovieGateProcessor);
     const existing = document.getElementById("moviePlayOverlay");
     if (existing) existing.remove();
     const wasOpen = mp.open;
-    state.moviePlay = { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey: "", resumeAt: 0, resumeApplied: false, audioFxCapable: false, audioFxOff: false };
+    if (mp.subBlobUrl) { try { URL.revokeObjectURL(mp.subBlobUrl); } catch {} }
+    state.moviePlay = { open: false, itemId: "", title: "", providerId: "", season: 1, episode: 1, item: null, tried: [], lastUrl: "", lastSource: "", reuseCount: 0, progressKey: "", resumeAt: 0, resumeApplied: false, audioFxCapable: false, audioFxOff: false, archiveId: "", subOn: false, subForId: "", subAvailable: false, subVtt: "", subBlobUrl: "", subNote: "" };
     if (!silent && wasOpen && (!dom.modalRoot || dom.modalRoot.hidden)) document.body.classList.remove("no-scroll");
     if (!silent && currentRoute() === "movies") { try { renderRoute({ preserveScroll: true }); } catch {} }
   }
