@@ -72,7 +72,7 @@
 
   const ROUTE_TITLES = {
     home: "Home", newtab: "New Tab", recents: "Recents", favorites: "Favorites", calls: "Calls", messages: "Messages", friends: "Friends", soundboard: "Soundboard", "whats-new": "What's New",
-    games: "Games", portals: "Game Portals", cloud: "Cloud & Sandbox", movies: "Movies",
+    games: "Games", cheats: "Cheats", portals: "Game Portals", cloud: "Cloud & Sandbox", movies: "Movies",
     social: "Social & Media", youtube: "YouTube", tiktok: "TikTok",
     music: "Music", chromebook: "Simulations",
     notes: "Notes & Planner",
@@ -82,7 +82,7 @@
 
   const ROUTE_ICONS = {
     home: "home", newtab: "plus", recents: "clock", favorites: "star", calls: "mic", messages: "message-circle", friends: "users", soundboard: "volume-2", "whats-new": "sparkles",
-    games: "gamepad", portals: "layout-grid", cloud: "cloud", movies: "film",
+    games: "gamepad", cheats: "bot", portals: "layout-grid", cloud: "cloud", movies: "film",
     social: "share-2", youtube: "play", tiktok: "music",
     music: "headphones", chromebook: "laptop",
     notes: "clipboard",
@@ -615,6 +615,15 @@
     aiUnlock: null,
     aiUnlockAt: 0,
     aiUnlockLoading: false,
+    cheats: {
+      game: "kahoot", code: "", bots: 25, speed: "normal", mode: "perfect",
+      customAccuracy: 75, customMinDelay: 1.2, customMaxDelay: 4.5,
+      running: false, paused: false, finished: false, stopped: false,
+      botsList: [], totalQuestions: 0, questionIndex: 0, questionElapsedMs: 0,
+      questionDurationMs: 5000, elapsedMs: 0, correct: 0, wrong: 0,
+      distribution: [0, 0, 0, 0], current: null, activity: [], progressPct: 0,
+      timer: null, lastTick: 0
+    },
     call: { phase: "idle", id: "", email: "", incoming: null, pc: null, localStream: null, remoteAudio: null, muted: false, startedAt: 0, pollTimer: null, ringTimer: null, watchTimer: null },
     calls: { history: [], loading: false, error: "", loadedAt: 0, contacts: [], contactsLoading: false, contactsError: "", contactsLoaded: false },
     friends: { data: null, loading: false, error: "", loadedAt: 0, timer: null, busy: false },
@@ -2452,6 +2461,9 @@
     saveMusicQueue();
     stopHeartbeat();
     stopCallWatch();
+    cheatStopTimer();
+    state.cheats.running = false;
+    state.cheats.paused = false;
     if (state.call.phase !== "idle" || state.call.incoming) nexusCallEnd(true);
     aiDcDisconnect();
     stopDevToolsPolling();
@@ -2695,7 +2707,8 @@
         { route: "proxies", label: "Web Proxies", icon: "globe" },
         { route: "movies", label: "Movies", icon: "film" },
         { route: "music", label: "Music", icon: "headphones" },
-        { route: "games", label: "Games", icon: "gamepad" }
+        { route: "games", label: "Games", icon: "gamepad" },
+        { route: "cheats", label: "Cheats", icon: "bot" }
       ]},
       { label: "More tools", collapsible: true, items: [
         { route: "youtube", label: "YouTube", icon: "play" },
@@ -3101,6 +3114,7 @@
     else if (route === "notes") dom.view.innerHTML = notesViewHtml();
     else if (route === "workspace") dom.view.innerHTML = workspaceViewHtml();
     else if (route === "quiz") dom.view.innerHTML = quizViewHtml();
+    else if (route === "cheats") dom.view.innerHTML = cheatsViewHtml();
     else if (route === "proxies") dom.view.innerHTML = proxiesViewHtml();
     else if (route === "youtube") dom.view.innerHTML = youtubeViewHtml();
     else if (route === "tiktok") dom.view.innerHTML = tiktokViewHtml();
@@ -3355,6 +3369,7 @@
   function homeToolTilesHtml(mode = "all") {
     const tools = [
       { route: "games", label: "Games", icon: "gamepad" },
+      { route: "cheats", label: "Cheats", icon: "bot" },
       { route: "portals", label: "Portals", icon: "layout-grid" },
       { route: "music", label: "Music", icon: "headphones" },
       { route: "soundboard", label: "Soundboard", icon: "volume-2" },
@@ -13263,6 +13278,425 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
     return quizDeckListHtml();
   }
 
+  /* ---------- Cheats: Kahoot / Blooket / Gimkit bot lobby simulator ---------- */
+
+  const CHEAT_GAMES = [
+    { id: "kahoot", name: "Kahoot", icon: "zap", tag: "Game PIN", blurb: "Quiz lobby" },
+    { id: "blooket", name: "Blooket", icon: "box", tag: "Game ID", blurb: "Game set" },
+    { id: "gimkit", name: "Gimkit", icon: "sparkles", tag: "Game code", blurb: "Live mode" }
+  ];
+  const CHEAT_MODES = [
+    { id: "perfect", name: "Perfect Mode", icon: "sparkles", desc: "Bots answer every question correctly in a simulated environment." },
+    { id: "random", name: "Random Mode", icon: "shuffle", desc: "Bots choose random answers." },
+    { id: "smart", name: "Smart Mode", icon: "cpu", desc: "Bots use available question information to select answers in a simulation." },
+    { id: "custom", name: "Custom Mode", icon: "sliders", desc: "You configure the answering behavior." }
+  ];
+  const CHEAT_SPEEDS = [
+    { id: "chill", name: "Chill", mul: 0.6 },
+    { id: "normal", name: "Normal", mul: 1 },
+    { id: "fast", name: "Fast", mul: 1.6 },
+    { id: "insane", name: "Insane", mul: 2.6 }
+  ];
+  const CHEAT_QUESTIONS = [
+    { q: "Which planet is known as the Red Planet?", options: ["Venus", "Mars", "Jupiter", "Mercury"], correct: 1 },
+    { q: "What is 7 × 8?", options: ["54", "56", "64", "48"], correct: 1 },
+    { q: "Which ocean is the largest on Earth?", options: ["Atlantic", "Indian", "Arctic", "Pacific"], correct: 3 },
+    { q: "What gas do plants absorb from the air?", options: ["Oxygen", "Carbon dioxide", "Nitrogen", "Helium"], correct: 1 },
+    { q: "Which continent has the most countries?", options: ["Africa", "Asia", "Europe", "South America"], correct: 0 },
+    { q: "What is the capital of Japan?", options: ["Osaka", "Kyoto", "Tokyo", "Nagoya"], correct: 2 },
+    { q: "Which metal is liquid at room temperature?", options: ["Mercury", "Iron", "Copper", "Zinc"], correct: 0 },
+    { q: "How many sides does a hexagon have?", options: ["5", "6", "7", "8"], correct: 1 },
+    { q: "Which artist painted the Mona Lisa?", options: ["Van Gogh", "Picasso", "Da Vinci", "Monet"], correct: 2 },
+    { q: "What is the largest mammal?", options: ["Elephant", "Blue whale", "Giraffe", "Hippo"], correct: 1 }
+  ];
+  function cheatGame(id) { return CHEAT_GAMES.find(g => g.id === id) || CHEAT_GAMES[0]; }
+  function cheatMode(id) { return CHEAT_MODES.find(m => m.id === id) || CHEAT_MODES[0]; }
+  function cheatSpeed(id) { return CHEAT_SPEEDS.find(s => s.id === id) || CHEAT_SPEEDS[1]; }
+  function cheatAccuracy() {
+    const c = state.cheats;
+    if (c.mode === "perfect") return 1;
+    if (c.mode === "random") return 0.25;
+    if (c.mode === "smart") return 0.84;
+    return Math.max(0, Math.min(1, (Number(c.customAccuracy) || 0) / 100));
+  }
+  function cheatDelays() {
+    const c = state.cheats;
+    if (c.mode === "custom") {
+      const min = Math.max(0.2, Math.min(9, Number(c.customMinDelay) || 1.2));
+      const max = Math.max(min + 0.2, Math.min(10, Number(c.customMaxDelay) || 4.5));
+      return { min, max };
+    }
+    const mul = cheatSpeed(c.speed).mul;
+    const min = Math.max(0.25, 1.15 / mul);
+    const max = Math.max(min + 0.4, 3.6 / mul);
+    return { min, max };
+  }
+  function cheatsFormatNumber(n) { return Math.max(0, Math.floor(Number(n) || 0)).toLocaleString("en-US"); }
+  function cheatLog(kind, text) {
+    const c = state.cheats;
+    c.activity.unshift({ at: Date.now(), kind, text });
+    if (c.activity.length > 60) c.activity.length = 60;
+  }
+  function cheatStatusText() {
+    const c = state.cheats;
+    if (c.paused) return "PAUSED";
+    if (c.running) return "LIVE";
+    if (c.finished) return "COMPLETE";
+    if (c.stopped) return "STOPPED";
+    return "STANDBY";
+  }
+  function cheatProgressPct() {
+    const c = state.cheats;
+    if (c.finished) return 100;
+    if (!c.totalQuestions) return 0;
+    if (!c.running && !c.paused) return Math.max(0, Math.min(100, Math.round(Number(c.progressPct) || 0)));
+    const qFrac = Math.min(1, c.questionElapsedMs / Math.max(1, c.questionDurationMs));
+    return Math.max(0, Math.min(100, Math.round(((c.questionIndex + qFrac) / c.totalQuestions) * 100)));
+  }
+  function cheatStopTimer() {
+    const c = state.cheats;
+    if (c.timer) { clearInterval(c.timer); c.timer = null; }
+  }
+  function cheatPrepareBots() {
+    const c = state.cheats;
+    const prefixes = ["Nova", "Echo", "Pixel", "Ace", "Luna", "Milo", "Zed", "Kairo", "Rex", "Nyx", "Volt", "Juno", "Orbit", "Tango", "Bolt", "Sora"];
+    const list = [];
+    for (let i = 0; i < c.bots; i++) {
+      const name = `${prefixes[i % prefixes.length]}${String(i + 1).padStart(2, "0")}`;
+      list.push({ id: i, name, score: 0, correct: 0, wrong: 0, answered: false, answerAtMs: 0, choice: -1, correctAnswer: false, points: 0 });
+    }
+    c.botsList = list;
+  }
+  function cheatPrepareQuestion() {
+    const c = state.cheats;
+    c.current = CHEAT_QUESTIONS[c.questionIndex % CHEAT_QUESTIONS.length];
+    c.distribution = [0, 0, 0, 0];
+    const delays = cheatDelays();
+    const durationMs = c.questionDurationMs;
+    for (const bot of c.botsList) {
+      bot.answered = false; bot.choice = -1; bot.correctAnswer = false; bot.points = 0;
+      bot.answerAtMs = Math.min(durationMs - 150, Math.max(250, Math.round((delays.min + Math.random() * (delays.max - delays.min)) * 1000)));
+    }
+  }
+  function cheatResolveBot(bot) {
+    const c = state.cheats;
+    const q = c.current;
+    const ok = Math.random() < cheatAccuracy();
+    let choice = q.correct;
+    if (!ok) {
+      const wrongs = [0, 1, 2, 3].filter(i => i !== q.correct);
+      choice = wrongs[Math.floor(Math.random() * wrongs.length)];
+    }
+    bot.answered = true; bot.choice = choice; bot.correctAnswer = ok; bot.points = 0;
+    c.distribution[choice] = (c.distribution[choice] || 0) + 1;
+    if (ok) {
+      c.correct += 1;
+      bot.correct += 1;
+      const speedFactor = Math.max(0, 1 - bot.answerAtMs / Math.max(1, c.questionDurationMs));
+      const pts = 600 + Math.round(speedFactor * 600);
+      bot.points = pts;
+      bot.score += pts;
+      cheatLog("good", `${bot.name} answered Q${c.questionIndex + 1} correctly (+${pts})`);
+    } else {
+      c.wrong += 1;
+      bot.wrong += 1;
+      cheatLog("bad", `${bot.name} answered Q${c.questionIndex + 1} incorrectly`);
+    }
+  }
+  function cheatStart() {
+    const c = state.cheats;
+    if (c.running || c.paused) return;
+    const code = String(c.code || "").trim();
+    if (!code) { toast("Enter the Game PIN / Code first.", "warn"); const field = document.getElementById("cheatGameCode"); if (field) field.focus(); return; }
+    if (!/^[A-Za-z0-9-]{2,24}$/.test(code)) { toast("Use letters and numbers only for the game code.", "warn"); return; }
+    c.running = true; c.paused = false; c.finished = false; c.stopped = false;
+    c.totalQuestions = CHEAT_QUESTIONS.length;
+    c.questionIndex = 0; c.questionElapsedMs = 0; c.elapsedMs = 0; c.correct = 0; c.wrong = 0; c.activity = [];
+    c.questionDurationMs = 5000; c.progressPct = 0; c.current = null;
+    c.bots = Math.max(1, Math.min(1000, Math.floor(Number(c.bots) || 25)));
+    cheatPrepareBots();
+    cheatPrepareQuestion();
+    const game = cheatGame(c.game);
+    cheatLog("info", `Lobby opened — ${cheatsFormatNumber(c.bots)} bots joined ${game.name} • ${game.tag} ${code}`);
+    cheatLog("info", `Question 1 of ${c.totalQuestions} started`);
+    cheatStopTimer();
+    c.lastTick = Date.now();
+    c.timer = setInterval(cheatTick, 200);
+    logClient("ok", `Cheats simulation started (${game.name}, ${c.bots} bots)`);
+    syncCheatControls();
+    updateCheatDashboard();
+  }
+  function cheatPause() {
+    const c = state.cheats;
+    if (!c.running || c.paused) return;
+    c.paused = true;
+    cheatLog("info", "Simulation paused");
+    syncCheatControls();
+    updateCheatDashboard();
+  }
+  function cheatResume() {
+    const c = state.cheats;
+    if (!c.running || !c.paused) return;
+    c.paused = false;
+    c.lastTick = Date.now();
+    cheatLog("info", "Simulation resumed");
+    syncCheatControls();
+    updateCheatDashboard();
+  }
+  function cheatStop() {
+    const c = state.cheats;
+    if (!c.running && !c.paused) return;
+    cheatStopTimer();
+    c.progressPct = cheatProgressPct();
+    c.running = false; c.paused = false; c.finished = false; c.stopped = true;
+    cheatLog("info", "Simulation stopped");
+    syncCheatControls();
+    updateCheatDashboard();
+  }
+  function cheatFinish() {
+    const c = state.cheats;
+    cheatStopTimer();
+    c.running = false; c.paused = false; c.finished = true; c.stopped = false;
+    c.questionIndex = Math.max(0, c.totalQuestions - 1);
+    c.questionElapsedMs = c.questionDurationMs;
+    c.progressPct = 100;
+    cheatLog("good", `Simulation complete — ${cheatsFormatNumber(c.correct)} correct, ${cheatsFormatNumber(c.wrong)} incorrect`);
+    syncCheatControls();
+    updateCheatDashboard();
+  }
+  function cheatNextQuestion() {
+    const c = state.cheats;
+    if (c.questionIndex + 1 >= c.totalQuestions) { cheatFinish(); return; }
+    c.questionIndex += 1;
+    c.questionElapsedMs = 0;
+    cheatPrepareQuestion();
+    cheatLog("info", `Question ${c.questionIndex + 1} of ${c.totalQuestions} started`);
+    updateCheatDashboard();
+  }
+  function cheatTick() {
+    const c = state.cheats;
+    if (!c.running || c.paused) return;
+    const now = Date.now();
+    const dt = Math.max(0, Math.min(1000, now - (c.lastTick || now)));
+    c.lastTick = now;
+    if (dt <= 0) return;
+    c.elapsedMs += dt;
+    c.questionElapsedMs += dt;
+    for (const bot of c.botsList) {
+      if (!bot.answered && bot.answerAtMs <= c.questionElapsedMs) cheatResolveBot(bot);
+    }
+    const allAnswered = c.botsList.length > 0 && c.botsList.every(b => b.answered);
+    if (c.questionElapsedMs >= c.questionDurationMs || (allAnswered && c.questionElapsedMs >= 900)) { cheatNextQuestion(); return; }
+    updateCheatDashboard();
+  }
+  function cheatDashboardHtml() {
+    const c = state.cheats;
+    const game = cheatGame(c.game);
+    const status = cheatStatusText();
+    const progress = cheatProgressPct();
+    const qLabel = (c.running || c.paused) ? `Q${c.questionIndex + 1} / ${c.totalQuestions}` : (c.finished ? "Complete" : "—");
+    const activeBots = (c.running || c.paused) ? c.botsList.length : 0;
+    const q = ((c.running || c.paused) && c.current) ? c.current : null;
+    const dist = Array.isArray(c.distribution) ? c.distribution : [0, 0, 0, 0];
+    const distTotal = dist.reduce((a, b) => a + (Number(b) || 0), 0) || 1;
+    const distLabels = ["A", "B", "C", "D"];
+    const distColors = ["#f87171", "#60a5fa", "#fbbf24", "#34d399"];
+    const leaders = (c.botsList || []).slice().sort((a, b) => b.score - a.score || b.correct - a.correct).slice(0, 6);
+    const topScore = leaders.length ? Math.max(1, leaders[0].score) : 1;
+    const activity = (c.activity || []).slice(0, 24);
+    const elapsedSec = Math.max(0, Math.round((c.elapsedMs || 0) / 1000));
+    const clock = `${String(Math.floor(elapsedSec / 60)).padStart(2, "0")}:${String(elapsedSec % 60).padStart(2, "0")}`;
+    return `
+      <div class="cheat-dash-head">
+        <div class="cheat-dash-status"><span class="cheat-dash-dot ${c.running && !c.paused ? "is-live" : (c.paused ? "is-paused" : "")}"></span><strong>${esc(status)}</strong><span class="cheat-dash-meta">${esc(game.name)} • ${esc(c.code || "no code")}</span></div>
+        <span class="cheat-dash-clock">${clock}</span>
+      </div>
+      <div class="cheat-stats">
+        <div class="cheat-stat"><span class="cheat-stat-label">Bots Running</span><span class="cheat-stat-value">${cheatsFormatNumber(activeBots)}</span></div>
+        <div class="cheat-stat is-good"><span class="cheat-stat-label">Correct Answers</span><span class="cheat-stat-value">${cheatsFormatNumber(c.correct)}</span></div>
+        <div class="cheat-stat is-bad"><span class="cheat-stat-label">Incorrect Answers</span><span class="cheat-stat-value">${cheatsFormatNumber(c.wrong)}</span></div>
+        <div class="cheat-stat"><span class="cheat-stat-label">Current Question</span><span class="cheat-stat-value">${esc(qLabel)}</span></div>
+      </div>
+      <div class="cheat-progress-row"><span class="cheat-stat-label">Simulation Progress</span><span class="cheat-stat-label">${progress}%</span></div>
+      <div class="cheat-progress"><i style="width:${progress}%"></i></div>
+      ${q ? `<div class="cheat-question">${esc(q.q)}</div>
+      <div class="cheat-bars">${q.options.map((label, i) => `<div class="cheat-bar-row"><span class="cheat-bar-key" style="color:${distColors[i]}">${distLabels[i]}</span><span class="cheat-bar-name">${esc(label)}</span><span class="cheat-bar-track"><i style="width:${Math.round((Number(dist[i]) || 0) / distTotal * 100)}%;background:${distColors[i]}"></i></span><span class="cheat-bar-count">${Number(dist[i]) || 0}</span></div>`).join("")}</div>` : `<div class="cheat-question is-idle">${c.finished ? "Simulation complete — press START to run another lobby." : (c.stopped ? "Simulation stopped — press START to run it again." : "Press START to launch the bot lobby.")}</div>`}
+      <div class="cheat-dash-cols">
+        <div>
+          <div class="cheat-subhead">${icon("activity", "icon icon-sm")} Bot Activity</div>
+          <div class="cheat-activity" id="cheatActivity">${activity.length ? activity.map(a => `<div class="cheat-act is-${attr(a.kind)}"><time>${new Date(a.at).toLocaleTimeString([], { hour12: false })}</time><span>${esc(a.text)}</span></div>`).join("") : `<div class="cheat-act is-muted">Waiting for bots to connect…</div>`}</div>
+        </div>
+        <div>
+          <div class="cheat-subhead">${icon("trending-up", "icon icon-sm")} Top Bots</div>
+          <div class="cheat-board">${leaders.length ? leaders.map((b, i) => `<div class="cheat-board-row"><span class="cheat-rank">#${i + 1}</span><span class="cheat-board-name">${esc(b.name)}</span><span class="cheat-board-score">${cheatsFormatNumber(b.score)}</span><span class="cheat-board-bar"><i style="width:${Math.round((b.score / topScore) * 100)}%"></i></span></div>`).join("") : `<div class="cheat-act is-muted">No bots yet.</div>`}</div>
+        </div>
+      </div>`;
+  }
+  function syncCheatControls() {
+    if (currentRoute() !== "cheats") return;
+    const c = state.cheats;
+    const active = c.running || c.paused;
+    const setDisabled = (action, disabled) => {
+      const btn = document.querySelector(`[data-cheats-action="${action}"]`);
+      if (btn) btn.disabled = Boolean(disabled);
+    };
+    setDisabled("start", c.running || c.paused);
+    setDisabled("pause", !c.running || c.paused);
+    setDisabled("resume", !c.paused);
+    setDisabled("stop", !active);
+    document.querySelectorAll("[data-cheats-lock]").forEach(el => { el.disabled = active; });
+  }
+  function updateCheatDashboard() {
+    if (currentRoute() !== "cheats") return;
+    const host = document.getElementById("cheatDashboard");
+    if (host) host.innerHTML = cheatDashboardHtml();
+    syncCheatControls();
+  }
+  function cheatsViewHtml() {
+    const c = state.cheats;
+    const game = cheatGame(c.game);
+    const active = c.running || c.paused;
+    const lockAttr = active ? " disabled" : "";
+    return `
+      <div class="cheats-page">
+        ${pageHeadHtml("Cheats", "Kahoot, Blooket and Gimkit bot lobby simulator. Pick a game, enter its code and run virtual bots in a live simulated dashboard.", "", "bot")}
+        <div class="cheats-layout">
+          <section class="card cheat-card" data-fs-skip="1">
+            <div class="cheat-step"><span class="cheat-step-num">1</span><div><h3>Game Selection</h3><p class="field-help">Choose the game your lobby is for.</p></div></div>
+            <div class="cheat-games" role="group" aria-label="Game selection">
+              ${CHEAT_GAMES.map(g => `<button type="button" class="cheat-game ${c.game === g.id ? "is-active" : ""}" data-cheats-action="game" data-game="${attr(g.id)}" data-cheats-lock aria-pressed="${c.game === g.id ? "true" : "false"}"${lockAttr}>${icon(g.icon)}<span class="cheat-game-name">${esc(g.name)}</span><span class="cheat-game-tag">${esc(g.tag)} · ${esc(g.blurb)}</span></button>`).join("")}
+            </div>
+          </section>
+          <section class="card cheat-card" data-fs-skip="1">
+            <div class="cheat-step"><span class="cheat-step-num">2</span><div><h3>Game Code</h3><p class="field-help">Enter the PIN or code shown by the host.</p></div></div>
+            <label class="field-label" for="cheatGameCode">Enter Game PIN / Code</label>
+            <input class="field cheat-code-input" id="cheatGameCode" type="text" inputmode="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${attr(game.id === "kahoot" ? "e.g. 4829137" : (game.id === "blooket" ? "e.g. 7F3A9C" : "e.g. 1A2B3C"))}" value="${attr(c.code || "")}" data-cheats-input="code" data-cheats-lock${lockAttr}>
+          </section>
+          <section class="card cheat-card" data-fs-skip="1">
+            <div class="cheat-step"><span class="cheat-step-num">3</span><div><h3>Bot Settings</h3><p class="field-help">How many bots join and how fast they answer.</p></div></div>
+            <div class="cheat-setting-row">
+              <label class="field-label" for="cheatBotCount">Number of virtual bots</label>
+              <div class="cheat-bot-row">
+                <input class="field cheat-bot-input" id="cheatBotCount" type="number" inputmode="numeric" min="1" max="1000" step="1" value="${attr(c.bots)}" data-cheats-input="bots" data-cheats-lock${lockAttr}>
+                <div class="chip-row">
+                  ${[10, 25, 50, 100].map(n => `<button type="button" class="chip ${Number(c.bots) === n ? "is-active" : ""}" data-cheats-action="bot-preset" data-count="${n}" data-cheats-lock${lockAttr}>${n}</button>`).join("")}
+                </div>
+              </div>
+            </div>
+            <div class="cheat-setting-row">
+              <label class="field-label" for="cheatSpeedSelect">Bot difficulty / answering speed</label>
+              <select class="select" id="cheatSpeedSelect" data-cheats-input="speed" data-cheats-lock${lockAttr}>
+                ${CHEAT_SPEEDS.map(s => `<option value="${s.id}" ${c.speed === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}
+              </select>
+            </div>
+          </section>
+          <section class="card cheat-card" data-fs-skip="1">
+            <div class="cheat-step"><span class="cheat-step-num">4</span><div><h3>Answering Modes</h3><p class="field-help">Choose how the bots pick their answers.</p></div></div>
+            <div class="cheat-modes" role="group" aria-label="Answering modes">
+              ${CHEAT_MODES.map(m => `<button type="button" class="cheat-mode ${c.mode === m.id ? "is-active" : ""}" data-cheats-action="mode" data-mode="${attr(m.id)}" data-cheats-lock aria-pressed="${c.mode === m.id ? "true" : "false"}"${lockAttr}>${icon(m.icon)}<span><strong>${esc(m.name)}</strong><small>${esc(m.desc)}</small></span></button>`).join("")}
+            </div>
+            ${c.mode === "custom" ? `<div class="cheat-custom">
+              <div class="cheat-range-row"><label class="field-label" for="cheatAccuracy">Accuracy <output id="cheatAccuracyOut">${Number(c.customAccuracy) || 0}%</output></label><input type="range" id="cheatAccuracy" min="0" max="100" step="5" value="${Number(c.customAccuracy) || 0}" data-cheats-input="accuracy" data-cheats-lock${lockAttr}></div>
+              <div class="cheat-range-row"><label class="field-label" for="cheatMinDelay">Shortest answer delay <output id="cheatMinDelayOut">${(Number(c.customMinDelay) || 1.2).toFixed(1)}s</output></label><input type="range" id="cheatMinDelay" min="0.2" max="6" step="0.1" value="${Number(c.customMinDelay) || 1.2}" data-cheats-input="minDelay" data-cheats-lock${lockAttr}></div>
+              <div class="cheat-range-row"><label class="field-label" for="cheatMaxDelay">Longest answer delay <output id="cheatMaxDelayOut">${(Number(c.customMaxDelay) || 4.5).toFixed(1)}s</output></label><input type="range" id="cheatMaxDelay" min="0.5" max="8" step="0.1" value="${Number(c.customMaxDelay) || 4.5}" data-cheats-input="maxDelay" data-cheats-lock${lockAttr}></div>
+            </div>` : ""}
+          </section>
+          <section class="card cheat-controls-card" data-fs-skip="1">
+            <div class="cheat-controls" role="group" aria-label="Simulation controls">
+              <button type="button" class="btn cheat-ctrl cheat-start" data-cheats-action="start"${c.running || c.paused ? " disabled" : ""}>${icon("play", "icon icon-sm")} START</button>
+              <button type="button" class="btn cheat-ctrl cheat-pause" data-cheats-action="pause"${!c.running || c.paused ? " disabled" : ""}>${icon("pause", "icon icon-sm")} PAUSE</button>
+              <button type="button" class="btn cheat-ctrl cheat-resume" data-cheats-action="resume"${!c.paused ? " disabled" : ""}>${icon("play", "icon icon-sm")} RESUME</button>
+              <button type="button" class="btn cheat-ctrl cheat-stop" data-cheats-action="stop"${!(c.running || c.paused) ? " disabled" : ""}>${icon("x", "icon icon-sm")} STOP</button>
+            </div>
+          </section>
+          <section class="cheat-dashboard" id="cheatDashboard" aria-live="polite">${cheatDashboardHtml()}</section>
+        </div>
+      </div>`;
+  }
+  function renderCheatsView() {
+    if (currentRoute() !== "cheats" || !dom.view) return;
+    dom.view.innerHTML = cheatsViewHtml();
+    decorateFullscreenTargets(dom.view);
+    updateCheatDashboard();
+  }
+  function handleCheatsAction(action, el) {
+    const c = state.cheats;
+    if (action === "game") {
+      if (c.running || c.paused) return;
+      const id = el.dataset.game || "";
+      if (CHEAT_GAMES.some(g => g.id === id)) { c.game = id; renderCheatsView(); }
+      return;
+    }
+    if (action === "mode") {
+      if (c.running || c.paused) return;
+      const id = el.dataset.mode || "";
+      if (CHEAT_MODES.some(m => m.id === id)) { c.mode = id; renderCheatsView(); }
+      return;
+    }
+    if (action === "bot-preset") {
+      if (c.running || c.paused) return;
+      c.bots = Math.max(1, Math.min(1000, Math.floor(Number(el.dataset.count) || 25)));
+      renderCheatsView();
+      return;
+    }
+    if (action === "start") { cheatStart(); return; }
+    if (action === "pause") { cheatPause(); return; }
+    if (action === "resume") { cheatResume(); return; }
+    if (action === "stop") { cheatStop(); return; }
+  }
+  function handleCheatsInput(target, isChange) {
+    const c = state.cheats;
+    if (c.running || c.paused) return;
+    const field = target.dataset.cheatsInput;
+    if (field === "code") {
+      c.code = String(target.value || "").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 24);
+      if (target.value !== c.code) target.value = c.code;
+      return;
+    }
+    if (field === "bots") {
+      if (String(target.value).trim() === "") { if (isChange) target.value = c.bots; return; }
+      const n = Math.max(1, Math.min(1000, Math.floor(Number(target.value) || 25)));
+      c.bots = n;
+      if (isChange) target.value = n;
+      document.querySelectorAll('[data-cheats-action="bot-preset"]').forEach(btn => btn.classList.toggle("is-active", Number(btn.dataset.count) === n));
+      return;
+    }
+    if (field === "speed") {
+      const id = String(target.value || "normal");
+      if (CHEAT_SPEEDS.some(s => s.id === id)) c.speed = id;
+      return;
+    }
+    if (field === "accuracy") {
+      c.customAccuracy = Math.max(0, Math.min(100, Math.round(Number(target.value) || 0)));
+      const out = document.getElementById("cheatAccuracyOut");
+      if (out) out.textContent = `${c.customAccuracy}%`;
+      return;
+    }
+    if (field === "minDelay") {
+      c.customMinDelay = Math.max(0.2, Math.min(9.5, Math.round((Number(target.value) || 1.2) * 10) / 10));
+      if (c.customMaxDelay < c.customMinDelay + 0.2) {
+        c.customMaxDelay = Math.min(10, Math.round((c.customMinDelay + 0.2) * 10) / 10);
+        const maxEl = document.getElementById("cheatMaxDelay");
+        if (maxEl) maxEl.value = c.customMaxDelay;
+        const maxOut = document.getElementById("cheatMaxDelayOut");
+        if (maxOut) maxOut.textContent = `${c.customMaxDelay.toFixed(1)}s`;
+      }
+      const out = document.getElementById("cheatMinDelayOut");
+      if (out) out.textContent = `${c.customMinDelay.toFixed(1)}s`;
+      return;
+    }
+    if (field === "maxDelay") {
+      c.customMaxDelay = Math.max(0.4, Math.min(10, Math.round((Number(target.value) || 4.5) * 10) / 10));
+      if (c.customMaxDelay < c.customMinDelay + 0.2) {
+        c.customMaxDelay = Math.min(10, Math.round((c.customMinDelay + 0.2) * 10) / 10);
+        target.value = c.customMaxDelay;
+      }
+      const out = document.getElementById("cheatMaxDelayOut");
+      if (out) out.textContent = `${c.customMaxDelay.toFixed(1)}s`;
+      return;
+    }
+  }
+
   function quizViewHtml() {
     return `
       ${pageHeadHtml("Quiz & Study Tools", "Solo trivia, a flashcard trainer, and a study focus timer that run locally in this browser. Create your own quiz sets, shuffle cards, and practice at your own pace.", `<button type="button" class="btn btn-primary" data-quiz-action="create-set">${icon("plus")} Create custom set</button>`, "book-open")}
@@ -14469,7 +14903,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.31.1",
+        version: (state.catalog && state.catalog.version) || "5.32.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }
@@ -16505,6 +16939,8 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   function handleGlobalClick(event) {
     const target = event.target;
     if (!(target instanceof Element)) return;
+    const cheatsEl = target.closest("[data-cheats-action]");
+    if (cheatsEl) { handleCheatsAction(cheatsEl.dataset.cheatsAction || "", cheatsEl); return; }
     const accentPick = target.closest("[data-accent-pick]");
     if (accentPick) { applyAccentChoice(accentPick.getAttribute("data-accent-pick") || ""); return; }
     if (state.panic.active) {
@@ -16804,6 +17240,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   function handleGlobalInput(event) {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
+    if (target.matches("[data-cheats-input]")) { handleCheatsInput(target, false); return; }
     const id = target.id;
     if (id === "heroSearchInput") {
       state.search.query = target.value;
@@ -16895,6 +17332,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
   function handleGlobalChange(event) {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
+    if (target.matches("[data-cheats-input]")) { handleCheatsInput(target, true); return; }
     if (target.id === "notesImportInput") {
       const file = target.files && target.files[0];
       importNotesFromFile(file);

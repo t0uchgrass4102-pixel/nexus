@@ -1,5 +1,5 @@
 {
-  "version": "5.31.1",
+  "version": "5.32.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -458,6 +458,16 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "Cheats: Kahoot, Blooket and Gimkit bot lobby simulator (5.32.0)",
+      "items": [
+        "New Cheats section sits right under Games in the sidebar. Pick Kahoot, Blooket or Gimkit, enter the Game PIN / Code, set the number of virtual bots, their speed and an answering mode, then run the lobby.",
+        "Answering modes: Perfect (every answer correct), Random, Smart (simulated question info) and Custom with accuracy and answer-delay sliders.",
+        "The live dashboard shows bots running, correct and incorrect answers, the current question, per-answer distribution, top bots, a live bot activity feed and a simulation progress bar, with START, PAUSE, RESUME and STOP controls.",
+        "The Home page is roomier on phones: the tool tiles use two wide columns and the Ask Nexus AI model picker gets its own full-width row."
+      ]
+    },
     {
       "date": "2027-01-03",
       "title": "The model picker is right on the Home card (5.31.1)",

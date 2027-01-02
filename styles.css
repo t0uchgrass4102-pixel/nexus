@@ -3794,6 +3794,127 @@ html[data-theme="dark"] .watchlist-item { background: var(--nx-card-2); border-c
   .model-unlock, .model-unlock-card, .model-unlock-mark, .model-unlock-chip, .model-unlock-rays i { animation: none; }
 }
 
+/* ---------- Cheats: Kahoot / Blooket / Gimkit bot lobby simulator ---------- */
+.cheats-layout { display: grid; gap: 14px; }
+.cheat-card { display: flex; flex-direction: column; gap: 10px; }
+.cheat-step { display: flex; align-items: flex-start; gap: 10px; }
+.cheat-step h3 { margin: 0; font-size: 15px; letter-spacing: -.01em; }
+.cheat-step .field-help { margin: 2px 0 0; }
+.cheat-step-num {
+  flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: #fff; font-size: 12px; font-weight: 700;
+}
+.cheat-games { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cheat-game {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 11px 10px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--panel); color: var(--text);
+  font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background .15s, transform .1s;
+}
+.cheat-game .icon { width: 20px; height: 20px; color: var(--muted); }
+.cheat-game-name { font-size: 13px; font-weight: 700; }
+.cheat-game-tag { font-size: 10.5px; line-height: 1.3; color: var(--muted); }
+.cheat-game.is-active { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent) inset; }
+.cheat-game.is-active .icon, .cheat-game.is-active .cheat-game-tag { color: var(--accent); }
+.cheat-game:disabled, .cheat-mode:disabled { opacity: .75; cursor: default; }
+.cheat-code-input { font-size: 17px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.cheat-setting-row { display: grid; gap: 6px; }
+.cheat-bot-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cheat-bot-input { width: 96px; }
+.cheat-bot-row .chip-row { flex: 1; min-width: 0; }
+.cheat-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cheat-mode {
+  display: flex; align-items: flex-start; gap: 8px; padding: 10px; border: 1px solid var(--border);
+  border-radius: 14px; background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.cheat-mode .icon { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--muted); }
+.cheat-mode strong { display: block; font-size: 12.5px; }
+.cheat-mode small { display: block; margin-top: 2px; font-size: 10.5px; line-height: 1.35; color: var(--muted); }
+.cheat-mode.is-active { border-color: var(--accent); background: var(--accent-soft); }
+.cheat-mode.is-active .icon { color: var(--accent); }
+.cheat-custom { display: grid; gap: 10px; padding: 10px; border: 1px dashed var(--border-strong); border-radius: 14px; background: var(--bg); }
+.cheat-range-row { display: grid; gap: 4px; }
+.cheat-range-row label { display: flex; justify-content: space-between; gap: 8px; }
+.cheat-range-row output { font-weight: 700; color: var(--accent); }
+.cheat-range-row input[type="range"] { width: 100%; accent-color: var(--accent); }
+.cheat-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cheat-ctrl { min-height: 44px; padding: 8px 6px; border-radius: 14px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.cheat-start { background: #059669; border-color: #059669; color: #fff; }
+.cheat-start:hover:not(:disabled) { background: #047857; border-color: #047857; }
+.cheat-pause { background: #f59e0b; border-color: #f59e0b; color: #1f2937; }
+.cheat-pause:hover:not(:disabled) { background: #d97706; border-color: #d97706; color: #fff; }
+.cheat-resume { background: #2563eb; border-color: #2563eb; color: #fff; }
+.cheat-resume:hover:not(:disabled) { background: #1d4ed8; border-color: #1d4ed8; }
+.cheat-stop { background: #e11d48; border-color: #e11d48; color: #fff; }
+.cheat-stop:hover:not(:disabled) { background: #be123c; border-color: #be123c; }
+.cheat-ctrl:disabled { opacity: .38; }
+.cheat-dashboard {
+  border-radius: 20px; padding: 14px; border: 1px solid #1e293b; color: #e2e8f0;
+  background: radial-gradient(120% 80% at 100% 0%, rgba(34, 211, 238, .14), transparent 55%), radial-gradient(90% 70% at 0% 100%, rgba(52, 211, 153, .12), transparent 60%), #0b1220;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  display: flex; flex-direction: column; gap: 10px; box-shadow: 0 18px 40px rgba(2, 6, 23, .22);
+}
+.cheat-dash-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.cheat-dash-status { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.cheat-dash-status strong { letter-spacing: .1em; color: #7dd3fc; }
+.cheat-dash-meta { color: #94a3b8; font-size: 11px; }
+.cheat-dash-dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; box-shadow: 0 0 0 3px rgba(100, 116, 139, .2); }
+.cheat-dash-dot.is-live { background: #34d399; box-shadow: 0 0 0 3px rgba(52, 211, 153, .22); animation: cheatPulse 1.2s ease-in-out infinite; }
+.cheat-dash-dot.is-paused { background: #fbbf24; box-shadow: 0 0 0 3px rgba(251, 191, 36, .22); }
+.cheat-dash-clock { font-size: 12px; color: #94a3b8; letter-spacing: .08em; }
+.cheat-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cheat-stat { background: rgba(148, 163, 184, .08); border: 1px solid rgba(148, 163, 184, .18); border-radius: 12px; padding: 9px 10px; display: grid; gap: 2px; }
+.cheat-stat-label { font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; color: #94a3b8; }
+.cheat-stat-value { font-size: 22px; font-weight: 700; color: #7dd3fc; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.cheat-stat.is-good .cheat-stat-value { color: #34d399; }
+.cheat-stat.is-bad .cheat-stat-value { color: #fb7185; }
+.cheat-progress-row { display: flex; justify-content: space-between; align-items: center; }
+.cheat-progress { height: 9px; border-radius: 999px; background: rgba(148, 163, 184, .18); overflow: hidden; }
+.cheat-progress i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #22d3ee, #34d399); transition: width .2s linear; }
+.cheat-question { padding: 10px 12px; border-radius: 12px; background: rgba(56, 189, 248, .1); border: 1px solid rgba(56, 189, 248, .25); color: #e0f2fe; font-size: 12.5px; line-height: 1.4; }
+.cheat-question.is-idle { background: rgba(148, 163, 184, .08); border-color: rgba(148, 163, 184, .18); color: #94a3b8; }
+.cheat-bars { display: grid; gap: 5px; }
+.cheat-bar-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) 80px 34px; align-items: center; gap: 6px; font-size: 11px; }
+.cheat-bar-key { font-weight: 700; }
+.cheat-bar-name { color: #cbd5e1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cheat-bar-track { height: 7px; border-radius: 999px; background: rgba(148, 163, 184, .18); overflow: hidden; }
+.cheat-bar-track i { display: block; height: 100%; border-radius: inherit; transition: width .2s linear; }
+.cheat-bar-count { text-align: right; color: #94a3b8; font-variant-numeric: tabular-nums; }
+.cheat-dash-cols { display: grid; gap: 12px; }
+.cheat-subhead { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: #94a3b8; }
+.cheat-activity { max-height: 168px; overflow-y: auto; display: grid; gap: 4px; font-size: 11px; }
+.cheat-act { display: flex; gap: 8px; padding: 5px 8px; border-radius: 8px; background: rgba(148, 163, 184, .07); line-height: 1.35; }
+.cheat-act time { color: #64748b; flex: none; }
+.cheat-act.is-good { color: #86efac; }
+.cheat-act.is-bad { color: #fda4af; }
+.cheat-act.is-info { color: #93c5fd; }
+.cheat-act.is-muted { color: #64748b; }
+.cheat-board { display: grid; gap: 5px; font-size: 11px; }
+.cheat-board-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 5px 8px; border-radius: 8px; background: rgba(148, 163, 184, .07); position: relative; overflow: hidden; }
+.cheat-rank { color: #7dd3fc; font-weight: 700; }
+.cheat-board-name { color: #e2e8f0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cheat-board-score { color: #34d399; font-variant-numeric: tabular-nums; font-weight: 700; }
+.cheat-board-bar { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; }
+.cheat-board-bar i { display: block; height: 100%; background: linear-gradient(90deg, #22d3ee, #34d399); transition: width .25s linear; }
+@keyframes cheatPulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@media (min-width: 720px) {
+  .cheat-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cheat-dash-cols { grid-template-columns: 1.2fr 1fr; }
+}
+@media (max-width: 380px) {
+  .cheat-games { grid-template-columns: 1fr; }
+  .cheat-modes { grid-template-columns: 1fr; }
+  .cheat-ctrl { font-size: 10.5px; }
+}
+/* Phone layout: keep the Home blocks roomy instead of squeezing them into narrow columns */
+@media (max-width: 520px) {
+  html body .home-tools-grid-quick,
+  html body .home-tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px !important; }
+  html body .home-tool { min-height: 88px !important; padding: 14px !important; font-size: 13px !important; }
+  html body .home-ai-head { flex-direction: column !important; align-items: stretch !important; gap: 10px !important; }
+  html body .home-ai-model { max-width: none !important; width: 100% !important; min-height: 40px !important; font-size: 13.5px !important; }
+  html body .home-ai-foot { gap: 12px !important; }
+}
+
 
 /* 5.25.0 — Why Nexus on the sign-in gate, and the Why Nexus page */
 .gate-why { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); display: grid; gap: 6px; }
