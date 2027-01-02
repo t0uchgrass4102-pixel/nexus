@@ -13769,57 +13769,66 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       <div class="cheat-subhead">${icon("activity", "icon icon-sm")} Bot Activity</div>
       <div class="cheat-activity" id="cheatActivity">${activity.length ? activity.map(a => `<div class="cheat-act is-${attr(a.kind)}"><time>${new Date(a.at).toLocaleTimeString([], { hour12: false })}</time><span>${esc(a.text)}</span></div>`).join("") : `<div class="cheat-act is-muted">Waiting to connect…</div>`}</div>`;
   }
+  function cheatsSimpleStatus() {
+    const c = state.cheats;
+    if (c.running) return `Joining ${cheatGame(c.game).name} • ${c.code} — ${c.joined} joined, ${c.failed} failed of ${c.total}…`;
+    if (c.finished) return `Done — ${c.joined} bot${c.joined === 1 ? "" : "s"} joined the lobby, ${c.failed} failed.`;
+    if (c.stopped) return `Stopped — ${c.joined} bot${c.joined === 1 ? "" : "s"} joined.`;
+    const last = (c.activity || [])[0];
+    return last && last.kind === "bad" ? last.text : "Enter the code, choose how many bots and press START.";
+  }
   function updateCheatDashboard() {
     if (currentRoute() !== "cheats") return;
-    const host = document.getElementById("cheatDashboard");
-    if (host) host.innerHTML = cheatRealDashboardHtml();
+    const host = document.getElementById("cheatStatus");
+    if (host) {
+      host.textContent = cheatsSimpleStatus();
+      host.classList.toggle("is-error", (state.cheats.activity[0] || {}).kind === "bad" && !state.cheats.running);
+      host.classList.toggle("is-live", Boolean(state.cheats.running));
+    }
     syncCheatControls();
   }
   function cheatsViewHtml() {
     const c = state.cheats;
-    const game = cheatGame(c.game);
     const active = c.running || c.paused;
     const lockAttr = active ? " disabled" : "";
     return `
       <div class="cheats-page">
-        ${pageHeadHtml("Cheats", "Send real bots into a live Blooket or Gimkit game. Pick the game, enter its code, then press START — every bot joins the host's real player list.", "", "bot")}
+        ${pageHeadHtml("Cheats", "Pick the game, type its code, choose how many bots, then press START.", "", "bot")}
         <div class="cheats-layout">
           <section class="card cheat-card" data-fs-skip="1">
-            <div class="cheat-step"><span class="cheat-step-num">1</span><div><h3>Game Selection</h3><p class="field-help">Choose the game you are in.</p></div></div>
-            <div class="cheat-games cheat-games-2" role="group" aria-label="Game selection">
-              ${CHEAT_GAMES.map(g => `<button type="button" class="cheat-game ${c.game === g.id ? "is-active" : ""}" data-cheats-action="game" data-game="${attr(g.id)}" data-cheats-lock aria-pressed="${c.game === g.id ? "true" : "false"}"${lockAttr}>${icon(g.icon)}<span class="cheat-game-name">${esc(g.name)}</span><span class="cheat-game-tag">${esc(g.tag)} · ${esc(g.blurb)}</span></button>`).join("")}
-            </div>
-          </section>
-          <section class="card cheat-card" data-fs-skip="1">
-            <div class="cheat-step"><span class="cheat-step-num">2</span><div><h3>Game Code</h3><p class="field-help">${c.game === "blooket" ? "Enter the Blooket game ID from your host lobby." : "Enter the Gimkit game code from your host screen."}</p></div></div>
-            <label class="field-label" for="cheatGameCode">Enter Game PIN / Code</label>
-            <input class="field cheat-code-input" id="cheatGameCode" type="text" inputmode="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${attr(c.game === "blooket" ? "e.g. 559560" : "e.g. 1A2B3C")}" value="${attr(c.code || "")}" data-cheats-input="code" data-cheats-lock${lockAttr}>
-          </section>
-          <section class="card cheat-card" data-fs-skip="1">
-            <div class="cheat-step"><span class="cheat-step-num">3</span><div><h3>Bot Settings</h3><p class="field-help">Name the bots and choose how many join the real game.</p></div></div>
-            <div class="cheat-setting-row">
-              <label class="field-label" for="cheatBotName">Bot name <span class="small muted">(optional — leave blank for automatic names)</span></label>
-              <input class="field" id="cheatBotName" type="text" maxlength="15" autocomplete="off" spellcheck="false" placeholder="e.g. Alex" value="${attr(c.botName || "")}" data-cheats-input="botName" data-cheats-lock${lockAttr}>
-              <p class="field-help" id="cheatBotNamePreview">${esc(cheatBotNamePreview())}</p>
+            <label class="field-label">Game</label>
+            <div class="cheat-games cheat-games-2" role="group" aria-label="Game">
+              ${CHEAT_GAMES.map(g => `<button type="button" class="cheat-game ${c.game === g.id ? "is-active" : ""}" data-cheats-action="game" data-game="${attr(g.id)}" data-cheats-lock aria-pressed="${c.game === g.id ? "true" : "false"}"${lockAttr}>${icon(g.icon)}<span class="cheat-game-name">${esc(g.name)}</span></button>`).join("")}
             </div>
             <div class="cheat-setting-row">
-              <label class="field-label" for="cheatBotCount">Number of virtual bots</label>
+              <label class="field-label" for="cheatGameCode">Game code</label>
+              <input class="field cheat-code-input" id="cheatGameCode" type="text" inputmode="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${attr(c.game === "blooket" ? "e.g. 559560" : "e.g. 1A2B3C")}" value="${attr(c.code || "")}" data-cheats-input="code" data-cheats-lock${lockAttr}>
+            </div>
+            <div class="cheat-setting-row">
+              <label class="field-label" for="cheatBotCount">How many bots</label>
               <div class="cheat-bot-row">
-                <input class="field cheat-bot-input" id="cheatBotCount" type="number" inputmode="numeric" min="1" max="1000" step="1" value="${attr(c.bots)}" data-cheats-input="bots" data-cheats-lock${lockAttr}>
+                <input class="field cheat-bot-input" id="cheatBotCount" type="number" inputmode="numeric" min="1" max="500" step="1" value="${attr(c.bots)}" data-cheats-input="bots" data-cheats-lock${lockAttr}>
                 <div class="chip-row">
                   ${[5, 10, 25, 50].map(n => `<button type="button" class="chip ${Number(c.bots) === n ? "is-active" : ""}" data-cheats-action="bot-preset" data-count="${n}" data-cheats-lock${lockAttr}>${n}</button>`).join("")}
                 </div>
               </div>
-              <p class="field-help">Bots join the real live game. Keep this page open while they connect so they stay in the lobby.</p>
             </div>
-          </section>
-          <section class="card cheat-controls-card" data-fs-skip="1">
-            <div class="cheat-controls cheat-controls-2" role="group" aria-label="Bot controls">
-              <button type="button" class="btn cheat-ctrl cheat-start" data-cheats-action="start"${c.running ? " disabled" : ""}>${icon("play", "icon icon-sm")} START</button>
-              <button type="button" class="btn cheat-ctrl cheat-stop" data-cheats-action="stop"${!c.running ? " disabled" : ""}>${icon("x", "icon icon-sm")} STOP</button>
+            <div class="cheat-setting-row">
+              <label class="field-label" for="cheatModeSelect">Mode</label>
+              <select class="select" id="cheatModeSelect" data-cheats-input="mode" data-cheats-lock${lockAttr}>
+                ${CHEAT_MODES.map(m => `<option value="${m.id}" ${c.mode === m.id ? "selected" : ""}>${esc(m.name.replace(" Mode", ""))}</option>`).join("")}
+              </select>
             </div>
+            <div class="cheat-setting-row">
+              <label class="field-label" for="cheatBotName">Bot name <span class="small muted">(optional)</span></label>
+              <input class="field" id="cheatBotName" type="text" maxlength="15" autocomplete="off" spellcheck="false" placeholder="Leave blank for auto names" value="${attr(c.botName || "")}" data-cheats-input="botName" data-cheats-lock${lockAttr}>
+            </div>
+            <div class="cheat-controls cheat-controls-2" role="group" aria-label="Controls">
+              <button type="button" class="btn cheat-ctrl cheat-start" data-cheats-action="start"${active ? " disabled" : ""}>${icon("play", "icon icon-sm")} START</button>
+              <button type="button" class="btn cheat-ctrl cheat-stop" data-cheats-action="stop"${!active ? " disabled" : ""}>${icon("x", "icon icon-sm")} STOP</button>
+            </div>
+            <p class="cheat-status" id="cheatStatus" role="status">${esc(cheatsSimpleStatus())}</p>
           </section>
-          <section class="cheat-dashboard" id="cheatDashboard" aria-live="polite">${cheatRealDashboardHtml()}</section>
         </div>
       </div>`;
   }
@@ -13868,6 +13877,11 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
       c.botName = clean;
       const preview = document.getElementById("cheatBotNamePreview");
       if (preview) preview.textContent = cheatBotNamePreview();
+      return;
+    }
+    if (field === "mode") {
+      const id = String(target.value || "perfect");
+      if (CHEAT_MODES.some(m => m.id === id)) c.mode = id;
       return;
     }
     if (field === "bots") {
@@ -15122,7 +15136,7 @@ print("Higher!" if guess &lt; secret else "Lower!" if guess &gt; secret else "Co
         host: location.hostname,
         referrer: document.referrer ? document.referrer.slice(0, 200) : "",
         path: `${location.pathname}${location.search}`.slice(0, 140),
-        version: (state.catalog && state.catalog.version) || "5.39.0",
+        version: (state.catalog && state.catalog.version) || "5.40.0",
         canary: NEXUS_CANARY,
         title: document.title.slice(0, 100)
       }

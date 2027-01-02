@@ -1,5 +1,5 @@
 {
-  "version": "5.39.0",
+  "version": "5.40.0",
   "updated": "2026-12-31",
   "site": {
     "name": "Nexus",
@@ -458,6 +458,13 @@
     ]
   },
   "changelog": [
+    {
+      "date": "2027-01-03",
+      "title": "Cheats is one simple card now (5.40.0)",
+      "items": [
+        "Cheats is just: pick Blooket or Gimkit, type the code, choose how many bots, pick a mode, press START or STOP. The dashboard, activity log and extra panels are gone — one status line tells you when bots joined or what went wrong."
+      ]
+    },
     {
       "date": "2027-01-03",
       "title": "Cheats: only START and STOP, stronger real lobby joins (5.39.0)",

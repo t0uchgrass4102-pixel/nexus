@@ -4529,3 +4529,10 @@ html[data-theme="midnight"] body .panic-page { color: #202124 !important; }
   html body .gw-templates { padding-bottom: 8px !important; }
   html body .cl-apps, html body .gc-grid { padding-left: 0 !important; padding-right: 0 !important; }
 }
+
+
+/* 5.40.0 — ultra simple Cheats status line */
+.cheat-status { margin: 4px 0 0; padding: 10px 12px; border-radius: 12px; background: #0a1324; border: 1px solid rgba(125, 211, 252, .18); color: #b8cbe6; font-size: 12.5px; line-height: 1.4; }
+.cheat-status.is-live { color: #7dd3fc; border-color: rgba(125, 211, 252, .4); }
+.cheat-status.is-error { color: #fda4af; border-color: rgba(251, 113, 133, .4); }
+html[data-theme="midnight"] body .cheat-status { background: #0a1324 !important; }
